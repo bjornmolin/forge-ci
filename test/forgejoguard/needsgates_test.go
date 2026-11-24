@@ -53,11 +53,12 @@ func needsGate(needs []string, extra ...string) string {
 // implicit success() of its needs: after sign had failed it started the
 // publication jobs of sign-and-publish-release.yml. Every layer file is a
 // called workflow, so every job there that needs another states the success
-// it relies on.
+// it relies on. A repository's own self-*.yml pipeline is started, not
+// called, so the forge's implicit success() applies there.
 func TestLayerJobsGateOnTheirNeeds(t *testing.T) {
 	t.Parallel()
 
-	for _, path := range allWorkflows(t) {
+	for _, path := range reusableWorkflows(t) {
 		violations, err := needsGateViolations(reporoot.ReadFile(t, path))
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
