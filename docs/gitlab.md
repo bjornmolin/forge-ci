@@ -115,9 +115,9 @@ another. By hand, the steps are these.
    **PR check results** in the merge request's exposed artifacts. It contains
    the quality verdict, change context, and the Nanolinter matrix when emitted.
    The pipeline link shows the separate build result and remains the merge
-   gate. The artifact needs no comment token or extra CI job. To see the
-   same text on the merge request itself, turn on [the results
-   comment](#the-results-comment).
+   gate. The artifact needs no comment token. The Nanolinter component also
+   posts the same text on the merge request as [the results
+   comment](#the-results-comment) once the project has its token.
 
    ```yaml
    workflow:
@@ -222,7 +222,7 @@ Use **project-level** protected variables with these environment scopes:
 | `RELEASE_GPG_PRIVATE_KEY`, `RELEASE_GPG_PASSPHRASE`, `RELEASE_GPG_FINGERPRINT` | `release/registry/signing` | Distro-package signatures, when `sign-distro-packages` is on, and checksum and release file signatures, when `artifacts.yml` says `sign.method: gpg` or `sign.files-method: gpg`. |
 | `RELEASE_REGISTRY_USER`, `RELEASE_REGISTRY_TOKEN` | `release/registry/*` | Importing, signing, promoting and cleaning up images in the publication project. |
 | `RELEASE_TOKEN` | `release/publish` | Creating the GitLab release and its assets. |
-| `PR_COMMENT_TOKEN` | `pr/comment` (masked, not protected) | The merge request's results comment, when the lint component has `pr-comment: true`. See [The results comment](#the-results-comment). |
+| `PR_COMMENT_TOKEN` | `pr/comment` (masked, not protected) | The merge request's results comment, which the Nanolinter component posts unless `pr-comment: false`. See [The results comment](#the-results-comment). |
 | `RELEASE_PACKAGE_TOKEN` | `release/packages` | Publishing the release's npm packages: a project deploy token with `read_package_registry` and `write_package_registry` only. See [Package publication](#package-publication). |
 
 Each release job refuses to start when a release secret it does not use is
@@ -1368,21 +1368,14 @@ with the commits check.
 
 ### The results comment
 
-GitLab has no run summary page, so **PR check results** is an artifact link
-by default. With `pr-comment: true` the Nanolinter component adds a job,
-named **PR check results**, that posts the same text as one comment on the
-merge request and replaces it on each pipeline:
+GitLab has no run summary page, so the Nanolinter component adds a job,
+named **PR check results**, that posts the lint job's results as one
+comment on the merge request and replaces it on each pipeline, as Forgejo
+does. It posts once the project has the token below; until then it ends
+with a warning and the pipeline passes. `pr-comment: false` leaves the job
+out, and the results stay in the lint job's artifact.
 
-```yaml
-include:
-  - component: $CI_SERVER_FQDN/diggsweden/forge-ci/nanolinter@<sha>
-    inputs:
-      forge-ci-repository: diggsweden/forge-ci
-      server-url: https://gitlab.example.com
-      nanolinter-image: "ghcr.io/itiquette/nanolinter:go@sha256:PIN_DIGEST"
-      job-name: Quality checks
-      pr-comment: true
-```
+To let it post:
 
 1. In the project, create an access token named for the purpose, with the
    **Reporter** role and the `api` scope.
@@ -1405,7 +1398,8 @@ set, or protect the `pr/comment` environment where your GitLab tier has
 protected environments.
 
 The job is reporting, not a gate: when the token is missing, as for a merge
-request from a fork, it ends with a warning and says where the results are.
+request from a fork, it ends with a warning, says where the results are,
+and the pipeline still passes.
 It replaces only the comment its own token wrote.
 
 The lint job read the change, so the author chose part of the text. The

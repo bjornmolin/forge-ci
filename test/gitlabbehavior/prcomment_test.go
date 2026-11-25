@@ -21,7 +21,8 @@ import (
 func TestPRCommentJobHoldsItsTokenAwayFromTheChange(t *testing.T) {
 	t.Parallel()
 
-	jobs := gitlabrender.Jobs(t, "templates/nanolinter.yml", map[string]any{"pr-comment": true})
+	// On by default, as on Forgejo.
+	jobs := gitlabrender.Jobs(t, "templates/nanolinter.yml", map[string]any{})
 
 	comment, lint := jobs["PR check results"], jobs["nanolinter"]
 	if comment == nil || lint == nil {
@@ -59,10 +60,10 @@ func TestPRCommentJobHoldsItsTokenAwayFromTheChange(t *testing.T) {
 		t.Errorf("the comment job runs on %v, want merge requests only, after a failed lint too", rule)
 	}
 
-	off := gitlabrender.Jobs(t, "templates/nanolinter.yml", map[string]any{})["PR check results"]
+	off := gitlabrender.Jobs(t, "templates/nanolinter.yml", map[string]any{"pr-comment": false})["PR check results"]
 	if offRules, _ := off["rules"].([]any); len(offRules) != 1 ||
 		!strings.HasPrefix(offRules[0].(map[string]any)["if"].(string), `"false" == "true"`) {
-		t.Errorf("without pr-comment the job could still run: %v", off["rules"])
+		t.Errorf("with pr-comment: false the job could still run: %v", off["rules"])
 	}
 
 	body := string(reporoot.ReadFile(t, "templates/nanolinter.yml"))

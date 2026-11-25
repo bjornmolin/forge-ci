@@ -3024,7 +3024,7 @@
       "pr-comment": {
         "required": false,
         "type": "boolean",
-        "default": false
+        "default": true
       },
       "pr-comment-job-name": {
         "required": false,

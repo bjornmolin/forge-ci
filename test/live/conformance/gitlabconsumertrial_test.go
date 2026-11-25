@@ -113,12 +113,12 @@ func runGitLabConsumerTrial(t *testing.T, root string, private bool) {
 		t.Fatal(writeErr)
 	}
 
-	// A consumer that asks for the results comment gets the token the
-	// component documents, so a trial shows the merge request as its users
-	// see it and a rerun does not lose the comment.
+	// A consumer whose lint component posts the results comment gets the
+	// token the component documents, so a trial shows the merge request as
+	// its users see it and a rerun does not lose the comment.
 	secrets := map[string]string{variable: canary}
 
-	comment := gitlabConsumerAsksForResultsComment(t, root, consumer)
+	comment := gitlabConsumerPostsResultsComment(t, root, consumer)
 	if comment {
 		secrets[gitlabResultsCommentVariable] = installGitLabResultsCommentToken(t, ctx, client, project)
 	}
@@ -186,7 +186,7 @@ func runGitLabConsumerTrial(t *testing.T, root string, private bool) {
 	}
 	// Success must retain the same bounded trace evidence before scratch
 	// cleanup; summaries alone lose Rust test counts and gate diagnostics.
-	passedTrace := gitlabTrialTrace(t, ctx, client, project, passed.ID, "check", "Check: build and test", "Check: lint")
+	passedTrace := gitlabTrialTrace(t, ctx, client, project, passed.ID, "check", "Build and test", "Quality checks", "Check: build and test", "Check: lint")
 	t.Log(strings.ReplaceAll(passedTrace, target.Token, "[REDACTED]"))
 
 	if comment {
@@ -240,14 +240,18 @@ func gitlabTrialImageRepo(t *testing.T, target livetest.Target, role string) str
 
 const gitlabResultsCommentVariable = "PR_COMMENT_TOKEN"
 
-// The component input as a consumer may write it: quoted or not, with or
+// The Nanolinter component, whose comment job is on by default, and the
+// input that turns it off as a consumer may write it: quoted or not, with or
 // without a trailing comment.
-var gitlabResultsCommentInput = regexp.MustCompile(`(?m)^\s*pr-comment:\s*["']?true["']?\s*(#.*)?$`)
+var (
+	gitlabNanolinterComponent = regexp.MustCompile(`(?m)^\s*-\s*component:\s*\S+/nanolinter@`)
+	gitlabResultsCommentOff   = regexp.MustCompile(`(?m)^\s*pr-comment:\s*["']?false["']?\s*(#.*)?$`)
+)
 
-// gitlabConsumerAsksForResultsComment reads the consumer's own merge request
+// gitlabConsumerPostsResultsComment reads the consumer's own merge request
 // pipeline, the file the trial's policy is rendered from: the comment is the
 // consumer's choice, never one the harness makes for it.
-func gitlabConsumerAsksForResultsComment(t *testing.T, root string, consumer livetest.Consumer) bool {
+func gitlabConsumerPostsResultsComment(t *testing.T, root string, consumer livetest.Consumer) bool {
 	t.Helper()
 
 	file := ".gitlab-ci.yml"
@@ -260,7 +264,7 @@ func gitlabConsumerAsksForResultsComment(t *testing.T, root string, consumer liv
 		t.Fatal(err)
 	}
 
-	return gitlabResultsCommentInput.Match(body)
+	return gitlabNanolinterComponent.Match(body) && !gitlabResultsCommentOff.Match(body)
 }
 
 // installGitLabResultsCommentToken does what docs/gitlab.md asks of a project

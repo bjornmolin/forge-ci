@@ -78,9 +78,9 @@ spec:
         Project serving this component and its public engine package, including any subgroups. The SARIF to GitLab-SAST conversion runs the engine binary that this component's commit records, downloaded from that project's generic packages and checked against the recorded checksum. May name $CI_PROJECT_PATH: lib-forge-ci.sh refuses an expanded path that is not a project on server-url before any download.
     pr-comment:
       type: boolean
-      default: false
+      default: true
       description: >-
-        Also post the PR check results as the merge request's one comment, replaced by each pipeline: a second job that checks out nothing and runs no project code. It needs the masked project variable PR_COMMENT_TOKEN with the environment scope pr/comment, a project access token with the api scope and the Reporter role. Without the token the job ends with a warning, as it does for a merge request from a fork, and the results stay in the lint job's artifact.
+        Post the PR check results as the merge request's one comment, replaced by each pipeline, as on Forgejo: a second job that checks out nothing and runs no project code. It needs the masked project variable PR_COMMENT_TOKEN with the environment scope pr/comment, a project access token with the api scope and the Reporter role. Without the token the job ends with a warning and the pipeline still passes, as for a merge request from a fork; the results stay in the lint job's artifact. false leaves the job out.
     pr-comment-job-name:
       default: PR check results
       description: Name of the comment job pr-comment adds.

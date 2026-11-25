@@ -570,6 +570,15 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	evidenceSecrets := map[string]string{
 		"ssh": keys.sshPrivate, "cosign": keys.cosignPrivate, "passphrase": keys.passphrase,
 	}
+
+	// The merge request after the release shows the results comment, as the
+	// consumer trial's does, when the consumer's gate posts it.
+	comment := consumer != nil && !recovery && consumer.HasGitLabGate(t) &&
+		gitlabConsumerPostsResultsComment(t, consumerRoot, *consumer)
+	if comment {
+		evidenceSecrets[gitlabResultsCommentVariable] = installGitLabResultsCommentToken(t, ctx, client, project)
+	}
+
 	livetest.RetainGitLabJobLogsAfter(t, target, repo, evidenceSecrets)
 	requestKeyDir := t.TempDir()
 	_, requestPublic := livetest.SSHKey(t, requestKeyDir)
@@ -897,7 +906,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	}
 
 	if gate && !recovery {
-		requireGitLabPolicyMergeRequest(t, client, project, repo, *consumer, request)
+		requireGitLabPolicyMergeRequest(t, client, project, repo, *consumer, request, comment)
 	}
 }
 
@@ -960,8 +969,9 @@ func mergeGitLabNextCandidate(t *testing.T, client *gitlabapi.Client, target liv
 // release left and requires the consumer's gate, admitted by the policy for
 // merge-request pipelines, to pass on it. The change is one commit on pushed,
 // the commit whose tree the trial staged: on the released main it would carry
-// that tree and undo the release commit.
-func requireGitLabPolicyMergeRequest(t *testing.T, client *gitlabapi.Client, project, repo string, consumer livetest.Consumer, pushed string) {
+// that tree and undo the release commit. With comment, the passing pipeline
+// must also leave the merge request its one results comment.
+func requireGitLabPolicyMergeRequest(t *testing.T, client *gitlabapi.Client, project, repo string, consumer livetest.Consumer, pushed string, comment bool) {
 	t.Helper()
 
 	head := consumer.PushChange(t, repo, trialBranch, pushed)
@@ -984,6 +994,10 @@ func requireGitLabPolicyMergeRequest(t *testing.T, client *gitlabapi.Client, pro
 	if pipeline.Status != "success" {
 		logGitLabTrace(t, gitlabTrialTrace(t, ctx, client, project, pipeline.ID))
 		livetest.FailOnRunConclusionf(t, "the consumer's gate under the release policy ended %s", pipeline.Status)
+	}
+
+	if comment {
+		requireGitLabResultsComment(t, ctx, client, project, mr.IID)
 	}
 }
 

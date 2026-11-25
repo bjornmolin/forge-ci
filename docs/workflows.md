@@ -139,8 +139,8 @@ plan and **Build and test** the project's own build and tests; a project
 without a build names its jobs for what they check, such as **Check
 scripts**. Forgejo keeps **Verify release isolation** as a separate blocker
 and writes **PR check results** as an overview and one comment. GitLab uses
-its native pipeline status and finding reports; `pr-comment: true` adds the
-overview as one comment.
+its native pipeline status and finding reports, and its Nanolinter component
+posts the overview as one comment unless `pr-comment: false`.
 
 ### Checks of your own
 

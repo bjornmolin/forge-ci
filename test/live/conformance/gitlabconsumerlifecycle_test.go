@@ -316,7 +316,7 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 
 	review := waitGitLabMRPipeline(t, ctx, client, project, mr.IID, head, 0)
 	requireGitLabLifecyclePipeline(t, ctx, client, project, "1 merge request", review)
-	t.Log(strings.ReplaceAll(gitlabTrialTrace(t, ctx, client, project, review.ID, "Check: build and test", "Check: lint"), target.Token, "[REDACTED]"))
+	t.Log(strings.ReplaceAll(gitlabTrialTrace(t, ctx, client, project, review.ID, "Build and test", "Quality checks", "Check: build and test", "Check: lint"), target.Token, "[REDACTED]"))
 	requireGitLabPipelineIDs(t, ctx, client, project, review.ID)
 	requireGitLabNoReleases(t, ctx, client, project)
 	t.Logf("lifecycle phase 1 merge request: !%d, %s@%s into %s@%s, pipeline %d", mr.IID, lifecycleBranch, head, layerMain, base, review.ID)
