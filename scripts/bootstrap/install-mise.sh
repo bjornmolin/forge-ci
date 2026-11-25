@@ -12,11 +12,11 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install-common.sh"
 
 # renovate: datasource=github-releases depName=jdx/mise
-readonly MISE_VERSION="v2026.10.19"
-readonly MISE_SHA256_LINUX_AMD64="3162760f40b6b5f706c60641e4ef5ee7322bc6c54f72fc26a7111b337aa18d9d"
-readonly MISE_SHA256_LINUX_ARM64="4a4ca53b28e5433c527f4f73fac1f98f992a17cf32ca136a58e2e375f790f627"
-readonly MISE_SHA256_DARWIN_AMD64="8d5e1591811143f15334f690373cefb58c13bd6cbd0292008748fd777f6c99d8"
-readonly MISE_SHA256_DARWIN_ARM64="7dc61dfa71abbcda1c40d18440bc556b5d58b80e6042bc4f95fd106fa1bb3c66"
+readonly MISE_VERSION="v2026.11.14"
+readonly MISE_SHA256_LINUX_AMD64="6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6"
+readonly MISE_SHA256_LINUX_ARM64="7bd3b2d5ffff077a7662ba186c09600e5b40c1eee9df0c264ed67642ce0a8698"
+readonly MISE_SHA256_DARWIN_AMD64="7f38115f28c6cef9d344bc528670d1033d24a9385455013768e78ad6203d9791"
+readonly MISE_SHA256_DARWIN_ARM64="ad39dddb61236cc546ecbd0294aa3fc72a5ae7f1f8c7e6dc6fd4211f99eb3b79"
 
 resolve_mise_dist() {
   local raw_os raw_arch os="" arch="" dist=""
@@ -42,10 +42,10 @@ resolve_mise_dist() {
 
 resolve_mise_sha256() {
   case "$1" in
-  mise-v2026.10.19-linux-x64) printf '%s' "$MISE_SHA256_LINUX_AMD64" ;;
-  mise-v2026.10.19-linux-arm64) printf '%s' "$MISE_SHA256_LINUX_ARM64" ;;
-  mise-v2026.10.19-macos-x64) printf '%s' "$MISE_SHA256_DARWIN_AMD64" ;;
-  mise-v2026.10.19-macos-arm64) printf '%s' "$MISE_SHA256_DARWIN_ARM64" ;;
+  mise-v2026.11.14-linux-x64) printf '%s' "$MISE_SHA256_LINUX_AMD64" ;;
+  mise-v2026.11.14-linux-arm64) printf '%s' "$MISE_SHA256_LINUX_ARM64" ;;
+  mise-v2026.11.14-macos-x64) printf '%s' "$MISE_SHA256_DARWIN_AMD64" ;;
+  mise-v2026.11.14-macos-arm64) printf '%s' "$MISE_SHA256_DARWIN_ARM64" ;;
   *)
     printf 'ERROR: no pinned SHA-256 for mise asset %s\n' "$1" >&2
     return 1
