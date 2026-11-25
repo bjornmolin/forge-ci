@@ -16,6 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/app/gitlabpipeline"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -24,7 +25,7 @@ const androidAARConsumer = "test/live/fixtures/consumers/hello-android-library/c
 func TestAndroidAARGitLabReleaseChecksMatchTheMergeRequest(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(root, "gradlew"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\"\n"), 0700))
+	mockbinary.WriteExecutable(t, filepath.Join(root, "gradlew"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\"\n"))
 	script := filepath.Join(reporoot.Path(t), androidAARConsumer, ".gitlab/check-release.sh")
 	cmd := exec.CommandContext(t.Context(), "/bin/bash", script)
 	cmd.Dir = root
@@ -88,7 +89,7 @@ func TestAndroidAARReleaseScriptStagesUnsignedFiles(t *testing.T) {
 	root, tools := t.TempDir(), t.TempDir()
 	write := func(path, body string) {
 		t.Helper()
-		require.NoError(t, os.WriteFile(filepath.Join(tools, path), []byte(body), 0700))
+		mockbinary.WriteExecutable(t, filepath.Join(tools, path), []byte(body))
 	}
 	write("git", "#!/bin/sh\nprintf '%s\\n' \"${FIXTURE_HEAD}\"\n")
 	write("forge-ci", `#!/bin/sh

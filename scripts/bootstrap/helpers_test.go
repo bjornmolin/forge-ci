@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 var (
@@ -60,9 +62,7 @@ func TestInstallBuildah_AlreadyInstalledReportsVersion(t *testing.T) {
 
 	bin := t.TempDir()
 	for name, out := range map[string]string{"buildah": "buildah version 1.39.3 (image-spec 1.1.0)", "podman": "podman version 5.4.0"} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/usr/bin/env bash\nprintf '%s\\n' '"+out+"'\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mockbinary.WriteExecutable(t, filepath.Join(bin, name), []byte("#!/usr/bin/env bash\nprintf '%s\\n' '"+out+"'\n"))
 	}
 
 	stdout, stderr, err := runSourcedScript(t, "install-buildah.sh", "install_buildah", map[string]string{"PATH": bin})

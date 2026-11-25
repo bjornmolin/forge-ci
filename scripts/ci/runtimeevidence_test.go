@@ -4,6 +4,7 @@
 package ci
 
 import (
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/stretchr/testify/require"
 	"os"
@@ -21,7 +22,7 @@ func TestRuntimeEvidenceDelegatesVerifiedUploadAndExit(t *testing.T) {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "forge-ci"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit \"$STATUS\"\n"), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(dir, "forge-ci"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit \"$STATUS\"\n"))
 			cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-evidence.sh"), "runtime-evidence-full", "evidence path/")
 
 			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "STATUS="+strconv.Itoa(status))

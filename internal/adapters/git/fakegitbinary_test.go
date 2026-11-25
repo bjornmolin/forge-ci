@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 // fakeGitBinary is a stand-in `git` executable owned by this package.
@@ -36,11 +38,9 @@ type fakeGitBinary struct {
 // newFakeGitBinary writes a `git` that prints stdout, prints stderr, records
 // the locale variables it was run with, and exits with exitCode.
 //
-// Tests using it must not call t.Parallel(). Writing a file and then executing
-// it races the runtime: a fork on another thread inherits the still-open write
-// descriptor and the exec fails with ETXTBSY. That is a property of writing
-// executables at test time, not of this helper, and the fix is to keep these
-// few tests serial rather than to retry around it.
+// The script is written with mockbinary.WriteExecutable, which holds
+// ForkLock so a fork on another thread cannot inherit the still-open write
+// descriptor and make the exec fail with ETXTBSY.
 func newFakeGitBinary(t *testing.T, stdout, stderr string, exitCode int) *fakeGitBinary {
 	t.Helper()
 
@@ -63,9 +63,7 @@ func newFakeGitBinary(t *testing.T, stdout, stderr string, exitCode int) *fakeGi
 		"printf '%s' '" + stderr + "' >&2\n" +
 		"exit " + strconv.Itoa(exitCode) + "\n"
 
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatalf("write fake git: %v", err)
-	}
+	mockbinary.WriteExecutable(t, path, []byte(script))
 
 	return &fakeGitBinary{path: path, envFile: envFile}
 }

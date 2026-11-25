@@ -320,7 +320,7 @@ func TestPrepareLive_PublishesUnderTheContractAccount(t *testing.T) {
 			}
 
 			for _, name := range []string{"engine-binary.sh", "demo-checkout.sh"} {
-				writeExecutable(t, filepath.Join(root, "scripts/ci", name), "#!/usr/bin/env bash\nexit 0\n")
+				writeScript(t, filepath.Join(root, "scripts/ci", name), "#!/usr/bin/env bash\nexit 0\n")
 			}
 
 			writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)

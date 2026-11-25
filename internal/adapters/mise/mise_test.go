@@ -5,7 +5,6 @@ package mise_test
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,9 +42,7 @@ func TestRun_EnvReplacesRatherThanExtends(t *testing.T) {
 	stub := filepath.Join(dir, "mise-stub")
 
 	script := "#!/bin/sh\nprintf 'marker=%s custom=%s\\n' \"${AMBIENT_MARKER:-unset}\" \"${CUSTOM:-unset}\"\n"
-	if err := os.WriteFile(stub, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, stub, []byte(script))
 
 	t.Setenv("AMBIENT_MARKER", "present")
 

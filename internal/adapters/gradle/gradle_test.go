@@ -7,12 +7,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/gradle"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
@@ -23,9 +23,7 @@ func stubGradlew(t *testing.T, body string) string {
 	fsys := testfs.NewReal(t)
 
 	path := fsys.Path("gradlew")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, path, []byte("#!/bin/sh\n"+body+"\n"))
 
 	return path
 }

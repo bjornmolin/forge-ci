@@ -22,6 +22,7 @@ import (
 	appsnapshot "github.com/diggsweden/forge-ci/internal/app/snapshotimage"
 	buildcmd "github.com/diggsweden/forge-ci/internal/cli/commands/build"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 )
@@ -71,6 +72,12 @@ func TestSnapshotMavenRuntimeComposition(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(name), 0o700))
 				require.NoError(t, os.WriteFile(name, []byte(body), 0o700))
 			}
+			writeExecutable := func(name, body string) {
+				t.Helper()
+				require.NoError(t, os.MkdirAll(filepath.Dir(name), 0o700))
+				mockbinary.WriteExecutable(t, name, []byte(body))
+			}
+
 			write("project/pom.xml", `<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>service</artifactId><version>1.0.0-SNAPSHOT</version></project>`)
 			write("project/.mise.toml", "[tools]\njava = 'temurin-25.0.4+7.0.LTS'\nmaven = '3.9.16'\n")
 			write("image/config.toml", "[tools]\njava = 'temurin-25.0.3+9.0.LTS'\nmaven = '3.9.16'\n")
@@ -94,9 +101,9 @@ if [ -z "${JAVA_HOME-}" ]; then
   fi
 fi
 `, root, root, root, root)
-			write("shims/java", "#!/bin/sh\nset -eu\n"+selection+fmt.Sprintf("printf 'discovery\\n' >> '%s/calls'\nprintf 'java.home = %s/runtime\\n' >&2\n", root, root))
-			write("explicit/bin/java", fmt.Sprintf("#!/bin/sh\nset -eu\ntest -n \"$JAVA_HOME\"\nprintf 'explicit\\n' >> '%s/calls'\nprintf 'java.home = %s/runtime\\n' >&2\n", root, root))
-			write("runtime/bin/keytool", fmt.Sprintf(`#!/bin/sh
+			writeExecutable("shims/java", "#!/bin/sh\nset -eu\n"+selection+fmt.Sprintf("printf 'discovery\\n' >> '%s/calls'\nprintf 'java.home = %s/runtime\\n' >&2\n", root, root))
+			writeExecutable("explicit/bin/java", fmt.Sprintf("#!/bin/sh\nset -eu\ntest -n \"$JAVA_HOME\"\nprintf 'explicit\\n' >> '%s/calls'\nprintf 'java.home = %s/runtime\\n' >&2\n", root, root))
+			writeExecutable("runtime/bin/keytool", fmt.Sprintf(`#!/bin/sh
 set -eu
 test -z "${JAVA_TOOL_OPTIONS-}${GITHUB_TOKEN-}"
 printf 'keytool\n' >> '%s/calls'
@@ -108,7 +115,7 @@ done
 test "$(cat "$store")" = image-public-roots
 printf '\nimported-ca' >> "$store"
 `, root))
-			write("shims/mvn", "#!/bin/sh\nset -eu\n"+selection+fmt.Sprintf(`
+			writeExecutable("shims/mvn", "#!/bin/sh\nset -eu\n"+selection+fmt.Sprintf(`
 store="${MAVEN_OPTS#* -Djavax.net.ssl.trustStore=}"
 store="${store%%%% *}"
 test "$(cat "$store")" = "$(printf 'image-public-roots\nimported-ca')"
@@ -119,7 +126,7 @@ printf 'synthetic jar' > target/service.jar
 `, root, root))
 
 			if scenario == "cancel discovery" {
-				write("shims/java", fmt.Sprintf("#!/bin/sh\nprintf 'started' > '%s/probe-started'\nprintf 'selector resolution blocked\\n' >&2\nexec /bin/sleep 30\n", root))
+				writeExecutable("shims/java", fmt.Sprintf("#!/bin/sh\nprintf 'started' > '%s/probe-started'\nprintf 'selector resolution blocked\\n' >&2\nexec /bin/sleep 30\n", root))
 			}
 
 			in := input(t, "artifacts:\n  - name: service\n    project-type: maven\n    working-directory: project\n    sboms: none\ncontainers:\n  - name: image\n    context: project\n    from: [service]\n    platforms: linux/amd64\n")
@@ -155,7 +162,7 @@ printf 'synthetic jar' > target/service.jar
 			if scenario == "JAVA_HOME precedence" {
 				env = append(env, "JAVA_HOME="+root+"/explicit")
 
-				write("shims/java", "#!/bin/sh\nexit 99\n")
+				writeExecutable("shims/java", "#!/bin/sh\nexit 99\n")
 			}
 
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

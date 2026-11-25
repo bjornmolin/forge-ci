@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
@@ -33,9 +34,7 @@ func fakeMise(t *testing.T, which string) (string, string) {
 		script = "#!/bin/sh\n[ \"$1 $2\" = 'which cosign' ] || exit 3\necho '" + which + "'\n"
 	}
 
-	if err := os.WriteFile(filepath.Join(bin, "mise"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "mise"), []byte(script))
 
 	if err := os.WriteFile(tool, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -122,9 +121,7 @@ func TestResolveHostTool_NeverTakesMiseForTheTool(t *testing.T) {
 		}
 
 		// A mise on PATH must not be the one asked: nothing ties it to the shims.
-		if err := os.WriteFile(filepath.Join(onPath, "mise"), []byte("#!/bin/sh\n: >'"+marker+"'\necho /bin/sh\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mockbinary.WriteExecutable(t, filepath.Join(onPath, "mise"), []byte("#!/bin/sh\n: >'"+marker+"'\necho /bin/sh\n"))
 
 		t.Setenv("PATH", shims+string(os.PathListSeparator)+onPath)
 

@@ -23,6 +23,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/artifact"
 	"github.com/diggsweden/forge-ci/internal/domain/snapshotimage"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -268,9 +269,7 @@ func snapshotRegistryCanary(t *testing.T, ctx context.Context, ref, tag, usernam
 		}
 
 		executable := filepath.Join(t.TempDir(), "canary")
-		if err := os.WriteFile(executable, body, 0500); err != nil {
-			t.Fatal(err)
-		}
+		mockbinary.WriteExecutable(t, executable, body)
 
 		command := exec.CommandContext(ctx, executable)
 		command.Env = []string{"LC_ALL=C"}

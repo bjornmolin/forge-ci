@@ -14,6 +14,8 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 // cleanupTB is a recordingTB that keeps its cleanups, to run them as the end
@@ -43,9 +45,7 @@ func TestCheckImageGivesOnlyPrivateVerificationTheTrialCredential(t *testing.T) 
 	// The stand-in for cosign records the directory it was given and refuses,
 	// so the trial logs its output.
 	script := "#!/bin/sh\nprintf '%s' \"$DOCKER_CONFIG\" > " + record + "\necho stand-in refuses\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(tools, "cosign"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(tools, "cosign"), []byte(script))
 
 	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("DOCKER_CONFIG", ambient)

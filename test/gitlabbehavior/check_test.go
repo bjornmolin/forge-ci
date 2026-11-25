@@ -17,6 +17,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
@@ -77,9 +78,7 @@ func TestCheckRefusesSigningMaterialAndMutablePinsBeforeCheckout(t *testing.T) {
 			dir := t.TempDir()
 			marker := filepath.Join(dir, "checkout-attempted")
 
-			if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\ntouch \"$MARKER\"\nexit 93\n"), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, filepath.Join(dir, "git"), []byte("#!/bin/sh\ntouch \"$MARKER\"\nexit 93\n"))
 
 			script := strings.NewReplacer(
 				"$[[ inputs.job-user ]]", "",

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -23,9 +24,7 @@ func TestAdminPathRunsTheEngineWithTheAdministratorSettings(t *testing.T) {
 	dir := t.TempDir()
 	engine := filepath.Join(dir, "engine")
 
-	if err := os.WriteFile(engine, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, engine, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"))
 
 	run := func(settings ...string) (string, error) {
 		script := `set -euo pipefail
@@ -80,7 +79,6 @@ func TestJobStartLeavesOnlyTheWrapperToRunTheEngine(t *testing.T) {
 		}
 
 		for path, body := range map[string]string{
-			"helpers/.engine/bin/lib-forge-ci.sh": string(lib),
 			// The layer's own forge-ci, which must never win.
 			"helpers/.engine/bin/forge-ci": "#!/bin/sh\necho layer-forge-ci\n",
 			"engine":                       "#!/bin/sh\nprintf '%s ' \"$@\"; echo\n",
@@ -89,9 +87,11 @@ func TestJobStartLeavesOnlyTheWrapperToRunTheEngine(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := os.WriteFile(filepath.Join(dir, path), []byte(body), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, filepath.Join(dir, path), []byte(body))
+		}
+
+		if err := os.WriteFile(filepath.Join(dir, "helpers/.engine/bin/lib-forge-ci.sh"), lib, 0o700); err != nil {
+			t.Fatal(err)
 		}
 
 		script := `set -euo pipefail

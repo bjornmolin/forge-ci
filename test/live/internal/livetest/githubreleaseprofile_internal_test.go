@@ -13,6 +13,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -356,9 +357,7 @@ func TestGitSignatureGap(t *testing.T) {
 	program := filepath.Join(gpgKey.Home, "sign")
 	script := "#!/bin/sh\nexec gpg --homedir '" + gpgKey.Home + "' --batch --pinentry-mode loopback --passphrase '" + gpgKey.Passphrase + "' \"$@\"\n"
 
-	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, program, []byte(script))
 
 	gpg := []string{"-c", "gpg.format=openpgp", "-c", "gpg.program=" + program, "-c", "user.signingkey=" + gpgKey.Fingerprint, "-c", "commit.gpgsign=true", "-c", "tag.gpgsign=true"}
 

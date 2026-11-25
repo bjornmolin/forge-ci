@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -129,7 +130,7 @@ func TestGitHubMismatchedCheckpointStopsBeforeAuthority(t *testing.T) {
 			require.NotEmpty(t, mutation)
 			root := t.TempDir()
 			log := filepath.Join(root, "calls")
-			require.NoError(t, os.WriteFile(filepath.Join(root, "forge-ci"), []byte("#!/bin/bash\nprintf '%s\\n' \"$*\" >>\"$CALL_LOG\"\nif [[ $1 == release && $2 == validate-dist ]]; then exit 42; fi\n"), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(root, "forge-ci"), []byte("#!/bin/bash\nprintf '%s\\n' \"$*\" >>\"$CALL_LOG\"\nif [[ $1 == release && $2 == validate-dist ]]; then exit 42; fi\n"))
 			cmd := exec.CommandContext(t.Context(), "/bin/bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", checkpoint+"\n"+mutation)
 			cmd.Env = []string{"PATH=" + root + ":/usr/bin:/bin", "CALL_LOG=" + log, "ARTIFACT=owned-checkpoint", "DIGEST=sha256:" + strings.Repeat("b", 64)}
 			body, err := cmd.CombinedOutput()

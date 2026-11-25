@@ -18,6 +18,7 @@ import (
 
 	rootcli "github.com/diggsweden/forge-ci/internal/cli"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
@@ -504,7 +505,7 @@ func TestProvenanceRoot_EnvKeySigningHidesOtherSecretsFromCosign(t *testing.T) {
 	env := provenanceRootEnv(t, "forgejo")
 	checksumFile := provenanceManifestDist(t, env, fmt.Sprintf("%x", sha256.Sum256([]byte("archive"))))
 
-	require.NoError(t, os.WriteFile(env.Path("empty-path", "cosign"), []byte(envKeyCosign), 0o700))
+	mockbinary.WriteExecutable(t, env.Path("empty-path", "cosign"), []byte(envKeyCosign))
 
 	t.Setenv("PROVENANCE_KEY", "key-material")
 	t.Setenv("FORGEJO_TOKEN", "forge-job-token")

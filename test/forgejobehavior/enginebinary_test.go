@@ -25,6 +25,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 	"github.com/diggsweden/forge-ci/internal/testutil/isolatedenv"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -154,9 +155,7 @@ func TestEngineBuildPreservesResourceControlsNotAmbientBuildFlags(t *testing.T) 
 	compiler := filepath.Join(scratch, "go")
 
 	body := "#!/usr/bin/env bash\nset -eu\nif [ \"$1\" = env ]; then\n  printf '%s\\n' '" + pinnedToolchain(t, root) + "'\nelse\n  printf '%s|%s|%s|%s|%s\\n' \"${TMPDIR-}\" \"${GOMAXPROCS-}\" \"${GOFLAGS-}\" \"${GOPROXY-}\" \"${GOMEMLIMIT-}\"\n  printf '%s\\0' \"$@\" >\"$TMPDIR/argv\"\nfi\n"
-	if err := os.WriteFile(compiler, []byte(body), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, compiler, []byte(body))
 
 	command := exec.CommandContext(t.Context(), "bash", filepath.Join(root, binaryScript), "build", "amd64", filepath.Join(scratch, "binary"))
 	command.Env = append(os.Environ(), "GO="+compiler, "TMPDIR="+scratch, "GOMAXPROCS=2", "GOMEMLIMIT=3GiB", "GOFLAGS=-mod=mod", "GOPROXY=https://invalid.example")

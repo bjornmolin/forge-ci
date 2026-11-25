@@ -296,7 +296,7 @@ func TestBaseValidationUsesExplicitAuthForRegistryAndCosign(t *testing.T) {
 	// No real verifier or external registry: prove both adapters receive the
 	// selected credentials, then deliberately refuse signature verification.
 	script := fmt.Sprintf("#!/bin/sh\nset -eu\ncp \"$DOCKER_CONFIG/config.json\" %q\necho fixture-signature-refusal >&2\nexit 73\n", marker)
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "cosign"), []byte(script), 0o700))
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "cosign"), []byte(script))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	args := []string{"validate", "--expected-repository", repository, "--expected-source", "https://source.example/owner/app", "--expected-workflow", "base.yml", "--base-input-id", input, "--flavors-file", "flavors", "--cosign-public-key-path", "key.pub", "--cosign-public-key-sha256", fmt.Sprintf("%x", sha256.Sum256(key))}

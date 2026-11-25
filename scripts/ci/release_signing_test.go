@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -287,8 +288,8 @@ for target in linux_amd64 linux_arm64 darwin_arm64; do
   printf 'fixture\n' >"dist/forge-ci_1.2.3_${target}.tar.gz"
 done
 `
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "goreleaser"), []byte(packager), 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\n[ \"$1\" = version ]\n"), 0o700))
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "goreleaser"), []byte(packager))
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "go"), []byte("#!/bin/sh\n[ \"$1\" = version ]\n"))
 	releaseOwnerStub(t, bin)
 
 	for _, tag := range []string{"v1.2.3", "v9.9.9"} {

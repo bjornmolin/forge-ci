@@ -149,7 +149,7 @@ func TestImagePreparationOwnersApplyNativeLimits(t *testing.T) {
 					copyImageFixture(t, root, name)
 				}
 
-				writeExecutable(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), "#!/usr/bin/env bash\nprintf '%s\\0' \"$GOMAXPROCS\" \"$GOMEMLIMIT\" \"$GOFLAGS\" >\"$RECEIPT.compiler\"\n")
+				writeScript(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), "#!/usr/bin/env bash\nprintf '%s\\0' \"$GOMAXPROCS\" \"$GOMEMLIMIT\" \"$GOFLAGS\" >\"$RECEIPT.compiler\"\n")
 
 				for _, directory := range []string{"containers/runtime", "scripts/bootstrap", "templates"} {
 					if err := os.MkdirAll(filepath.Join(root, directory), 0o700); err != nil {
@@ -278,7 +278,7 @@ func TestImagePreparationOwnersTagTheImageByCommit(t *testing.T) {
 					}
 				}
 
-				writeExecutable(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), "#!/usr/bin/env bash\nexit 0\n")
+				writeScript(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), "#!/usr/bin/env bash\nexit 0\n")
 				writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)
 				writeExecutable(t, filepath.Join(bin, "jq"), "#!/usr/bin/env bash\nexit 0\n")
 				writeExecutable(t, filepath.Join(bin, "just"), "#!/usr/bin/env bash\necho lab.invalid/forgeci/image@sha256:1\n")
@@ -483,7 +483,7 @@ func TestImagePreparationPrepareLivePassesSettingsBeforeCompilation(t *testing.T
 
 	writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)
 	writeExecutable(t, filepath.Join(bin, "git"), "#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n")
-	writeExecutable(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), `#!/usr/bin/env bash
+	writeScript(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), `#!/usr/bin/env bash
 printf '%s\0' "$@" >"$RECEIPT.argv"
 printf '%s\0' "$FORGE_CI_IMAGE_BUILD_BUDGET" "$FORGE_CI_IMAGE_BUILD_CPUS" "$FORGE_CI_IMAGE_BUILD_MEMORY_MIB" "$FORGE_CI_IMAGE_BUILD_COMPILER_JOBS" "$GOMAXPROCS" "$GOMEMLIMIT" "$GOFLAGS" >"$RECEIPT.env"
 exit 17

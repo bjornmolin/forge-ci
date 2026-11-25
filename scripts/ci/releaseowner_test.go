@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	enginecli "github.com/diggsweden/forge-ci/internal/cli"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
@@ -47,7 +48,7 @@ if [ "$1 $2" = 'release sign' ]; then
 fi
 RELEASE_OWNER_HELPER=1 exec "$RELEASE_OWNER_BINARY" -test.run='^TestReleaseOwnerCLI$' -- "$@"
 `
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "forge-ci"), []byte(body), 0o700))
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte(body))
 }
 
 func releaseOwnerMetadata(t *testing.T, dir string) {

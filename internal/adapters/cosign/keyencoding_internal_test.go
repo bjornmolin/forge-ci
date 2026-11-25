@@ -8,13 +8,13 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/keymaterial"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 func TestEncodedPEMUsesOnlyTheExplicitlySelectedKeyEnvironment(t *testing.T) {
@@ -66,16 +66,14 @@ func TestCosignProcessReceivesDecodedKeyAndLeavesParsingWithCosign(t *testing.T)
 	key := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED COSIGN PRIVATE KEY", Bytes: []byte("synthetic encrypted bytes")})
 	tool := filepath.Join(t.TempDir(), "cosign")
 
-	if err := os.WriteFile(tool, []byte(`#!/bin/sh
+	mockbinary.WriteExecutable(t, tool, []byte(`#!/bin/sh
 case "$SELECTED" in
   '-----BEGIN '*) ;;
   *) exit 31 ;;
 esac
 test "$UNRELATED" = encoded-unrelated || exit 32
 test "$1" = public-key || exit 33
-`), 0o700); err != nil {
-		t.Fatal(err)
-	}
+`))
 
 	adapter := &Adapter{Bin: tool, Env: []string{"SELECTED=" + base64.StdEncoding.EncodeToString(key), "UNRELATED=encoded-unrelated"}}
 	if _, err := adapter.runCaptured(t.Context(), nil, "public-key", "--key", "env://SELECTED"); err != nil {

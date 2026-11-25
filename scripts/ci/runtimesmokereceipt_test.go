@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -27,7 +28,7 @@ func TestRuntimeSmokeReceiptDelegatesAndCleansUp(t *testing.T) {
 			ref := "registry.example/acme/runtime@sha256:" + strings.Repeat("b", 64)
 
 			tool := filepath.Join(root, "forge-ci")
-			require.NoError(t, os.WriteFile(tool, []byte(`#!/bin/sh
+			mockbinary.WriteExecutable(t, tool, []byte(`#!/bin/sh
 set -eu
 if [ "$1" = artifact ]; then
   test "$1 $2 $3 $4 $5" = 'artifact download --name runtime-smoke-full-amd64 --dir'
@@ -38,8 +39,7 @@ else
   printf '%s\n' "$@" >"$FORWARD_RECORD"
   exit "$VERIFY_STATUS"
 fi
-`), 0o600))
-			require.NoError(t, os.Chmod(tool, 0o700))
+`))
 			cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "verify-smoke", "full", "amd64", ref)
 			record := filepath.Join(root, "forwarded")
 			cmd.Env = append(os.Environ(), "PATH="+root+":"+os.Getenv("PATH"), "FORWARD_RECORD="+record, "VERIFY_STATUS="+strconv.Itoa(status), "SOURCE_SHA="+strings.Repeat("a", 40), "RUNNER_TEMP="+root)

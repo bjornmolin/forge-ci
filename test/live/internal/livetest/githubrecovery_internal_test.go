@@ -20,6 +20,7 @@ import (
 
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 func TestGitHubPrimitiveRecoveryRetry_ExactNativeIdentity(t *testing.T) {
@@ -251,7 +252,7 @@ func TestGitHubPrimitiveRecoveryFault_PostCommandOnly(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
 			marker := filepath.Join(root, "written")
-			require.NoError(t, os.WriteFile(filepath.Join(root, "forge-ci"), []byte("#!/bin/bash\n[[ $COMMAND_STATUS == 0 ]] || exit \"$COMMAND_STATUS\"\nmkdir state\nprintf 'observed-write\\n' >\"$MARKER\"\n"), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(root, "forge-ci"), []byte("#!/bin/bash\n[[ $COMMAND_STATUS == 0 ]] || exit \"$COMMAND_STATUS\"\nmkdir state\nprintf 'observed-write\\n' >\"$MARKER\"\n"))
 			cmd := exec.CommandContext(t.Context(), "/bin/bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", script)
 			cmd.Dir = root
 			cmd.Env = []string{"PATH=" + root + ":/usr/bin:/bin", "COMMAND_STATUS=" + tc.status, "MARKER=" + marker, "GITHUB_RUN_ID=77", "GITHUB_SHA=" + strings.Repeat("a", 40), "GITHUB_RUN_ATTEMPT=" + tc.attempt, "GITHUB_SERVER_URL=https://github.invalid", "GITHUB_REPOSITORY=example/consumer", "IMAGE_REPOSITORY=registry.invalid/example/consumer", "REGISTRY_USER=fixture"}

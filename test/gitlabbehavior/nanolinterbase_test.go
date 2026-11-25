@@ -16,6 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -51,9 +52,7 @@ func TestNanolinterFetchesTheMergeRequestTarget(t *testing.T) {
 
 	stub := "#!/bin/sh\nset -e\ngit rev-parse --verify --quiet refs/remotes/origin/main >/dev/null\n" +
 		"test \"$(git rev-list --count origin/main..HEAD)\" = 2\n"
-	if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte(stub), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte(stub))
 
 	output, err := runNanolinterScript(t, dir, workspace, "CI_MERGE_REQUEST_TARGET_BRANCH_NAME=main")
 	if err != nil {
@@ -81,9 +80,7 @@ func TestNanolinterTrustsTheCheckoutItDoesNotOwn(t *testing.T) {
 	stub := "#!/bin/sh\nset -e\n" +
 		"test \"$(git config --get-all safe.directory)\" = \"$(printf '%s\\n%s' /consumer/own \"$CI_PROJECT_DIR\")\"\n" +
 		"test \"$(git config --get core.consumer)\" = kept\n"
-	if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte(stub), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte(stub))
 
 	output, err := runNanolinterScript(t, dir, workspace, "GIT_CONFIG_COUNT=2",
 		"GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=/consumer/own",
@@ -107,9 +104,7 @@ test "$LANG" = C.UTF-8 && test "$LC_ALL" = C.UTF-8 || exit 97
 printf 'UTF-8 scanner environment verified\n'
 exit 3
 `
-	if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte(stub), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte(stub))
 
 	output, err := runNanolinterScript(t, dir, dir, "LANG=C", "LC_ALL=C")
 
@@ -132,9 +127,7 @@ func TestNanolinterBootstrapCAStaysInvocationScoped(t *testing.T) {
 	}
 
 	const scanner = "#!/bin/sh\n[ \"${CURL_CA_BUNDLE:-}\" = public-ca-canary ] || exit 97\nprintf 'public CA retained\\n'\n"
-	if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte(scanner), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte(scanner))
 
 	body, err := runNanolinterScript(t, dir, dir, "CI_SERVER_TLS_CA_FILE="+ca, "CURL_CA_BUNDLE=public-ca-canary")
 	if err != nil || !strings.Contains(body, "public CA retained") {
@@ -150,9 +143,7 @@ func TestNanolinterGivesTheEngineTheAdministratorSettings(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte("#!/bin/sh\nexit 0\n"))
 
 	for _, settings := range [][2]string{{"false", "true"}, {"true", "false"}} {
 		inputs := map[string]string{"enforce-lint": settings[0], "enforce-vulnerabilities": settings[1]}
@@ -177,9 +168,7 @@ func TestNanolinterLeavesOutDisabledChecksAndFailsOnALostSASTReport(t *testing.T
 	dir := t.TempDir()
 
 	const stub = "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$ENGINE_DIR/nanolinter-args\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte(stub), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte(stub))
 
 	if err := os.WriteFile(filepath.Join(dir, "out.sarif"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
@@ -220,9 +209,7 @@ func TestNanolinterPublishesAnMRReportWithoutChangingTheGate(t *testing.T) {
 			dir := t.TempDir()
 
 			const scanner = "#!/bin/sh\nprintf '\\n## Individual Linter Results\\n' > \"$CI_JOB_SUMMARY\" || exit 97\nexit \"$SCAN_STATUS\"\n"
-			if err := os.WriteFile(filepath.Join(dir, "nanolinter"), []byte(scanner), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, filepath.Join(dir, "nanolinter"), []byte(scanner))
 
 			path := filepath.Join(dir, "forge-ci-pr-check-results.md")
 			if err := os.WriteFile(path, []byte("not a report"), 0o600); err != nil {
@@ -280,9 +267,7 @@ func runNanolinterScriptWith(t *testing.T, dir, workspace string, inputs map[str
 		"[ \"$1\" = policy ] && [ \"$2\" = nanolinter ] || exit 98\nshift 2\n: > \"${0%/*}/admin-flags\"\n" +
 		"while :; do\n  case \"$1\" in\n    --enforce-*=*) printf '%s\\n' \"$1\" >> \"${0%/*}/admin-flags\"; shift ;;\n" +
 		"    --sarif-file) shift 2 ;;\n    --code-quality-file) printf '%s\\n' \"$2\" > \"${0%/*}/code-quality-file\"; shift 2 ;;\n    *) break ;;\n  esac\ndone\n[ \"$1\" = -- ] || exit 98\nshift\nexec \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "forge-ci"), []byte(policyDriver), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "forge-ci"), []byte(policyDriver))
 	// A separately pinned, inert local engine repository supplies bootstrap.
 	// It proves the component resolves its admin engine before the lint call;
 	// the transport assertions below still run against the real local git.

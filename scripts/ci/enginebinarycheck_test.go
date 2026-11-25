@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 func TestEngineBinaryCheckFailsWithoutBuildAndRecord(t *testing.T) {
@@ -31,7 +33,7 @@ func TestEngineBinaryCheckFailsWithoutBuildAndRecord(t *testing.T) {
 
 	// A toolchain of the pinned release whose builds all fail.
 	fakeGo := filepath.Join(root, "go")
-	canonicalWrite(t, fakeGo, "#!/bin/sh\n[ \"$1\" = env ] && { echo go1.0.0; exit 0; }\nexit 1\n", 0o700)
+	mockbinary.WriteExecutable(t, fakeGo, []byte("#!/bin/sh\n[ \"$1\" = env ] && { echo go1.0.0; exit 0; }\nexit 1\n"))
 
 	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(root, "scripts/ci/engine-binary.sh"), "check")
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + root, "TMPDIR=" + root, "GO=" + fakeGo}

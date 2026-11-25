@@ -17,8 +17,9 @@ var githubActionFakeTools string
 // TestMain writes that executable before any test runs. A child forked while
 // a file is open for writing inherits the descriptor until it execs, and
 // executing the file meanwhile fails with "text file busy"; parallel tests
-// fork, so no test may write what it or another then executes. A test picks
-// the fake's behaviour through its environment.
+// fork, so it is written here, before any of them; a test that writes an
+// executable itself uses mockbinary.WriteExecutable. A test picks the fake's
+// behaviour through its environment.
 func TestMain(m *testing.M) {
 	os.Exit(runWithFakeTools(m))
 }

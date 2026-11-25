@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -50,13 +51,13 @@ func TestLintDiagnosticAndApplicationGates(t *testing.T) {
 				}
 				write(filepath.Join(root, ".gitlab/generic-cli-kind"), kind+"\n")
 				write(filepath.Join(root, ".gitlab/generic-cli-source.json"), `{"lintPolicy":"informational","excludedChecks":[]}`)
-				write(filepath.Join(bin, "rustc"), "#!/bin/sh\nprintf 'rustc 1.99.1 (fixture)\\n'\n")
-				write(filepath.Join(bin, "go"), "#!/bin/sh\nif [ \"$1\" = env ]; then printf 'go1.27.4\\n'; else printf 'go %s\\n' \"$*\" >> \"$TEST_CALLS\"; fi\n")
-				write(filepath.Join(bin, "just"), "#!/bin/sh\nprintf 'just %s\\n' \"$*\" >> \"$TEST_CALLS\"\ncase \"$1:$FAIL_GROUP\" in _build-verify-binary:setup|_lint-release-platforms:setup|--fmt:--fmt|test:test) exit 23;; esac\nif [ \"$1\" = _build-verify-binary ] && [ \"$FAIL_GROUP\" = tools ]; then exit 23; fi\n")
+				mockbinary.WriteExecutable(t, filepath.Join(bin, "rustc"), []byte("#!/bin/sh\nprintf 'rustc 1.99.1 (fixture)\\n'\n"))
+				mockbinary.WriteExecutable(t, filepath.Join(bin, "go"), []byte("#!/bin/sh\nif [ \"$1\" = env ]; then printf 'go1.27.4\\n'; else printf 'go %s\\n' \"$*\" >> \"$TEST_CALLS\"; fi\n"))
+				mockbinary.WriteExecutable(t, filepath.Join(bin, "just"), []byte("#!/bin/sh\nprintf 'just %s\\n' \"$*\" >> \"$TEST_CALLS\"\ncase \"$1:$FAIL_GROUP\" in _build-verify-binary:setup|_lint-release-platforms:setup|--fmt:--fmt|test:test) exit 23;; esac\nif [ \"$1\" = _build-verify-binary ] && [ \"$FAIL_GROUP\" = tools ]; then exit 23; fi\n"))
 
 				nano := "#!/bin/sh\nprintf 'nano %s\\n' \"$*\" >> \"$TEST_CALLS\"\nif [ \"$1\" = check-tools ]; then if [ \"$FAIL_GROUP\" = tools ]; then exit 23; fi; exit 0; fi\nprintf 'SUMMARY: KICS 64 findings; other checks executed\\n'\nexit \"$LINT_EXIT\"\n"
-				write(filepath.Join(bin, "nanolinter"), nano)
-				write(filepath.Join(root, "target/release/nanolinter"), nano)
+				mockbinary.WriteExecutable(t, filepath.Join(bin, "nanolinter"), []byte(nano))
+				mockbinary.WriteExecutable(t, filepath.Join(root, "target/release/nanolinter"), []byte(nano))
 				calls := filepath.Join(root, "calls")
 				cmd := exec.CommandContext(t.Context(), "bash", adapter)
 				cmd.Dir = root
@@ -141,9 +142,7 @@ func TestGoAdapterDelegatesOriginalSourceChecks(t *testing.T) {
 	}
 
 	stub := "#!/bin/sh\nset -eu\nif [ \"$*\" = 'env GOVERSION' ]; then printf 'go1.27.4\\n'; exit 0; fi\nprintf '%s\\n' \"$*\" >\"$CHECK_CALLS\"\nexit 42\n"
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(stub), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "go"), []byte(stub))
 
 	calls := filepath.Join(root, "calls")
 	cmd := exec.CommandContext(t.Context(), "bash", adapter)

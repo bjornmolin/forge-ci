@@ -20,6 +20,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/retry"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
@@ -215,6 +216,14 @@ func preparedDir(t *testing.T) string {
 }
 
 func writeExecutable(t *testing.T, path, body string) {
+	t.Helper()
+
+	mockbinary.WriteExecutable(t, path, []byte(body))
+}
+
+// writeScript writes a script the code under test runs as `bash <file>`: it is
+// read, never executed itself, so it needs no fork protection.
+func writeScript(t *testing.T, path, body string) {
 	t.Helper()
 
 	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
@@ -959,7 +968,9 @@ func TestRunLiveTests_PrunesOnlyOldRunDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		writeExecutable(t, filepath.Join(dir, "live-run.log"), "kept\n")
+		if err := os.WriteFile(filepath.Join(dir, "live-run.log"), []byte("kept\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	stale := time.Now().Add(-40 * 24 * time.Hour)

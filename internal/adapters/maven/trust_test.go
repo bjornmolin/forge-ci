@@ -23,6 +23,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/secretenv"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
@@ -84,13 +85,14 @@ func TestJavaFallbackUsesChildPATH(t *testing.T) {
 		}
 
 		for name, body := range map[string]string{
-			"bin/java":             fmt.Sprintf("#!/bin/sh\nprintf '    java.home = %%s\\n' '%s' >&2\n", home),
-			"bin/keytool":          "#!/bin/sh\nexit 0\n",
-			"lib/security/cacerts": home,
+			"bin/java":    fmt.Sprintf("#!/bin/sh\nprintf '    java.home = %%s\\n' '%s' >&2\n", home),
+			"bin/keytool": "#!/bin/sh\nexit 0\n",
 		} {
-			if err := os.WriteFile(filepath.Join(home, name), []byte(body), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, filepath.Join(home, name), []byte(body))
+		}
+
+		if err := os.WriteFile(filepath.Join(home, "lib/security/cacerts"), []byte(home), 0o700); err != nil {
+			t.Fatal(err)
 		}
 	}
 
@@ -229,9 +231,7 @@ test -z "${RELEASE_GPG_PRIVATE_KEY-}"
 test -z "${DEPENDENCY_TOKEN-}"
 printf '    java.home = %%s\n' '%s' >&2
 `, runtime)
-	if err := os.WriteFile(java, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, java, []byte(script))
 
 	for _, name := range []string{"JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "MAVEN_OPTS", "RELEASE_GPG_PRIVATE_KEY", "DEPENDENCY_TOKEN"} {
 		t.Setenv(name, "synthetic-private-option")
@@ -263,9 +263,7 @@ func TestInvalidJavaHomeRefusesBeforeTrustWorkspace(t *testing.T) {
 	t.Setenv("TMPDIR", work)
 
 	for _, report := range []string{"no home", "java.home = relative", "java.home = /one\njava.home = /two", "java.home = /one/../two", "java.home = /"} {
-		if err := os.WriteFile(java, []byte("#!/bin/sh\nprintf '%s\\n' '"+report+"' >&2\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mockbinary.WriteExecutable(t, java, []byte("#!/bin/sh\nprintf '%s\\n' '"+report+"' >&2\n"))
 
 		adapter := &Adapter{Env: []string{"PATH=" + root, "SSL_CERT_FILE=" + ca}}
 		_, cleanup, err := adapter.trustedEnvironment(t.Context(), "")
@@ -286,9 +284,7 @@ func TestMavenJavaDiscoveryCancellationAndOutputBounds(t *testing.T) {
 	root := t.TempDir()
 
 	java := filepath.Join(root, "java")
-	if err := os.WriteFile(java, []byte("#!/bin/sh\nwhile :; do :; done\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, java, []byte("#!/bin/sh\nwhile :; do :; done\n"))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
@@ -298,9 +294,7 @@ func TestMavenJavaDiscoveryCancellationAndOutputBounds(t *testing.T) {
 	}
 
 	script := "#!/bin/sh\nprintf '%s' '" + strings.Repeat("x", 64*1024+1) + "' >&2\n"
-	if err := os.WriteFile(java, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, java, []byte(script))
 
 	if _, err := mavenJavaHome(t.Context(), "", root, ""); err == nil || !strings.Contains(err.Error(), "bounds") {
 		t.Fatalf("oversized runtime settings = %v", err)
@@ -352,9 +346,7 @@ func TestMavenJavaDiscoveryFailureRetainsRedactedCause(t *testing.T) {
 printf 'runtime wrapper: MISE_DATA_DIR is required; synthetic-private-token\n' >&2
 exit 1
 `
-	if err := os.WriteFile(java, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, java, []byte(script))
 
 	_, err := mavenJavaHome(t.Context(), "", root, "", "MISE_DATA_DIR=/fixture/runtime", "GITHUB_TOKEN=synthetic-private-token")
 	if err == nil || !strings.Contains(err.Error(), "runtime wrapper: MISE_DATA_DIR is required") || strings.Contains(err.Error(), "synthetic-private-token") {
@@ -398,9 +390,7 @@ test "$XDG_CONFIG_HOME" = '%s'
 /usr/bin/env > '%s'
 printf 'java.home = %%s\n' '%s' >&2
 `, root, working, root, root, root, capture, runtime)
-	if err := os.WriteFile(java, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, java, []byte(script))
 
 	names := secretenv.Names("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "MAVEN_OPTS", "MAVEN_ARGS")
 	environment := make([]string, 0, len(names)+6)
@@ -440,9 +430,7 @@ func TestMavenInterruptedDiscoveryRetainsRedactedCause(t *testing.T) {
 			java := filepath.Join(root, "java")
 
 			script := "#!/bin/sh\nprintf 'runtime selector unavailable; synthetic-private-token; synthetic-jvm-option\\n' >&2\nexec /bin/sleep 30\n"
-			if err := os.WriteFile(java, []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, java, []byte(script))
 
 			ca := filepath.Join(root, "ca.pem")
 			if err := os.WriteFile(ca, publicCATestPEM(t), 0o600); err != nil {

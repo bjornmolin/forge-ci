@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -75,7 +76,7 @@ func TestRuntimePlanDelegatesArgumentsAndExitStatus(t *testing.T) {
 
 				bin := t.TempDir()
 				record := filepath.Join(t.TempDir(), "arguments")
-				require.NoError(t, os.WriteFile(filepath.Join(bin, "forge-ci"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$ARGUMENT_RECORD\"\nexit \"$CLI_STATUS\"\n"), 0o700))
+				mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$ARGUMENT_RECORD\"\nexit \"$CLI_STATUS\"\n"))
 
 				cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(root, "scripts/ci/runtime-images.sh"), mode)
 				cmd.Dir = root
@@ -123,7 +124,7 @@ printf '%s\n' "$@" >"$ARGUMENT_RECORD"
 exit 78
 `,
 			} {
-				require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(body), 0o700))
+				mockbinary.WriteExecutable(t, filepath.Join(root, name), []byte(body))
 			}
 
 			record, effect := filepath.Join(root, "arguments"), filepath.Join(root, "unexpected-effect")
@@ -157,8 +158,8 @@ func TestRuntimeBuildRetainsVerifiedEngineForMetadataUpload(t *testing.T) {
 
 			original := filepath.Join(tools, "forge-ci")
 			record := filepath.Join(root, "upload")
-			require.NoError(t, os.WriteFile(filepath.Join(tools, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$SOURCE_SHA\"\n"), 0o700))
-			require.NoError(t, os.WriteFile(original, []byte(`#!/bin/sh
+			mockbinary.WriteExecutable(t, filepath.Join(tools, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$SOURCE_SHA\"\n"))
+			mockbinary.WriteExecutable(t, original, []byte(`#!/bin/sh
 set -eu
 case "$1 $2 $3" in
   'container runtime-images plan')
@@ -172,7 +173,7 @@ case "$1 $2 $3" in
     printf '%s\n' "$0" "$@" >"$UPLOAD_RECORD" ;;
   *) exit 99 ;;
 esac
-`), 0o700))
+`))
 
 			builder, status := mode, "0"
 			if mode == "kaniko-failure" {
@@ -222,10 +223,10 @@ func TestRuntimeStageCLIVerifiesBeforeStaging(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "runtime-cli"), 0o750))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "tools"), 0o750))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "tools/forge-ci"), []byte(`#!/bin/sh
+	mockbinary.WriteExecutable(t, filepath.Join(root, "tools/forge-ci"), []byte(`#!/bin/sh
 test "$*" = 'container runtime-images verify-cli --arch amd64 --file runtime-cli/forge-ci-amd64' || exit 99
 exit "$CLI_STATUS"
-`), 0o700))
+`))
 
 	content := []byte("recorded engine bytes")
 	artifact := filepath.Join(root, "runtime-cli/forge-ci-amd64")
@@ -271,8 +272,7 @@ func TestRuntimeSigningRequiresTheExactSuccessfulSmokeReceipt(t *testing.T) {
 		"git":      "#!/bin/sh\nprintf '%s\\n' \"$SOURCE_SHA\"\n",
 	} {
 		path := filepath.Join(root, "tools", name)
-		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
-		require.NoError(t, os.Chmod(path, 0o700))
+		mockbinary.WriteExecutable(t, path, []byte(body))
 	}
 
 	ref := repo + "@sha256:" + strings.Repeat("b", 64)
@@ -338,8 +338,7 @@ esac
 `,
 	} {
 		path := filepath.Join(root, "tools", name)
-		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
-		require.NoError(t, os.Chmod(path, 0o700))
+		mockbinary.WriteExecutable(t, path, []byte(body))
 	}
 
 	plan := fmt.Sprintf(`{"repository":%q,"tag":"staging","archs":["amd64","arm64"],"candidates":[{"arch":"amd64","ref":%q},{"arch":"arm64","ref":%q}]}`, repo, refs["amd64"], refs["arm64"])
@@ -373,7 +372,7 @@ func TestRuntimeBakedCLIDelegatesToGoVerification(t *testing.T) {
 			t.Parallel()
 
 			root := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(root, "forge-ci"), []byte(runtimeExtractDouble), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(root, "forge-ci"), []byte(runtimeExtractDouble))
 
 			cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "verify-cli", "amd64", "registry.example/acme/runtime@sha256:"+strings.Repeat("b", 64))
 			cmd.Dir = root

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 func TestLocalLendingRefusesUnacceptedForeignAndUnknownCasesBeforeEffects(t *testing.T) {
@@ -63,9 +64,7 @@ case "$1" in
   *) exit 2 ;;
 esac
 `, recorded, id, id, id)
-			if err := os.WriteFile(tool, []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, tool, []byte(script))
 
 			worker := lendingWorker{target: Target{Host: host}, name: "owned-worker", podman: tool}
 			worker.start(t, t.Context())
@@ -89,7 +88,7 @@ func TestLendingProcessKeepsCredentialsOnStdinAndDropsAmbientAuthority(t *testin
 	tool := filepath.Join(t.TempDir(), "inert-podman")
 	// This collaborator has no engine/network capability. Its output proves the
 	// concrete process boundary, not a reconstruction of the caller's arguments.
-	if err := os.WriteFile(tool, []byte(`#!/bin/sh
+	mockbinary.WriteExecutable(t, tool, []byte(`#!/bin/sh
 test "$1" = --remote=false || exit 1
 test "$#" = 2 || exit 2
 test "$2" = inert-operation || exit 3
@@ -98,18 +97,14 @@ test -z "${CONTAINER_HOST:-}" || exit 5
 IFS= read -r input
 test "$input" = credential-canary || exit 6
 printf 'stdin-only'
-`), 0o700); err != nil {
-		t.Fatal(err)
-	}
+`))
 
 	got, err := lendingPodman(t.Context(), tool, []byte("credential-canary\n"), "inert-operation")
 	if err != nil || got != "stdin-only" {
 		t.Fatalf("got %q, %v", got, err)
 	}
 
-	if writeErr := os.WriteFile(tool, []byte("#!/bin/sh\nprintf 'credential-canary' >&2\nexit 1\n"), 0o700); writeErr != nil {
-		t.Fatal(writeErr)
-	}
+	mockbinary.WriteExecutable(t, tool, []byte("#!/bin/sh\nprintf 'credential-canary' >&2\nexit 1\n"))
 
 	got, err = lendingPodman(t.Context(), tool, nil, "inert-operation")
 	if err == nil || got != "" || strings.Contains(err.Error(), "canary") {

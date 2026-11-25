@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 	"gopkg.in/yaml.v3"
 )
@@ -54,9 +55,7 @@ case "$*" in
 esac
 if [[ ${FAIL_INSTALL:-0} == 1 && $1 == install ]]; then exit 42; fi
 `
-	if err := os.WriteFile(filepath.Join(dir, "mise"), []byte(fake), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "mise"), []byte(fake))
 
 	for _, version := range []string{"1.58.0", "1.59.0"} {
 		t.Run(version, func(t *testing.T) {

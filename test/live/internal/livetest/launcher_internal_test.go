@@ -19,6 +19,7 @@ import (
 	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
@@ -218,9 +219,14 @@ func newLauncherFixture(t *testing.T, root string) (string, string) {
 	script := write("repo/scripts/ci/run-live-tests.sh", string(reporoot.ReadFile(t, "scripts/ci/run-live-tests.sh")))
 	write("repo/justfile", string(reporoot.ReadFile(t, "justfile")))
 	write("repo/scripts/ci/engine-binary.sh", "#!/bin/sh\nprintf '#!/bin/sh\\nexit 0\\n' > \"$3\"\n")
-	write("tools/go", inertLiveGo)
 
-	write("tools/git", "#!/bin/sh\nexit 0\n")
+	tools := filepath.Join(root, "tools")
+	if err := os.MkdirAll(tools, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	mockbinary.WriteExecutable(t, filepath.Join(tools, "go"), []byte(inertLiveGo))
+	mockbinary.WriteExecutable(t, filepath.Join(tools, "git"), []byte("#!/bin/sh\nexit 0\n"))
 
 	packageDir := filepath.Join(root, "repo/test/live/internal/livetest")
 	if err := os.MkdirAll(packageDir, 0o700); err != nil {

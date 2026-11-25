@@ -21,6 +21,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 func runSourcedScript(t *testing.T, script, body string, env map[string]string) (string, string, error) {
@@ -49,9 +50,7 @@ func runSourcedScript(t *testing.T, script, body string, env map[string]string) 
 		t.Fatal(err)
 	}
 
-	if writeErr := os.WriteFile(filepath.Join(tools, "curl"), []byte("#!/usr/bin/env bash\nprintf 'unexpected download attempt\\n' >&2\nexit 97\n"), 0o700); writeErr != nil {
-		t.Fatal(writeErr)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(tools, "curl"), []byte("#!/usr/bin/env bash\nprintf 'unexpected download attempt\\n' >&2\nexit 97\n"))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -312,9 +311,7 @@ func checkPinnedInstaller(t *testing.T, tc pinnedInstallerCase, mode installerMo
 
 	if tc.tool == "cosign" || tc.tool == "syft" {
 		ambient := "#!/usr/bin/env bash\nprintf called > \"$AMBIENT_MARKER\"\nprintf 'GitVersion: v3.1.4\\n'\n"
-		if writeErr := os.WriteFile(filepath.Join(binDir, tc.tool), []byte(ambient), 0o700); writeErr != nil {
-			t.Fatal(writeErr)
-		}
+		mockbinary.WriteExecutable(t, filepath.Join(binDir, tc.tool), []byte(ambient))
 	}
 
 	command := `uname() { case "$1" in -s) printf ` + tc.os + ` ;; -m) printf ` + tc.arch + ` ;; esac; }; install_` + strings.ReplaceAll(tc.tool, "-", "_")
@@ -567,9 +564,7 @@ if [[ -n "${FAKE_CURL_FAIL_AFTER_PARTIAL:-}" ]]; then
 fi
 cp "$src" "$dest"
 `
-	if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, filepath.Join(dir, "curl"), []byte(body))
 }
 
 // TestInstallerResolvers_EveryPlatformAndAliasHasAPinnedAsset resolves every
@@ -733,9 +728,7 @@ func TestPinnedInstallers_ReuseOnlyThePinnedVersion(t *testing.T) {
 				bin := t.TempDir()
 				fixture := "#!/bin/sh\nprintf '%s\\n' '" + reported + "'\n"
 
-				if err := os.WriteFile(filepath.Join(bin, tc.tool), []byte(fixture), 0o700); err != nil {
-					t.Fatal(err)
-				}
+				mockbinary.WriteExecutable(t, filepath.Join(bin, tc.tool), []byte(fixture))
 
 				stdout, stderr, err := runSourcedScript(t, "install-"+tc.tool+".sh", "install_"+strings.ReplaceAll(tc.tool, "-", "_"),
 					map[string]string{"PATH": bin})

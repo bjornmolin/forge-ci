@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
@@ -126,9 +127,7 @@ func TestGenericCLIOriginalTreeGate(t *testing.T) {
 
 			for _, name := range []string{"just", "go", "nanolinter"} {
 				body := "#!/bin/sh\nset -eu\ntest -f .forgejo/workflows/prepare-release.yml\nprintf '%s %s\\n' \"${0##*/}\" \"$*\" >>\"$CHECK_CALLS\"\n"
-				if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o700); err != nil {
-					t.Fatal(err)
-				}
+				mockbinary.WriteExecutable(t, filepath.Join(bin, name), []byte(body))
 			}
 
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))

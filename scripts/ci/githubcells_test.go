@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -74,9 +75,7 @@ func runGitHubCells(t *testing.T, args []string, env ...string) (string, int, []
 	}
 
 	for name, body := range map[string]string{"go": fakeCellsGo, "just": fakeCellsJust} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mockbinary.WriteExecutable(t, filepath.Join(dir, name), []byte(body))
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), liveCommandBound)

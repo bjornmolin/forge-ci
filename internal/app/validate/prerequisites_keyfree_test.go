@@ -17,6 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeprovider"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +36,7 @@ func TestPrerequisitesGPGPublicAuthorizationRefusesWithoutPrivateProcesses(t *te
 			t.Setenv("GPG_PASSPHRASE", "must-not-be-resolved")
 
 			for _, name := range []string{"gpg", "gpgconf", "git"} {
-				require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nprintf process >> private-processes\nexit 97\n"), 0o700))
+				mockbinary.WriteExecutable(t, filepath.Join(bin, name), []byte("#!/bin/sh\nprintf process >> private-processes\nexit 97\n"))
 			}
 
 			var (

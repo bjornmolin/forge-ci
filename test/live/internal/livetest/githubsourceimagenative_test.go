@@ -36,6 +36,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/stretchr/testify/require"
+
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 func TestSourceImageNativePhaseEffects(t *testing.T) {
@@ -313,7 +315,7 @@ func TestSourceImageNativeChild(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(contextPath, contextBytes, 0o600))
 	tools := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(tools, "just"), []byte("#!/bin/sh\nprintf invoked > \"$FORGE_CI_SOURCE_IMAGE_INERT_OUTPUT/consumer-called\"\nexit 77\n"), 0o700))
+	mockbinary.WriteExecutable(t, filepath.Join(tools, "just"), []byte("#!/bin/sh\nprintf invoked > \"$FORGE_CI_SOURCE_IMAGE_INERT_OUTPUT/consumer-called\"\nexit 77\n"))
 	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	for key, value := range map[string]string{GitHubContextEnv: contextPath, "FORGE_CI_LIVE_GITHUB_ORG_ID": "42", "FORGE_CI_LIVE_GITHUB_ORG_LOGIN": "example-org", "FORGE_CI_LIVE_ENGINE_REPOSITORY": "scratch-engine", "FORGE_CI_LIVE_ENGINE_REPOSITORY_ID": "24", "FORGE_CI_LIVE_IMAGE_ARCHIVE": archive, "FORGE_CI_LIVE_IMAGE_SOURCE": source, "FORGE_CI_LIVE_IMAGE_CONFIG": configHash.Hex, "FORGE_CI_LIVE_IMAGE_FLAVOR": flavor, "FORGE_CI_LIVE_IMAGE_PHASE": "resume", "FORGE_CI_LIVE_IMAGE_RETENTION_ACK": "retain-exact-package-until-public-confirmation", "FORGE_CI_LIVE_IMAGE_RESUME_RECEIPT": original, "FORGE_CI_LIVE_IMAGE_ACK_PACKAGE_ID": "77", "FORGE_CI_LIVE_IMAGE_BATCH_RETAIN_ACK": "retain-exact-restored-package-until-batch-end", "FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR": out} {

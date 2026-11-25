@@ -14,6 +14,7 @@ import (
 
 	rootcli "github.com/diggsweden/forge-ci/internal/cli"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -106,7 +107,7 @@ fi
 printf 'fixture bundle\n' >"$4"
 `
 			signer = strings.ReplaceAll(signer, "FIRST_FAILURE", tc.firstFailure)
-			require.NoError(t, os.WriteFile(env.Path("empty-path", "cosign"), []byte(signer), 0o700))
+			mockbinary.WriteExecutable(t, env.Path("empty-path", "cosign"), []byte(signer))
 
 			args := make([]string, 1, 1+len(sign.Args))
 			args[0] = "forge-ci"

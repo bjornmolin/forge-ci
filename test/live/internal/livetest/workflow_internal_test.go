@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 	"github.com/stretchr/testify/require"
 )
@@ -116,7 +117,7 @@ func TestProbePrelude_ChecksBytesBeforeExecutingFixture(t *testing.T) {
 			require.NoError(t, os.WriteFile(fixture, []byte(binary), 0o600))
 			// The only fetch command is an owned copy stub. CA output is also
 			// redirected into this fixture tree; no shared /tmp or host trust is changed.
-			require.NoError(t, os.WriteFile(filepath.Join(tools, "curl"), []byte("#!/bin/sh\n[ \"$1\" = -fsSL ] && [ \"$2\" = -o ] && [ \"$3\" = forge-ci ] && [ \"$4\" = https://fixture.invalid/forge-ci ] || exit 90\ncp \"$FIXTURE_BINARY\" forge-ci\n"), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(tools, "curl"), []byte("#!/bin/sh\n[ \"$1\" = -fsSL ] && [ \"$2\" = -o ] && [ \"$3\" = forge-ci ] && [ \"$4\" = https://fixture.invalid/forge-ci ] || exit 90\ncp \"$FIXTURE_BINARY\" forge-ci\n"))
 			caFile := filepath.Join(root, "source-ca.crt")
 			require.NoError(t, os.WriteFile(caFile, independentCAPEM(t), 0o600))
 			target := Target{CAFile: caFile, accepted: true}

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -171,8 +172,8 @@ func TestPreflightCLIPrepareLiveWithoutResourceWords(t *testing.T) {
 			}
 			// The Go executable is only transport to the real CLI entry point above;
 			// no settings, numeric policy or refusal is synthesized by this shim.
-			write(filepath.Join(bin, "go"), "#!/usr/bin/env bash\n[[ $1 == run && $2 == ./test/live/internal/livetest/preflight ]] || exit 99\nshift 2\nexec \"$PREFLIGHT_TEST_BINARY\" '-test.run=^TestPreflightCLIProcess$' -- \"$@\"\n")
-			write(filepath.Join(bin, "git"), "#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n")
+			mockbinary.WriteExecutable(t, filepath.Join(bin, "go"), []byte("#!/usr/bin/env bash\n[[ $1 == run && $2 == ./test/live/internal/livetest/preflight ]] || exit 99\nshift 2\nexec \"$PREFLIGHT_TEST_BINARY\" '-test.run=^TestPreflightCLIProcess$' -- \"$@\"\n"))
+			mockbinary.WriteExecutable(t, filepath.Join(bin, "git"), []byte("#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n"))
 			write(filepath.Join(root, "scripts/ci/engine-binary.sh"), `#!/usr/bin/env bash
 printf '%s\0' "$@" >"$RECEIPT.argv"
 printf '%s\0' "${FORGE_CI_IMAGE_BUILD_BUDGET-unset}" "${FORGE_CI_IMAGE_BUILD_CPUS-unset}" "${FORGE_CI_IMAGE_BUILD_MEMORY_MIB-unset}" "${FORGE_CI_IMAGE_BUILD_COMPILER_JOBS-unset}" "${GOMAXPROCS-unset}" "${GOMEMLIMIT-unset}" >"$RECEIPT.env"

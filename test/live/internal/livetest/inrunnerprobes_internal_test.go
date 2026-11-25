@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 	"gopkg.in/yaml.v3"
 )
@@ -421,9 +422,7 @@ while :; do sleep 1; done
 func writeProbeExecutable(t *testing.T, path, body string) {
 	t.Helper()
 
-	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	mockbinary.WriteExecutable(t, path, []byte(body))
 }
 
 func withoutProbeCredentials(environment []string) []string {

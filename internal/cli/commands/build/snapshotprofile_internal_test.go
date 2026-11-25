@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +28,7 @@ func TestSnapshotMavenProfileAppliesToEveryPhaseAsOneArgument(t *testing.T) {
 			require.NoError(t, err)
 			// The fixture only dispatches to the Go argv recorder below; it performs
 			// no Maven operations or workflow decisions.
-			require.NoError(t, os.WriteFile(filepath.Join(bin, "mvn"), []byte("#!/bin/sh\nexec \""+executable+"\" -test.run=TestSnapshotMavenArgvHelper -- \"$@\"\n"), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(bin, "mvn"), []byte("#!/bin/sh\nexec \""+executable+"\" -test.run=TestSnapshotMavenArgvHelper -- \"$@\"\n"))
 			env.Setenv("PATH", bin+":/usr/bin:/bin")
 			env.Setenv("FORGE_CI_MAVEN_HELPER", "1")
 			env.Setenv("FORGE_CI_MAVEN_LOG", env.Path("maven-argv.jsonl"))

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -162,9 +163,7 @@ func TestForgejoBlackboxFetchRejectsUnreviewedCoordinates(t *testing.T) {
 			dir := t.TempDir()
 
 			record := filepath.Join(dir, "git.log")
-			if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$GIT_RECORD\"\n"), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$GIT_RECORD\"\n"))
 
 			cmd := exec.CommandContext(t.Context(), "bash", "-c", fetch.Run)
 			cmd.Env = []string{

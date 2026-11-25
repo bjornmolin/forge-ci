@@ -13,6 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/testutil/ghaenv"
 	"github.com/diggsweden/forge-ci/internal/testutil/glabenv"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 // On a pull or merge request, and only then, the gate adds --baseline-ref
@@ -55,9 +56,7 @@ func TestNanolinterJudgesAPullRequestAgainstItsTargetBranch(t *testing.T) {
 
 			script := "#!/bin/sh\necho \"$*\" > '" + log + "'\n" +
 				`echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[]}]}'` + "\n"
-			if err := os.WriteFile(tool, []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+			mockbinary.WriteExecutable(t, tool, []byte(script))
 
 			command := nanolinterCmd()
 			command.Writer, command.ErrWriter = io.Discard, io.Discard

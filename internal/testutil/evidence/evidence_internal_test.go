@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 // The refusal to read an unrecognised profile as the default is the part of
@@ -185,7 +187,7 @@ func tallySnapshot() map[string]int {
 func TestRequireWorkingTool_ReturnsThePathOfAToolThatRuns(t *testing.T) {
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "evidence-fixture-working-tool")
-	require.NoError(t, os.WriteFile(tool, []byte("#!/bin/sh\nexit 0\n"), 0o700))
+	mockbinary.WriteExecutable(t, tool, []byte("#!/bin/sh\nexit 0\n"))
 	t.Setenv("PATH", dir)
 
 	before := tallySnapshot()
@@ -199,7 +201,7 @@ func TestRequireWorkingTool_ReturnsThePathOfAToolThatRuns(t *testing.T) {
 func TestRequireWorkingTool_SkipsAndTalliesWhenTheToolIsPresentButBroken(t *testing.T) {
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "evidence-fixture-broken-tool")
-	require.NoError(t, os.WriteFile(tool, []byte("#!/bin/sh\necho 'no default is configured' >&2\nexit 1\n"), 0o700))
+	mockbinary.WriteExecutable(t, tool, []byte("#!/bin/sh\necho 'no default is configured' >&2\nexit 1\n"))
 	t.Setenv("PATH", dir)
 	useProfile(t, "")
 

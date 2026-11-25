@@ -16,6 +16,7 @@ import (
 	"github.com/goccy/go-yaml/ast"
 	"github.com/stretchr/testify/require"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -193,7 +194,7 @@ func TestRuntimePublicationPromotionDelegatesCoordinatesAndStatus(t *testing.T) 
 
 			root := t.TempDir()
 			record := filepath.Join(root, "arguments")
-			require.NoError(t, os.WriteFile(filepath.Join(root, "forge-ci"), []byte("#!/bin/sh\nprintf '%s\\0' \"$@\" >\"$CLI_ARGS\"\nexit \"$CLI_STATUS\"\n"), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(root, "forge-ci"), []byte("#!/bin/sh\nprintf '%s\\0' \"$@\" >\"$CLI_ARGS\"\nexit \"$CLI_STATUS\"\n"))
 
 			cmd := exec.CommandContext(t.Context(), testBash(t), "-c", literal.Value.Value)
 			cmd.Dir = root
@@ -296,8 +297,7 @@ test "${lender_token+x}" != x
 test "$(cat)" = fixture-token
 printf '%s\n' "$*" >> "$CALL_LOG"
 `
-			require.NoError(t, os.WriteFile(tool, []byte(body), 0o600))
-			require.NoError(t, os.Chmod(tool, 0o700))
+			mockbinary.WriteExecutable(t, tool, []byte(body))
 			cmd := exec.CommandContext(t.Context(), testBash(t), "-c", script)
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(), "PATH="+root+":"+os.Getenv("PATH"), "CALL_LOG="+log, "CI_RUNNER_LENDER_TOKEN=fixture-token", "lender_token=previous-export", "SMOKE_MATRIX_JSON="+tc.matrix)
