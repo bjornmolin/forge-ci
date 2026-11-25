@@ -22,6 +22,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeprovider"
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
 // TestGuardCLIProcess is the forge-ci child of a workflow step under test: it
@@ -60,7 +61,7 @@ func TestLateRequestSignatureAgreesWithPrerequisiteGate(t *testing.T) {
 	require.NoError(t, err)
 
 	bin := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "forge-ci"), []byte("#!/bin/bash\nexport FORGE_CI_GUARD_CLI_CHILD=1\nexec "+strconv.Quote(executable)+" -test.run='^TestGuardCLIProcess$' -- \"$@\"\n"), 0o700))
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte("#!/bin/bash\nexport FORGE_CI_GUARD_CLI_CHILD=1\nexec "+strconv.Quote(executable)+" -test.run='^TestGuardCLIProcess$' -- \"$@\"\n"))
 
 	step := lateAuthorizationStep(t)
 

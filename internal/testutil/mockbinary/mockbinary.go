@@ -137,16 +137,7 @@ else
 fi
 `, name, name, shellQuote(m.recPath), script)
 
-	// Held against fork: a child forked by a parallel test while the stub is
-	// open for writing inherits that descriptor until it execs, and running
-	// the stub meanwhile fails with ETXTBSY ("text file busy").
-	syscall.ForkLock.RLock()
-
-	err := os.WriteFile(path, []byte(stub), 0o755) //nolint:gosec // test infra; stub must be exec'able.
-
-	syscall.ForkLock.RUnlock()
-
-	if err != nil {
+	if err := writeExecutable(path, []byte(stub)); err != nil {
 		m.t.Fatalf("mockbinary: write %q: %v", path, err)
 	}
 }
@@ -306,6 +297,27 @@ func (m *Mock) decodeRecord(fields []string, pos int) (Invocation, int) {
 		Stdin: fields[pos+headerFields+argc],
 		Cwd:   cwd,
 	}, pos + headerFields + argc + 1
+}
+
+// WriteExecutable writes an executable that a parallel test may run, as Add
+// does for its stubs.
+func WriteExecutable(tb testing.TB, path string, body []byte) {
+	tb.Helper()
+
+	if err := writeExecutable(path, body); err != nil {
+		tb.Fatalf("mockbinary: write %q: %v", path, err)
+	}
+}
+
+// writeExecutable holds ForkLock against fork: a child forked by a parallel
+// test while the file is open for writing inherits that descriptor until it
+// execs, and running the file meanwhile fails with ETXTBSY ("text file
+// busy").
+func writeExecutable(path string, body []byte) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
+	return os.WriteFile(path, body, 0o755) //nolint:gosec // test infra; the file must be exec'able.
 }
 
 // shellQuote single-quotes s for bash, so a temp path holding "$" or a quote

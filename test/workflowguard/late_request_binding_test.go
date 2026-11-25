@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -31,6 +32,12 @@ type lateStep struct {
 // operations; neither Git nor a key/provider process is invoked by these tests.
 func TestRequiredWorkflowRequestSourceFailsBeforeAnyDownstreamEffect(t *testing.T) {
 	t.Parallel()
+
+	// The stubs are shared, read-only, by every subtest.
+	bin := t.TempDir()
+	for _, command := range []string{"git", "forge-ci", "fetch", "checkout", "request-validator", "final-validator", "key-setup", "sign", "publish"} {
+		mockbinary.WriteExecutable(t, filepath.Join(bin, command), []byte("#!/bin/bash\nprintf '%s\\n' \"${0##*/}\" >>\"$EFFECTS\"\n"))
+	}
 
 	for file, jobs := range map[string][]string{
 		"release-create-github.yml": {"sign-release-gpg", "sign-release", "create-release"},
@@ -65,15 +72,11 @@ func TestRequiredWorkflowRequestSourceFailsBeforeAnyDownstreamEffect(t *testing.
 					dir := t.TempDir()
 					effects := filepath.Join(dir, "effects")
 
-					for _, command := range []string{"git", "forge-ci", "fetch", "checkout", "request-validator", "final-validator", "key-setup", "sign", "publish"} {
-						require.NoError(t, os.WriteFile(filepath.Join(dir, command), []byte("#!/bin/bash\nprintf '%s\\n' \"${0##*/}\" >>\"$EFFECTS\"\n"), 0o700))
-					}
-
 					script := gate.Run + "\nfetch\ncheckout\nrequest-validator\nfinal-validator\nkey-setup\nsign\npublish\n"
 					cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-u", "-o", "pipefail", "-c", script)
 					cmd.Dir = dir
 					// Available fallback values must not substitute for absent Q.
-					cmd.Env = append(os.Environ(), "PATH="+dir, "RELEASE_REQUEST_SHA="+source, "EFFECTS="+effects,
+					cmd.Env = append(os.Environ(), "PATH="+bin, "RELEASE_REQUEST_SHA="+source, "EFFECTS="+effects,
 						"GITHUB_SHA="+strings.Repeat("c", 40), "RELEASE_SHA="+strings.Repeat("d", 40), "ASSEMBLY_REQUEST_SHA="+strings.Repeat("e", 40))
 
 					body, err := cmd.CombinedOutput()
@@ -234,7 +237,7 @@ case "$*" in
   *) exit 99 ;;
 esac
 `
-				require.NoError(t, os.WriteFile(filepath.Join(dir, "forge-ci"), []byte(port), 0o700))
+				mockbinary.WriteExecutable(t, filepath.Join(dir, "forge-ci"), []byte(port))
 				// Only a fully successful check reaches these inert effect counters.
 				cmd := exec.CommandContext(t.Context(), "bash", "-c", script+"\nprintf 'key-setup sign publish\\n' >\"$EFFECTS\"\n")
 

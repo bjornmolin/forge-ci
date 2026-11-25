@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -114,7 +115,7 @@ func TestPrerequisitesGPGRequestRefusalHasNoPrivateEffects(t *testing.T) {
 
 			require.NoError(t, os.WriteFile(privateFile, []byte("inert, not a key\n"), 0o600))
 			require.NoError(t, os.WriteFile(passphraseFile, []byte("inert, not a passphrase\n"), 0o600))
-			require.NoError(t, os.WriteFile(filepath.Join(bin, "forge-ci"), []byte(keyfreePrerequisiteCLI), 0o700))
+			mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte(keyfreePrerequisiteCLI))
 
 			started, refused := false, false
 
