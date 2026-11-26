@@ -580,6 +580,10 @@ The release orchestrators read the key from the `RELEASE_GPG_PRIVATE_KEY` and
 `forge-ci release sign` call reads `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE`,
 and with `--fingerprint` refuses a key whose fingerprint is another.
 
+`gpg` cannot sign a container image. A GitHub release that signs artifacts
+and declares `containers` refuses it before any build; use `sign.method:
+sigstore` or `kms` for the images and `sign.files-method: gpg` for the files.
+
 Produces `<artifact>.asc`. Consumer verifies with `gpg --verify <art>.asc <art>` against an out-of-band-distributed public key, or with `forge-ci validate artifact-signature --artifact <art> --public-key-file pubkey.asc`.
 
 This is the lowest-friction backend for downstream consumers, because gpg is in every distro. It also has the heaviest operator burden. The long-lived private key requires rotation discipline, swap-page-safe handling (see [Swap policy](#swap-policy)), and a distribution mechanism for the matching pubkey.

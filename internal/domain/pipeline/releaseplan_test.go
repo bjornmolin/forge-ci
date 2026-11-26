@@ -288,37 +288,58 @@ func TestNewReleasePlan_RejectsUnsupportedConfigPlanVersion(t *testing.T) {
 	}
 }
 
-func TestNewReleasePlan_RejectsPushedSLSAWithoutCosignSigner(t *testing.T) {
+// A GitHub release that signs its artifacts signs its images with
+// sign.method, as the Forgejo and GitLab releases always Cosign-sign theirs.
+// gpg cannot sign an image, so the release plan refuses it before any build,
+// with or without pushed SLSA provenance, rather than publish the images
+// unsigned. A release that signs nothing publishes them unsigned, as told,
+// and a snapshot is unsigned by design whatever sign.method says.
+func TestNewReleasePlan_RefusesContainersWithoutCosignImageSigner(t *testing.T) {
 	t.Parallel()
+
+	disabled := false
 
 	for _, tc := range []struct {
 		name          string
-		method        domainrelease.SignMethod
+		sign          config.SignConfig
+		enableSLSA    *bool
 		signArtifacts bool
+		refused       bool
 	}{
-		{name: "gpg backend", method: domainrelease.SignMethodGPG, signArtifacts: true},
-		{name: "signing policy disabled", method: domainrelease.SignMethodSigstore, signArtifacts: false},
+		{name: "gpg", sign: config.SignConfig{Method: domainrelease.SignMethodGPG}, signArtifacts: true, refused: true},
+		{name: "gpg without SLSA", sign: config.SignConfig{Method: domainrelease.SignMethodGPG}, enableSLSA: &disabled, signArtifacts: true, refused: true},
+		{name: "default method without SLSA", enableSLSA: &disabled, signArtifacts: true, refused: true},
+		{name: "files-method gpg beside sigstore", sign: config.SignConfig{Method: domainrelease.SignMethodSigstore, FilesMethod: domainrelease.SignMethodGPG}, enableSLSA: &disabled, signArtifacts: true},
+		{name: "files-method gpg beside kms", sign: config.SignConfig{Method: domainrelease.SignMethodKMS, Key: config.CosignKeyEnvRef, FilesMethod: domainrelease.SignMethodGPG}, signArtifacts: true},
+		{name: "gpg with SLSA, signing off", sign: config.SignConfig{Method: domainrelease.SignMethodGPG}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			cfg := &config.Config{
-				Sign:       config.SignConfig{Method: tc.method},
+				Sign:       tc.sign,
 				Artifacts:  []config.Artifact{{Name: "app", ProjectType: projecttype.NPM}},
-				Containers: []config.Container{{Name: "image"}},
+				Containers: []config.Container{{Name: "image", EnableSLSA: tc.enableSLSA}},
 			}
 			if err := config.Derive(cfg); err != nil {
 				t.Fatal(err)
 			}
 
+			configPlan := pipeline.NewConfigPlan(cfg)
+
+			if _, err := pipeline.NewSnapshotReleasePlan(pipeline.SnapshotReleasePlanInput{ConfigPlan: configPlan, Branch: "feature/dev"}); err != nil {
+				t.Fatalf("NewSnapshotReleasePlan() error = %v, want the unsigned snapshot admitted", err)
+			}
+
 			_, err := pipeline.NewReleasePlan(pipeline.ReleasePlanInput{
-				ConfigPlan:           pipeline.NewConfigPlan(cfg),
+				ConfigPlan:           configPlan,
 				ReleaseSBOMs:         "none",
 				ReleaseSignArtifacts: tc.signArtifacts,
+				RepositoryVisibility: "public",
 			})
-			if !tc.signArtifacts {
+			if !tc.refused {
 				if err != nil {
-					t.Fatalf("explicit unsigned release: %v", err)
+					t.Fatalf("NewReleasePlan() error = %v", err)
 				}
 
 				return
@@ -328,9 +349,7 @@ func TestNewReleasePlan_RejectsPushedSLSAWithoutCosignSigner(t *testing.T) {
 				t.Fatalf("err = %v, want ErrInvalidConfig", err)
 			}
 
-			// The message names the container and both escape hatches, so the
-			// operator can act without reading the source.
-			for _, want := range []string{"enables pushed SLSA provenance", "sign.method sigstore or kms", "enable-slsa: false"} {
+			for _, want := range []string{"published unsigned", "sign.method: sigstore|kms", "sign.files-method: gpg"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("err = %v, want it to mention %q", err, want)
 				}

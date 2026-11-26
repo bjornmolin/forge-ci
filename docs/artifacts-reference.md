@@ -120,6 +120,11 @@ not use is not refused: the release plan and `doctor` warn about it, and name
 the key that signs instead
 ([signing methods](verification.md#signing-methods-for-release-artifacts)).
 
+On GitHub, `sign.method` signs the container images too, and `gpg` cannot.
+A release there that signs artifacts and declares `containers` is refused
+before any build unless `sign.method` is `sigstore` or `kms`; GPG
+signatures on its release files go through `sign.files-method: gpg`.
+
 ### `sign.files-method`
 
 `gpg`, or omitted.
@@ -877,7 +882,7 @@ Containers reference artifacts via the `from:` field and are built after all art
 - **Type:** `boolean`
 - **Description:** Generate SLSA build-provenance attestation for this container. The per-container value propagates through the typed plan to `publish-container.yml`; set to `false` to opt this specific image out of provenance.
 - **Default:** `true`
-- **Requires:** release artifact signing enabled and `sign.method: sigstore` or `sign.method: kms`; production planning rejects enabled pushed provenance when signing is disabled or uses GPG. To keep GPG signatures on the release files, add [`sign.files-method: gpg`](#signfiles-method) beside the Cosign method. Keyless Sigstore also requires `id-token: write`; the orchestrator supplies workflow permissions.
+- **Requires:** on GitHub, release artifact signing enabled and `sign.method: sigstore` or `sign.method: kms`. With signing off the image is published unsigned and without provenance; with signing on and `gpg` the release is refused before any build. To keep GPG signatures on the release files, add [`sign.files-method: gpg`](#signfiles-method) beside the Cosign method. Keyless Sigstore also requires `id-token: write`; the orchestrator supplies workflow permissions.
 - **Example:** `enable-slsa: true`
 
 #### Unsupported container `enable-sbom`

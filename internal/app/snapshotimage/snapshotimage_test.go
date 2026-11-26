@@ -152,14 +152,21 @@ func TestSnapshotReadsTheReleaseDeclarationAndLeavesSigningOut(t *testing.T) {
 	_, err = pipeline.NewReleasePlan(pipeline.ReleasePlanInput{ConfigPlan: release, ReleaseSBOMs: "none", ReleaseSignArtifacts: true})
 	require.NoError(t, err)
 
-	// A declaration whose image asks for provenance and names no signing
-	// method is a snapshot's all the same, and still no release's.
-	in = input(t, "containers:\n  - name: app\n    enable-slsa: true\n")
-	_, err = appsnapshot.Plan(t.Context(), git, in)
-	require.NoError(t, err)
+	// A declaration whose image is signed with gpg, by default or written,
+	// with or without provenance, is a snapshot's all the same, unsigned,
+	// and still no release's: gpg cannot sign the release's image.
+	for _, declaration := range []string{
+		"containers:\n  - name: app\n    enable-slsa: true\n",
+		"sign:\n  method: gpg\ncontainers:\n  - name: app\n    enable-slsa: false\n",
+	} {
+		in = input(t, declaration)
+		plan, err = appsnapshot.Plan(t.Context(), git, in)
+		require.NoError(t, err)
+		require.Equal(t, "NONE", plan.Images[0].Signing)
 
-	_, err = pipeline.NewReleasePlan(pipeline.ReleasePlanInput{ConfigPlan: releaseConfigPlan(t, in.File), ReleaseSBOMs: "none", ReleaseSignArtifacts: true})
-	require.ErrorContains(t, err, "signing is not enabled with a cosign-capable method")
+		_, err = pipeline.NewReleasePlan(pipeline.ReleasePlanInput{ConfigPlan: releaseConfigPlan(t, in.File), ReleaseSBOMs: "none", ReleaseSignArtifacts: true})
+		require.ErrorContains(t, err, "would be published unsigned")
+	}
 }
 
 func releaseConfigPlan(t *testing.T, file string) pipeline.ConfigPlan {

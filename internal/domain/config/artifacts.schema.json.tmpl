@@ -74,12 +74,12 @@
         "method": {
           "type": "string",
           "enum": {{SIGN_METHODS}},
-          "description": "gpg (default; uses $GPG_PRIVATE_KEY), sigstore (keyless cosign + OIDC), or kms (cosign + key)."
+          "description": "gpg (default; uses $GPG_PRIVATE_KEY), sigstore (keyless cosign + OIDC), or kms (cosign + key). gpg cannot sign container images: a signed GitHub release with containers needs sigstore or kms, with files-method gpg for GPG file signatures."
         },
         "files-method": {
           "type": "string",
           "enum": ["gpg"],
-          "description": "Sign the release files with gpg while method (sigstore or kms) signs the container images. Omitted, method signs both. Supported by the GitHub release; the GitLab and Forgejo releases refuse it."
+          "description": "Sign the release files with gpg while method (sigstore or kms) signs the container images. Omitted, method signs both. Supported by the GitHub, GitLab and Forgejo releases."
         },
         "key": {
           "type": "string",

@@ -343,6 +343,11 @@ func NewReleasePlan(in ReleasePlanInput) (ReleasePlan, error) {
 	}, nil
 }
 
+// validateContainerSigning refuses, before any build, a release that signs
+// its artifacts but would publish its container images unsigned. The Forgejo
+// and GitLab releases always Cosign-sign their images; here the images take
+// sign.method, and gpg cannot sign an OCI manifest, so GPG file signatures go
+// through sign.files-method beside a Cosign method.
 func validateContainerSigning(plan ConfigPlan, policy ReleasePolicy) error {
 	// Explicitly unsigned releases emit neither signatures nor attestations.
 	// The default-on evidence preferences do not override that policy.
@@ -350,13 +355,11 @@ func validateContainerSigning(plan ConfigPlan, policy ReleasePolicy) error {
 		return nil
 	}
 
-	for _, container := range plan.Containers.All {
-		if container.EnableSLSA && !plan.Sign.SignsContainers {
-			return fmt.Errorf(
-				"container %q enables pushed SLSA provenance but signing is not enabled with a cosign-capable method; enable release artifact signing with sign.method sigstore or kms, or set enable-slsa: false: %w",
-				container.Name, errs.ErrInvalidConfig,
-			)
-		}
+	if plan.Containers.HasContainers && !plan.Sign.SignsContainers {
+		return fmt.Errorf(
+			"the release signs artifacts and publishes container images, but sign.method %s cannot sign images, so they would be published unsigned; use sign.method: sigstore|kms, and sign.files-method: gpg for GPG signatures on the release files: %w",
+			plan.Sign.Method, errs.ErrInvalidConfig,
+		)
 	}
 
 	return nil

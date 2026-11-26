@@ -442,7 +442,7 @@ func TestPlanRelease_RefusesAPlatformWithoutARunnerInput(t *testing.T) {
 
 	path := env.Path("artifacts.yml")
 
-	declaration := "artifacts:\n  - name: svc\n    project-type: go\n    config:\n      build-mode: container-first\n" +
+	declaration := "sign:\n  method: sigstore\nartifacts:\n  - name: svc\n    project-type: go\n    config:\n      build-mode: container-first\n" +
 		"containers:\n  - name: api\n    from: [svc]\n    platforms: linux/amd64,linux/arm64\n    enable-slsa: false\n"
 	if err := os.WriteFile(path, []byte(declaration), 0o600); err != nil {
 		t.Fatal(err)

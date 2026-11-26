@@ -723,8 +723,11 @@ with `sign-artifacts: false` have none. See
 [Verify the provenance statement of a release](verification.md#verify-the-provenance-statement-of-a-release).
 
 **GPG for files, Cosign for images.** `gpg` cannot sign an image or its SLSA
-provenance, so a release with both files and images that wants `.asc`
-signatures on its files adds `files-method: gpg` beside a Cosign method:
+provenance. A release that signs artifacts and publishes images is refused
+before any build when `sign.method` is `gpg`, written or by default, rather
+than publish the images unsigned, as the Forgejo and GitLab releases always
+Cosign-sign theirs. A release with images that wants `.asc` signatures on
+its files adds `files-method: gpg` beside a Cosign method:
 
 ```yaml
 sign:
