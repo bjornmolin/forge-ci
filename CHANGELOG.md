@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release-commit checks of the image workflows, a non-Cosign
   `sign.method` for images and an immutable image tag that already serves
   another digest. Each refuses exactly what it refused before.
+- The runtime images install yq, publiccode-parser, cyclonedx-gomod and
+  cargo-cyclonedx from their SHA-256-pinned upstream releases instead of
+  compiling them. A scan now reports the Go standard-library findings of
+  each upstream build, a CRITICAL one in publiccode-parser among them; with
+  `enforce-vulnerabilities: true` an unapproved CRITICAL finding blocks.
 
 ### Fixed
 

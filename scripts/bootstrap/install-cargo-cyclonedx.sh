@@ -4,8 +4,8 @@
 
 # Install the pinned cargo-cyclonedx, the Cargo Build SBOM generator.
 #
-# forge-ci's runtime image carries it; a Forgejo build job runs on the
-# consumer's runner instead, so build-cargo brings it the same way
+# forge-ci's runtime image installs it with this helper; a Forgejo build job
+# runs on the consumer's runner instead, so build-cargo brings it the same way
 # release-images brings Trivy. A cargo-cyclonedx already on PATH (from the
 # consumer's mise config, say) is used only when it is the pinned version.
 # Upstream ships it only as .tar.xz; the verified forge-ci engine unpacks
@@ -20,7 +20,6 @@
 # shellcheck source=install-common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install-common.sh"
 
-# Keep in step with CARGO_CYCLONEDX_VERSION in containers/runtime/Containerfile.
 # renovate: datasource=github-releases depName=CycloneDX/cyclonedx-rust-cargo extractVersion=^cargo-cyclonedx-(?<version>.+)$
 readonly CARGO_CYCLONEDX_VERSION="0.5.9"
 # Archive hashes are independently pinned here rather than downloaded beside

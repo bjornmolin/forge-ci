@@ -13,8 +13,10 @@ import (
 
 // A Forgejo build job installs the Build SBOM generator from these scripts;
 // GitHub and GitLab jobs run it from the runtime image. One forge-ci release
-// must write its SBOMs with one version of each generator wherever it runs.
-func TestSBOMGeneratorPinsMatchTheRuntimeImage(t *testing.T) {
+// must write its SBOMs with one version of each generator wherever it runs,
+// so the image installs each with its helper and pins no version of its own.
+// yq and publiccode-parser are the helpers' release binaries there too.
+func TestRuntimeImageInstallsToolsWithTheirHelpers(t *testing.T) {
 	t.Parallel()
 
 	containerfile, err := os.ReadFile("../../containers/runtime/Containerfile")
@@ -22,25 +24,24 @@ func TestSBOMGeneratorPinsMatchTheRuntimeImage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, tc := range []struct{ script, scriptVar, imageArg string }{
-		{"install-cyclonedx-gomod.sh", "CYCLONEDX_GOMOD_VERSION", "CYCLONEDX_GOMOD_VERSION"},
-		{"install-cargo-cyclonedx.sh", "CARGO_CYCLONEDX_VERSION", "CARGO_CYCLONEDX_VERSION"},
+	for _, tc := range []struct{ script, install, version string }{
+		{"install-cyclonedx-gomod.sh", "install_cyclonedx_gomod", "CYCLONEDX_GOMOD_VERSION"},
+		{"install-cargo-cyclonedx.sh", "install_cargo_cyclonedx", "CARGO_CYCLONEDX_VERSION"},
+		{"install-yq.sh", "install_yq", "YQ_VERSION"},
+		{"install-publiccode-parser.sh", "install_publiccode_parser", "PUBLICCODE_PARSER_VERSION"},
 	} {
-		script, err := os.ReadFile(tc.script)
-		if err != nil {
-			t.Fatal(err)
+		sourced := regexp.MustCompile(`source /opt/forge-ci/scripts/bootstrap/` + regexp.QuoteMeta(tc.script) + ` && ` + tc.install + `\b`)
+		if !sourced.Match(containerfile) {
+			t.Errorf("the runtime image does not install %s with %s", tc.install, tc.script)
 		}
 
-		pinned := regexp.MustCompile(`(?m)^readonly ` + tc.scriptVar + `="([^"]+)"$`).FindSubmatch(script)
-		image := regexp.MustCompile(`(?m)^ARG ` + tc.imageArg + `=(\S+)$`).FindSubmatch(containerfile)
-
-		if pinned == nil || image == nil {
-			t.Fatalf("%s: pin not found (script %q, image %q)", tc.script, pinned, image)
+		if regexp.MustCompile(`(?m)^ARG ` + tc.version + `=`).Match(containerfile) {
+			t.Errorf("the runtime image pins %s itself; %s holds the one pin", tc.version, tc.script)
 		}
+	}
 
-		if string(pinned[1]) != string(image[1]) {
-			t.Errorf("%s pins %s, the runtime image %s", tc.script, pinned[1], image[1])
-		}
+	if regexp.MustCompile(`(?m)^[^#\n]*\b(go|cargo) install\b`).Match(containerfile) {
+		t.Error("the runtime image compiles a tool; install its release binary with a bootstrap helper")
 	}
 }
 

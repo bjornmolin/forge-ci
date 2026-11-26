@@ -230,7 +230,7 @@
       "managerFilePatterns": [
         "/(^|/)containers/runtime/Containerfile$/"
       ],
-      "description": "Update the runtime image's toolchain ARGs (Rust, Node, JDK, Maven, Gradle, Android, SBOM generators). The debian and golang image ARGs carry a digest and are left to the dockerfile manager. Keep CARGO_CYCLONEDX_VERSION and CYCLONEDX_GOMOD_VERSION in step with their bootstrap helpers (TestSBOMGeneratorPinsMatchTheRuntimeImage).",
+      "description": "Update the runtime image's toolchain ARGs (Rust, Node, JDK, Maven, Gradle, Android). The debian and golang image ARGs carry a digest and are left to the dockerfile manager. The image's other tools, the SBOM generators among them, are pinned in the bootstrap helpers.",
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\nARG \\w+=(?<currentValue>[^\\s@]+)\\n"
       ]

@@ -70,10 +70,16 @@ debian:13-slim
 These are internal Containerfile stages, not dependencies on separately
 published runtime images. Android's `FROM java` shares the JDK version and
 installation recipe. Layer reuse depends on matching platform, inputs and cache.
-Two further stages, `go-toolchain` (the Go release, taken from the official
-`golang` image pinned by tag and digest) and `go-tools` (yq and
-publiccode-parser compiled with it), only feed `runtime-base` and
-`runtime-go-1.27` and are not published.
+One further stage, `go-toolchain` (the Go release, taken from the official
+`golang` image pinned by tag and digest), only feeds `runtime-go-1.27` and is
+not published.
+
+The tools that `scripts/bootstrap` helpers install are upstream release
+binaries, checked against the SHA-256 per architecture the helper pins; the
+toolchains other than Go come from each project's own host without a digest.
+A Go tool's release carries the standard library of the Go its project built
+it with, so a scan reports its findings until upstream releases a newer
+build.
 
 ## Users and caches
 
@@ -208,8 +214,6 @@ packages move on. A failed run may leave candidate images behind; see
 Exact versions are pinned in the Containerfile or bootstrap helper, with
 Renovate updates made through source changes. The defaults below identify the
 release lines, not a request to install the latest version on each rebuild.
-`yq` and `publiccode-parser` are built from source with the image's Go
-release, so a Go security fix reaches them with the next Go bump.
 
 | Toolchain | Default in image | Selection/override |
 |---|---|---|

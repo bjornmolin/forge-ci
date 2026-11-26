@@ -29,7 +29,7 @@ const (
 )
 
 // The SBOM generator versions a snapshot build pins, the ones the release
-// builds pin (TestSBOMGeneratorPinsMatchTheRuntimeImage holds them equal).
+// builds pin (TestSnapshotSBOMGeneratorPinsMatchTheReleaseBuilds holds them equal).
 const (
 	CycloneDXGradleVersion = "3.5.1"
 	CycloneDXNPMVersion    = "6.0.1"

@@ -44,9 +44,8 @@
 # Tool versions are pinned via Renovate (datasource comments below or in
 # the install-*.sh helpers).
 #
-# Two unpublished stages come first: go-toolchain holds the Go release the go
-# stage ships, and go-tools compiles yq and publiccode-parser with it (see
-# there for why).
+# One unpublished stage comes first: go-toolchain holds the Go release the go
+# stage ships.
 
 # DEBIAN_VERSION and GOLANG_IMAGE live in the global ARG scope (before any FROM) because a
 # FROM line can only reference ARGs declared globally — a stage-scoped ARG is
@@ -58,7 +57,7 @@ ARG DEBIAN_VERSION=13-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b
 ARG GOLANG_IMAGE=1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9
 
 # =============================================================================
-# Go toolchain (not published; the go stage and go-tools copy it)
+# Go toolchain (not published; the go stage copies it)
 # =============================================================================
 
 # The official golang image, pinned by tag and OCI index digest like debian
@@ -68,56 +67,6 @@ ARG GOLANG_IMAGE=1.27.4-trixie@sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f
 FROM golang:${GOLANG_IMAGE} AS go-toolchain
 
 RUN go version
-
-# =============================================================================
-# Go tools built from source (not published; base copies the binaries)
-# =============================================================================
-
-# yq and publiccode-parser are pure Go, and their release binaries carry the
-# standard library of whatever Go their project last released with: a Go
-# security fix reached this image only when upstream cut a new release. Built
-# here with the Go above, the next Go image bump rebuilds them with the fix.
-#
-# The versions are the bootstrap helpers' pins, which plain-runner jobs install
-# as checksummed release binaries; sourcing the helpers keeps one pin per tool.
-# `go install module@version` takes the module from the Go module proxy and
-# checks it against the Go checksum database (sum.golang.org), which records
-# one immutable hash per module version: that check stands in for the
-# helpers' SHA-256 pins. GOTOOLCHAIN=local refuses a module that asks for a
-# newer Go instead of fetching one, so the binaries are always built with
-# go-toolchain's Go. The flags follow each project's release build (goreleaser): yq
-# keeps its version in source; publiccode-parser takes it, and the commit
-# date its --version prints, from ldflags.
-FROM go-toolchain AS go-tools
-
-ENV CGO_ENABLED=0 \
-    GOTOOLCHAIN=local \
-    GOBIN=/opt/go-tools
-
-COPY scripts/bootstrap/install-common.sh scripts/bootstrap/install-yq.sh scripts/bootstrap/install-publiccode-parser.sh /tmp/bootstrap/
-
-# A pinned `go install` asks sum.golang.org, which go itself does not retry.
-# hadolint ignore=SC1091
-RUN bash -c 'set -euo pipefail \
-  && source /tmp/bootstrap/install-yq.sh \
-  && source /tmp/bootstrap/install-publiccode-parser.sh \
-  && retry() { \
-       local attempt; \
-       for attempt in 1 2 3 4 5; do \
-         "$@" && return 0; \
-         [[ "$attempt" -eq 5 ]] || sleep $((attempt * 5)); \
-       done; \
-       return 1; \
-     } \
-  && publiccode_module=github.com/italia/publiccode-parser-go/v5 \
-  && retry go install -trimpath -ldflags "-s -w" "github.com/mikefarah/yq/v4@${YQ_VERSION}" \
-  && publiccode_date="$(retry go list -m -f "{{.Time.UTC.Format \"2006-01-02T15:04:05Z\"}}" "${publiccode_module}@${PUBLICCODE_PARSER_VERSION}")" \
-  && retry go install -trimpath \
-       -ldflags "-s -w -X main.version=${PUBLICCODE_PARSER_VERSION#v} -X main.date=${publiccode_date}" \
-       "${publiccode_module}/publiccode-parser@${PUBLICCODE_PARSER_VERSION}" \
-  && [[ "$(/opt/go-tools/yq --version)" == *" version ${YQ_VERSION}" ]] \
-  && [[ "$(/opt/go-tools/publiccode-parser --version 2>&1)" == "${PUBLICCODE_PARSER_VERSION#v} ${publiccode_date}" ]]' \
-  && go version -m /opt/go-tools/yq /opt/go-tools/publiccode-parser
 
 # =============================================================================
 # Base stage
@@ -159,14 +108,15 @@ COPY templates /opt/forge-ci/templates
 # a separate build product and must not replace the delivery binary in runtimes.
 COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
 
-# yq and publiccode-parser come from go-tools, built with the image's Go.
-COPY --from=go-tools /opt/go-tools/yq /opt/go-tools/publiccode-parser /usr/local/bin/
-
-# Install the other binary tools via the shared helpers, then promote them to
+# Install the binary tools via the shared helpers, then promote them to
 # /usr/local/bin and clean up temporary files. PATH reuse is helper-specific:
 # cosign always bootstraps the repository-pinned verifier.
 # hadolint ignore=SC1091
 RUN bash -c 'set -euo pipefail \
+  && source /opt/forge-ci/scripts/bootstrap/install-yq.sh && install_yq \
+  && install -m 0755 "$(command -v yq)" /usr/local/bin/yq \
+  && source /opt/forge-ci/scripts/bootstrap/install-publiccode-parser.sh && install_publiccode_parser \
+  && install -m 0755 "$(command -v publiccode-parser)" /usr/local/bin/publiccode-parser \
   && source /opt/forge-ci/scripts/bootstrap/install-git-cliff.sh && install_git_cliff \
   && install -m 0755 "$(command -v git-cliff)" /usr/local/bin/git-cliff \
   && source /opt/forge-ci/scripts/bootstrap/install-gh.sh && install_gh \
@@ -179,7 +129,7 @@ RUN bash -c 'set -euo pipefail \
   && install -m 0755 "$(command -v cosign)" /usr/local/bin/cosign \
   && source /opt/forge-ci/scripts/bootstrap/install-syft.sh && install_syft \
   && install -m 0755 "$(command -v syft)" /usr/local/bin/syft' \
-  && rm -rf /tmp/git-cliff-bin /tmp/gh-bin /tmp/glab-bin /tmp/mise-bin /tmp/cosign-bin /tmp/syft-bin \
+  && rm -rf /tmp/yq-bin /tmp/publiccode-parser-bin /tmp/git-cliff-bin /tmp/gh-bin /tmp/glab-bin /tmp/mise-bin /tmp/cosign-bin /tmp/syft-bin \
   && yq --version \
   && git-cliff --version \
   && gh --version \
@@ -231,8 +181,8 @@ RUN bash -c 'set -euo pipefail \
 
 FROM base AS rust
 
-# The toolchain and cargo-cyclonedx are installed under /usr/local/cargo and
-# /usr/local/rustup. CARGO_HOME is that directory only while the image builds,
+# The toolchain is installed under /usr/local/cargo and /usr/local/rustup,
+# cargo-cyclonedx in /usr/local/bin. CARGO_HOME is that directory only while the image builds,
 # and read-only for any user but root: a job's crates, registry index and git
 # checkouts go to its own ~/.cargo, cargo's default, and what it installs to
 # /opt/job-tools (CARGO_INSTALL_ROOT, set below). RUSTUP_HOME belongs to
@@ -245,8 +195,6 @@ ENV RUSTUP_HOME=/usr/local/rustup \
 
 # renovate: datasource=github-releases depName=rust-lang/rust extractVersion=^(?<version>.*)$
 ARG RUST_VERSION=1.99.1
-# renovate: datasource=crate depName=cargo-cyclonedx
-ARG CARGO_CYCLONEDX_VERSION=0.5.9
 
 # Direct downloads use install-common.sh's bounded curl retries and exponential
 # backoff. Permanent HTTP errors such as 404 fail immediately.
@@ -255,11 +203,13 @@ ARG CARGO_CYCLONEDX_VERSION=0.5.9
 # image holds the signing keys, and Renovate bumps these versions, which a
 # stale digest would fail.
 # Install rustup + the linkers needed for the artifact-first cross-compile
-# matrix the build-cargo.yml workflow defaults to (linux/amd64 + linux/arm64).
+# matrix the build-cargo.yml workflow defaults to (linux/amd64 + linux/arm64),
+# then cargo-cyclonedx's release binary, pinned in its bootstrap helper, which
+# unpacks the .tar.xz with the image's forge-ci.
 # Adopters wanting darwin/windows must extend this image or run the build
 # on a host that already carries the matching cross-linker — cargo will
 # error with a clear `linker not found for target …` message otherwise.
-# hadolint ignore=DL3008
+# hadolint ignore=DL3008,SC1091
 RUN apt-get update \
   && apt-get install -y --no-install-recommends gcc libc6-dev gcc-aarch64-linux-gnu \
   && rm -rf /var/lib/apt/lists/* \
@@ -270,8 +220,11 @@ RUN apt-get update \
        --profile minimal \
   && rm -f /tmp/rustup-init.sh \
   && rustup target add aarch64-unknown-linux-gnu \
-  && cargo install --locked cargo-cyclonedx --version "${CARGO_CYCLONEDX_VERSION}" \
-  && rm -rf "${CARGO_HOME}/registry" "${CARGO_HOME}/git" \
+  && bash -c 'set -euo pipefail \
+       && run_forge_ci() { forge-ci "$@"; } \
+       && source /opt/forge-ci/scripts/bootstrap/install-cargo-cyclonedx.sh && install_cargo_cyclonedx \
+       && install -m 0755 "$(command -v cargo-cyclonedx)" /usr/local/bin/cargo-cyclonedx' \
+  && rm -rf /tmp/cargo-cyclonedx-bin \
   && chown -R 65532:65532 "${RUSTUP_HOME}" \
   && rustc --version \
   && cargo --version \
@@ -289,9 +242,6 @@ ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
 
 FROM base AS go
 
-# renovate: datasource=github-releases depName=CycloneDX/cyclonedx-gomod
-ARG CYCLONEDX_GOMOD_VERSION=v1.12.0
-
 # No GOPATH: modules and the build cache go to the job user's ~/go and
 # ~/.cache, Go's defaults, cyclonedx-gomod to /usr/local/bin and what a job
 # installs to /opt/job-tools/bin. With GOBIN set, go install refuses a
@@ -308,17 +258,15 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends gcc libc6-dev gettext \
   && rm -rf /var/lib/apt/lists/*
 
-# The Go release is go-toolchain's, the one go-tools builds yq and
-# publiccode-parser with. A pinned `go install` asks sum.golang.org, which go
-# itself does not retry.
+# The Go release is go-toolchain's. cyclonedx-gomod is its release binary,
+# pinned in its bootstrap helper.
 COPY --from=go-toolchain /usr/local/go /usr/local/go
 
-RUN for attempt in 1 2 3 4 5; do \
-       GOBIN=/usr/local/bin go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${CYCLONEDX_GOMOD_VERSION}" && break; \
-       if [ "$attempt" -eq 5 ]; then exit 1; fi; \
-       sleep $((attempt * 5)); \
-     done \
-  && rm -rf /root/go /root/.cache/go-build \
+# hadolint ignore=SC1091
+RUN bash -c 'set -euo pipefail \
+  && source /opt/forge-ci/scripts/bootstrap/install-cyclonedx-gomod.sh && install_cyclonedx_gomod \
+  && install -m 0755 "$(command -v cyclonedx-gomod)" /usr/local/bin/cyclonedx-gomod' \
+  && rm -rf /tmp/cyclonedx-gomod-bin \
   && go version \
   && cyclonedx-gomod version
 

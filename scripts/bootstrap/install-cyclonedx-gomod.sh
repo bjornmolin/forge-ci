@@ -4,9 +4,9 @@
 
 # Install the pinned cyclonedx-gomod, the Go Build SBOM generator.
 #
-# forge-ci's runtime image carries it; a Forgejo build job runs on the
-# consumer's runner instead, so build-go brings it the same way release-images
-# brings Trivy. A cyclonedx-gomod already on PATH (from the consumer's mise
+# forge-ci's runtime image installs it with this helper; a Forgejo build job
+# runs on the consumer's runner instead, so build-go brings it the same way
+# release-images brings Trivy. A cyclonedx-gomod already on PATH (from the consumer's mise
 # config, say) is used only when it is the pinned version.
 #
 # Usage: source this file, then call install_cyclonedx_gomod
@@ -16,7 +16,6 @@
 # shellcheck source=install-common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install-common.sh"
 
-# Keep in step with CYCLONEDX_GOMOD_VERSION in containers/runtime/Containerfile.
 # renovate: datasource=github-releases depName=CycloneDX/cyclonedx-gomod
 readonly CYCLONEDX_GOMOD_VERSION="v1.12.0"
 # Archive hashes are independently pinned here rather than downloaded beside
