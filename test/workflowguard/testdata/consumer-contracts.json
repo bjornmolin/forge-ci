@@ -783,7 +783,7 @@
       "install-dev-tools": {
         "required": false,
         "type": "",
-        "default": "true"
+        "default": "false"
       },
       "mise-forgejo-token": {
         "required": false,

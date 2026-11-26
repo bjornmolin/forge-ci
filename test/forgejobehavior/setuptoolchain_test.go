@@ -167,6 +167,14 @@ func TestSetupToolchainInstallsGoOnce(t *testing.T) {
 		t.Fatal("the dev-tools installer runs before the job's Go is on PATH")
 	}
 
+	// A job gets the tools its mise config installs, as on GitHub and GitLab;
+	// the consumer's compile-from-source installer runs only when asked for.
+	installer := action.step(t, "Install consumer dev tools (cache miss)")
+	if action.Inputs["install-dev-tools"].Default != "false" || !strings.Contains(installer.If, "inputs.install-dev-tools != 'false'") {
+		t.Fatalf("install-dev-tools defaults to %v and the installer runs on %q; want it off by default",
+			action.Inputs["install-dev-tools"].Default, installer.If)
+	}
+
 	for name, test := range map[string]struct{ config, output, path, env string }{
 		"mise declares go": {"[tools]\ngo = \"1.26.6\"\n", "provider=mise\n", "home/go/bin\n", "GOTOOLCHAIN=local\n"},
 		"mise has no go":   {"[tools]\n\"aqua:a/b\" = \"1.0.0\"\n", "provider=go.mod\n", "", ""},

@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking, Forgejo:** `setup-toolchain` no longer runs the consumer's
+  dev-tools installer (`scripts/dev/install-dev-tools.sh`, or
+  `install-go-dev-tools.sh`) by default: `install-dev-tools` is now `false`.
+  A job gets the tools its mise config installs, as on GitHub and GitLab.
+
+  Migration: a job that runs a tool its installer builds sets
+  `install-dev-tools: 'true'`. A job that already sets `'false'` behaves as
+  before.
 - GitHub release and snapshot jobs are named `Stage: what (name, arch)`,
   with the stages Check, Prepare, Build, Images, Sign, Publish, Promote and
   Summary. Renamed:

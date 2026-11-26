@@ -38,9 +38,9 @@ inputs:
     default: ''
   install-dev-tools:
     description: >-
-      Run the consumer's compile-from-source dev-tools installer if present (scripts/dev/install-dev-tools.sh, or the legacy install-go-dev-tools.sh). Default 'true' preserves current behavior; set 'false' for minimal jobs (e.g. release builds) that don't need the dev/lint tool set.
+      Run the consumer's compile-from-source dev-tools installer if present (scripts/dev/install-dev-tools.sh, or the legacy install-go-dev-tools.sh). Default 'false': the job gets the tools its mise config installs, as on GitHub and GitLab, which have no such step. Set 'true' only for a job that runs a tool its installer builds.
     required: false
-    default: 'true'
+    default: 'false'
   cache:
     description: >-
       Release-isolation switch, not just a cache toggle. 'true' (default) caches and restores the mise tool trees + Go binaries between runs. 'false' is the isolation mode for token-bearing release/signing jobs that must not trust runner-global tool state: the cache step is skipped, setup-go caching is disabled, AND mise's data/cache/state dirs are isolated under RUNNER_TEMP. There is deliberately no "no cache but shared dirs" mode.
@@ -257,7 +257,7 @@ runs:
         # Rust project's cargo helpers. Language-neutral name first, with the
         # legacy Go-specific name as a fallback. Kept separate from the
         # token-bearing mise install step, and after the job's Go is on PATH.
-        # Skipped when install-dev-tools=false.
+        # Skipped when install-dev-tools is 'false', its default.
         for installer in \
           ./scripts/dev/install-dev-tools.sh \
           ./scripts/dev/install-go-dev-tools.sh; do
