@@ -32,11 +32,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
+
+const imageCleanupTimeout = 30 * time.Second
 
 // Adapter wraps the buildah binary. Bin is overridable for tests; Global holds
 // buildah GLOBAL flags (placed before the subcommand) such as
@@ -101,7 +104,12 @@ func (a *Adapter) BuildToLayout(ctx context.Context, req container.BuildRequest,
 	imageID := strings.TrimSpace(string(idBytes))
 
 	// Best-effort removal of the staged image from local storage once exported.
-	defer func() { _ = a.run(context.WithoutCancel(ctx), io.Discard, a.global("rmi", "--force", imageID)...) }()
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), imageCleanupTimeout)
+		defer cancel()
+
+		_ = a.run(cleanup, io.Discard, a.global("rmi", "--force", imageID)...)
+	}()
 
 	return a.run(ctx, out, a.global("push", imageID, "oci:"+layoutDir+":image")...)
 }

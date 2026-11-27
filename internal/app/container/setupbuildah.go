@@ -507,7 +507,10 @@ func runBuildahProbe(ctx context.Context, tool BuildahSetupTool, env []string, p
 		return err
 	}
 
-	_ = tool.RemoveImage(context.WithoutCancel(ctx), env, probeImage, io.Discard)
+	_ = tool.RemoveImage(ctx, env, probeImage, io.Discard)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	return tool.ProbeBuild(ctx, env, probeDir, probeImage, out)
 }
