@@ -98,12 +98,33 @@ func findGradleJARs(ws workspace, name string) ([]string, error) {
 }
 
 func findGoExecutables(ws workspace, name string) ([]string, error) {
+	hits, err := findReleaseExecutables(ws, name)
+	if err != nil || len(hits) > 0 {
+		return hits, err
+	}
+
+	// Fallback: cwd, by exact name (bash also accepts the binary name only).
+	return walkMatching(ws, ".", func(n string) bool { return n == name })
+}
+
+func findCargoExecutables(ws workspace, name string) ([]string, error) {
+	hits, err := findReleaseExecutables(ws, name)
+	if err != nil || len(hits) > 0 {
+		return hits, err
+	}
+
+	// Container-first cargo: cargo's own release tree.
+	return listExecutableNoDebugInfo(ws, "target/release")
+}
+
+// Go and Cargo releases use the same <name>-<goos>-<goarch> artifact names.
+func findReleaseExecutables(ws workspace, name string) ([]string, error) {
 	// GitHub artifact downloads do not preserve executable bits. Match the
 	// Go release/extraction names first, then keep the executable-bit fallback
 	// for local/direct runs.
 	for _, root := range []string{domainrelease.DefaultReleaseArtifactsDir, distRoot} {
 		hits, err := walkMatching(ws, root, func(n string) bool {
-			return isGoBinaryName(n, name)
+			return isReleaseBinaryName(n, name)
 		})
 		if err != nil {
 			return nil, err
@@ -114,66 +135,10 @@ func findGoExecutables(ws workspace, name string) ([]string, error) {
 		}
 	}
 
-	hits, err := walkExecutable(ws, domainrelease.DefaultReleaseArtifactsDir)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(hits) > 0 {
-		return hits, nil
-	}
-	// Fallback: cwd, by exact name (bash also accepts the binary name only).
-	return walkMatching(ws, ".", func(n string) bool { return n == name })
+	return walkExecutable(ws, domainrelease.DefaultReleaseArtifactsDir)
 }
 
-func isGoBinaryName(n, name string) bool {
-	if name == "" {
-		return false
-	}
-
-	if n == name || n == name+".exe" {
-		return true
-	}
-
-	for _, goos := range []string{"linux", "darwin", "windows", "freebsd", "openbsd", "netbsd"} {
-		if strings.HasPrefix(n, name+"-"+goos+"-") {
-			return true
-		}
-	}
-
-	return false
-}
-
-func findCargoExecutables(ws workspace, name string) ([]string, error) {
-	// Artifact-first cargo lands binaries in dist/<goos>-<goarch>/<name>-<goos>-<goarch>,
-	// matching the Go shape. GitHub artifact downloads do not preserve the
-	// executable bit, so name-pattern matching wins over a bit-check fallback.
-	for _, root := range []string{domainrelease.DefaultReleaseArtifactsDir, distRoot} {
-		hits, err := walkMatching(ws, root, func(n string) bool {
-			return isRustBinaryName(n, name)
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		if len(hits) > 0 {
-			return hits, nil
-		}
-	}
-
-	hits, err := walkExecutable(ws, domainrelease.DefaultReleaseArtifactsDir)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(hits) > 0 {
-		return hits, nil
-	}
-	// Container-first cargo: cargo's own release tree.
-	return listExecutableNoDebugInfo(ws, "target/release")
-}
-
-func isRustBinaryName(n, name string) bool {
+func isReleaseBinaryName(n, name string) bool {
 	if name == "" {
 		return false
 	}
