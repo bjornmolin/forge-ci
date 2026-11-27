@@ -1615,14 +1615,16 @@ are distinct. A future authorized release is needed to validate this hosted fix.
 | NPM | `.tgz` | npm ≥ 10 (fixed in npm/cli#3536) | Runtime image pins node 24 LTS (npm 10+) |
 | Container image (both flows) | OCI image-config + layer blobs | `SOURCE_DATE_EPOCH` env on the build step (buildah `--timestamp`) | Yes, automatic (computed once in `prep` from `git log -1 --format=%ct HEAD`) |
 
-Black-box reproducibility coverage is distributed across the external suite.
-`tests/blackbox/reproducibility_test.go` compares rebuild hashes for Maven
-main/sources JARs, Gradle JAR/distZip/distTar, Cargo binaries/crates, npm
-tarballs, and a generic buildah image-config digest.
-`tests/blackbox/build_go_test.go` owns the Go binary and multi-platform rebuild
-checks. This is available coverage, not every cell in the implementation table:
-Android APK/AAB, the Cargo container-first embedded binary, and every
-ecosystem/container-flow combination are not rebuilt there.
+Black-box reproducibility coverage lives in the external
+`forge-ci-blackbox-tests` repository. Its
+`tests/blackbox/build_go_test.go` compares Go binary and multi-platform rebuilds;
+`tests/blackbox/container_build_reproducibility_test.go` checks a generic
+Buildah OCI manifest digest, including a changed-epoch control.
+`tests/blackbox/validate_jvm_reproducibility_test.go` checks admission of Maven
+and Gradle reproducibility settings, not equality of rebuilt artifacts.
+The former `tests/blackbox/reproducibility_test.go` is no longer present.
+Do not infer Maven, Gradle, Cargo, npm or Android artifact rebuild coverage
+from the implementation table or from the suite's installed toolchains.
 
 The external suite has two explicit modes. Its default local mode keeps
 `requireTool` skips so a developer can run the available subset without first
@@ -1635,12 +1637,17 @@ strict run therefore cannot
 silently mean that Maven, Gradle, Cargo, npm, Buildah, or signing coverage was
 omitted.
 
-The engine compatibility gates pin
-`9fd37b40703075b4319d63e251b6e2860121ad82`, which contains the strict-profile
-implementation. Both gates validate the checked-out source contract before tool
-setup and then run the suite with the strict profile enabled. Future updates
-must deliberately bump both gates to one reviewed immutable commit SHA; a
-mutable branch or tag is not an acceptable fallback.
+The GitHub compatibility gates pin the reviewed suite commit in
+`.github/workflows/self-pullrequest.yml` and `.github/workflows/self-release.yml`.
+Both validate the checked-out source contract before tool setup and run the
+suite with the strict profile enabled. Updates must deliberately bump both
+gates to one reviewed immutable commit SHA; a mutable branch or tag is not an
+acceptable fallback. The Forgejo gate in
+`.forgejo/workflows/self-pullrequest.yml` runs only where an administrator
+names the same-forge suite: `FORGE_CI_TESTSUITE_REPOSITORY`, its reviewed full
+commit SHA `FORGE_CI_TESTSUITE_SHA` and the digest-pinned job image
+`FORGE_CI_TESTSUITE_IMAGE`. Without the repository or the image the job is
+skipped; with them it validates the contract and runs strict mode.
 
 ### What `validate jvm-reproducibility` does
 
