@@ -78,8 +78,8 @@ func layoutPublishCmd() *cli.Command {
 			&cli.StringFlag{Name: "layouts-dir", Required: true, Usage: "parent containing exactly one artifact directory per selected platform"},
 			&cli.StringFlag{Name: flagPlatforms, Required: true, Sources: cli.EnvVars("PLATFORMS"), Usage: "complete comma/space-separated expected platform set"},
 			regflags.AuthFile(regflags.AuthFileOpts{}), regflags.TLSVerify(regflags.TLSVerifyOpts{}),
-			&cli.IntFlag{Name: flagRetryAttempts, Value: 3, Usage: "registry attempts"},
-			&cli.IntFlag{Name: flagRetryDelaySeconds, Value: 10, Usage: "base registry retry delay"}),
+			&cli.IntFlag{Name: flagRetryAttempts, Value: appcontainer.DefaultSignerImageAttempts, Usage: "registry attempts"},
+			&cli.IntFlag{Name: flagRetryDelaySeconds, Value: int(appcontainer.DefaultSignerImageRetryDelay / time.Second), Usage: "base registry retry delay"}),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
 				platforms := listval.Tokens(cmd.String(flagPlatforms))

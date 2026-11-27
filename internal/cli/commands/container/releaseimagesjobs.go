@@ -468,7 +468,7 @@ func releaseImagesJobFlags() []cli.Flag {
 		&cli.StringFlag{Name: flagReleaseSHA, Required: true, Usage: "release commit the images are built from and labelled with, unless the plan names a revision"},
 		&cli.StringFlag{Name: flagServerURL, Sources: cienv.ServerURL(), Usage: "forge server URL the source labels name"},
 		&cli.StringFlag{Name: flagRepository, Sources: cienv.Repository(), Usage: "owner/repo the source labels name"},
-		&cli.IntFlag{Name: flagRetryAttempts, Value: 3, Usage: "registry attempts"},
+		&cli.IntFlag{Name: flagRetryAttempts, Value: appcontainer.DefaultSignerImageAttempts, Usage: "registry attempts"},
 	}
 }
 

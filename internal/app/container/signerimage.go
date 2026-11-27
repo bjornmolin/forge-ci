@@ -33,8 +33,10 @@ const (
 	defaultMultiarchImageContainerfile = "Containerfile"
 	defaultMultiarchImageName          = "image"
 	defaultSignerImageContext          = "."
-	defaultSignerImageAttempts         = 3
-	defaultSignerImageRetryDelay       = 10 * time.Second
+	// DefaultSignerImageAttempts includes the initial multi-arch image publication attempt.
+	DefaultSignerImageAttempts = 3
+	// DefaultSignerImageRetryDelay is the base wait between image publication attempts.
+	DefaultSignerImageRetryDelay = 10 * time.Second
 )
 
 // SignerImageTool builds and exports one native architecture without publication.
@@ -375,7 +377,7 @@ func validateStagedBase(in SignerImageBuildArchInput, staged bool) error {
 // registry's again, so the run never carries them. A base it cannot read
 // leaves the layout complete.
 func leaveOutBaseLayers(ctx context.Context, out io.Writer, in SignerImageBuildArchInput, directory string, record *ImageLayoutRecord) (string, error) {
-	base, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, defaultSignerImageAttempts), retry.Delay(in.RetryDelay, defaultSignerImageRetryDelay), func() ([]domaincontainer.BaseLayer, error) {
+	base, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, DefaultSignerImageAttempts), retry.Delay(in.RetryDelay, DefaultSignerImageRetryDelay), func() ([]domaincontainer.BaseLayer, error) {
 		return in.Base.BaseLayers(ctx, in.BaseRef, record.Platform)
 	})
 	if err != nil {
@@ -583,7 +585,7 @@ func AssembleSignerImageManifest(ctx context.Context, registry SignerManifestReg
 		return nil, err
 	}
 
-	mergedDigest, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, defaultSignerImageAttempts), retry.Delay(in.RetryDelay, defaultSignerImageRetryDelay), func() (string, error) {
+	mergedDigest, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, DefaultSignerImageAttempts), retry.Delay(in.RetryDelay, DefaultSignerImageRetryDelay), func() (string, error) {
 		return registry.MergeManifestWithDigest(ctx, derived.ImageRepository, derived.Digests, []string{derived.ManifestTag})
 	})
 	if err != nil {

@@ -16,6 +16,11 @@ import (
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
+// DefaultCentralWaitTimeout bounds observation without resubmitting a deployment.
+const DefaultCentralWaitTimeout = 30 * time.Minute
+
+const defaultCentralPollInterval = 10 * time.Second
+
 // CentralPublisher separates the one mutating submission from status reads.
 type CentralPublisher interface {
 	Upload(ctx context.Context, filename string, automatic bool) (string, error)
@@ -103,11 +108,11 @@ func writeCentralBundle(out io.Writer, directory string, names []string) error {
 // Automatic publication succeeds only at PUBLISHED, never merely VALIDATED.
 func WaitCentralDeployment(ctx context.Context, client CentralPublisher, out io.Writer, id string, automatic bool, timeout, interval time.Duration) error {
 	if timeout <= 0 {
-		timeout = 30 * time.Minute
+		timeout = DefaultCentralWaitTimeout
 	}
 
 	if interval <= 0 {
-		interval = 10 * time.Second
+		interval = defaultCentralPollInterval
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, timeout)

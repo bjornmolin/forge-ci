@@ -18,6 +18,9 @@ import (
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
+// Bound archive traversal, including entries not selected for extraction.
+const maxImageArchiveBytes = 10 << 30
+
 // LayoutFilesystemReader supplies an already verified, flattened local image.
 type LayoutFilesystemReader interface {
 	ExportLayoutFilesystem(ctx context.Context, directory string) (io.ReadCloser, error)
@@ -72,7 +75,7 @@ func extractLayoutFiles(ctx context.Context, reader LayoutFilesystemReader, out 
 }
 
 func extractSelectedImageFiles(ctx context.Context, root *os.Root, stream io.Reader, out io.Writer, wanted map[string]string, paths []string, executable bool) error { //nolint:cyclop // one bounded archive traversal; selection, byte budget and missing-file accounting share state.
-	limited := &io.LimitedReader{R: stream, N: 10 << 30}
+	limited := &io.LimitedReader{R: stream, N: maxImageArchiveBytes}
 	archive := tar.NewReader(limited)
 
 	var total int64

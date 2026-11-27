@@ -10,6 +10,14 @@ import (
 	"strings"
 )
 
+const (
+	maxContainerTagLength = 128
+	branchHashBytes       = 8
+	// A hyphen followed by two hexadecimal characters per hash byte.
+	branchHashSuffixLength = len("-") + 2*branchHashBytes
+	minBranchTokenLength   = 1
+)
+
 var (
 	errSnapshotTagInputs  = errors.New("snapshot container tag requires a usable branch and abbreviated commit")
 	errSnapshotTagTooLong = errors.New("snapshot container tag base is too long")
@@ -28,18 +36,18 @@ func ComposeSnapshotContainerTag(base, branch, shortSHA string) (string, error) 
 		return "", errSnapshotTagInputs
 	}
 
-	budget := 128 - len(base) - len(shortSHA) - len("---snapshot-arm64")
-	if budget < 18 {
+	budget := maxContainerTagLength - len(base) - len(shortSHA) - len("---snapshot-arm64")
+	if budget < branchHashSuffixLength+minBranchTokenLength {
 		return "", errSnapshotTagTooLong
 	}
 
 	sum := sha256.Sum256([]byte(branch))
 
-	if len(token) > budget-17 {
-		token = token[:budget-17]
+	if len(token) > budget-branchHashSuffixLength {
+		token = token[:budget-branchHashSuffixLength]
 	}
 
-	token = strings.TrimRight(token, "-.") + fmt.Sprintf("-%x", sum[:8])
+	token = strings.TrimRight(token, "-.") + fmt.Sprintf("-%x", sum[:branchHashBytes])
 
 	return fmt.Sprintf("%s-%s-%s-snapshot", base, token, shortSHA), nil
 }

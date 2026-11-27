@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/central"
 	"github.com/diggsweden/forge-ci/internal/adapters/gpg"
@@ -87,7 +86,7 @@ func mavenPublicationSignCmd() *cli.Command {
 func centralCredentialFlags() []cli.Flag {
 	return append(centralAuthFlags(),
 		&cli.BoolFlag{Name: "automatic", Usage: "request/observe automatic publication; success requires PUBLISHED, not just VALIDATED"},
-		&cli.DurationFlag{Name: "wait-timeout", Value: 30 * time.Minute, Usage: "maximum observation time; timeout never resubmits the bundle"},
+		&cli.DurationFlag{Name: "wait-timeout", Value: apppublish.DefaultCentralWaitTimeout, Usage: "maximum observation time; timeout never resubmits the bundle"},
 	)
 }
 

@@ -108,7 +108,7 @@ func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, o
 			ref += "@" + digest
 		}
 
-		pushed, err := retry.Do(ctx, out, retry.Attempts(attempts, defaultSignerImageAttempts), retry.Delay(delay, defaultSignerImageRetryDelay), func() (string, error) {
+		pushed, err := retry.Do(ctx, out, retry.Attempts(attempts, DefaultSignerImageAttempts), retry.Delay(delay, DefaultSignerImageRetryDelay), func() (string, error) {
 			pushed, report, err := registry.PushLayoutMounting(ctx, in.Directory, ref, in.BaseRef, in.BaseMounts)
 			if err == nil && len(in.BaseMounts) != 0 {
 				printLayerPush(out, ref, in.BaseRef, report)

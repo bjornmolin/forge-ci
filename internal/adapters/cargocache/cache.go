@@ -23,6 +23,7 @@ import (
 
 const maxArchive = 512 << 20
 const maxCrate = 64 << 20
+const maxCrateEntries = 20_000
 
 var errInvalid = errors.New("invalid crate cache")
 
@@ -228,7 +229,7 @@ func (c *Cache) extract(ctx context.Context, root *os.Root, reader *tar.Reader) 
 		}
 
 		name := filepath.Base(header.Name)
-		if header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > maxCrate || seen[name] || len(seen) >= 20000 {
+		if header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > maxCrate || seen[name] || len(seen) >= maxCrateEntries {
 			return fmt.Errorf("%w: invalid entry", errInvalid)
 		}
 
@@ -299,7 +300,7 @@ func (c *Cache) writeArchive(ctx context.Context, root *os.Root, writer *tar.Wri
 		}
 
 		total += int64((len(data)+511)/512*512 + 512)
-		if total+1024 > maxArchive || count >= 20000 {
+		if total+1024 > maxArchive || count >= maxCrateEntries {
 			return 0, fmt.Errorf("%w: archive exceeds size limit", errInvalid)
 		}
 

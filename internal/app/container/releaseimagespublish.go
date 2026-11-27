@@ -90,7 +90,7 @@ func fetchReleaseImageBaseLayers(ctx context.Context, registry ReleaseImagesRegi
 
 			var fetched int
 
-			err := retry.Run(ctx, out, retry.Attempts(in.RetryAttempts, defaultSignerImageAttempts), defaultSignerImageRetryDelay, func() error {
+			err := retry.Run(ctx, out, retry.Attempts(in.RetryAttempts, DefaultSignerImageAttempts), DefaultSignerImageRetryDelay, func() error {
 				digests, count, err := registry.FetchBaseLayers(ctx, directory, image.BaseRef, "linux/"+arch)
 				mounts[image.Name][arch], fetched = digests, fetched+count
 

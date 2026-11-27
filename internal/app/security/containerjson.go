@@ -25,9 +25,12 @@ import (
 
 const (
 	defaultRawContainerScanPlatform = build.DefaultPlatform
-	defaultRawContainerScanTimeout  = "30m"
-	defaultRawContainerScanAttempts = 3
-	defaultRawContainerScanDelay    = 20 * time.Second
+	// DefaultRawContainerScanTimeout bounds one Trivy scan.
+	DefaultRawContainerScanTimeout = "30m"
+	// DefaultRawContainerScanAttempts includes the initial scan attempt.
+	DefaultRawContainerScanAttempts = 3
+	// DefaultRawContainerScanDelay is the base wait between scan attempts.
+	DefaultRawContainerScanDelay    = 20 * time.Second
 	defaultRawContainerScanScanners = "vuln"
 )
 
@@ -49,16 +52,16 @@ func RawContainerScan(ctx context.Context, trivy TrivyOps, sink ci.OutputSink, o
 	}
 
 	platform := rawContainerScanDefault(in.Platform, defaultRawContainerScanPlatform)
-	timeoutValue := rawContainerScanDefault(in.Timeout, defaultRawContainerScanTimeout)
+	timeoutValue := rawContainerScanDefault(in.Timeout, DefaultRawContainerScanTimeout)
 
 	attempts := in.Attempts
 	if attempts == 0 {
-		attempts = defaultRawContainerScanAttempts
+		attempts = DefaultRawContainerScanAttempts
 	}
 
 	retryDelay := in.RetryDelay
 	if retryDelay == 0 {
-		retryDelay = defaultRawContainerScanDelay
+		retryDelay = DefaultRawContainerScanDelay
 	}
 
 	scanners := rawContainerScanDefault(in.Scanners, defaultRawContainerScanScanners)
@@ -121,7 +124,7 @@ func validateRawContainerScanInput(in RawContainerScanInput) error {
 		"image-ref": in.ImageRef,
 		"output":    in.Output,
 		"platform":  rawContainerScanDefault(in.Platform, defaultRawContainerScanPlatform),
-		"timeout":   rawContainerScanDefault(in.Timeout, defaultRawContainerScanTimeout),
+		"timeout":   rawContainerScanDefault(in.Timeout, DefaultRawContainerScanTimeout),
 		"scanners":  rawContainerScanDefault(in.Scanners, defaultRawContainerScanScanners),
 	} {
 		if strings.TrimSpace(value) == "" {

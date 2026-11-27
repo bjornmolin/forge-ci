@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	defaultBuildPushRetryAttempts = 3
-	defaultBuildPushRetryDelay    = 15 * time.Second
-	outputKeyDigest               = "digest"
+	// DefaultBuildPushRetryAttempts includes the initial manifest publication attempt.
+	DefaultBuildPushRetryAttempts = 3
+	// DefaultBuildPushRetryDelay is the base wait between manifest publication attempts.
+	DefaultBuildPushRetryDelay = 15 * time.Second
+	outputKeyDigest            = "digest"
 )
 
 // PushedManifestDigestInput drives `container manifest digest`.
@@ -113,7 +115,7 @@ func resolveVerifiedManifestDigest(ctx context.Context, registry RawManifestRegi
 	// Retries cover a registry that has not yet served a just-pushed
 	// manifest. A refused credential does not change between attempts, so it
 	// stops at once instead of waiting out every retry.
-	registryDigest, err := retry.Do(ctx, out, retry.Attempts(retryAttempts, defaultBuildPushRetryAttempts), retry.Delay(retryDelay, defaultBuildPushRetryDelay), func() (string, error) {
+	registryDigest, err := retry.Do(ctx, out, retry.Attempts(retryAttempts, DefaultBuildPushRetryAttempts), retry.Delay(retryDelay, DefaultBuildPushRetryDelay), func() (string, error) {
 		digest, err := registryManifestDigest(ctx, registry, ref)
 		if errors.Is(err, errs.ErrPermissionDenied) {
 			return "", retry.Permanent(err)
