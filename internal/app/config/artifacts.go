@@ -143,10 +143,6 @@ func EmitReleaseImagesOutputs(ctx context.Context, sink ci.OutputSink, images pi
 // containers or of a resolved consumer policy, for EmitReleaseImagesOutputs or
 // a plan file.
 func ResolveReleaseImagesPlan(in EmitReleaseImagesPlanInput, annot output.Annotator) (pipeline.ReleaseImagesPlan, error) {
-	return resolveReleaseImagesPlan(in, annot)
-}
-
-func resolveReleaseImagesPlan(in EmitReleaseImagesPlanInput, annot output.Annotator) (pipeline.ReleaseImagesPlan, error) {
 	if err := pipeline.ValidateReleaseImageContext(in.ContextArtifact, in.ContextDigest); err != nil {
 		return pipeline.ReleaseImagesPlan{}, err
 	}
