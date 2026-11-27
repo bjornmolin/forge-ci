@@ -268,7 +268,7 @@ func GoBuildBinaries(ctx context.Context, tool GoTool, out, stderr io.Writer, in
 	}
 
 	for _, platform := range platforms {
-		goos, goarch, _ := parseGoPlatform(platform)
+		goos, goarch, _ := domainbuild.SplitPlatform(platform)
 		if rmErr := dist.RemoveAll(goos + "-" + goarch); rmErr != nil {
 			return fmt.Errorf("remove dist/%s-%s: %w", goos, goarch, rmErr)
 		}
@@ -280,7 +280,7 @@ func GoBuildBinaries(ctx context.Context, tool GoTool, out, stderr io.Writer, in
 	}
 
 	for _, platform := range platforms {
-		goos, goarch, _ := parseGoPlatform(platform)
+		goos, goarch, _ := domainbuild.SplitPlatform(platform)
 
 		outDir := filepath.Join(dist.Name(), goos+"-"+goarch)
 		if err := dist.MkdirAll(goos+"-"+goarch, 0o755); err != nil {
@@ -334,7 +334,7 @@ func resolveGoBinaryName(dir, name string) (string, error) {
 // of a library succeeds and writes a package archive to the binary's path,
 // which a release would then sign and publish as the program.
 func requireGoCommand(ctx context.Context, tool GoTool, stderr io.Writer, dir, mainPackage, buildTags, platform string) error {
-	goos, goarch, _ := parseGoPlatform(platform)
+	goos, goarch, _ := domainbuild.SplitPlatform(platform)
 
 	args := []string{"list", "-f", "{{.Name}}"}
 	if strings.TrimSpace(buildTags) != "" {
@@ -498,7 +498,7 @@ func splitGoPlatforms(value string) ([]string, error) {
 			continue
 		}
 
-		if _, _, err := parseGoPlatform(platform); err != nil {
+		if _, _, err := domainbuild.SplitPlatform(platform); err != nil {
 			return nil, err
 		}
 
@@ -510,12 +510,6 @@ func splitGoPlatforms(value string) ([]string, error) {
 	}
 
 	return platforms, nil
-}
-
-// parseGoPlatform checks the GOOS/GOARCH shape; requireGoCommand asks go
-// whether it supports the pair.
-func parseGoPlatform(platform string) (string, string, error) {
-	return domainbuild.SplitPlatform(platform)
 }
 
 // validateScalarValue rejects characters that break the GHA $GITHUB_OUTPUT
