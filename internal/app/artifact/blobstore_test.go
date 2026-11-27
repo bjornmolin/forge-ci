@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -262,7 +263,7 @@ func TestUploadWithBlobStore_StoresEachSharedBlobOncePerRun(t *testing.T) {
 	// Blobs below the threshold stay inside the layout artifact.
 	layout := store.artifacts["images-layout-b-amd64"]
 	if _, ok := layout["layout/blobs/sha256/"+sha256Hex(tinyConfig)]; !ok {
-		t.Errorf("small blob left the layout artifact: %v", slices.Sorted(mapKeys(layout)))
+		t.Errorf("small blob left the layout artifact: %v", slices.Sorted(maps.Keys(layout)))
 	}
 
 	if _, ok := layout["layout/blobs/sha256/"+sha256Hex(sharedBase)]; ok {
@@ -271,16 +272,6 @@ func TestUploadWithBlobStore_StoresEachSharedBlobOncePerRun(t *testing.T) {
 
 	if _, ok := layout[domainartifact.BlobManifestName]; !ok {
 		t.Error("layout artifact carries no blob manifest")
-	}
-}
-
-func mapKeys(m map[string][]byte) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for key := range m {
-			if !yield(key) {
-				return
-			}
-		}
 	}
 }
 
@@ -304,8 +295,8 @@ func TestBlobStore_RoundTripRestoresTheExactDirectory(t *testing.T) {
 	}
 
 	want, got := readTree(t, src), readTree(t, dest)
-	if fmt.Sprint(want) != fmt.Sprint(got) {
-		t.Errorf("restored tree differs\nwant %v\n got %v", slices.Sorted(stringKeys(want)), slices.Sorted(stringKeys(got)))
+	if !maps.Equal(want, got) {
+		t.Errorf("restored tree differs\nwant %#v\n got %#v", want, got)
 	}
 
 	if info.FileCount != len(want) {
@@ -343,16 +334,6 @@ func TestBlobStore_RoundTripRestoresTheExactDirectory(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-func stringKeys(m map[string]string) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for key := range m {
-			if !yield(key) {
-				return
-			}
-		}
 	}
 }
 

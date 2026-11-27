@@ -6,6 +6,7 @@ package build_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -74,7 +75,7 @@ func TestXcodeReleaseBuild_AFailingOutputSinkFailsTheBuild(t *testing.T) {
 		"a build published %d outputs; a failure matrix over that proves little", positions)
 
 	for position := 1; position <= positions; position++ {
-		t.Run("sink fails at output "+itoaBuild(position), func(t *testing.T) {
+		t.Run("sink fails at output "+strconv.Itoa(position), func(t *testing.T) {
 			fsys, in := unsignedXcodeRelease(t)
 
 			buildOps := &fakeXcodeBuild{run: func(args []string) {
@@ -132,17 +133,4 @@ func unsignedXcodeRelease(t *testing.T) (*testfs.Real, appbuild.XcodeReleaseBuil
 	input.CertPassphrase = ""
 
 	return fsys, input
-}
-
-func itoaBuild(index int) string {
-	if index == 0 {
-		return "0"
-	}
-
-	digits := ""
-	for ; index > 0; index /= 10 {
-		digits = string(rune('0'+index%10)) + digits
-	}
-
-	return digits
 }

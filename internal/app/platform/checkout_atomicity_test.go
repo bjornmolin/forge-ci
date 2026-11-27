@@ -42,7 +42,7 @@ func TestCheckout_FailureAtAnyStepLeavesACreatedDestinationAbsent(t *testing.T) 
 
 	// failAt is 1-indexed: it fires when the fake has recorded that many calls.
 	for step := 1; step <= steps; step++ {
-		t.Run("fail at call "+itoa(step), func(t *testing.T) {
+		t.Run("fail at call "+strconv.Itoa(step), func(t *testing.T) {
 			t.Parallel()
 
 			parent := t.TempDir()
@@ -96,7 +96,7 @@ func TestCheckout_FailureAtAnyStepPreservesACallerSeededDestination(t *testing.T
 
 	// failAt is 1-indexed: it fires when the fake has recorded that many calls.
 	for step := 1; step <= steps; step++ {
-		t.Run("fail at call "+itoa(step), func(t *testing.T) {
+		t.Run("fail at call "+strconv.Itoa(step), func(t *testing.T) {
 			t.Parallel()
 
 			workspace := t.TempDir()
@@ -363,17 +363,4 @@ func checkoutStepCount(t *testing.T) int {
 	}
 
 	return len(git.events)
-}
-
-func itoa(index int) string {
-	if index == 0 {
-		return "0"
-	}
-
-	digits := ""
-	for ; index > 0; index /= 10 {
-		digits = string(rune('0'+index%10)) + digits
-	}
-
-	return digits
 }
