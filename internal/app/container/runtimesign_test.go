@@ -167,13 +167,22 @@ func TestRuntimeSigningCancellationPrecedesReads(t *testing.T) {
 
 func TestRuntimeSigningStopsAtTheFirstPublicationFailure(t *testing.T) {
 	operations := []string{"sign", "attest:cyclonedx", "attest:cyclonedx", "attest:cyclonedx", "attest:slsaprovenance1"}
-	for failAt := 1; failAt <= len(operations); failAt++ {
-		t.Run(strconv.Itoa(failAt), func(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		failAt int
+	}{
+		{name: "image_signature", failAt: 1},
+		{name: "index_sbom", failAt: 2},
+		{name: "amd64_sbom", failAt: 3},
+		{name: "arm64_sbom", failAt: 4},
+		{name: "provenance", failAt: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			in, registry := runtimeSigningFixture(t)
-			signer := &failingImageSigner{failAt: failAt}
+			signer := &failingImageSigner{failAt: tc.failAt}
 			err := appcontainer.SignRuntimeLedgerPublication(t.Context(), signer, runtimeLedgerRegistry{registry}, io.Discard, in)
 			require.ErrorIs(t, err, errPublicationRefused)
-			require.Equal(t, operations[:failAt], signer.calls, "uncertain signing mutations are not retried")
+			require.Equal(t, operations[:tc.failAt], signer.calls, "uncertain signing mutations are not retried")
 		})
 	}
 }
