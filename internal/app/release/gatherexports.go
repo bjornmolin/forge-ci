@@ -96,11 +96,7 @@ func (inventory *exportInventory) addEntry(root *os.Root, path string, info fs.F
 // Descriptor-rooted operations and exclusive creation prevent link escapes and
 // overwrites. It intentionally does not compute a signer dist digest yet.
 func GatherExports(ctx context.Context, in GatherExportsInput) error {
-	return gatherExportTrees(ctx, in, nil)
-}
-
-func gatherExportTrees(ctx context.Context, in GatherExportsInput, destination *os.Root) error {
-	return gatherExportTreesAdmitted(ctx, in, destination, nil)
+	return gatherExportTreesAdmitted(ctx, in, nil, nil)
 }
 
 func gatherExportTreesAdmitted(ctx context.Context, in GatherExportsInput, destination *os.Root, admit func(fs.FS) error) error {
