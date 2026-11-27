@@ -1749,16 +1749,6 @@ func uniqueSorted(values []string) []string {
 	}
 
 	slices.Sort(values)
-	out := values[:0]
 
-	var previous string
-	for i, value := range values {
-		if i == 0 || value != previous {
-			out = append(out, value)
-		}
-
-		previous = value
-	}
-
-	return out
+	return slices.Compact(values)
 }

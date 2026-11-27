@@ -645,8 +645,5 @@ func cloneStringMap(in map[string]string) map[string]string {
 		return nil
 	}
 
-	out := make(map[string]string, len(in))
-	maps.Copy(out, in)
-
-	return out
+	return maps.Clone(in)
 }

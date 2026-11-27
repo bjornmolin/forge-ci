@@ -164,9 +164,9 @@ func packageVersion(version *gogithub.PackageVersion) (container.PackageVersion,
 }
 
 func isNotFound(err error) bool {
-	var response *gogithub.ErrorResponse
+	response, ok := errors.AsType[*gogithub.ErrorResponse](err)
 
-	return errors.As(err, &response) && response.Response != nil && response.Response.StatusCode == http.StatusNotFound
+	return ok && response.Response != nil && response.Response.StatusCode == http.StatusNotFound
 }
 
 // classifyPackagesError is classifyGitHubError for the package API, where a

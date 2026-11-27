@@ -21,8 +21,8 @@ func (p Path) String() string { return p.raw }
 // Namespace returns every segment before the repository name (GitLab subgroups
 // are part of the namespace, not part of the repository name).
 func (p Path) Namespace() string {
-	if slash := strings.LastIndexByte(p.raw, '/'); slash >= 0 {
-		return p.raw[:slash]
+	if namespace, _, found := strings.CutLast(p.raw, "/"); found {
+		return namespace
 	}
 
 	return ""

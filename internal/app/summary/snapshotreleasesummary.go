@@ -278,8 +278,8 @@ func validateSnapshotReceiptReference(image snapshotimage.Receipt, sha string) e
 
 	stem := strings.TrimSuffix(image.Tag, "-snapshot")
 
-	index := strings.LastIndex(stem, "-")
-	if !strings.HasSuffix(image.Tag, "-snapshot") || index < 0 || len(stem[index+1:]) < domainversion.SnapshotShortSHALen || !strings.HasPrefix(sha, stem[index+1:]) {
+	_, shortSHA, found := strings.CutLast(stem, "-")
+	if !strings.HasSuffix(image.Tag, "-snapshot") || !found || len(shortSHA) < domainversion.SnapshotShortSHALen || !strings.HasPrefix(sha, shortSHA) {
 		return fmt.Errorf("snapshot image tag differs from source commit: %w", errs.ErrMalformedInput)
 	}
 

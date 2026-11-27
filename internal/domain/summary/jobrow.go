@@ -25,12 +25,12 @@ func ParseJobRows(pairs []string) ([]JobRow, error) {
 	rows := make([]JobRow, 0, len(pairs))
 
 	for _, pair := range pairs {
-		cut := strings.LastIndex(pair, "=")
-		if cut <= 0 || strings.TrimSpace(pair[:cut]) == "" {
+		label, result, found := strings.CutLast(pair, "=")
+		if !found || strings.TrimSpace(label) == "" {
 			return nil, fmt.Errorf("job %q is not \"Label=result\": %w", pair, errs.ErrMalformedInput)
 		}
 
-		rows = append(rows, JobRow{Label: strings.TrimSpace(pair[:cut]), Result: NormalizeJobStatus(strings.TrimSpace(pair[cut+1:]))})
+		rows = append(rows, JobRow{Label: strings.TrimSpace(label), Result: NormalizeJobStatus(strings.TrimSpace(result))})
 	}
 
 	return rows, nil

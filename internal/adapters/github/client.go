@@ -101,12 +101,12 @@ func (p *Provider) releaseClient(_ context.Context) (*gogithub.Client, error) {
 }
 
 func githubUploadURL(apiURL *url.URL) *url.URL {
-	upload := *apiURL
+	upload := apiURL.Clone()
 	if before, ok := strings.CutSuffix(upload.Path, "/api/v3/"); ok {
 		upload.Path = before + "/api/uploads/"
 	}
 
-	return &upload
+	return upload
 }
 
 // restURL joins path onto the REST API root: APIBaseOverride, then
@@ -142,8 +142,7 @@ func classifyGitHubError(err error) error {
 		return fmt.Errorf("GitHub rate limit: %w", errs.ErrRateLimited)
 	}
 
-	var resp *gogithub.ErrorResponse
-	if errors.As(err, &resp) && resp.Response != nil {
+	if resp, ok := errors.AsType[*gogithub.ErrorResponse](err); ok && resp.Response != nil {
 		if cls := errs.FromHTTPStatus(resp.Response.StatusCode); cls != nil {
 			return fmt.Errorf("%s: %w", resp.Message, cls)
 		}

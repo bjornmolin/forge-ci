@@ -48,7 +48,7 @@ func (c Client) Restore(ctx context.Context, key, destination string) (bool, err
 		return false, err
 	}
 
-	lookup := *base
+	lookup := base.Clone()
 	lookup.Path += "cache"
 	lookup.RawQuery = url.Values{"keys": {key}, "version": {version}}.Encode()
 

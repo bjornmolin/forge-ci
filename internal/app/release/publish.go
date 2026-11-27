@@ -98,9 +98,8 @@ func PublishRelease(ctx context.Context, pub provider.ReleasePublisher, out io.W
 }
 
 func repositoryReleaseName(repo, tag string) string {
-	idx := strings.LastIndex(repo, "/")
-	if idx >= 0 && idx+1 < len(repo) {
-		return repo[idx+1:] + " " + tag
+	if _, name, found := strings.CutLast(repo, "/"); found && name != "" {
+		return name + " " + tag
 	}
 
 	return repo + " " + tag
