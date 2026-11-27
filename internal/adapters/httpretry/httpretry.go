@@ -413,7 +413,7 @@ func (t *Transport) computeDelay(attempt int, resp *http.Response) time.Duration
 	// math/rand/v2 is deliberate: this is backoff jitter for retry pacing,
 	// not security-sensitive randomness. crypto/rand here would burn entropy
 	// for a non-cryptographic use.
-	return time.Duration(rand.Int64N(int64(upper) + 1)) //nolint:gosec // backoff jitter — math/rand/v2 is fine here.
+	return time.Duration(rand.Uint64N(uint64(upper) + 1)) //nolint:gosec // Non-cryptographic jitter; the result is bounded by the positive duration upper.
 }
 
 // retryAfterDelay returns the server-suggested delay parsed from the

@@ -4,6 +4,7 @@
 package httpretry
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -36,6 +37,7 @@ func TestComputeDelay_SaturatesInsteadOfOverflowing(t *testing.T) {
 		{name: "base already above the cap", base: time.Hour, maxDelay: time.Second},
 		{name: "zero base", base: 0, maxDelay: time.Second},
 		{name: "zero cap", base: time.Second, maxDelay: 0},
+		{name: "largest duration cap", base: time.Second, maxDelay: math.MaxInt64},
 	} {
 		t.Run(cfg.name, func(t *testing.T) {
 			t.Parallel()
