@@ -815,7 +815,7 @@ hook-uninstall: (_require-tool "nanolinter" nanolinter_hint)
 #
 #   just lab --account forgeci --fixtures --runners gitlab forgejo  # in Forge Lab
 #   just test-live                                  # here: the complete profile
-#   just test-live 'TestRegistry_.*'                # an explicitly partial profile
+#   just test-live '^TestRegistry_'                 # an explicitly partial profile
 #
 # First follow docs/live-runs.md, Running it: human host setup, durable fixtures,
 # runners and Fulcio on the selected road, then fresh forgeci targets. Bare just lab
@@ -853,7 +853,7 @@ test-live scenario="":
 # a refusal here costs no runner swap.
 #
 #   just test-live-preflight
-#   just test-live-preflight 'TestGitLabLayer_ConsumerTrial'
+#   just test-live-preflight '^TestGitLabLayer_ConsumerTrial$'
 [arg('scenario', help='Optional Go test-name regular expression, as for test-live; omit for the full live profile')]
 [doc('Live; preflight a run, no lab writes')]
 [group('live')]
@@ -879,7 +879,7 @@ test-live-signing-inputs:
 # does not build it; this recipe does, once per commit:
 #
 #   export FORGE_CI_LIVE_SIGNER_IMAGE="$(just test-live-image signer ~/src/forge-lab)"
-#   just test-live 'TestForgejoLayer_MinimalBinaryRelease'
+#   just test-live '^TestForgejoLayer_MinimalBinaryRelease$'
 #
 # kaniko-job: a consumer trial with CI_IMAGE_BUILDER=kaniko runs its image
 # builds in containers/kaniko-job/Containerfile, the way it runs on a runner

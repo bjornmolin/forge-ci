@@ -122,7 +122,7 @@ overrides the path.
 
    ```text
    just test-live                            # the complete profile
-   just test-live 'TestRegistry_.*'          # an explicitly partial run
+   just test-live '^TestRegistry_'           # an explicitly partial run
    ```
 
 The suite builds host and runner binaries for the architecture of the
@@ -144,6 +144,15 @@ never acceptance evidence. With Forge Lab's full-release wrapper, run
 ([Preflight a run](#preflight-a-run)): the wrapper swaps the privileged runner
 in before the launcher's own preflight, so a stale contract costs two runner
 swaps instead of seconds.
+
+After an interrupted or killed run, rerun the scenario: its fixed `fci-` names
+are deleted before they are created. To remove everything instead, once no run
+is active, list what is left and then delete it:
+
+```bash
+forge-labctl targets reset-namespace --account forgeci --namespace fci- --dry-run
+forge-labctl targets reset-namespace --account forgeci --namespace fci-
+```
 
 ### Full and focused runs
 
@@ -323,9 +332,10 @@ plan whose platform has no runner when the run plans it. A prepared run first
 checks the prepared directory against the checkout, as for the run, and then
 preflights each case.
 
-Every scenario registers with `livetest.RegisterLiveScenario(t)` and declares
-its boundary by calling `livetest.Admitted(t)` before its first lab write. A
-preflight run stops the scenario at `Admitted` and reports it admitted; one
+Every scenario registers with `livetest.RegisterLiveScenario(t)`; those that
+declare their boundary call `livetest.Admitted(t)` before their first lab
+write. A preflight run stops the scenario at `Admitted` and reports it
+admitted; one
 with a subtest per visibility is admitted only when every subtest was. A
 scenario without that boundary is skipped at its first lab effect, before it
 ("no preflight boundary; call livetest.Admitted to check this scenario in
@@ -445,7 +455,7 @@ of each that did not succeed. The release scenario needs a signer image:
 
 ```text
 export FORGE_CI_LIVE_SIGNER_IMAGE="$(just test-live-image signer /path/to/forge-lab)"
-just test-live 'TestForgejoLayer_.*'
+just test-live '^TestForgejoLayer_'
 ```
 
 The recipe builds `containers/signer/Containerfile` at the current commit and
@@ -2401,7 +2411,7 @@ or the failure is in state teardown is about to delete, `FORGE_CI_LIVE_KEEP_SCRA
 keeps the scratch repository so it can be inspected on the forge:
 
 ```text
-FORGE_CI_LIVE_KEEP_SCRATCH=1 just test-live 'TestInRunner_.*'
+FORGE_CI_LIVE_KEEP_SCRATCH=1 just test-live '^TestInRunner_'
 ```
 
 It is an environment variable rather than a flag on purpose, awkward enough
@@ -2574,7 +2584,7 @@ For admission, native release metadata and immutable-retry checks without
 runner jobs or runtime-image builds, use the focused lab cases:
 
 ```text
-just test-live 'TestRelease_(Policy_IsWhatTheForgeRecords|PublishReconcile_RefusesPublishedChanges)$'
+just test-live '^TestRelease_(Policy_IsWhatTheForgeRecords|PublishReconcile_RefusesPublishedChanges)$'
 ```
 
 For GitHub, use a Forge Lab hosted session with no prepared fixtures, then
@@ -3582,6 +3592,26 @@ GitHub has no conformance scenarios: the
 the test organization and checks what it states. SARIF upload and the GitHub
 attestation API have their own positive checks; a successful release does not
 prove either.
+
+### Adding a scenario
+
+1. Copy a small scenario, such as
+   `TestRelease_UploadAssetToExistingRelease_ServesTheSameBytes` in
+   `test/live/conformance/release_test.go`, into a `//go:build live` file of
+   that package.
+2. Start it with `livetest.RegisterLiveScenario(t)`.
+3. Make the admission checks (`livetest.Accept`, the capabilities and inputs
+   it needs), then call `livetest.Admitted(t)` before the first write.
+   Without it a preflight reports the scenario `unadmitted`.
+4. Create resources with `livetest.NewScratchRepo(t, target, "<name>")`: the
+   name is the fixed `fci-<name>`, deleted before it is created, so a rerun
+   starts clean.
+5. Preflight it, then run it:
+
+   ```bash
+   just test-live-preflight '^TestX$'
+   just test-live '^TestX$'
+   ```
 
 Keyless verification needs the selected issuer's trust root: Cosign cannot
 infer a private CA root from the certificate it has just received. Supply that
