@@ -18,7 +18,8 @@ import (
 // Mapping (matches what trivy's own SARIF emitter does for the fields
 // GitHub Code Scanning relies on):
 //
-//   - Tool: driver.name="Trivy", driver.version=opts.TrivyVersion
+//   - Tool: driver.name="Trivy", driver.version=opts.TrivyVersion,
+//     driver.properties.databases = the Trivy databases the scan read
 //
 //   - Rules: one ReportingDescriptor per unique CVE id, sorted for
 //     deterministic byte output
@@ -65,6 +66,12 @@ func TrivyToSARIF(report *TrivyReport, opts Options) *sarif.Report {
 		WithRules(rules.sorted())
 	if v := strings.TrimSpace(opts.TrivyVersion); v != "" {
 		driver = driver.WithVersion(v)
+	}
+
+	if dbs := opts.Databases.Lines(); len(dbs) != 0 {
+		properties := sarif.NewPropertyBag()
+		properties.Add("databases", dbs)
+		driver = driver.WithProperties(properties)
 	}
 
 	run := sarif.NewRun().

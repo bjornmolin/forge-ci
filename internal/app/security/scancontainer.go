@@ -161,6 +161,15 @@ func ScanContainer(
 		return scanErr
 	}
 
+	databases, err := trivyDatabases(ctx, trivy, stderr)
+	if err != nil {
+		return err
+	}
+
+	for _, line := range databases.Lines() {
+		_, _ = fmt.Fprintf(out, "   %s\n", line)
+	}
+
 	findings, err := loadContainerFindings(rawReport)
 	if err != nil {
 		return err
@@ -181,6 +190,7 @@ func ScanContainer(
 		OutputPath:   filepath.Join(workDir, "report.sarif"),
 		TrivyVersion: in.TrivyVersion,
 		ImageRef:     in.ImageRef,
+		Databases:    databases,
 	}, filepath.Join(workDir, "gitlab.json"), sarifPath, gitlabPath)
 
 	// Only a parsed report with no findings is clean; empty bytes are not a scan.
@@ -366,6 +376,24 @@ func runTrivyContainerScan(ctx context.Context, trivy TrivyOps, out, stderr io.W
 	}
 
 	return nil
+}
+
+// trivyDatabases asks Trivy which databases the scan just read, from the same
+// cache, so the verdict and its reports name them. A Trivy that scanned but
+// cannot say so fails the scan: the verdict would not be evidence.
+func trivyDatabases(ctx context.Context, trivy TrivyOps, stderr io.Writer) (security.TrivyDatabases, error) {
+	var body, said bytes.Buffer
+
+	code, err := trivy.RunInherit(ctx, &body, io.MultiWriter(stderr, &said), "version", "--format", "json")
+	if err != nil {
+		return security.TrivyDatabases{}, fmt.Errorf("trivy version: %w", err)
+	}
+
+	if code != 0 {
+		return security.TrivyDatabases{}, fmt.Errorf("trivy version exited with status %d: %w", code, errs.ToolFailure(errs.TrivyReport(said.String())))
+	}
+
+	return security.ParseTrivyDatabases(body.Bytes())
 }
 
 // absPaths returns each non-empty path made absolute.

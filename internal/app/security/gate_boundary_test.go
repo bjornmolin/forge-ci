@@ -32,6 +32,10 @@ type scanRecorder struct {
 }
 
 func (f *scanRecorder) RunInherit(ctx context.Context, out, stderr io.Writer, args ...string) (int, error) {
+	if answerVersion(out, args) {
+		return 0, nil
+	}
+
 	f.calls = append(f.calls, scanCall{args: slices.Clone(args), out: out, stderr: stderr})
 
 	return f.run(ctx, args)

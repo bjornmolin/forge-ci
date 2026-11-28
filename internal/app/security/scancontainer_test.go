@@ -21,6 +21,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
+	"github.com/diggsweden/forge-ci/internal/domain/security"
 )
 
 // Threshold/blocking tests opt into enforcement rather than relying on the
@@ -36,7 +37,27 @@ type recordingTrivy struct {
 	writeJSON []byte // non-nil writes this report at the requested private output path
 }
 
-func (r *recordingTrivy) RunInherit(_ context.Context, _, _ io.Writer, args ...string) (int, error) {
+// trivyVersionJSON is what `trivy version --format json` prints after a scan
+// that read the vulnerability database and no Java archive.
+const trivyVersionJSON = `{"Version":"0.76.1","VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-11-26T01:07:25Z"}}`
+
+// answerVersion answers the gate's `trivy version` query, which every fake
+// serves the same way and leaves out of its record of scans.
+func answerVersion(out io.Writer, args []string) bool {
+	if len(args) == 0 || args[0] != "version" {
+		return false
+	}
+
+	_, _ = io.WriteString(out, trivyVersionJSON)
+
+	return true
+}
+
+func (r *recordingTrivy) RunInherit(_ context.Context, out, _ io.Writer, args ...string) (int, error) {
+	if answerVersion(out, args) {
+		return 0, nil
+	}
+
 	r.runs = append(r.runs, append([]string{}, args...))
 	if r.writeJSON != nil {
 		writeFixtureReport(scanOutput(args), string(r.writeJSON), args)
@@ -399,7 +420,12 @@ func TestScanContainer_ReceiptCountsObservedAndEligible(t *testing.T) {
 						// The receipt must not filter or otherwise change the raw-derived reports.
 						expectedPath := path + ".expected"
 
-						transform := appsecurity.TransformInput{InputPath: in.JSONFile, OutputPath: expectedPath, ImageRef: in.ImageRef}
+						databases, err := security.ParseTrivyDatabases([]byte(trivyVersionJSON))
+						if err != nil {
+							t.Fatal(err)
+						}
+
+						transform := appsecurity.TransformInput{InputPath: in.JSONFile, OutputPath: expectedPath, ImageRef: in.ImageRef, Databases: databases}
 						if path == in.SARIFFile {
 							err = appsecurity.TrivyToSARIF(transform)
 						} else {
@@ -629,5 +655,91 @@ func TestScanContainer_RefusesAPlainTrivyignore(t *testing.T) {
 
 	if len(trivy.runs) != 0 {
 		t.Errorf("scanned with an unconverted ignore file: %v", trivy.runs)
+	}
+}
+
+// versionTrivy scans cleanly and answers `trivy version` with version.
+type versionTrivy struct {
+	version func(out, stderr io.Writer) (int, error)
+}
+
+func (v versionTrivy) RunInherit(_ context.Context, out, stderr io.Writer, args ...string) (int, error) {
+	if args[0] == "version" {
+		return v.version(out, stderr)
+	}
+
+	writeFixtureReport(scanOutput(args), `{"Results":[]}`, args)
+
+	return 0, nil
+}
+
+// The verdict and both reports name the databases the scan read, from the
+// same Trivy that scanned.
+func TestScanContainer_RecordsTheTrivyDatabases(t *testing.T) {
+	dir := t.TempDir()
+	in := appsecurity.ScanContainerInput{
+		ImageRef:         "ghcr.io/example/img@sha256:deadbeef",
+		JSONFile:         filepath.Join(dir, "trivy.json"),
+		SARIFFile:        filepath.Join(dir, "report.sarif"),
+		GitLabReportFile: filepath.Join(dir, "gitlab.json"),
+	}
+
+	var out bytes.Buffer
+	if err := appsecurity.ScanContainer(context.Background(), &recordingTrivy{writeJSON: []byte(`{"Results":[]}`)}, &out, io.Discard, output.Annotator{}, in); err != nil {
+		t.Fatal(err)
+	}
+
+	const line = "Trivy vulnerability DB v2, updated 2026-11-26T01:07:25Z"
+	if !strings.Contains(out.String(), line) {
+		t.Errorf("the scan log does not name the database:\n%s", out.String())
+	}
+
+	for _, path := range []string{in.SARIFFile, in.GitLabReportFile} {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !bytes.Contains(body, []byte(line)) {
+			t.Errorf("%s does not name the database: %s", path, body)
+		}
+	}
+}
+
+// A Trivy that scanned but cannot name its database fails the scan, and no
+// report is installed for the verdict.
+func TestScanContainer_FailsWhenTrivyCannotNameItsDatabase(t *testing.T) {
+	for name, version := range map[string]func(out, stderr io.Writer) (int, error){
+		"exits non-zero": func(_, stderr io.Writer) (int, error) {
+			_, _ = io.WriteString(stderr, "FATAL\tcache broken\n")
+
+			return 1, nil
+		},
+		"names no database": func(out, _ io.Writer) (int, error) {
+			_, _ = io.WriteString(out, `{"Version":"0.76.1"}`)
+
+			return 0, nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			in := appsecurity.ScanContainerInput{
+				ImageRef:         "img",
+				JSONFile:         filepath.Join(dir, "trivy.json"),
+				SARIFFile:        filepath.Join(dir, "report.sarif"),
+				GitLabReportFile: filepath.Join(dir, "gitlab.json"),
+			}
+
+			err := appsecurity.ScanContainer(context.Background(), versionTrivy{version: version}, io.Discard, io.Discard, output.Annotator{}, in)
+			if err == nil {
+				t.Fatal("the scan passed without naming its database")
+			}
+
+			for _, path := range []string{in.JSONFile, in.SARIFFile, in.GitLabReportFile} {
+				if _, statErr := os.Stat(path); !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("%s installed for a scan that failed: %v", path, statErr)
+				}
+			}
+		})
 	}
 }

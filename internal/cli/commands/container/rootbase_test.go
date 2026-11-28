@@ -186,7 +186,7 @@ if [ "$1" = push ]; then
   done
 fi`, seed))
 	bins.Add("syft", `for arg in "$@"; do case "$arg" in cyclonedx-json=*) printf '%s\n' '{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}' >"${arg#*=}";; esac; done`)
-	bins.Add("trivy", `while [ "$#" -gt 0 ]; do if [ "$1" = --output ]; then shift; printf '%s\n' '{"SchemaVersion":2,"Results":[]}' >"$1"; fi; shift; done`)
+	bins.Add("trivy", `if [ "$1" = version ]; then printf '%s\n' '{"VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-11-26T01:07:25Z"}}'; exit 0; fi; while [ "$#" -gt 0 ]; do if [ "$1" = --output ]; then shift; printf '%s\n' '{"SchemaVersion":2,"Results":[]}' >"$1"; fi; shift; done`)
 
 	captured := env.Path("predicate.json")
 	bins.Add("cosign", fmt.Sprintf(`

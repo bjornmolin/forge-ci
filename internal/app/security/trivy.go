@@ -41,6 +41,8 @@ type TransformInput struct {
 	OutputPath   string
 	TrivyVersion string
 	ImageRef     string // Trivy transforms only; ignored by the SAST transform
+	// Databases are the Trivy databases the scan read (Trivy transforms only).
+	Databases security.TrivyDatabases
 }
 
 // TrivyToGitLabContainer loads the Trivy JSON at InputPath, transforms
@@ -65,6 +67,7 @@ func TrivyToGitLabContainer(in TransformInput) (int, error) {
 		TrivyVersion: in.TrivyVersion,
 		ImageRef:     in.ImageRef,
 		Now:          now,
+		Databases:    in.Databases,
 	})
 	if err := writeJSON(in.OutputPath, gl); err != nil {
 		return 0, err
@@ -97,6 +100,7 @@ func TrivyToSARIF(in TransformInput) error {
 		TrivyVersion: in.TrivyVersion,
 		ImageRef:     in.ImageRef,
 		Now:          now,
+		Databases:    in.Databases,
 	})
 
 	// Render before the destination is opened, as writeJSON marshals first: a

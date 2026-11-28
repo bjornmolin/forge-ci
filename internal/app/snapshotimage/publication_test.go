@@ -42,7 +42,13 @@ type scanner struct {
 	severity string
 }
 
-func (s *scanner) RunInherit(_ context.Context, _, _ io.Writer, args ...string) (int, error) {
+func (s *scanner) RunInherit(_ context.Context, out, _ io.Writer, args ...string) (int, error) {
+	if len(args) != 0 && args[0] == "version" {
+		_, _ = io.WriteString(out, `{"Version":"0.76.1","VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-11-26T01:07:25Z"}}`)
+
+		return 0, nil
+	}
+
 	s.calls++
 	index := slices.Index(args, "--severity")
 	require.GreaterOrEqual(s.t, index, 0)

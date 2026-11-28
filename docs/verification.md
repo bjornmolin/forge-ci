@@ -148,6 +148,18 @@ reports. With findings, the derived SARIF and GitLab container-scanning reports
 remain best-effort: failed, missing or malformed conversion output is not
 published.
 
+The gate names the Trivy databases in the cache its scan used. After the scan
+it asks the same Trivy, with `trivy version --format json`, which databases that
+cache holds: the vulnerability database and, when present, the Java database.
+It records each one's schema version and build time (`UpdatedAt`) in the scan
+log, in the SARIF `tool.driver.properties.databases` and in the GitLab report's
+`scan.messages`. The vulnerability database is the one the scan read. A Java
+database is listed whenever the cache holds one, so a cache kept from an
+earlier scan lists it although this scan may not have consulted it: it says
+which Java database a Java finding came from, not that the scan read one.
+Trivy reports no database digest. A Trivy that scanned but cannot name its
+vulnerability database fails the scan.
+
 Reports are staged and installed individually, not as a transaction across the
 report set or with guaranteed uninterrupted visibility or rollback after arbitrary
 I/O failure. Consumers must honor the command outcome; do not treat files preserved

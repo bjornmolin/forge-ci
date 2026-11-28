@@ -34,6 +34,15 @@ type GitLabScan struct {
 	StartTime string        `json:"start_time"` // ISO 8601 without zone, per schema
 	EndTime   string        `json:"end_time"`
 	Status    string        `json:"status"` // always "success" — non-success is a CI-level concern
+	// Messages tell the reader of the scan what it ran with, such as the
+	// Trivy databases it read.
+	Messages []GitLabMessage `json:"messages,omitempty"`
+}
+
+// GitLabMessage is one scan.messages entry: level info, warn or fatal.
+type GitLabMessage struct {
+	Level string `json:"level"`
+	Value string `json:"value"`
 }
 
 // GitLabScanner identifies the tool. Trivy is both scanner and analyzer

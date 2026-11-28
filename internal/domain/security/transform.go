@@ -38,6 +38,10 @@ type Options struct {
 	// ghcr.io/owner/img@sha256:…) used by the container transform's
 	// location.image. Falls back to TrivyReport.ArtifactName when empty.
 	ImageRef string
+
+	// Databases are the Trivy databases the scan read, recorded in the
+	// reports so a verdict names the data it was reached with.
+	Databases TrivyDatabases
 }
 
 // TrivyToGitLabContainer transforms Trivy JSON into the GitLab
@@ -84,11 +88,19 @@ func buildBase(opts Options) *GitLabReport {
 		Vendor: GitLabScannerVendor{Name: scannerVendor},
 	}
 
+	lines := opts.Databases.Lines()
+
+	messages := make([]GitLabMessage, 0, len(lines))
+	for _, line := range lines {
+		messages = append(messages, GitLabMessage{Level: "info", Value: line})
+	}
+
 	return &GitLabReport{
 		Version: GitLabSchemaVersion,
 		Scan: GitLabScan{
 			Scanner: scanner, Analyzer: scanner,
 			Type: scanTypeContainer, StartTime: stamp, EndTime: stamp, Status: defaultStatus,
+			Messages: messages,
 		},
 	}
 }

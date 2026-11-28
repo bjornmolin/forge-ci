@@ -27,7 +27,13 @@ type fakeTrivy struct {
 	failure error
 }
 
-func (f *fakeTrivy) RunInherit(_ context.Context, _, _ io.Writer, args ...string) (int, error) {
+func (f *fakeTrivy) RunInherit(_ context.Context, out, _ io.Writer, args ...string) (int, error) {
+	if len(args) != 0 && args[0] == "version" {
+		_, _ = io.WriteString(out, `{"Version":"0.76.1","VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-11-26T01:07:25Z"}}`)
+
+		return 0, nil
+	}
+
 	f.runs = append(f.runs, args)
 	if f.failure != nil {
 		return 1, f.failure
