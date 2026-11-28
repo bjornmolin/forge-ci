@@ -151,6 +151,36 @@ credentials and without a redirect to another host.
 | The signer image build | `docker.io`, `github.com`, `code.forgejo.org` | The Debian base image, the pinned `jq`, `cosign` and `syft`, and the checkout action. |
 | The binary job of the signer-image workflow | `code.forgejo.org`, the Go download host and the Go module proxy | The checkout and Go set-up actions, the Go release `go.mod` names, and the modules the CLI is built from. Only the organization that serves the layer runs it, once per pinned commit. |
 
+**Release files from a mirror.** The tools the layer installs in a job are
+release files pinned by SHA-256, so they may come from any place that serves
+the same bytes: the checksum decides what is accepted, not the address. Each
+installer fetches `<base>/<tag>/<file>` and reads `<base>` from a variable
+when one is set:
+
+| Variable | Default |
+|---|---|
+| `TRIVY_RELEASE_BASE_URL` | `https://github.com/aquasecurity/trivy/releases/download` |
+| `SYFT_RELEASE_BASE_URL` | `https://github.com/anchore/syft/releases/download` |
+| `COSIGN_RELEASE_BASE_URL` | `https://github.com/sigstore/cosign/releases/download` |
+| `MISE_RELEASE_BASE_URL` | `https://github.com/jdx/mise/releases/download` |
+| `CHANGELOG_RENDERER_BASE_URL` | the release address of the chosen renderer, git-cliff or git-chglog |
+| `GIT_CLIFF_RELEASE_BASE_URL` | `https://github.com/orhun/git-cliff/releases/download` |
+| `YQ_RELEASE_BASE_URL` | `https://github.com/mikefarah/yq/releases/download` |
+| `JQ_RELEASE_BASE_URL` | `https://github.com/jqlang/jq/releases/download` |
+| `GH_RELEASE_BASE_URL` | `https://github.com/cli/cli/releases/download` |
+| `CYCLONEDX_GOMOD_RELEASE_BASE_URL` | `https://github.com/CycloneDX/cyclonedx-gomod/releases/download` |
+| `CARGO_CYCLONEDX_RELEASE_BASE_URL` | `https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download` |
+| `PUBLICCODE_PARSER_RELEASE_BASE_URL` | `https://github.com/italia/publiccode-parser-go/releases/download` |
+| `FORGEJO_RUNNER_RELEASE_BASE_URL` | `https://code.forgejo.org/forgejo/runner/releases/download` |
+
+The value is an HTTPS address without credentials, query or fragment; it is
+printed with every download. The reusable workflows set none of these, so the
+place to set them is the runner, in the environment it gives its jobs. A
+generic package of the instance has the shape a mirror needs:
+`https://FORGE_HOST/api/packages/OWNER/generic/<tool>/<tag>/<file>`. Trivy's
+databases are not release files and have no such variable; see the table
+above.
+
 A job that uses `setup-buildah` or `setup-toolchain` installs packages from
 the Debian or Ubuntu archive its job image names. When the image has CA
 certificates, the official archive hosts (`deb.debian.org`,

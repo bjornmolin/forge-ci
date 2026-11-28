@@ -61,7 +61,9 @@ install_gh() {
 
   dist="$(resolve_gh_dist)" || return 1
   sha256="$(resolve_gh_sha256 "$dist")" || return 1
-  asset_url="https://github.com/cli/cli/releases/download/${GH_VERSION}/${dist}"
+  local release_base
+  release_base="$(ci_release_base GH_RELEASE_BASE_URL https://github.com/cli/cli/releases/download)" || return 1
+  asset_url="${release_base}/${GH_VERSION}/${dist}"
   archive="$install_dir/${dist}"
 
   printf "Installing gh (version: %s)...\n" "$GH_VERSION"

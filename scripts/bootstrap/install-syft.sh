@@ -57,8 +57,10 @@ install_syft() {
   asset="syft_${version}_${os}_${arch}.tar.gz"
   archive="$install_dir/$asset"
 
+  local release_base
+  release_base="$(ci_release_base SYFT_RELEASE_BASE_URL https://github.com/anchore/syft/releases/download)" || return 1
   printf "Installing Syft SBOM generator (version: %s)...\n" "${SYFT_VERSION}"
-  if ! ci_download_verified "https://github.com/anchore/syft/releases/download/${SYFT_VERSION}/${asset}" "$archive" "$sha256" ||
+  if ! ci_download_verified "${release_base}/${SYFT_VERSION}/${asset}" "$archive" "$sha256" ||
     ! tar -xzf "$archive" -C "$install_dir" syft; then
     rm -f "$archive" "$install_dir/syft"
     printf "ERROR: Failed to install Syft %s\n" "${SYFT_VERSION}" >&2

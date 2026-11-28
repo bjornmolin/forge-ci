@@ -64,8 +64,10 @@ install_cargo_cyclonedx() {
   archive="$install_dir/$asset"
   unpacked="$install_dir/unpacked"
 
+  local release_base
+  release_base="$(ci_release_base CARGO_CYCLONEDX_RELEASE_BASE_URL https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download)" || return 1
   printf "Installing cargo-cyclonedx (version: %s)...\n" "${CARGO_CYCLONEDX_VERSION}"
-  if ! ci_download_verified "https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-${CARGO_CYCLONEDX_VERSION}/${asset}" "$archive" "$sha256" ||
+  if ! ci_download_verified "${release_base}/cargo-cyclonedx-${CARGO_CYCLONEDX_VERSION}/${asset}" "$archive" "$sha256" ||
     ! run_forge_ci platform extract-archive --archive "$archive" --destination "$unpacked" ||
     ! mv "$unpacked/cargo-cyclonedx" "$install_dir/cargo-cyclonedx"; then
     rm -rf "$archive" "$unpacked" "$install_dir/cargo-cyclonedx"

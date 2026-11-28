@@ -62,6 +62,32 @@ ci_verify_sha256() {
   fi
 }
 
+# ci_release_base prints the address a tool's release files are fetched below:
+# the value of the variable the first argument names when it is set, else the
+# second argument, the project's own release address. An installation whose
+# jobs cannot reach that project sets the variable to a mirror that serves the
+# same paths, <base>/<tag>/<file>.
+#
+# The address is not the trust anchor, the SHA-256 pinned beside each version
+# is: the override changes where a file comes from and never which file is
+# accepted. So it need not be a trusted source, but it has to be HTTPS, as
+# ci_download requires, and it carries no credentials, query or fragment,
+# because every download prints its URL to the job log.
+ci_release_base() {
+  local name="$1" default="$2" base
+  base="${!name:-}"
+  if [[ -z "$base" ]]; then
+    printf '%s' "$default"
+    return 0
+  fi
+  base="${base%/}"
+  if [[ ! "$base" =~ ^https://[^/@?#[:space:]]+(/[^@?#[:space:]]*)?$ ]]; then
+    printf 'ERROR: %s must be an https address without credentials, query or fragment\n' "$name" >&2
+    return 1
+  fi
+  printf '%s' "$base"
+}
+
 # curl owns Retry-After and exponential backoff. Every failed attempt is
 # retried, not only the statuses curl calls transient: release CDNs answer
 # with nonstandard codes (GitHub has sent 618), and each download is pinned

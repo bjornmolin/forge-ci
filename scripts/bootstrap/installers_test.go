@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -234,6 +235,81 @@ func TestPinnedInstallers_VerifyExactDownloadBeforeInstalling(t *testing.T) {
 	}
 }
 
+// An installation whose jobs cannot reach a project's release files names a
+// mirror in <TOOL>_RELEASE_BASE_URL. The installer then asks the mirror for
+// the same path, and holds what it gets to the same pinned checksum: a mirror
+// that serves other bytes installs nothing.
+func TestPinnedInstallers_FetchFromANamedMirror(t *testing.T) {
+	t.Parallel()
+
+	const mirror = "https://mirror.example/files"
+
+	for _, tc := range []struct {
+		variable, origin string
+		installer        pinnedInstallerCase
+	}{
+		{"TRIVY_RELEASE_BASE_URL", "https://github.com/aquasecurity/trivy/releases/download", pinnedInstallerCase{"trivy", "/v0.76.1/trivy_0.76.1_Linux-64bit.tar.gz", "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0", "trivy", "Linux", "x86_64"}},
+		{"SYFT_RELEASE_BASE_URL", "https://github.com/anchore/syft/releases/download", pinnedInstallerCase{"syft", "/v1.57.0/syft_1.57.0_linux_amd64.tar.gz", "9c077a7d43029b3b13e98a8db720661e700c4d58db6352153a06395ae4a2a704", "syft", "Linux", "x86_64"}},
+		{"MISE_RELEASE_BASE_URL", "https://github.com/jdx/mise/releases/download", pinnedInstallerCase{"mise", "/v2026.11.14/mise-v2026.11.14-linux-x64", "6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6", "", "Linux", "x86_64"}},
+		{"JQ_RELEASE_BASE_URL", "https://github.com/jqlang/jq/releases/download", pinnedInstallerCase{"jq", "/jq-1.8.2/jq-linux-amd64", "b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f", "", "Linux", "x86_64"}},
+	} {
+		t.Run(tc.installer.tool, func(t *testing.T) {
+			t.Parallel()
+
+			path := tc.installer.url
+
+			// Unset, the project's own address; a trailing slash on the mirror
+			// does not double.
+			for _, at := range []struct{ name, value, base string }{
+				{"unset", "", tc.origin},
+				{"mirror", mirror, mirror},
+				{"mirror with a trailing slash", mirror + "/", mirror},
+			} {
+				t.Run(at.name, func(t *testing.T) {
+					installer := tc.installer
+					installer.url = at.base + path
+
+					for _, mode := range []installerMode{installMatching, installTampered} {
+						checkPinnedInstallerWith(t, installer, mode, map[string]string{tc.variable: at.value})
+					}
+				})
+			}
+		})
+	}
+}
+
+// The address is printed with every download, so one that carries a
+// credential is refused before it is used, by the variable's name and not
+// its value; and ci_download takes HTTPS only.
+func TestReleaseBase_RefusesAnAddressThatIsNotPlainHTTPS(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{
+		"http://mirror.example/files",
+		"https://user:secret@mirror.example/files",
+		"https://mirror.example/files?token=secret",
+		"https://mirror.example/files#fragment",
+		"https://mirror.example/fi les",
+		"mirror.example/files",
+		"file:///tmp/files",
+	} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
+			stdout, stderr, err := runSourcedScript(t, "install-common.sh",
+				"ci_release_base TOOL_RELEASE_BASE_URL https://origin.example/releases/download",
+				map[string]string{"TOOL_RELEASE_BASE_URL": value})
+			if err == nil || stdout != "" {
+				t.Fatalf("accepted %q: stdout=%q err=%v", value, stdout, err)
+			}
+
+			if !strings.Contains(stderr, "TOOL_RELEASE_BASE_URL") || strings.Contains(stderr, "secret") {
+				t.Errorf("stderr = %q, want the variable's name and not its value", stderr)
+			}
+		})
+	}
+}
+
 type installerMode string
 
 const (
@@ -264,6 +340,13 @@ func requireInstallerFailureCleansUp(t *testing.T, mode installerMode, runErr er
 }
 
 func checkPinnedInstaller(t *testing.T, tc pinnedInstallerCase, mode installerMode) {
+	t.Helper()
+	checkPinnedInstallerWith(t, tc, mode, nil)
+}
+
+// checkPinnedInstallerWith is checkPinnedInstaller with variables added to
+// the installer's environment.
+func checkPinnedInstallerWith(t *testing.T, tc pinnedInstallerCase, mode installerMode, extra map[string]string) {
 	t.Helper()
 	root, scriptDir, binDir := t.TempDir(), t.TempDir(), t.TempDir()
 	fixture := filepath.Join(root, "download")
@@ -331,11 +414,14 @@ func checkPinnedInstaller(t *testing.T, tc pinnedInstallerCase, mode installerMo
 		failDownload = "1"
 	}
 
-	_, stderr, runErr := runSourcedScript(t, filepath.Join(scriptDir, script), command, map[string]string{
+	env := map[string]string{
 		"PATH": binDir, "CI_TEMP_DIR": root, "OS": tc.os, "ARCH": tc.arch,
 		"INSTALLER_FIXTURE": fixture, "EXPECTED_DOWNLOAD_URL": tc.url, "AMBIENT_MARKER": ambientMarker,
 		"FAKE_CURL_FAIL_AFTER_PARTIAL": failDownload,
-	})
+	}
+	maps.Copy(env, extra)
+
+	_, stderr, runErr := runSourcedScript(t, filepath.Join(scriptDir, script), command, env)
 	if _, statErr := os.Stat(ambientMarker); !errors.Is(statErr, os.ErrNotExist) {
 		t.Errorf("ambient %s executed: %v", tc.tool, statErr)
 	}

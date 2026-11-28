@@ -64,7 +64,9 @@ install_yq() {
 
   dist="$(resolve_yq_dist)" || return 1
   sha256="$(resolve_yq_sha256 "$dist")" || return 1
-  asset_url="https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/${dist}"
+  local release_base
+  release_base="$(ci_release_base YQ_RELEASE_BASE_URL https://github.com/mikefarah/yq/releases/download)" || return 1
+  asset_url="${release_base}/${YQ_VERSION}/${dist}"
   download="$(mktemp "$install_dir/.yq-download.XXXXXXXX")"
 
   printf "Installing yq (version: %s)...\n" "$YQ_VERSION"

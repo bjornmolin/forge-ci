@@ -61,7 +61,9 @@ install_git_cliff() {
 
   dist="$(resolve_git_cliff_dist)" || return 1
   sha256="$(resolve_git_cliff_sha256 "$dist")" || return 1
-  asset_url="https://github.com/orhun/git-cliff/releases/download/${GIT_CLIFF_VERSION}/${dist}"
+  local release_base
+  release_base="$(ci_release_base GIT_CLIFF_RELEASE_BASE_URL https://github.com/orhun/git-cliff/releases/download)" || return 1
+  asset_url="${release_base}/${GIT_CLIFF_VERSION}/${dist}"
   archive="$install_dir/${dist}"
 
   printf "Installing git-cliff (version: %s)...\n" "$GIT_CLIFF_VERSION"

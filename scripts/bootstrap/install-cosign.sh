@@ -65,7 +65,9 @@ install_cosign() {
   asset="$(resolve_cosign_asset)" || return 1
   sha256="$(resolve_cosign_sha256 "$asset")" || return 1
 
-  url="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/${asset}"
+  local release_base
+  release_base="$(ci_release_base COSIGN_RELEASE_BASE_URL https://github.com/sigstore/cosign/releases/download)" || return 1
+  url="${release_base}/${COSIGN_VERSION}/${asset}"
   download="$(mktemp "$install_dir/.cosign-download.XXXXXXXX")"
 
   printf "Installing cosign (version: %s)...\n" "${COSIGN_VERSION}"

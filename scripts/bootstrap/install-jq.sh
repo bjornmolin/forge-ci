@@ -63,7 +63,9 @@ install_jq() {
 
   dist="$(resolve_jq_dist)" || return 1
   sha256="$(resolve_jq_sha256 "$dist")" || return 1
-  asset_url="https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/${dist}"
+  local release_base
+  release_base="$(ci_release_base JQ_RELEASE_BASE_URL https://github.com/jqlang/jq/releases/download)" || return 1
+  asset_url="${release_base}/jq-${JQ_VERSION}/${dist}"
   download="$(mktemp "$install_dir/.jq-download.XXXXXXXX")"
 
   printf "Installing jq (version: %s)...\n" "$JQ_VERSION"

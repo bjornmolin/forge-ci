@@ -58,7 +58,9 @@ install_forgejo_runner() {
   asset="$(resolve_forgejo_runner_asset)" || return 1
   sha256="$(resolve_forgejo_runner_sha256 "$asset")" || return 1
 
-  url="https://code.forgejo.org/forgejo/runner/releases/download/${FORGEJO_RUNNER_VERSION}/${asset}"
+  local release_base
+  release_base="$(ci_release_base FORGEJO_RUNNER_RELEASE_BASE_URL https://code.forgejo.org/forgejo/runner/releases/download)" || return 1
+  url="${release_base}/${FORGEJO_RUNNER_VERSION}/${asset}"
   download="$(mktemp "$install_dir/.forgejo-runner-download.XXXXXXXX")"
 
   printf "Installing forgejo-runner (version: %s)...\n" "${FORGEJO_RUNNER_VERSION}"

@@ -61,7 +61,9 @@ install_mise() {
 
   dist="$(resolve_mise_dist)" || return 1
   sha256="$(resolve_mise_sha256 "$dist")" || return 1
-  asset_url="https://github.com/jdx/mise/releases/download/${MISE_VERSION}/${dist}"
+  local release_base
+  release_base="$(ci_release_base MISE_RELEASE_BASE_URL https://github.com/jdx/mise/releases/download)" || return 1
+  asset_url="${release_base}/${MISE_VERSION}/${dist}"
   download="$(mktemp "$install_dir/.mise-download.XXXXXXXX")"
 
   printf "Installing mise (version: %s)...\n" "$MISE_VERSION"

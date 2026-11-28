@@ -59,8 +59,10 @@ install_trivy() {
   asset="trivy_${version}_${os}-${arch}.tar.gz"
   archive="$install_dir/$asset"
 
+  local release_base
+  release_base="$(ci_release_base TRIVY_RELEASE_BASE_URL https://github.com/aquasecurity/trivy/releases/download)" || return 1
   printf "Installing Trivy vulnerability scanner (version: %s)...\n" "${TRIVY_VERSION}"
-  if ! ci_download_verified "https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}/${asset}" "$archive" "$sha256" ||
+  if ! ci_download_verified "${release_base}/${TRIVY_VERSION}/${asset}" "$archive" "$sha256" ||
     ! tar -xzf "$archive" -C "$install_dir" trivy; then
     rm -f "$archive" "$install_dir/trivy"
     printf "ERROR: Failed to install Trivy %s\n" "${TRIVY_VERSION}" >&2

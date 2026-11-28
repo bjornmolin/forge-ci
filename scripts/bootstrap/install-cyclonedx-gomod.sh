@@ -64,8 +64,10 @@ install_cyclonedx_gomod() {
   asset="cyclonedx-gomod_${version}_${os}_${arch}.tar.gz"
   archive="$install_dir/$asset"
 
+  local release_base
+  release_base="$(ci_release_base CYCLONEDX_GOMOD_RELEASE_BASE_URL https://github.com/CycloneDX/cyclonedx-gomod/releases/download)" || return 1
   printf "Installing cyclonedx-gomod (version: %s)...\n" "${CYCLONEDX_GOMOD_VERSION}"
-  if ! ci_download_verified "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/${CYCLONEDX_GOMOD_VERSION}/${asset}" "$archive" "$sha256" ||
+  if ! ci_download_verified "${release_base}/${CYCLONEDX_GOMOD_VERSION}/${asset}" "$archive" "$sha256" ||
     ! tar -xzf "$archive" -C "$install_dir" cyclonedx-gomod; then
     rm -f "$archive" "$install_dir/cyclonedx-gomod"
     printf "ERROR: Failed to install cyclonedx-gomod %s\n" "${CYCLONEDX_GOMOD_VERSION}" >&2

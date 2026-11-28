@@ -61,7 +61,9 @@ install_publiccode_parser() {
 
   dist="$(resolve_publiccode_parser_dist)" || return 1
   sha256="$(resolve_publiccode_parser_sha256 "$dist")" || return 1
-  asset_url="https://github.com/italia/publiccode-parser-go/releases/download/${PUBLICCODE_PARSER_VERSION}/${dist}"
+  local release_base
+  release_base="$(ci_release_base PUBLICCODE_PARSER_RELEASE_BASE_URL https://github.com/italia/publiccode-parser-go/releases/download)" || return 1
+  asset_url="${release_base}/${PUBLICCODE_PARSER_VERSION}/${dist}"
   archive="$install_dir/${dist}"
 
   printf "Installing publiccode-parser (version: %s)...\n" "$PUBLICCODE_PARSER_VERSION"
