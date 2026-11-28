@@ -49,7 +49,6 @@ type SignLedgerImagesInput struct {
 	EvidenceRoot          string
 	Entries               []imageledger.Entry
 	ReleaseTag            string
-	PredicatePath         string
 	PredicateEnvelopePath string
 	Method                domainrelease.SignMethod
 	Recursive             bool
@@ -102,7 +101,7 @@ func SignLedgerImages(ctx context.Context, signer ledgerImageSigner, sbom ImageE
 
 	predicateDir, err := os.MkdirTemp("", "image-provenance-*")
 	if err != nil {
-		return fmt.Errorf("container ledger sign: create predicate dir: %w", err)
+		return fmt.Errorf("ledger signing: create predicate dir: %w", err)
 	}
 
 	defer func() { _ = os.RemoveAll(predicateDir) }()
@@ -122,7 +121,7 @@ func SignLedgerImages(ctx context.Context, signer ledgerImageSigner, sbom ImageE
 	for idx, entry := range in.Entries {
 		plan, err := run.prepareEntry(ctx, idx, entry)
 		if err != nil {
-			return fmt.Errorf("container ledger sign: entry %d: %w", idx, err)
+			return fmt.Errorf("ledger signing: entry %d: %w", idx, err)
 		}
 
 		plans = append(plans, plan)
@@ -130,7 +129,7 @@ func SignLedgerImages(ctx context.Context, signer ledgerImageSigner, sbom ImageE
 
 	for idx, entry := range in.Entries {
 		if err := run.signEntry(ctx, entry, plans[idx]); err != nil {
-			return fmt.Errorf("container ledger sign: entry %d: %w", idx, err)
+			return fmt.Errorf("ledger signing: entry %d: %w", idx, err)
 		}
 	}
 
@@ -141,27 +140,23 @@ func SignLedgerImages(ctx context.Context, signer ledgerImageSigner, sbom ImageE
 // SignLedgerImages needs before touching any entry.
 func validateSignLedgerImagesInput(signer ledgerImageSigner, sbom ImageEvidenceSyft, resolver imageDigestResolver, in SignLedgerImagesInput) error {
 	if signer == nil {
-		return fmt.Errorf("container ledger sign: cosign adapter is required: %w", errs.ErrUsage)
+		return fmt.Errorf("ledger signing: cosign adapter is required: %w", errs.ErrUsage)
 	}
 
 	if sbom == nil {
-		return fmt.Errorf("container ledger sign: syft adapter is required: %w", errs.ErrUsage)
+		return fmt.Errorf("ledger signing: syft adapter is required: %w", errs.ErrUsage)
 	}
 
 	if resolver == nil {
-		return fmt.Errorf("container ledger sign: registry resolver is required: %w", errs.ErrUsage)
+		return fmt.Errorf("ledger signing: registry resolver is required: %w", errs.ErrUsage)
 	}
 
-	if in.PredicatePath == "" && in.PredicateEnvelopePath == "" {
-		return fmt.Errorf("container ledger sign: provenance predicate or envelope path is required: %w", errs.ErrMissingInput)
-	}
-
-	if in.PredicatePath != "" && in.PredicateEnvelopePath != "" {
-		return fmt.Errorf("container ledger sign: pass only one of provenance predicate or envelope: %w", errs.ErrUsage)
+	if in.PredicateEnvelopePath == "" {
+		return fmt.Errorf("ledger signing: provenance envelope path is required: %w", errs.ErrMissingInput)
 	}
 
 	if len(in.Entries) == 0 {
-		return fmt.Errorf("container ledger sign: release image ledger is empty: %w", errs.ErrValidation)
+		return fmt.Errorf("ledger signing: release image ledger is empty: %w", errs.ErrValidation)
 	}
 
 	return nil
@@ -402,29 +397,20 @@ func (run ledgerSignRun) signEntry(ctx context.Context, entry imageledger.Entry,
 }
 
 func readLedgerSignBasePredicate(in SignLedgerImagesInput) ([]byte, error) {
-	if in.PredicatePath != "" {
-		body, err := os.ReadFile(in.PredicatePath)
-		if err != nil {
-			return nil, fmt.Errorf("container ledger sign: read provenance predicate %s: %w", in.PredicatePath, err)
-		}
-
-		return body, nil
-	}
-
 	body, err := os.ReadFile(in.PredicateEnvelopePath)
 	if err != nil {
-		return nil, fmt.Errorf("container ledger sign: read provenance envelope %s: %w", in.PredicateEnvelopePath, err)
+		return nil, fmt.Errorf("ledger signing: read provenance envelope %s: %w", in.PredicateEnvelopePath, err)
 	}
 
 	var envelope struct {
 		Predicate json.RawMessage `json:"predicate"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		return nil, fmt.Errorf("container ledger sign: parse provenance envelope %s: %w: %w", in.PredicateEnvelopePath, err, errs.ErrMalformedInput)
+		return nil, fmt.Errorf("ledger signing: parse provenance envelope %s: %w: %w", in.PredicateEnvelopePath, err, errs.ErrMalformedInput)
 	}
 
 	if len(envelope.Predicate) == 0 || string(envelope.Predicate) == "null" {
-		return nil, fmt.Errorf("container ledger sign: provenance envelope %s lacks predicate: %w", in.PredicateEnvelopePath, errs.ErrMalformedInput)
+		return nil, fmt.Errorf("ledger signing: provenance envelope %s lacks predicate: %w", in.PredicateEnvelopePath, errs.ErrMalformedInput)
 	}
 
 	return envelope.Predicate, nil
@@ -441,7 +427,7 @@ func ledgerSignConstraintsFromInput(in SignLedgerImagesInput) (ledgerSignConstra
 	if in.SBOMPathPattern != "" {
 		compiled, err := regexp.Compile(in.SBOMPathPattern)
 		if err != nil {
-			return constraints, fmt.Errorf("container ledger sign: invalid SBOM path pattern %q: %w", in.SBOMPathPattern, err)
+			return constraints, fmt.Errorf("ledger signing: invalid SBOM path pattern %q: %w", in.SBOMPathPattern, err)
 		}
 
 		constraints.sbomPathRE = compiled

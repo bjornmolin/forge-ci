@@ -72,22 +72,6 @@ func TestLedgerAddBinding_PersistsCompleteEvidence(t *testing.T) {
 	require.Equal(t, []imageledger.Entry{{ImageKind: imageledger.ImageKindRelease, Role: "app", Ref: "registry.example/app@" + digest, Digest: digest, SBOM: "dist/app.cyclonedx.json", SBOMSHA256: pin, FinalTag: "registry.example/app:v1.2.3", MovingTag: "registry.example/app:latest", CandidateTag: "registry.example/app:staging-v1.2.3", Provenance: map[string]any{"fixture": float64(42)}}}, entries)
 }
 
-func TestReleaseImageBinding_RecordsEveryExpectation(t *testing.T) {
-	testenv.New(t)
-
-	cmd := releaseImagesVerifyCmd()
-
-	var got appcontainer.ReleaseImageVerifyExistingInput
-
-	cmd.Action = func(_ context.Context, parsed *cli.Command) error {
-		got = releaseImageVerifyExistingInputFromCmd(parsed)
-
-		return nil
-	}
-	require.NoError(t, cmd.Run(t.Context(), []string{cmd.Name, "--ref", "image-value", "--cosign-public-key-path", "key.pub", "--expected-tag", "release-tag", "--expected-commit", "commit", "--expected-source", "source", "--expected-workflow", "workflow", "--expected-base-ref", "base-value", "--expected-base-input-id", "base-id", "--allow-reattest", "--identity-version", "version-value", "--identity-ref-name", "identity-ref", "--identity-source", "source-value"}))
-	require.Equal(t, appcontainer.ReleaseImageVerifyExistingInput{Ref: "image-value", CosignPublicKey: "key.pub", ExpectedTag: "release-tag", ExpectedCommit: "commit", ExpectedSource: "source", ExpectedWorkflow: "workflow", ExpectedBaseRef: "base-value", ExpectedBaseInputID: "base-id", AllowReattest: true, ExpectedIdentityVersion: "version-value", ExpectedIdentityRefName: "identity-ref", ExpectedIdentitySource: "source-value"}, got)
-}
-
 var errAuditCopy = errors.New("copy fixture failure")
 var errAuditDelete = errors.New("delete fixture failure")
 

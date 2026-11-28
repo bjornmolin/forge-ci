@@ -58,7 +58,7 @@ func releaseBuildFromJSON(cmd *cli.Command) (pipeline.ReleaseImageBuild, error) 
 
 func releaseImagesFetchBuildInputsCmd() *cli.Command {
 	return &cli.Command{
-		Name: "fetch-inputs", Usage: "fetch planned cache and pinned parents without running consumer code",
+		Name: "fetch-inputs", Usage: "fetch the pinned parents of one planned build without running consumer code",
 		Description: "--inputs-dir must not exist yet; its missing parents are created, so a build's inputs/<name>-arch-<arch> can be named directly.",
 		Flags:       append(append(releaseBuildInputFlags(), registryPullFlags()...), parentBaseProjectionFlag(false)),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -81,7 +81,7 @@ func releaseImagesFetchBuildInputsCmd() *cli.Command {
 				return err
 			}
 
-			return appcontainer.FetchReleaseBuildInputs(ctx, registry, os.Stderr, input, build.RegistryInputs, cmd.String(flagInputsDir))
+			return appcontainer.FetchReleaseBuildInputs(ctx, registry, input, build.RegistryInputs, cmd.String(flagInputsDir))
 		},
 	}
 }
@@ -92,8 +92,8 @@ func validateBuildParentProjection(cmd *cli.Command, build pipeline.ReleaseImage
 		return err
 	}
 
-	if !domaincontainer.ValidSHA256Hex(parent.InputID) || len(build.RegistryInputs) != 1 || build.CacheTag != "" {
-		return fmt.Errorf("parent-base-json requires a valid input_id, exactly one planned parent and no architecture cache: %w", errs.ErrInvalidConfig)
+	if !domaincontainer.ValidSHA256Hex(parent.InputID) || len(build.RegistryInputs) != 1 {
+		return fmt.Errorf("parent-base-json requires a valid input_id and exactly one planned parent: %w", errs.ErrInvalidConfig)
 	}
 
 	for _, ref := range build.RegistryInputs {
@@ -149,8 +149,8 @@ func validateParentPullScope(build pipeline.ReleaseImageBuild, repository, usern
 		return fmt.Errorf("authenticated parent pulls require parent-registry-repository, parent-registry-user and parent-registry-password-file, without auth-file: %w", errs.ErrUsage)
 	}
 
-	if len(build.RegistryInputs) != 1 || build.CacheTag != "" {
-		return fmt.Errorf("a scoped pull requires exactly one parent and no architecture cache: %w", errs.ErrInvalidConfig)
+	if len(build.RegistryInputs) != 1 {
+		return fmt.Errorf("a scoped pull requires exactly one parent: %w", errs.ErrInvalidConfig)
 	}
 
 	for _, ref := range build.RegistryInputs {
@@ -192,7 +192,7 @@ func releaseImagesBuildPreparedCmd() *cli.Command {
 
 // Both job verbs use the same selected-builder policy. The native batch calls
 // this for its whole share before executing any build; the app rechecks identity
-// at the actual build/cache-import boundary.
+// at the actual build boundary.
 func validateReleaseImageBuilder(builder imageBuilder, build pipeline.ReleaseImageBuild, prepared bool) error {
 	if err := appcontainer.CheckSignerImageBuilderIdentity(signerImageTool{builder}, build.BuilderMaterialID); err != nil {
 		return err

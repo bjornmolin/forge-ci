@@ -229,7 +229,7 @@ func baseLineageMismatch(statement map[string]any, expected baseImageLineageExpe
 // both spellings signed base images carry: the bare URL the retired
 // `base-images sign` engine baked into its bespoke lineage predicate, and
 // the SLSA-standard VCS URI ("git+" + URL) that `release provenance`
-// computes for the base predicate `container ledger sign` enriches. Same
+// computes for the base predicate `container base-images sign` enriches. Same
 // repository either way, so verify/promote keep one EXPECTED_SOURCE
 // configuration across the signer flip and images signed on both sides of
 // it stay verifiable.

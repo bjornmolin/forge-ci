@@ -90,7 +90,7 @@ func SignImage(ctx context.Context, signer cosignImageSigner, out io.Writer, in 
 
 	_, _ = fmt.Fprintf(out, "Signing image %s (method=%s)\n", in.Image, mode)
 
-	// Every field is forwarded for both methods, as ledger signing does, so
+	// Every field is forwarded for both methods, as release-image signing does, so
 	// the request's validation refuses a key given with sigstore or an
 	// endpoint given with kms instead of this switch dropping it.
 	return signer.SignImage(ctx, container.ImageSignRequest{

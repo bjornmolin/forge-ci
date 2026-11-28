@@ -16,7 +16,7 @@ import (
 )
 
 func TestRootBaseVerbsIndependentlyRefuseUnsupportedPlans(t *testing.T) {
-	for _, defect := range []string{"parent", "parent lineage", "warm", "mixed", "prepared parent", "release", "partition"} {
+	for _, defect := range []string{"parent", "parent lineage", "mixed", "prepared parent", "release", "partition"} {
 		t.Run(defect, func(t *testing.T) {
 			writeReleaseJobsArtifacts(t)
 			require.NoError(t, releaseImagesPlanCmd().Run(t.Context(), releaseJobsPlanArgs("--output", "ordinary.json")))
@@ -40,8 +40,6 @@ func TestRootBaseVerbsIndependentlyRefuseUnsupportedPlans(t *testing.T) {
 				image.BaseRef = "registry.example/group/parent@sha256:" + strings.Repeat("c", 64)
 			case "parent lineage":
 				image.ProvenanceJSON = `{"parent_base":null}`
-			case "warm":
-				image.CacheTagPrefix = "cache-root"
 			case "mixed":
 				plan.Images = append(plan.Images, plan.Images[0])
 			case "prepared parent":

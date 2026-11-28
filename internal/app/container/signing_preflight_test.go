@@ -44,7 +44,7 @@ func TestSignLedgerImages_PreparesEveryEntryBeforePublication(t *testing.T) {
 
 			var log bytes.Buffer
 
-			err := appcontainer.SignLedgerImages(t.Context(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{first.CandidateTag: ledgerSignDigest}, &log, io.Discard, appcontainer.SignLedgerImagesInput{Entries: []imageledger.Entry{first, second}, ReleaseTag: "v1.2.3", PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodSigstore})
+			err := appcontainer.SignLedgerImages(t.Context(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{first.CandidateTag: ledgerSignDigest}, &log, io.Discard, appcontainer.SignLedgerImagesInput{Entries: []imageledger.Entry{first, second}, ReleaseTag: "v1.2.3", PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodSigstore})
 			require.ErrorIs(t, err, errs.ErrValidation)
 			require.Empty(t, signer.signs)
 			require.Empty(t, signer.attests)
@@ -88,7 +88,7 @@ func TestSignLedgerImages_RejectsMalformedSBOMsBeforeAnyPublication(t *testing.T
 					syft := &fakeLedgerSyft{documents: map[string][]byte{bad.SBOM: body}}
 
 					err := appcontainer.SignLedgerImages(t.Context(), signer, syft, fakeLedgerResolver{bad.CandidateTag: bad.Digest, earlier.CandidateTag: earlier.Digest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-						Entries: entries, ReleaseTag: "v1.2.3", PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodSigstore,
+						Entries: entries, ReleaseTag: "v1.2.3", PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodSigstore,
 						ExpectedImageRepository: "forge.example/examplescope/myapp",
 					})
 					require.ErrorIs(t, err, errs.ErrMalformedInput)
@@ -125,7 +125,7 @@ func TestSignLedgerImages_PreparedEntriesPublishInOrder(t *testing.T) {
 	base := unpinnedBaseEntry()
 	syft := &fakeLedgerSyft{}
 	signer := &recordingImageSigner{beforeSign: func() { require.Len(t, syft.targets, 1, "every SBOM must be prepared before any signature") }}
-	err := appcontainer.SignLedgerImages(t.Context(), signer, syft, fakeLedgerResolver{first.CandidateTag: ledgerSignDigest, second.CandidateTag: ledgerSignDigest, base.CandidateTag: ledgerSignDigest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{Entries: []imageledger.Entry{first, second, base}, ReleaseTag: "v1.2.3", PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodSigstore, ExpectedImageRepository: "forge.example/examplescope/myapp"})
+	err := appcontainer.SignLedgerImages(t.Context(), signer, syft, fakeLedgerResolver{first.CandidateTag: ledgerSignDigest, second.CandidateTag: ledgerSignDigest, base.CandidateTag: ledgerSignDigest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{Entries: []imageledger.Entry{first, second, base}, ReleaseTag: "v1.2.3", PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodSigstore, ExpectedImageRepository: "forge.example/examplescope/myapp"})
 	require.NoError(t, err)
 	require.Len(t, signer.signs, 3)
 	require.Len(t, signer.attests, 6)
@@ -165,10 +165,10 @@ func TestSignLedgerImages_ConfinesSBOMPathsBeforeTools(t *testing.T) {
 				entry.SBOM = "linked/sbom.cyclonedx.json"
 			}
 
-			predicate := writeBasePredicate(t)
+			predicate := writeBaseEnvelope(t)
 			before := snapshotContainerTree(t, root)
 			signer, syft := &recordingImageSigner{}, &fakeLedgerSyft{}
-			err := appcontainer.SignLedgerImages(t.Context(), signer, syft, fakeLedgerResolver{entry.CandidateTag: ledgerSignDigest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{Entries: []imageledger.Entry{entry}, ReleaseTag: "v1.2.3", PredicatePath: predicate, Method: domainrelease.SignMethodSigstore})
+			err := appcontainer.SignLedgerImages(t.Context(), signer, syft, fakeLedgerResolver{entry.CandidateTag: ledgerSignDigest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{Entries: []imageledger.Entry{entry}, ReleaseTag: "v1.2.3", PredicateEnvelopePath: predicate, Method: domainrelease.SignMethodSigstore})
 			require.ErrorIs(t, err, errs.ErrValidation)
 			require.Empty(t, syft.targets)
 			require.Empty(t, signer.signs)

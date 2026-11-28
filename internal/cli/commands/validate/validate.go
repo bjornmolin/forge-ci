@@ -28,9 +28,8 @@ import (
 //     `validate` group.
 //   - artifact checks — RECOMPUTE or CROSS-CHECK an already-produced or remote
 //     thing against expected truth (e.g. `release validate-dist` recomputes
-//     the dist digest, `release validate-tag` re-checks the remote,
-//     `container ledger validate-digests` cross-checks registry digests). These live
-//     under the command that owns the produced artifact, not here.
+//     the dist digest, `release validate-tag` re-checks the remote). These
+//     live under the command that owns the produced artifact, not here.
 //
 // Several validate subcommands read "verify …" in their Usage (signature checks,
 // remote-reachability checks); that wording is intentional where the check
@@ -43,9 +42,8 @@ func New() *cli.Command {
 make read-only provider calls, such as "validate auth token".
 
 Checks of produced artifacts also live under their owning groups:
-"release validate-tag" rechecks a remote release tag, "release validate-dist"
-recomputes a distribution digest, and "container ledger validate-digests"
-compares recorded digests with the registry.
+"release validate-tag" rechecks a remote release tag, and "release
+validate-dist" recomputes a distribution digest.
 
 "report status" renders collected outcomes; it is not a validation gate.`,
 		Commands: slices.Concat(

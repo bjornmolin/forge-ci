@@ -371,8 +371,8 @@ Forge-independent commands remain available on a laptop.
 
 GitLab keeps a manifest reachable by digest after its last tag moves away;
 Forgejo drops it at once. This decides whether a release can be rolled back:
-`container ledger rollback --journal` restores a moving tag (`:stable`) to the
-digest it held before, and on Forgejo that image survives only while another
+`container release-images rollback --journal` restores a moving tag
+(`:stable`) to the digest it held before, and on Forgejo that image survives only while another
 tag, in practice its own `:<version>` tag, still names it. Keep version tags
 for as long as you may want to roll back to them. When the previous image is
 gone, rollback says so and fails for good, without asking CI to retry.
@@ -393,7 +393,10 @@ These work the same on every forge (the forge-specific plumbing is hidden):
   release tag. See the
   [command reference](cli-reference.md#forge-ci-release-provenance).
 - `container ledger`: the digest-first release-image ledger. `validate` checks
-  entries against release-tag rules offline; `validate-digests` checks recorded
-  digests against the registry. See the
+  entries against release-tag rules offline. See the
   [ledger command reference](cli-reference.md#forge-ci-container-ledger) for
-  recording, signing, promotion, cleanup and rollback operations.
+  recording, merging, promotion and cleanup. Signing and rollback are
+  `container release-images sign` and `rollback`; outside CI, rollback takes
+  `--server-url`, `--repository` and the registry credential as flags, as
+  [the recovery guide](failed-release-recovery.md#container-promotion-partially-completed)
+  shows.

@@ -72,7 +72,7 @@ type Entry struct {
 	// SBOM is an optional path to the image's CycloneDX SBOM.
 	SBOM string `json:"sbom,omitempty"`
 	// SBOMSHA256 optionally pins the SBOM file's exact content: when set,
-	// `ledger sign` verifies the file at SBOM hashes to this and attests
+	// the signer verifies the file at SBOM hashes to this and attests
 	// the premade document instead of generating a fresh one — the signer
 	// attests exactly what the build produced.
 	SBOMSHA256 string `json:"sbom_sha256,omitempty"`

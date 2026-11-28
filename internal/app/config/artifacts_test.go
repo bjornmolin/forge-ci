@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	appconfig "github.com/diggsweden/forge-ci/internal/app/config"
+	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
@@ -25,6 +26,17 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
+
+// emitReleaseImagesPlan resolves the plan and emits it as outputs, as the
+// release-images plan command does without --output.
+func emitReleaseImagesPlan(ctx context.Context, sink ci.OutputSink, in appconfig.EmitReleaseImagesPlanInput) (pipeline.ReleaseImagesPlan, error) {
+	plan, err := appconfig.ResolveReleaseImagesPlan(in, output.Annotator{})
+	if err != nil {
+		return pipeline.ReleaseImagesPlan{}, err
+	}
+
+	return plan, appconfig.EmitReleaseImagesOutputs(ctx, sink, plan)
+}
 
 type fakeSummary struct{ buf bytes.Buffer }
 
@@ -139,7 +151,7 @@ func TestEmitReleaseImagesPlan_ContainersWithoutArtifacts(t *testing.T) {
 	path := writeYAML(t, "containers:\n  - name: app\n")
 	sink := fakeoutputsink.New(t)
 
-	plan, err := appconfig.EmitReleaseImagesPlan(context.Background(), sink, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	plan, err := emitReleaseImagesPlan(context.Background(), sink, appconfig.EmitReleaseImagesPlanInput{
 		Config: appconfig.EmitConfigPlanInput{Path: path},
 		Images: pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "acme/app", ReleaseTag: "v1.2.3"},
 	})
@@ -164,7 +176,7 @@ func TestEmitReleaseImagesPlan_ScansEveryImageAndRefusesTheOptOut(t *testing.T) 
 	images := pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "acme/app", ReleaseTag: "v1.2.3"}
 	sink := fakeoutputsink.New(t)
 
-	plan, err := appconfig.EmitReleaseImagesPlan(context.Background(), sink, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	plan, err := emitReleaseImagesPlan(context.Background(), sink, appconfig.EmitReleaseImagesPlanInput{
 		Config: appconfig.EmitConfigPlanInput{Path: writeYAML(t, "containers:\n  - name: app\n")},
 		Images: images,
 	})
@@ -173,7 +185,7 @@ func TestEmitReleaseImagesPlan_ScansEveryImageAndRefusesTheOptOut(t *testing.T) 
 	require.Contains(t, sink.Single("images"), `"scan":true`)
 
 	refused := fakeoutputsink.New(t)
-	_, err = appconfig.EmitReleaseImagesPlan(context.Background(), refused, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	_, err = emitReleaseImagesPlan(context.Background(), refused, appconfig.EmitReleaseImagesPlanInput{
 		Config: appconfig.EmitConfigPlanInput{Path: writeYAML(t, "containers:\n  - name: app\n    enable-scan: false\n")},
 		Images: images,
 	})
@@ -187,7 +199,7 @@ func TestEmitReleaseImagesPlanRefusesIncompleteContextBeforeReadingConfig(t *tes
 
 	for _, pair := range [][2]string{{"context", ""}, {"", strings.Repeat("a", 64)}, {"context", "bad"}} {
 		sink := fakeoutputsink.New(t)
-		_, err := appconfig.EmitReleaseImagesPlan(t.Context(), sink, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+		_, err := emitReleaseImagesPlan(t.Context(), sink, appconfig.EmitReleaseImagesPlanInput{
 			Config:          appconfig.EmitConfigPlanInput{Path: "absent.yml", FS: fstest.MapFS{}},
 			ContextArtifact: pair[0], ContextDigest: pair[1],
 		})
@@ -208,7 +220,7 @@ func TestEmitReleaseImagesPlan_ResolvedPolicyUsesTheSameOutputContract(t *testin
 	body, err := json.Marshal(want)
 	require.NoError(t, err)
 	sink := fakeoutputsink.New(t)
-	got, err := appconfig.EmitReleaseImagesPlan(t.Context(), sink, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	got, err := emitReleaseImagesPlan(t.Context(), sink, appconfig.EmitReleaseImagesPlanInput{
 		Config: appconfig.EmitConfigPlanInput{Path: "not-read.yml", FS: fstest.MapFS{}},
 		Images: in, ResolvedPlan: string(body),
 	})
@@ -232,7 +244,7 @@ func TestEmitReleaseImagesPlan_ResolvedPolicyUsesTheSameOutputContract(t *testin
 	require.JSONEq(t, string(image), sink.Single("images-by-name"))
 
 	invalid := fakeoutputsink.New(t)
-	_, err = appconfig.EmitReleaseImagesPlan(t.Context(), invalid, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	_, err = emitReleaseImagesPlan(t.Context(), invalid, appconfig.EmitReleaseImagesPlanInput{
 		Images: in, ResolvedPlan: strings.Replace(string(body), "ghcr.io/acme/app", "ghcr.io/other/app", 1),
 	})
 	require.Error(t, err)
@@ -240,7 +252,7 @@ func TestEmitReleaseImagesPlan_ResolvedPolicyUsesTheSameOutputContract(t *testin
 
 	in.ReleasePlatforms = "linux/arm64"
 	invalid = fakeoutputsink.New(t)
-	_, err = appconfig.EmitReleaseImagesPlan(t.Context(), invalid, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	_, err = emitReleaseImagesPlan(t.Context(), invalid, appconfig.EmitReleaseImagesPlanInput{
 		Images: in, ResolvedPlan: string(body),
 	})
 	require.Error(t, err, "a frozen policy must not ignore the operator's platform selection")
@@ -256,7 +268,7 @@ func TestEmitReleaseImagesPlan_DefaultImageWithoutArtifactsYML(t *testing.T) {
 	images := pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "Acme/App", ReleaseTag: "v1.2.3"}
 	withContainerfile := fstest.MapFS{"Containerfile": {Data: []byte("FROM scratch\n")}}
 
-	plan, err := appconfig.EmitReleaseImagesPlan(context.Background(), fakeoutputsink.New(t), output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	plan, err := emitReleaseImagesPlan(context.Background(), fakeoutputsink.New(t), appconfig.EmitReleaseImagesPlanInput{
 		Config:            appconfig.EmitConfigPlanInput{Path: ".forge-ci/artifacts.yml", FS: withContainerfile},
 		DefaultWhenAbsent: true,
 		Images:            images,
@@ -274,7 +286,7 @@ func TestEmitReleaseImagesPlan_DefaultImageWithoutArtifactsYML(t *testing.T) {
 		"named file missing": {Config: appconfig.EmitConfigPlanInput{Path: "images.yml", FS: withContainerfile}, Images: images},
 		"no Containerfile":   {Config: appconfig.EmitConfigPlanInput{Path: ".forge-ci/artifacts.yml", FS: fstest.MapFS{}}, DefaultWhenAbsent: true, Images: images},
 	} {
-		if _, err := appconfig.EmitReleaseImagesPlan(context.Background(), fakeoutputsink.New(t), output.Annotator{}, in); !errors.Is(err, errs.ErrMissingInput) {
+		if _, err := emitReleaseImagesPlan(context.Background(), fakeoutputsink.New(t), in); !errors.Is(err, errs.ErrMissingInput) {
 			t.Errorf("%s: err = %v, want ErrMissingInput", name, err)
 		}
 	}
@@ -875,7 +887,7 @@ func TestEmitReleaseImagesPlan_RefusesABuildWithoutARunner(t *testing.T) {
 		require.NoError(t, err)
 
 		sink := fakeoutputsink.New(t)
-		_, err = appconfig.EmitReleaseImagesPlan(t.Context(), sink, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+		_, err = emitReleaseImagesPlan(t.Context(), sink, appconfig.EmitReleaseImagesPlanInput{
 			Config:  appconfig.EmitConfigPlanInput{Path: writeYAML(t, "containers:\n  - name: app\n    platforms: linux/amd64,linux/arm64\n")},
 			Images:  pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "acme/app", ReleaseTag: "v1.2.3"},
 			Runners: inputs,

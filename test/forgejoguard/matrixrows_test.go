@@ -17,7 +17,7 @@ import (
 )
 
 // rowValueDeref matches a matrix row value read as an object or a list:
-// matrix.build.name, matrix.build['cache-tag'] or toJSON(matrix.archs).
+// matrix.build.name, matrix.build['final-tag-name'] or toJSON(matrix.archs).
 var rowValueDeref = regexp.MustCompile(`matrix\.[A-Za-z0-9_-]+[.[]|matrix\['[^']*'\][.[]|toJSON\(matrix\.`)
 
 // rowDimension matches a row value a job reads by name, matrix.arch.

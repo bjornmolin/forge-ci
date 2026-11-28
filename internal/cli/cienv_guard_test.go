@@ -39,19 +39,18 @@ type runContextFlagKey struct{ command, flag, key string }
 
 func runContextFlagExemptions() map[runContextFlagKey]string {
 	// These release operations require an explicit final tag, never an ambient
-	// branch/ref fallback. Verification likewise requires an explicit expected
-	// tag. Each key is scoped separately so a new fallback cannot borrow this
-	// exception; unused exceptions fail the same assembled-tree guard.
+	// branch/ref fallback. Each key is scoped separately so a new fallback
+	// cannot borrow this exception; unused exceptions fail the same
+	// assembled-tree guard.
 	return map[runContextFlagKey]string{
-		{"forge-ci version tag-release", "tag", "RELEASE_TAG"}:                        "explicit final tag to create",
-		{"forge-ci version tag-release", "tag", "TAG_NAME"}:                           "explicit final tag to create",
-		{"forge-ci version render-changelog", "tag", "RELEASE_TAG"}:                   "explicit final stable tag to render",
-		{"forge-ci version render-changelog", "tag", "TAG_NAME"}:                      "explicit final stable tag to render",
-		{"forge-ci version commit-changelog-release", "tag", "RELEASE_TAG"}:           "explicit final stable tag to commit and create",
-		{"forge-ci version commit-changelog-release", "tag", "TAG_NAME"}:              "explicit final stable tag to commit and create",
-		{"forge-ci container release-images validate", "expected-tag", "RELEASE_TAG"}: "explicit SLSA expected tag, not the current ref",
-		{"forge-ci release files declare", "version", "RELEASE_TAG"}:                  "explicit final tag in the SBOM bundle name; the build job's ref is the release request",
-		{"forge-ci release files import-goreleaser", "version", "RELEASE_TAG"}:        "explicit final tag in the SBOM bundle name; the build job's ref is the release request",
+		{"forge-ci version tag-release", "tag", "RELEASE_TAG"}:                 "explicit final tag to create",
+		{"forge-ci version tag-release", "tag", "TAG_NAME"}:                    "explicit final tag to create",
+		{"forge-ci version render-changelog", "tag", "RELEASE_TAG"}:            "explicit final stable tag to render",
+		{"forge-ci version render-changelog", "tag", "TAG_NAME"}:               "explicit final stable tag to render",
+		{"forge-ci version commit-changelog-release", "tag", "RELEASE_TAG"}:    "explicit final stable tag to commit and create",
+		{"forge-ci version commit-changelog-release", "tag", "TAG_NAME"}:       "explicit final stable tag to commit and create",
+		{"forge-ci release files declare", "version", "RELEASE_TAG"}:           "explicit final tag in the SBOM bundle name; the build job's ref is the release request",
+		{"forge-ci release files import-goreleaser", "version", "RELEASE_TAG"}: "explicit final tag in the SBOM bundle name; the build job's ref is the release request",
 	}
 }
 

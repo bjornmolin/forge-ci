@@ -175,7 +175,7 @@ func TestAuditDecorators_NarrateAndDelegate(t *testing.T) {
 func TestLedgerMutatingVerbsHaveDryRun(t *testing.T) {
 	t.Parallel()
 
-	required := map[string]bool{"promote": true, "cleanup": true, "rollback": true}
+	required := map[string]bool{"promote": true, "cleanup": true}
 
 	for _, sub := range ledgerGroup().Commands {
 		if !required[sub.Name] {
@@ -194,28 +194,29 @@ func TestLedgerMutatingVerbsHaveDryRun(t *testing.T) {
 	}
 }
 
-func TestLedgerPromoteRollbackExposePromotionJournal(t *testing.T) {
+// TestPromotionJournalVerbsExposeIt checks both ends of the journal: ledger
+// promote writes it and release-images rollback undoes a promotion from it,
+// also as a --dry-run preview.
+func TestPromotionJournalVerbsExposeIt(t *testing.T) {
 	t.Parallel()
 
-	// Tracked rather than merely scanned: a loop that finds neither verb
-	// passes silently, so renaming or dropping one would switch the rule off
-	// instead of failing it.
-	found := map[string]bool{}
-
-	for _, sub := range ledgerGroup().Commands {
-		switch sub.Name {
-		case "promote", "rollback":
-			found[sub.Name] = true
-
-			if !hasFlag(sub, "journal") {
-				t.Errorf("ledger %q must expose --journal", sub.Name)
-			}
+	for _, tc := range []struct {
+		group *cli.Command
+		verb  string
+		flags []string
+	}{
+		{ledgerGroup(), "promote", []string{"journal"}},
+		{releaseImagesGroup(), "rollback", []string{"journal", "dry-run", "expected-image-repository"}},
+	} {
+		sub := tc.group.Command(tc.verb)
+		if sub == nil {
+			t.Fatalf("%s %s command not found", tc.group.Name, tc.verb)
 		}
-	}
 
-	for _, name := range []string{"promote", "rollback"} {
-		if !found[name] {
-			t.Errorf("ledger %s command not found", name)
+		for _, flag := range tc.flags {
+			if !hasFlag(sub, flag) {
+				t.Errorf("%s %s must expose --%s", tc.group.Name, tc.verb, flag)
+			}
 		}
 	}
 }
@@ -240,46 +241,17 @@ func TestLedgerPromote_ExposesDigestRefFallback(t *testing.T) {
 	t.Fatal("ledger promote command not found")
 }
 
-func TestLedgerRollbackAndCleanupExposeExpectedRepository(t *testing.T) {
+func TestLedgerCleanupExposesExpectedRepository(t *testing.T) {
 	t.Parallel()
 
-	found := map[string]bool{}
-
-	for _, sub := range ledgerGroup().Commands {
-		switch sub.Name {
-		case "rollback", "cleanup":
-			found[sub.Name] = true
-			if !hasFlag(sub, "expected-image-repository") {
-				t.Errorf("ledger %s must expose --expected-image-repository", sub.Name)
-			}
-		}
+	sub := ledgerGroup().Command("cleanup")
+	if sub == nil {
+		t.Fatal("ledger cleanup command not found")
 	}
 
-	for _, name := range []string{"rollback", "cleanup"} {
-		if !found[name] {
-			t.Fatalf("ledger %s command not found", name)
-		}
+	if !hasFlag(sub, "expected-image-repository") {
+		t.Error("ledger cleanup must expose --expected-image-repository")
 	}
-}
-
-func TestLedgerSign_ExposesSignerFlags(t *testing.T) {
-	t.Parallel()
-
-	for _, sub := range ledgerGroup().Commands {
-		if sub.Name != "sign" {
-			continue
-		}
-
-		for _, flag := range []string{"ledger", "tag", "provenance-predicate", "provenance-envelope", "method", "key", "recursive", "expected-image-repository", "expected-base-repository", "sbom-path-pattern"} {
-			if !hasFlag(sub, flag) {
-				t.Errorf("ledger sign missing --%s", flag)
-			}
-		}
-
-		return
-	}
-
-	t.Fatal("ledger sign command not found")
 }
 
 // TestLedgerValidate_ExposesAllowEmpty pins the empty-ledger contract on the

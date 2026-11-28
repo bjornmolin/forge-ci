@@ -68,22 +68,6 @@ func cleanupReg(d *deps.Deps, dryRun bool, reg imageledger.DigestResolver) (imag
 	}, nil
 }
 
-func promotionRollbackReg(d *deps.Deps, dryRun bool, reg imageledger.Registry) (imageledger.PromotionRollbackRegistry, error) {
-	if dryRun {
-		return newDryRunRegistry(reg, os.Stderr), nil
-	}
-
-	deleter, err := d.RequireTagDeleter()
-	if err != nil {
-		return nil, err
-	}
-
-	return auditPromotionRollbackRegistry{
-		PromotionRollbackRegistry: promotionRollbackRegistry{Registry: reg, deleter: deleter},
-		out:                       os.Stderr,
-	}, nil
-}
-
 // dryRunRegistry previews ledger mutations without touching the
 // registry: digest reads pass through to the wrapped resolver, a CopyTag
 // is simulated in-memory (so the domain's post-copy digest verification

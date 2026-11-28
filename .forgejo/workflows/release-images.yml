@@ -111,13 +111,13 @@ on:
         default: ''
       image-plan-json:
         description: >-
-          Optional resolved consumer policy in the builds/images plan shape. Uses the same native build and publication jobs, including for content-addressed base tags. Every destination and complete platform set is validated by the engine. Do not also name artifacts-config.
+          Optional resolved consumer policy in the builds/images plan shape, release images only: base images go through the base-images lifecycle (base-images.yml or base-image-lifecycle.yml), and the plan refuses a base image. Every destination and complete platform set is validated by the engine. Do not also name artifacts-config.
         type: string
         required: false
         default: ''
       artifact-name:
         description: >-
-          Output artifact and intermediate-artifact namespace. Use distinct names when a run calls this workflow for bases and release images.
+          Output artifact and intermediate-artifact namespace. Use distinct names when a run calls this workflow more than once.
         type: string
         required: false
         default: release-images
@@ -127,7 +127,7 @@ on:
         default: false
     outputs:
       ledger-json:
-        description: Checked published-image ledger; consumers retain their own base/release policy.
+        description: Checked published-image ledger; consumers retain their own release policy.
         value: ${{ jobs.collect.outputs.ledger_json }}
 
 env:
@@ -386,7 +386,7 @@ jobs:
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${helpers_dir}/.engine/bin/lib-forge-ci.sh"
           fetch_forge_ci
-      - name: Fetch admitted cache and parent layouts
+      - name: Fetch admitted parent layouts
         env:
           BUILD_JSON: ${{ toJSON(fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]) }}
           IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['image-repository'] }}
@@ -526,7 +526,7 @@ jobs:
         uses: ./forge-ci-layer/.forgejo/actions/setup-image-builder
 
       - name: Build ${{ matrix.arch }} layout
-        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['cache-tag'] == '' && !fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
+        if: ${{ !fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
         env:
           IMAGE_NAME: ${{ matrix.name }}
           IMAGE_ARCH: ${{ matrix.arch }}
@@ -539,10 +539,8 @@ jobs:
           BUILD_ARGS: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['build-args'] }}
           PLANNED_IMAGE_LABELS: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch].labels }}
           EXPECTED_BUILDER_MATERIAL_ID: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['builder-material-id'] }}
-          CACHE_TAG: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['cache-tag'] }}
-          REQUIRED_IMAGE_LABELS: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['required-labels'] }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
-          RELEASE_SHA: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch].revision || inputs['release-sha'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
         run: |
           set -euo pipefail
           # shellcheck source=.engine/bin/lib-forge-ci.sh
@@ -572,12 +570,6 @@ jobs:
           while IFS= read -r line; do
             [ -z "${line}" ] || args+=(--label "${line}")
           done <<<"${PLANNED_IMAGE_LABELS:-}"
-          if [ -n "${CACHE_TAG:-}" ]; then
-            args+=(--cache-tag "${CACHE_TAG}")
-            while IFS= read -r line; do
-              [ -z "${line}" ] || args+=(--require-label "${line}")
-            done <<<"${REQUIRED_IMAGE_LABELS:?}"
-          fi
           # No registry write: the layout waits for publish, which uploads only
           # after every architecture of the image is built and scanned. The
           # metadata directory is relative to the workspace and outside the
@@ -601,7 +593,7 @@ jobs:
             "${args[@]}"
 
       - name: Download prepared registry inputs
-        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['cache-tag'] != '' || fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
+        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
           IMAGE_NAME: ${{ matrix.name }}
@@ -615,7 +607,7 @@ jobs:
             --dir "${GITHUB_WORKSPACE:?}/registry-inputs" \
             --blob-store "${IMAGE_ARTIFACT_NAMESPACE}-input-blob"
       - name: Build with secret-free prepared inputs
-        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['cache-tag'] != '' || fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
+        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
         env:
           BUILD_JSON: ${{ toJSON(fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]) }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
@@ -785,12 +777,10 @@ jobs:
           IMAGE_ARCHS: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].archs }}
           IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['image-repository'] }}
           CANDIDATE_TAG: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['candidate-tag'] }}
-          IMAGE_KIND: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['image-kind'] }}
           IMAGE_ROLE: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].role }}
           IMAGE_FLAVOR: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].flavor }}
           REQUIRED_IMAGE_LABELS: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['required-labels'] }}
-          CACHE_TAG_PREFIX: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['cache-tag-prefix'] }}
-          RELEASE_SHA: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].revision || inputs['release-sha'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
           RELEASE_IMAGES_ADMIN_VULNERABILITIES: ${{ inputs['enforce-vulnerabilities'] }}
           REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
@@ -814,23 +804,16 @@ jobs:
           ledger_dir="${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}-ledger-${IMAGE_NAME:?}"
           mkdir -p "${ledger_dir}"
           # Every published image is scanned; the administrator policy in
-          # the engine decides whether findings block.
-          scan=(--scan-output-template "${ledger_dir}/trivy-results-${IMAGE_NAME}-{arch}.json")
-          if [ "${IMAGE_KIND:-}" = base ]; then
-            scan+=(--sbom-output-template "${ledger_dir}/inventory-${IMAGE_NAME}-{arch}.cyclonedx.json")
-          else
-            # Named as every SBOM in the release's SBOM bundle:
-            # <name>-<version>-<sha>-analyzed-container-<platform|index>-sbom.
-            evidence_id=${IMAGE_FLAVOR:-${IMAGE_ROLE:-${IMAGE_NAME}}}
-            : "${RELEASE_TAG:?}" "${RELEASE_SHA:?}"
-            image_sbom="${evidence_id}-${RELEASE_TAG#v}-${RELEASE_SHA:0:7}-analyzed-container"
-            scan+=(--sbom-output-template "${ledger_dir}/${image_sbom}-linux-{arch}-sbom.cyclonedx.json"
-              --index-sbom-output "${ledger_dir}/${image_sbom}-index-sbom.cyclonedx.json")
-            echo "image-sbom=dist/${image_sbom}-index-sbom.cyclonedx.json" >>"${FORGEJO_OUTPUT:?}"
-          fi
-          if [ -n "${CACHE_TAG_PREFIX:-}" ]; then
-            scan+=(--cache-tag-prefix "${CACHE_TAG_PREFIX}")
-          fi
+          # the engine decides whether findings block. The SBOMs are named as
+          # every SBOM in the release's SBOM bundle:
+          # <name>-<version>-<sha>-analyzed-container-<platform|index>-sbom.
+          evidence_id=${IMAGE_FLAVOR:-${IMAGE_ROLE:-${IMAGE_NAME}}}
+          : "${RELEASE_TAG:?}" "${RELEASE_SHA:?}"
+          image_sbom="${evidence_id}-${RELEASE_TAG#v}-${RELEASE_SHA:0:7}-analyzed-container"
+          scan=(--scan-output-template "${ledger_dir}/trivy-results-${IMAGE_NAME}-{arch}.json"
+            --sbom-output-template "${ledger_dir}/${image_sbom}-linux-{arch}-sbom.cyclonedx.json"
+            --index-sbom-output "${ledger_dir}/${image_sbom}-index-sbom.cyclonedx.json")
+          echo "image-sbom=dist/${image_sbom}-index-sbom.cyclonedx.json" >>"${FORGEJO_OUTPUT:?}"
           required=()
           while IFS= read -r line; do
             [ -z "${line}" ] || required+=(--require-label "${line}")
@@ -855,7 +838,6 @@ jobs:
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
           IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_ARCHS: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].archs }}
           IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['image-repository'] }}
           IMAGE_DIGEST: ${{ steps.assemble.outputs.image-digest }}
           IMAGE_SBOM: ${{ steps.assemble.outputs.image-sbom }}
@@ -875,20 +857,8 @@ jobs:
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           # The signer promotes the staging candidate to the final tag and
           # attests the exact pre-publication inventories through the index BOM.
-          policy=()
-          if [ "${IMAGE_KIND:-}" = base ]; then
-            # Retain all platform inventories. The base signer's existing
-            # single-SBOM contract attests the first selected platform only.
-            first_arch=${IMAGE_ARCHS%%$'\n'*}
-            ledger_dir="${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}-ledger-${IMAGE_NAME:?}"
-            sbom="${ledger_dir}/base-sbom-${IMAGE_FLAVOR:?}.cyclonedx.json"
-            cp -- "${ledger_dir}/inventory-${IMAGE_NAME}-${first_arch}.cyclonedx.json" "${sbom}"
-            sbom_sha256=$(sha256sum -- "${sbom}")
-            policy+=(--sbom-sha256 "${sbom_sha256%% *}")
-          else
-            policy+=(--sbom "${IMAGE_SBOM:?scanned release image requires its index SBOM}"
-              --sbom-sha256 "${IMAGE_SBOM_SHA256:?scanned release image requires its index SBOM pin}")
-          fi
+          policy=(--sbom "${IMAGE_SBOM:?scanned release image requires its index SBOM}"
+            --sbom-sha256 "${IMAGE_SBOM_SHA256:?scanned release image requires its index SBOM pin}")
           if [ -n "${IMAGE_KIND:-}" ]; then policy+=(--image-kind "${IMAGE_KIND}"); fi
           if [ -n "${IMAGE_FLAVOR:-}" ]; then policy+=(--flavor "${IMAGE_FLAVOR}"); fi
           if [ -n "${BASE_REF:-}" ]; then policy+=(--base-ref "${BASE_REF}"); fi
@@ -976,28 +946,30 @@ jobs:
           fetch_forge_ci
 
       # One artifact for the signer's dist/: the merged release-images.json
-      # and every original scan, platform inventory and pinned SBOM beside it.
+      # and every original scan, platform and index SBOM and index beside it.
       - name: Merge and upload the release-images artifact
         id: collect
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          IMAGE_NAMES: ${{ needs.plan.outputs['image-names'] }}
+          # A JSON array; a planned name holds no space.
+          IMAGE_NAMES: ${{ join(fromJSON(needs.plan.outputs['image-names']), ' ') }}
         run: |
           set -euo pipefail
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           ledgers="${GITHUB_WORKSPACE:?}/ledgers"
           out="${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}"
-          while IFS= read -r name; do
+          read -r -a names <<<"${IMAGE_NAMES:?}"
+          for name in "${names[@]}"; do
             run_forge_ci artifact download --name "${IMAGE_ARTIFACT_NAMESPACE}-ledger-${name}" --dir "${ledgers}/${name}"
-          done <<<"${IMAGE_NAMES:?}"
+          done
           mkdir -p "${out}"
           run_forge_ci container ledger merge --ledger "${out}/release-images.json" "${ledgers}"
           # JSON outputs are single-line, as `platform dependency` admits them;
           # the indented ledger holds newlines only between tokens.
           printf 'ledger-json=%s\n' "$(tr -d '\n' <"${out}/release-images.json")" >>"${FORGEJO_OUTPUT:?}"
           find "${ledgers}" -type f -name 'trivy-results-*.json' -exec cp -- {} "${out}/" \;
-          find "${ledgers}" -type f \( -name 'base-sbom-*.cyclonedx.json' -o -name 'inventory-*.cyclonedx.json' -o -name '*-analyzed-container-*-sbom.cyclonedx.json' -o -name 'index-*.json' \) -exec cp -- {} "${out}/" \;
+          find "${ledgers}" -type f \( -name '*-analyzed-container-*-sbom.cyclonedx.json' -o -name 'index-*.json' \) -exec cp -- {} "${out}/" \;
           run_forge_ci artifact upload \
             --name "${IMAGE_ARTIFACT_NAMESPACE}" \
             --dir "${out}/" \

@@ -30,7 +30,7 @@ import (
 func rootBaseGroup() *cli.Command {
 	build := nativeImagesBuildCmd(readRootBasePlanFile)
 	build.Usage = "build one admitted root base's native architecture without registry writes"
-	build.Description = "Builds a plan admitted by root-base plan using the existing native builder. Parents, mixed/multiple images and warm caches are unsupported."
+	build.Description = "Builds a plan admitted by root-base plan using the existing native builder. Parents and mixed/multiple images are unsupported."
 
 	plan, publish := rootBasePlanCmd(), rootBasePublishCmd()
 	for _, command := range []*cli.Command{plan, build, publish} {
@@ -39,7 +39,7 @@ func rootBaseGroup() *cli.Command {
 
 	return &cli.Command{
 		Name:     "root-base",
-		Usage:    "cold single-root native BASE boundary; no parent, mixed or warm graph support",
+		Usage:    "single-root native BASE boundary; no parent or mixed graph support",
 		Commands: []*cli.Command{plan, build, publish},
 	}
 }

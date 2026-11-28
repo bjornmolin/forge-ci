@@ -17,7 +17,7 @@ import (
 )
 
 func TestChildBaseVerbsRefuseUnadmittedParentBeforeTools(t *testing.T) {
-	for _, defect := range []string{"missing projection", "malformed projection", "unknown projection field", "mutable ref", "same id", "wrong expected ref", "missing lineage", "missing registry inputs", "mixed", "warm", "moving tag", "no prepared inputs"} {
+	for _, defect := range []string{"missing projection", "malformed projection", "unknown projection field", "mutable ref", "same id", "wrong expected ref", "missing lineage", "missing registry inputs", "mixed", "moving tag", "no prepared inputs"} {
 		t.Run(defect, func(t *testing.T) {
 			env := testenv.New(t)
 			t.Chdir(env.Temp)
@@ -56,8 +56,6 @@ func TestChildBaseVerbsRefuseUnadmittedParentBeforeTools(t *testing.T) {
 				plan.Builds[0].RegistryInputs = nil
 			case "mixed":
 				plan.Images = append(plan.Images, plan.Images[0])
-			case "warm":
-				plan.Images[0].CacheTagPrefix = "cache-child"
 			case "moving tag":
 				plan.Images[0].MovingTagName = "latest"
 			}

@@ -46,8 +46,8 @@ type releaseImagesPublishFixture struct {
 }
 
 // releaseImagesPublishFixture stages what the build jobs leave for the
-// publish job: app for amd64 and arm64, worker for amd64, in a layouts
-// directory apart from the job's working directory.
+// publish job: app for amd64 and arm64, worker for amd64, in each native
+// job's own root apart from the job's working directory.
 func newReleaseImagesPublishFixture(t *testing.T) releaseImagesPublishFixture {
 	t.Helper()
 	t.Chdir(t.TempDir())
@@ -65,7 +65,8 @@ func newReleaseImagesPublishFixture(t *testing.T) releaseImagesPublishFixture {
 	t.Cleanup(server.Close)
 
 	host := strings.TrimPrefix(server.URL, "http://")
-	layouts := filepath.Join(t.TempDir(), "layouts")
+	roots := t.TempDir()
+	sources := map[string]string{"amd64": filepath.Join(roots, "layouts-amd64"), "arm64": filepath.Join(roots, "layouts-arm64")}
 	auth := filepath.Join(t.TempDir(), "auth.json")
 	require.NoError(t, os.WriteFile(auth, []byte(`{"auths":{}}`), 0o600))
 
@@ -78,7 +79,7 @@ func newReleaseImagesPublishFixture(t *testing.T) releaseImagesPublishFixture {
 
 	for _, image := range plan.Images {
 		for arch := range strings.FieldsSeq(image.Archs) {
-			dir := filepath.Join(layouts, image.Name+"-arch-"+arch)
+			dir := filepath.Join(sources[arch], image.Name+"-arch-"+arch)
 			tag := image.ImageRepository + ":staging-v1.2.3-" + arch
 			_, staged := stagedLayout(t, t.Context(), filepath.Join(dir, "layout"), tag, arch)
 			digest, err := staged.Digest()
@@ -96,7 +97,7 @@ func newReleaseImagesPublishFixture(t *testing.T) releaseImagesPublishFixture {
 
 	return releaseImagesPublishFixture{
 		in: appcontainer.PublishReleaseImagesInput{
-			Plan: plan, LayoutsDir: layouts, OutputDir: filepath.Join(t.TempDir(), "images"), AuthFile: auth,
+			Plan: plan, LayoutSources: sources, OutputDir: filepath.Join(t.TempDir(), "images"), AuthFile: auth,
 			ReleaseTag: "v1.2.3", ReleaseSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/app", RetryAttempts: 1,
 			Trivy: &fakeImageEvidenceTrivy{},
 			Gate: func(_ context.Context, _, platform string) error {
@@ -181,38 +182,38 @@ func TestPublishReleaseImagesGatesBeforeAnyUpload(t *testing.T) {
 // layouts is refused before a scan or an upload: a ledger planted to be
 // appended to, an extra file, a link, a missing layout.
 func TestPublishReleaseImagesAdmitsOnlyThePlannedLayouts(t *testing.T) {
-	for name, plant := range map[string]func(t *testing.T, layouts string){
-		"pre-seeded ledger": func(t *testing.T, layouts string) {
+	for name, plant := range map[string]func(t *testing.T, sources map[string]string){
+		"pre-seeded ledger": func(t *testing.T, sources map[string]string) {
 			t.Helper()
-			require.NoError(t, os.MkdirAll(filepath.Join(layouts, "app-ledger"), 0o700))
-			require.NoError(t, os.WriteFile(filepath.Join(layouts, "app-ledger", "release-images.json"), []byte(`{"version":1,"images":[]}`), 0o600))
+			require.NoError(t, os.MkdirAll(filepath.Join(sources["amd64"], "app-ledger"), 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(sources["amd64"], "app-ledger", "release-images.json"), []byte(`{"version":1,"images":[]}`), 0o600))
 		},
-		"file inside a layout directory": func(t *testing.T, layouts string) {
+		"file inside a layout directory": func(t *testing.T, sources map[string]string) {
 			t.Helper()
-			require.NoError(t, os.WriteFile(filepath.Join(layouts, "app-arch-amd64", "release-images.json"), nil, 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(sources["amd64"], "app-arch-amd64", "release-images.json"), nil, 0o600))
 		},
-		"linked layout directory": func(t *testing.T, layouts string) {
+		"linked layout directory": func(t *testing.T, sources map[string]string) {
 			t.Helper()
 			moved := filepath.Join(t.TempDir(), "elsewhere")
-			require.NoError(t, os.Rename(filepath.Join(layouts, "worker-arch-amd64"), moved))
-			require.NoError(t, os.Symlink(moved, filepath.Join(layouts, "worker-arch-amd64")))
+			require.NoError(t, os.Rename(filepath.Join(sources["amd64"], "worker-arch-amd64"), moved))
+			require.NoError(t, os.Symlink(moved, filepath.Join(sources["amd64"], "worker-arch-amd64")))
 		},
-		"linked metadata file": func(t *testing.T, layouts string) {
+		"linked metadata file": func(t *testing.T, sources map[string]string) {
 			t.Helper()
 
-			file := filepath.Join(layouts, "app-arch-arm64", "app-arm64.json")
+			file := filepath.Join(sources["arm64"], "app-arch-arm64", "app-arm64.json")
 			moved := filepath.Join(t.TempDir(), "app-arm64.json")
 			require.NoError(t, os.Rename(file, moved))
 			require.NoError(t, os.Symlink(moved, file))
 		},
-		"missing layout": func(t *testing.T, layouts string) {
+		"missing layout": func(t *testing.T, sources map[string]string) {
 			t.Helper()
-			require.NoError(t, os.RemoveAll(filepath.Join(layouts, "app-arch-arm64")))
+			require.NoError(t, os.RemoveAll(filepath.Join(sources["arm64"], "app-arch-arm64")))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newReleaseImagesPublishFixture(t)
-			plant(t, fixture.in.LayoutsDir)
+			plant(t, fixture.in.LayoutSources)
 
 			require.ErrorIs(t, fixture.publish(t), errs.ErrValidation)
 			require.Empty(t, *fixture.gated)
@@ -224,15 +225,15 @@ func TestPublishReleaseImagesAdmitsOnlyThePlannedLayouts(t *testing.T) {
 
 func TestPublishReleaseImagesPinsOriginalInventoriesAndIndexBOM(t *testing.T) {
 	fixture := newReleaseImagesPublishFixture(t)
-	// Nano-shaped final declarations; native bases remain refused until their
-	// separate ledger and canonical premade-sboms handoff actually exist.
+	// Nano-shaped final declarations; bases go through the base-images
+	// lifecycle and are refused here.
 	fixture.in.Plan.Images[1].Flavor = "core"
 	fixture.in.PrepublicationSBOMs = true
 	syft := &fakeImageEvidenceSyft{jsonBody: "{\n  \"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"version\":1\n}\n"}
 	fixture.in.Syft = syft
 	originals := map[string][]byte{}
 
-	require.NoError(t, filepath.WalkDir(fixture.in.LayoutsDir, func(path string, entry os.DirEntry, err error) error {
+	require.NoError(t, filepath.WalkDir(filepath.Dir(fixture.in.LayoutSources["amd64"]), func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -305,7 +306,7 @@ func TestPublishReleaseImagesPinsOriginalInventoriesAndIndexBOM(t *testing.T) {
 		require.NoError(t, appcontainer.SignLedgerImages(t.Context(), signer, signerSyft,
 			resolver, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
 				Entries: []imageledger.Entry{entry}, ReleaseTag: fixture.in.ReleaseTag,
-				PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodKMS, KeyRef: "inert-key-reference",
+				PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodKMS, KeyRef: "inert-key-reference",
 				ExpectedImageRepository: strings.Split(entry.Ref, "@")[0],
 			}))
 		require.Empty(t, signerSyft.targets)
@@ -332,7 +333,7 @@ func TestPublishReleaseImagesPinsOriginalInventoriesAndIndexBOM(t *testing.T) {
 		err = appcontainer.SignLedgerImages(t.Context(), rejected, signerSyft,
 			resolver, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
 				Entries: []imageledger.Entry{entry}, ReleaseTag: fixture.in.ReleaseTag,
-				PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodKMS, KeyRef: "inert-key-reference",
+				PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodKMS, KeyRef: "inert-key-reference",
 				ExpectedImageRepository: strings.Split(entry.Ref, "@")[0],
 			})
 		require.ErrorContains(t, err, "does not match sbom_sha256")
@@ -365,7 +366,7 @@ func TestNativeImageSBOMsJoinTheSBOMBundleJourney(t *testing.T) {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newReleaseImagesPublishFixture(t)
 			fixture.in.Plan.Images[0].Archs = "amd64"
-			require.NoError(t, os.RemoveAll(filepath.Join(fixture.in.LayoutsDir, "app-arch-arm64")))
+			require.NoError(t, os.RemoveAll(fixture.in.LayoutSources["arm64"]))
 			fixture.in.PrepublicationSBOMs = true
 			fixture.in.Syft = &fakeImageEvidenceSyft{}
 			require.NoError(t, fixture.publish(t))
@@ -619,7 +620,7 @@ func TestPublishReleaseImagesEvidenceFailuresPrecedeAllUploads(t *testing.T) {
 
 			if strings.HasPrefix(defect, "base ") {
 				require.ErrorIs(t, err, errs.ErrInvalidConfig)
-				require.ErrorContains(t, err, "canonical premade-sboms handoff")
+				require.ErrorContains(t, err, "base-images lifecycle")
 				require.NoDirExists(t, fixture.in.OutputDir)
 				require.Empty(t, *fixture.gated)
 			}

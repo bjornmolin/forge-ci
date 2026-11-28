@@ -23,15 +23,14 @@ func digestFixture() string { return "sha256:" + strings.Repeat("a", 64) }
 // proves is a property of the decorator, and the decorator is not what a
 // contributor changes by accident.
 //
-// `cleanupReg` and `promotionRollbackReg` are the command-level wiring: they
-// decide, from one boolean, whether the flow gets the previewing registry or
-// the real one. Change either factory to return the real registry regardless of
-// the flag and every decorator test still passes, because the decorator is
-// still correct — it is simply no longer reached. The flow would then delete
+// `cleanupReg` is the command-level wiring: it decides, from one boolean,
+// whether the flow gets the previewing registry or the real one. Change the
+// factory to return the real registry regardless of the flag and every
+// decorator test still passes, because the decorator is still correct — it is simply no longer reached. The flow would then delete
 // staging tags on a `--dry-run` cleanup, which is the exact outcome the flag
 // exists to prevent.
 //
-// So these exercise the factories: every mutating method on what they return,
+// So this exercises the factory: every mutating method on what it returns,
 // with the flag set, must reach nothing.
 
 func TestCleanupRegistryFactory_DryRunReachesNothing(t *testing.T) {
@@ -57,36 +56,9 @@ func TestCleanupRegistryFactory_DryRunReachesNothing(t *testing.T) {
 	}
 }
 
-func TestPromotionRollbackRegistryFactory_DryRunReachesNothing(t *testing.T) {
-	t.Parallel()
-
-	recorder := &recordingRegistry{stubResolver: stubResolver{staging: digestFixture(), final: digestFixture()}}
-
-	registry, err := promotionRollbackReg(&deps.Deps{}, true, recorder)
-	if err != nil {
-		t.Fatalf("dry-run rollback registry must not need a forge: %v", err)
-	}
-
-	if _, err := registry.ResolveDigest(t.Context(), staging); err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
-
-	if err := registry.CopyTag(t.Context(), staging, final); err != nil {
-		t.Fatalf("copy: %v", err)
-	}
-
-	if err := registry.DeleteTag(t.Context(), final); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-
-	if len(recorder.copied)+len(recorder.deleted) != 0 {
-		t.Errorf("a --dry-run rollback reached the registry: copied=%v deleted=%v", recorder.copied, recorder.deleted)
-	}
-}
-
-// The positive control. Without it the two tests above pass just as well
-// against factories that return something inert in every mode — which would be
-// a broken tool with a green suite.
+// The positive control. Without it the test above passes just as well
+// against a factory that returns something inert in every mode — which would
+// be a broken tool with a green suite.
 //
 // A real run needs a forge tag-deleter, and an empty Deps cannot supply one, so
 // what is asserted is that the factory REFUSES rather than quietly handing back
@@ -102,7 +74,6 @@ func TestRegistryFactories_RealRunRefusesWithoutAForge(t *testing.T) {
 		build func() (any, error)
 	}{
 		{"cleanup", func() (any, error) { return cleanupReg(&deps.Deps{}, false, recorder) }},
-		{"promotion rollback", func() (any, error) { return promotionRollbackReg(&deps.Deps{}, false, recorder) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

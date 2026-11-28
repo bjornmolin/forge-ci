@@ -22,9 +22,9 @@ import (
 const defaultLedgerPath = "dist/" + imageledger.DefaultBasename
 
 // The ledger verbs are split one file per concern: ledgeradd.go,
-// ledgermerge.go, ledgervalidate.go, ledgersign.go, ledgerpromote.go,
-// ledgercleanup.go, and ledgerrollback.go, with the registry decorators
-// in ledgerregistries.go. Shared flags and multi-verb helpers live here.
+// ledgermerge.go, ledgervalidate.go, ledgerpromote.go and ledgercleanup.go,
+// with the registry decorators in ledgerregistries.go and the signing body
+// the release-images and base-images verbs share in ledgersign.go. Shared flags and multi-verb helpers live here.
 // The add and merge use cases themselves live in internal/app/container
 // (ledgeradd.go, ledgermerge.go); their CLI files only read flags.
 //
@@ -40,11 +40,8 @@ func ledgerGroup() *cli.Command {
 			ledgerAddCmd(),
 			ledgerMergeCmd(),
 			ledgerValidateCmd(),
-			ledgerVerifyDigestsCmd(),
-			ledgerSignCmd(),
 			ledgerPromoteCmd(),
 			ledgerCleanupCmd(),
-			ledgerRollbackCmd(),
 		},
 	}
 }

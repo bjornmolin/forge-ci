@@ -60,36 +60,3 @@ func ledgerValidateCmd() *cli.Command {
 		},
 	}
 }
-
-func ledgerVerifyDigestsCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "validate-digests",
-		Usage: "re-validate each entry's recorded digest against what the registry serves (candidate_tag → final_tag → digest ref); distinct from `validate`, which checks entries against the release tag offline",
-		Description: `EXAMPLE:
-   forge-ci container ledger validate-digests --ledger release-images.json --tag v1.2.3`,
-		Flags: []cli.Flag{
-			ledgerPathFlag(),
-			releaseTagFlag(),
-			ledgerAuthFileFlag("registry auth file for the recorded-digest checks"),
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			data, err := cliio.ReadFile(cmd.String(flagLedger))
-			if err != nil {
-				return fmt.Errorf("ledger: read %s: %w", cmd.String(flagLedger), err)
-			}
-
-			entries, err := imageledger.Parse(data)
-			if err != nil {
-				return err
-			}
-
-			if err := imageledger.Verify(ctx, ledgerRegistry(cmd), entries, cmd.String(flagTag)); err != nil {
-				return err
-			}
-
-			_, _ = fmt.Fprintf(os.Stderr, "ledger: %d entr(y/ies) verified against the registry for %q\n", len(entries), cmd.String(flagTag))
-
-			return nil
-		},
-	}
-}

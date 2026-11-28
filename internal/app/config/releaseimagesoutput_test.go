@@ -12,15 +12,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/diggsweden/forge-ci/internal/adapters/ghaoutput"
+	"github.com/diggsweden/forge-ci/internal/adapters/gitlaboutput"
 	appconfig "github.com/diggsweden/forge-ci/internal/app/config"
-	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
 
-// A fake sink accepts newlines in scalar values; the actual Forgejo output
-// sink refuses them. Two images must cross the real multiline transport.
-func TestEmitReleaseImagesPlan_MultipleNamesUseRunnerMultilineOutput(t *testing.T) {
+// The plan job emits its outputs beside its plan file on every forge, so
+// they must cross GitLab's dotenv sink, which refuses a multiline value.
+func TestEmitReleaseImagesPlan_OutputsCrossGitLabDotenv(t *testing.T) {
 	t.Parallel()
 
 	in := pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "acme/app", ReleaseTag: "v1.2.3"}
@@ -31,27 +30,15 @@ func TestEmitReleaseImagesPlan_MultipleNamesUseRunnerMultilineOutput(t *testing.
 	require.NoError(t, err)
 	body, err := json.Marshal(plan)
 	require.NoError(t, err)
-	path := filepath.Join(t.TempDir(), "FORGEJO_OUTPUT")
-	sink := ghaoutput.New(path)
+	path := filepath.Join(t.TempDir(), "outputs.env")
+	sink := gitlaboutput.New(path)
 
 	t.Cleanup(func() { require.NoError(t, sink.Close(t.Context())) })
-	_, err = appconfig.EmitReleaseImagesPlan(t.Context(), sink, output.Annotator{}, appconfig.EmitReleaseImagesPlanInput{
+	_, err = emitReleaseImagesPlan(t.Context(), sink, appconfig.EmitReleaseImagesPlanInput{
 		Images: in, ResolvedPlan: string(body),
 	})
 	require.NoError(t, err)
 	transport, err := os.ReadFile(path)
 	require.NoError(t, err)
-
-	_, block, ok := strings.Cut(string(transport), "image-names<<")
-	require.True(t, ok, "names must use the runner heredoc protocol")
-	delimiter, value, ok := strings.Cut(block, "\n")
-	require.True(t, ok)
-	require.NotEmpty(t, delimiter)
-
-	names := make([]string, 0, len(plan.Images))
-	for _, image := range plan.Images {
-		names = append(names, image.Name)
-	}
-
-	require.Equal(t, strings.Join(names, "\n")+"\n"+delimiter+"\n", value)
+	require.Contains(t, strings.Split(string(transport), "\n"), `IMAGE_NAMES=["steady","changing"]`)
 }

@@ -19,7 +19,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/adapters/syft"
 	"github.com/diggsweden/forge-ci/internal/adapters/trivy"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
-	appsnapshot "github.com/diggsweden/forge-ci/internal/app/snapshotimage"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/cliio"
@@ -65,7 +64,7 @@ EXAMPLE:
 			&cli.StringFlag{Name: flagSourceDir, Value: ".", Usage: "release checkout the plan's Containerfile and context paths are relative to"},
 			&cli.StringFlag{Name: flagCreated, Required: true, Usage: "org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build"},
 			&cli.StringFlag{Name: flagMetadataDir, Required: true, Usage: "directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context"},
-			&cli.StringFlag{Name: flagInputsDir, Usage: "secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build"},
+			&cli.StringFlag{Name: flagInputsDir, Usage: "secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared"},
 			&cli.StringFlag{Name: flagImage, Usage: "build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused"},
 		), imageBuilderFlags()...),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -92,7 +91,7 @@ EXAMPLE:
 			if root := cmd.String(flagInputsDir); root != "" && !filepath.IsLocal(root) {
 				return fmt.Errorf("inputs-dir must be a safe relative directory: %w", errs.ErrUsage)
 			}
-			// Check the whole native share before the first build or cache import.
+			// Check the whole native share before the first build.
 			for _, build := range builds {
 				if err := validateReleaseImageBuilder(builder, build, cmd.String(flagInputsDir) != ""); err != nil {
 					return err
@@ -100,7 +99,7 @@ EXAMPLE:
 			}
 
 			for _, build := range builds {
-				if cmd.String(flagInputsDir) != "" {
+				if cmd.String(flagInputsDir) != "" && len(build.RegistryInputs) > 0 {
 					if err := stagePreparedReleaseImageBuild(ctx, cmd, builder, build, filepath.Join(cmd.String(flagInputsDir), build.Name+"-arch-"+build.Arch)); err != nil {
 						return fmt.Errorf("release image %s (%s): %w", build.Name, build.Arch, err)
 					}
@@ -148,11 +147,6 @@ func releaseImageBuildInput(cmd *cli.Command, build pipeline.ReleaseImageBuild) 
 		"org.opencontainers.image.created=" + cmd.String(flagCreated),
 	}, splitSignerLines(build.Labels))
 
-	var cacheLabels []string
-	if build.CacheTag != "" {
-		cacheLabels = splitSignerLines(build.RequiredLabels)
-	}
-
 	return appcontainer.SignerImageBuildArchInput{
 		Arch:              build.Arch,
 		HostArch:          runtime.GOARCH,
@@ -168,8 +162,6 @@ func releaseImageBuildInput(cmd *cli.Command, build pipeline.ReleaseImageBuild) 
 		Target:            build.Target,
 		BuildArgs:         splitSignerLines(build.BuildArgs),
 		Labels:            labels,
-		CacheTag:          build.CacheTag,
-		CacheLabels:       cacheLabels,
 		MetadataDir:       filepath.Join(cmd.String(flagMetadataDir), build.Name+"-arch-"+build.Arch),
 		RetryAttempts:     cmd.Int(flagRetryAttempts),
 		BuilderMaterialID: build.BuilderMaterialID,
@@ -182,11 +174,10 @@ func releaseImagesPublishCmd() *cli.Command {
 		Usage: "scan, assemble and push every planned release image from its staged layouts, and write the release-images ledger",
 		// --layout-source takes arch=PATH, and a path may hold a comma.
 		DisableSliceFlagSeparator: true,
-		Description: `Reads the plan file and admits --layouts-dir: it must hold exactly the
-planned <name>-arch-<arch> layouts, with no other entry and no link, and is
-only read. Alternatively, repeat --layout-source arch=PATH to admit each native
-job's own root and read layouts directly, without a merged copy. These source
-modes are exclusive. Then it verifies and scans every staged architecture layout of
+		Description: `Reads the plan file and admits one --layout-source arch=PATH per built
+architecture, each native job's own root: it must hold exactly that
+architecture's planned <name>-arch-<arch> layouts, with no other entry and no
+link, and is only read. Then it verifies and scans every staged architecture layout of
 every image, and only when all of them pass pushes each index under its
 staging candidate tag, as multiarch-image assemble --from-layouts does, and
 records it as ledger add does. The ledger
@@ -195,11 +186,10 @@ release-images.json, the Trivy results and the index manifests are written to
 administrator policy decides whether findings block.
 
 EXAMPLE:
-   forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layouts-dir layouts --output-dir images --auth-file auth.json`,
+   forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json`,
 		Flags: append(releaseImagesJobFlags(),
 			ledgerAuthFileFlag("registry auth file that may push to --image-repository"),
-			&cli.StringFlag{Name: flagLayoutsDir, Usage: "directory holding the <name>-arch-<arch> layouts; exclusive with --layout-source"},
-			&cli.StringSliceFlag{Name: "layout-source", Usage: "native job artifact root as amd64=PATH or arm64=PATH (repeatable); admit/read without copying"},
+			&cli.StringSliceFlag{Name: "layout-source", Usage: "native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read without copying"},
 			&cli.StringFlag{Name: flagOutputDir, Required: true, Usage: "directory for release-images.json and the scan evidence; must not exist yet"},
 			&cli.BoolFlag{Name: "prepublication-sboms", Usage: "retain release-image platform inventories and pin signer-ready index SBOM bytes"},
 		),
@@ -218,16 +208,11 @@ EXAMPLE:
 				return err
 			}
 
-			if (len(sources) == 0) == (cmd.String(flagLayoutsDir) == "") {
-				return fmt.Errorf("use exactly one of --layouts-dir or --layout-source: %w", errs.ErrUsage)
-			}
-
 			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
 				scanner := trivy.New()
 
 				return appcontainer.PublishReleaseImages(ctx, ociregistry.WithAuthFile(cmd.String(flagAuthFile)), dep.SummarySink, os.Stderr, appcontainer.PublishReleaseImagesInput{
 					Plan:                plan,
-					LayoutsDir:          cmd.String(flagLayoutsDir),
 					LayoutSources:       sources,
 					OutputDir:           cmd.String(flagOutputDir),
 					AuthFile:            cmd.String(flagAuthFile),
@@ -272,14 +257,4 @@ func readReleaseImagesPlanFile(cmd *cli.Command) (pipeline.ReleaseImagesPlan, er
 	}
 
 	return plan, appcontainer.ValidateNativeReleaseImagesPlan(plan)
-}
-
-// writeReleaseImagesPlanFile writes the plan for the job verbs. Its builds
-// were admitted against the layer's runner inputs when it was resolved.
-func writeReleaseImagesPlanFile(path string, plan pipeline.ReleaseImagesPlan) error {
-	if err := appcontainer.ValidateNativeReleaseImagesPlan(plan); err != nil {
-		return err
-	}
-
-	return appsnapshot.WriteJSON(path, plan)
 }

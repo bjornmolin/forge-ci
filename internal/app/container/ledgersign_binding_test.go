@@ -62,7 +62,7 @@ func TestSignLedgerImages_BaseOwnIDAndParentExtrasRoundTrip(t *testing.T) {
 	signer := &recordingImageSigner{}
 
 	err = appcontainer.SignLedgerImages(t.Context(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{entry.CandidateTag: entry.Digest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-		Entries: entries, PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodKMS, KeyRef: "env://COSIGN_KEY", ExpectedImageRepository: repo,
+		Entries: entries, PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodKMS, KeyRef: "env://COSIGN_KEY", ExpectedImageRepository: repo,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func twoEntryInput(t *testing.T, first, second imageledger.Entry) appcontainer.S
 	return appcontainer.SignLedgerImagesInput{
 		Entries:                 []imageledger.Entry{first, second},
 		ReleaseTag:              "v1.2.3",
-		PredicatePath:           writeBasePredicate(t),
+		PredicateEnvelopePath:   writeBaseEnvelope(t),
 		Method:                  domainrelease.SignMethodSigstore,
 		Recursive:               true,
 		OIDCIssuer:              "https://issuer.example.invalid",

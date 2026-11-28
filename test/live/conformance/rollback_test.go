@@ -19,7 +19,9 @@ package conformance_test
 // Rollback requires the pre-promotion journal: current registry state cannot
 // prove whether this run created a tag or whether it already existed at the same
 // digest. The journal path runs on every forge that claims tag deletion, so this
-// is a real GitLab and Forgejo comparison.
+// is a real GitLab and Forgejo comparison. It runs `container release-images
+// rollback`, the one recovery command, with the flags a person passes outside
+// CI.
 
 import (
 	"path/filepath"
@@ -78,9 +80,7 @@ func TestRollback_FromJournal_RemovesAReleaseTagThePromotionCreated(t *testing.T
 
 			fixture.assertServes(t, releaseTag, pushed.Digest, "promotion should have published the release tag")
 
-			fixture.mustRun(t, "ledger rollback",
-				"container", "ledger", "rollback",
-				"--auth-file", fixture.authFile, "--tag", releaseTag, "--journal", journal)
+			fixture.mustRun(t, "release-images rollback", fixture.releaseImagesRollback(t, journal, releaseTag)...)
 
 			fixture.assertAbsent(t, releaseTag, "the promotion created this tag, so rollback should remove it")
 			fixture.assertServes(t, candidateTag, pushed.Digest,
@@ -152,9 +152,7 @@ func TestRollback_FromJournal_RestoresAMovingTagToItsPreviousImage(t *testing.T)
 
 			fixture.assertServes(t, movingTag, candidate.Digest, "promotion should have moved the pointer to the candidate")
 
-			fixture.mustRun(t, "ledger rollback",
-				"container", "ledger", "rollback",
-				"--auth-file", fixture.authFile, "--tag", releaseTag, "--journal", journal)
+			fixture.mustRun(t, "release-images rollback", fixture.releaseImagesRollback(t, journal, releaseTag)...)
 
 			fixture.assertServes(t, movingTag, previous.Digest,
 				"rollback must put the moving tag back on the previous release, not delete it")

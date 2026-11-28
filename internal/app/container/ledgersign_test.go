@@ -173,7 +173,7 @@ func TestSignLedgerImages_GeneratesAnSBOMOnlyForABaseImage(t *testing.T) {
 	release.SBOMSHA256 = ""
 	base := unpinnedBaseEntry()
 	input := appcontainer.SignLedgerImagesInput{
-		ReleaseTag: "v1.2.3", PredicatePath: writeBasePredicate(t), Method: domainrelease.SignMethodKMS, KeyRef: "env://COSIGN_KEY",
+		ReleaseTag: "v1.2.3", PredicateEnvelopePath: writeBaseEnvelope(t), Method: domainrelease.SignMethodKMS, KeyRef: "env://COSIGN_KEY",
 		ExpectedImageRepository: "forge.example/examplescope/myapp",
 	}
 
@@ -220,28 +220,6 @@ func pinLedgerSBOM(t *testing.T, entry *imageledger.Entry) {
 	}
 
 	entry.SBOMSHA256 = fmt.Sprintf("%x", sha256.Sum256(body))
-}
-
-func writeBasePredicate(t *testing.T) string {
-	t.Helper()
-
-	path := filepath.Join(t.TempDir(), "slsa-provenance.predicate.json")
-
-	body := []byte(`{
-  "buildDefinition": {
-    "buildType": "https://forge.example/examplescope/ci-layer/container-build/v1",
-    "externalParameters": {"source": "git+https://forge.example/examplescope/myapp", "ref": "v1.2.3"},
-    "internalParameters": {},
-    "resolvedDependencies": []
-  },
-  "runDetails": {"builder": {"id": "builder"}, "metadata": {}}
-}
-`)
-	if err := os.WriteFile(path, body, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	return path
 }
 
 func writeBaseEnvelope(t *testing.T) string {
@@ -327,7 +305,7 @@ func TestSignLedgerImages_AttestsThePinnedSBOMAndTheImagesLineage(t *testing.T) 
 	err := appcontainer.SignLedgerImages(context.Background(), signer, syft, fakeLedgerResolver{entry.CandidateTag: entry.Digest}, &bytes.Buffer{}, io.Discard, appcontainer.SignLedgerImagesInput{
 		Entries:                 []imageledger.Entry{entry},
 		ReleaseTag:              "v1.2.3",
-		PredicatePath:           writeBasePredicate(t),
+		PredicateEnvelopePath:   writeBaseEnvelope(t),
 		Method:                  domainrelease.SignMethodKMS,
 		KeyRef:                  "env://COSIGN_KEY",
 		ExpectedImageRepository: "forge.example/examplescope/myapp",
@@ -567,7 +545,7 @@ func TestSignLedgerImages_RejectsUnexpectedRepository(t *testing.T) {
 			err := appcontainer.SignLedgerImages(context.Background(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
 				Entries:                 []imageledger.Entry{entry},
 				ReleaseTag:              "v1.2.3",
-				PredicatePath:           writeBasePredicate(t),
+				PredicateEnvelopePath:   writeBaseEnvelope(t),
 				Method:                  domainrelease.SignMethodKMS,
 				KeyRef:                  "env://COSIGN_KEY",
 				ExpectedImageRepository: imageRepo,
@@ -598,12 +576,12 @@ func TestSignLedgerImages_RejectsStrictSBOMPatternMismatch(t *testing.T) {
 	signer := &recordingImageSigner{}
 
 	err := appcontainer.SignLedgerImages(context.Background(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-		Entries:         []imageledger.Entry{entry},
-		ReleaseTag:      "v1.2.3",
-		PredicatePath:   writeBasePredicate(t),
-		Method:          domainrelease.SignMethodKMS,
-		KeyRef:          "env://COSIGN_KEY",
-		SBOMPathPattern: `^dist/image-sbom[-A-Za-z0-9_.]*\.cyclonedx\.json$`,
+		Entries:               []imageledger.Entry{entry},
+		ReleaseTag:            "v1.2.3",
+		PredicateEnvelopePath: writeBaseEnvelope(t),
+		Method:                domainrelease.SignMethodKMS,
+		KeyRef:                "env://COSIGN_KEY",
+		SBOMPathPattern:       `^dist/image-sbom[-A-Za-z0-9_.]*\.cyclonedx\.json$`,
 	})
 	if !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("err = %v, want ErrValidation", err)
@@ -623,11 +601,11 @@ func TestSignLedgerImages_FallsBackToDigestRefWhenCandidateMissing(t *testing.T)
 	signer := &recordingImageSigner{}
 
 	err := appcontainer.SignLedgerImages(context.Background(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{entry.Ref: entry.Digest}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-		Entries:       []imageledger.Entry{entry},
-		ReleaseTag:    "v1.2.3",
-		PredicatePath: writeBasePredicate(t),
-		Method:        domainrelease.SignMethodKMS,
-		KeyRef:        "env://COSIGN_KEY",
+		Entries:               []imageledger.Entry{entry},
+		ReleaseTag:            "v1.2.3",
+		PredicateEnvelopePath: writeBaseEnvelope(t),
+		Method:                domainrelease.SignMethodKMS,
+		KeyRef:                "env://COSIGN_KEY",
 	})
 	if err != nil {
 		t.Fatalf("SignLedgerImages: %v", err)
@@ -657,11 +635,11 @@ func TestSignLedgerImages_RejectsRefDigestMismatch(t *testing.T) {
 	signer := &recordingImageSigner{}
 
 	err := appcontainer.SignLedgerImages(context.Background(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-		Entries:       []imageledger.Entry{entry},
-		ReleaseTag:    "v1.2.3",
-		PredicatePath: writeBasePredicate(t),
-		Method:        domainrelease.SignMethodKMS,
-		KeyRef:        "env://COSIGN_KEY",
+		Entries:               []imageledger.Entry{entry},
+		ReleaseTag:            "v1.2.3",
+		PredicateEnvelopePath: writeBaseEnvelope(t),
+		Method:                domainrelease.SignMethodKMS,
+		KeyRef:                "env://COSIGN_KEY",
 	})
 	if !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("err = %v, want ErrValidation", err)
@@ -678,7 +656,7 @@ func signInput(t *testing.T, entry imageledger.Entry) appcontainer.SignLedgerIma
 	return appcontainer.SignLedgerImagesInput{
 		Entries:                 []imageledger.Entry{entry},
 		ReleaseTag:              "v1.2.3",
-		PredicatePath:           writeBasePredicate(t),
+		PredicateEnvelopePath:   writeBaseEnvelope(t),
 		Method:                  domainrelease.SignMethodKMS,
 		KeyRef:                  "env://COSIGN_KEY",
 		ExpectedImageRepository: "forge.example/examplescope/myapp",
@@ -869,7 +847,7 @@ func TestSignLedgerImages_BaseEntryRecordsItsLineageWithoutAParent(t *testing.T)
 
 	err = appcontainer.SignLedgerImages(context.Background(), signer, syft, fakeLedgerResolver{candidateTag: digest}, &bytes.Buffer{}, io.Discard, appcontainer.SignLedgerImagesInput{
 		Entries:                 entries,
-		PredicatePath:           writeBasePredicate(t),
+		PredicateEnvelopePath:   writeBaseEnvelope(t),
 		Method:                  domainrelease.SignMethodKMS,
 		KeyRef:                  "env://COSIGN_KEY",
 		ExpectedImageRepository: repo,
@@ -982,7 +960,7 @@ func TestSignLedgerImages_BaseKindRequiresExactBaseIdentity(t *testing.T) {
 			gotEntry := entry
 			input := appcontainer.SignLedgerImagesInput{
 				Entries:                 []imageledger.Entry{gotEntry},
-				PredicatePath:           writeBasePredicate(t),
+				PredicateEnvelopePath:   writeBaseEnvelope(t),
 				Method:                  domainrelease.SignMethodKMS,
 				KeyRef:                  "env://COSIGN_KEY",
 				ExpectedImageRepository: repo,
@@ -1009,11 +987,11 @@ func TestSignLedgerImages_RejectsMalformedBaseDigestReference(t *testing.T) {
 	signer := &recordingImageSigner{}
 
 	err := appcontainer.SignLedgerImages(context.Background(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-		Entries:       []imageledger.Entry{entry},
-		ReleaseTag:    "v1.2.3",
-		PredicatePath: writeBasePredicate(t),
-		Method:        domainrelease.SignMethodKMS,
-		KeyRef:        "env://COSIGN_KEY",
+		Entries:               []imageledger.Entry{entry},
+		ReleaseTag:            "v1.2.3",
+		PredicateEnvelopePath: writeBaseEnvelope(t),
+		Method:                domainrelease.SignMethodKMS,
+		KeyRef:                "env://COSIGN_KEY",
 	})
 	if !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "base_ref") {
 		t.Fatalf("err = %v, want malformed base_ref validation error", err)
@@ -1044,10 +1022,10 @@ func TestSignLedgerImages_BaseKindRequiresBaseInputID(t *testing.T) {
 	signer := &recordingImageSigner{}
 
 	err := appcontainer.SignLedgerImages(context.Background(), signer, &fakeLedgerSyft{}, fakeLedgerResolver{}, io.Discard, io.Discard, appcontainer.SignLedgerImagesInput{
-		Entries:       []imageledger.Entry{entry},
-		PredicatePath: writeBasePredicate(t),
-		Method:        domainrelease.SignMethodKMS,
-		KeyRef:        "env://COSIGN_KEY",
+		Entries:               []imageledger.Entry{entry},
+		PredicateEnvelopePath: writeBaseEnvelope(t),
+		Method:                domainrelease.SignMethodKMS,
+		KeyRef:                "env://COSIGN_KEY",
 	})
 	if !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "base entries must declare base_input_id") {
 		t.Fatalf("err = %v, want base_input_id requirement", err)
@@ -1060,11 +1038,6 @@ func TestSignLedgerImages_BaseKindRequiresBaseInputID(t *testing.T) {
 // which had roughly half its branches exercised. Every case refuses before
 // any signing happens.
 func TestSignLedgerImages_InputRefusals(t *testing.T) {
-	predicate := filepath.Join(t.TempDir(), "predicate.json")
-	if err := os.WriteFile(predicate, []byte(`{"buildDefinition":{}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 	envelope := filepath.Join(t.TempDir(), "envelope.intoto.json")
 	if err := os.WriteFile(envelope, []byte(`{"predicateType":"https://slsa.dev/provenance/v1","predicate":{}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -1072,11 +1045,11 @@ func TestSignLedgerImages_InputRefusals(t *testing.T) {
 
 	base := func() appcontainer.SignLedgerImagesInput {
 		return appcontainer.SignLedgerImagesInput{
-			Entries:       []imageledger.Entry{ledgerSignEntry(t)},
-			ReleaseTag:    "v1.2.3",
-			PredicatePath: predicate,
-			Method:        domainrelease.SignMethodKMS,
-			KeyRef:        "env://COSIGN_KEY",
+			Entries:               []imageledger.Entry{ledgerSignEntry(t)},
+			ReleaseTag:            "v1.2.3",
+			PredicateEnvelopePath: envelope,
+			Method:                domainrelease.SignMethodKMS,
+			KeyRef:                "env://COSIGN_KEY",
 		}
 	}
 
@@ -1123,19 +1096,11 @@ func TestSignLedgerImages_InputRefusals(t *testing.T) {
 		wantErr error
 	}{
 		{
-			// Provenance is what the attestation asserts; with neither
-			// source there is nothing to attest.
-			name:    "neither predicate nor envelope",
-			mutate:  func(in *appcontainer.SignLedgerImagesInput) { in.PredicatePath = "" },
+			// Provenance is what the attestation asserts; without the
+			// envelope there is nothing to attest.
+			name:    "no provenance envelope",
+			mutate:  func(in *appcontainer.SignLedgerImagesInput) { in.PredicateEnvelopePath = "" },
 			wantErr: errs.ErrMissingInput,
-		},
-		{
-			// Both is ambiguous rather than redundant: the two can
-			// disagree, and silently preferring one would attest
-			// provenance the operator did not choose.
-			name:    "both predicate and envelope",
-			mutate:  func(in *appcontainer.SignLedgerImagesInput) { in.PredicateEnvelopePath = envelope },
-			wantErr: errs.ErrUsage,
 		},
 		{
 			name:    "empty ledger",

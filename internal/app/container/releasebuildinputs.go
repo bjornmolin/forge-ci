@@ -6,7 +6,6 @@ package container
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,23 +20,15 @@ import (
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
-// ReleaseBuildInputRegistry reads authenticated caches and pinned parent images.
-// Neither interface can execute a consumer build or publish an image.
-type ReleaseBuildInputRegistry interface {
-	ArchitectureCache
-	RegistryInputReader
-}
-
 type releaseBuildInputsRecord struct {
 	Parents   map[string]string `json:"parents"`
 	SourceSHA string            `json:"sourceSHA"`
 	Arch      string            `json:"arch"`
-	CacheHit  bool              `json:"cacheHit"`
 }
 
 // FetchReleaseBuildInputs is the credential-holding half of image builds. It
 // writes only run-scoped layouts, with no checkout or executable consumer code.
-func FetchReleaseBuildInputs(ctx context.Context, registry ReleaseBuildInputRegistry, out io.Writer, input SignerImageBuildArchInput, parents map[string]string, directory string) error {
+func FetchReleaseBuildInputs(ctx context.Context, registry RegistryInputReader, input SignerImageBuildArchInput, parents map[string]string, directory string) error {
 	if err := pipeline.ValidateRegistryInputs(pipeline.ReleaseImageBuild{BuildArgs: strings.Join(input.BuildArgs, "\n"), RegistryInputs: parents}); err != nil {
 		return err
 	}
@@ -53,27 +44,13 @@ func FetchReleaseBuildInputs(ctx context.Context, registry ReleaseBuildInputRegi
 		return err
 	}
 
-	cacheHit := false
-
-	if input.CacheTag != "" {
-		cache := input
-		cache.MetadataDir = filepath.Join(directory, "cache")
-
-		metadata, err := StageCachedSignerImageArch(ctx, registry, out, cache)
-		if err != nil && !errors.Is(err, errs.ErrMissingInput) {
-			return err
-		}
-
-		cacheHit = metadata != nil
-	}
-
 	for _, key := range registryInputKeys(parents) {
 		if err := FetchRegistryInput(ctx, registry, parents[key], "linux/"+input.Arch, filepath.Join(directory, key)); err != nil {
 			return fmt.Errorf("fetch image build input %s: %w", key, err)
 		}
 	}
 
-	body, err := json.Marshal(releaseBuildInputsRecord{parents, input.SourceSHA, input.Arch, cacheHit})
+	body, err := json.Marshal(releaseBuildInputsRecord{parents, input.SourceSHA, input.Arch})
 	if err != nil {
 		return err
 	}
@@ -93,17 +70,9 @@ func newBuildInputsDir(directory string) error {
 	return root.Mkdir(filepath.Base(directory), 0o700)
 }
 
-// PreparedBuildRegistry reads local layouts only. Implementations used by the
-// build command must not hold registry credentials.
-type PreparedBuildRegistry interface {
-	LayoutInspector
-	CopyOCILayoutToOCILayout(ctx context.Context, source, destination, osName, arch string) error
-}
-
 // StageReleaseBuildWithInputs consumes the fetch job's layouts without registry
-// access. Every parent is verified before the first builder operation. Cached
-// output still passes the ordinary complete-set scan/publication barrier.
-func StageReleaseBuildWithInputs(ctx context.Context, tool SignerImageTool, loader RegistryInputLoader, registry PreparedBuildRegistry, out io.Writer, input SignerImageBuildArchInput, parents map[string]string, directory string) (*SignerImageArchMetadata, error) {
+// access. Every parent is verified before the first builder operation.
+func StageReleaseBuildWithInputs(ctx context.Context, tool SignerImageTool, loader RegistryInputLoader, registry LayoutInspector, out io.Writer, input SignerImageBuildArchInput, parents map[string]string, directory string) (*SignerImageArchMetadata, error) {
 	if err := CheckSignerImageBuilderIdentity(tool, input.BuilderMaterialID); err != nil {
 		return nil, err
 	}
@@ -142,67 +111,17 @@ func StageReleaseBuildWithInputs(ctx context.Context, tool SignerImageTool, load
 		}
 	}
 
-	if prepared.CacheHit {
-		return stagePreparedArchitectureCache(ctx, registry, input, derived, filepath.Join(directory, "cache", "layout"))
-	}
-
 	arguments, err := importReleaseBuildParents(ctx, loader, registry, out, input.BuildArgs, parents, derived.Platform, directory)
 	if err != nil {
 		return nil, err
 	}
 
 	input.BuildArgs = arguments
-	input.CacheTag = "" // Cache lookup occurred in the isolated fetch job, never here.
-	input.CacheLabels = nil
 
 	return StageSignerImageArch(ctx, tool, registry, out, input)
 }
 
-func stagePreparedArchitectureCache(ctx context.Context, registry PreparedBuildRegistry, input SignerImageBuildArchInput, derived signerImageArchDerived, cacheLayout string) (*SignerImageArchMetadata, error) {
-	if input.CacheTag == "" {
-		return nil, fmt.Errorf("unexpected prepared architecture cache: %w", errs.ErrValidation)
-	}
-
-	if err := recreateSignerMetadataDir(derived.MetadataDir); err != nil {
-		return nil, err
-	}
-
-	image, err := registry.InspectLayout(ctx, cacheLayout)
-	if err != nil {
-		return nil, err
-	}
-
-	if image.Platform != derived.Platform || image.Revision != input.SourceSHA {
-		return nil, fmt.Errorf("prepared cache differs from planned source or platform: %w", errs.ErrValidation)
-	}
-
-	if err = matchMultiarchLabels(image.Labels, input.CacheLabels); err != nil {
-		return nil, err
-	}
-
-	layout := filepath.Join(derived.MetadataDir, "layout")
-	if err = registry.CopyOCILayoutToOCILayout(ctx, cacheLayout, layout, "linux", input.Arch); err != nil {
-		return nil, err
-	}
-
-	record, err := RecordImageLayout(ctx, registry, LayoutRecordInput{Directory: layout, ImageRef: derived.ImageTag, Platform: derived.Platform, SourceSHA: input.SourceSHA})
-	if err != nil {
-		return nil, err
-	}
-
-	if record.Digest != image.Digest {
-		return nil, fmt.Errorf("prepared cache digest changed during import: %w", errs.ErrValidation)
-	}
-
-	metadata := &SignerImageArchMetadata{Arch: input.Arch, Tag: derived.ImageTag, Digest: image.Digest, Ref: derived.ImageRepository + "@" + image.Digest}
-	if err = writeSignerJSON(filepath.Join(derived.MetadataDir, derived.Name+"-"+input.Arch+".json"), metadata); err != nil {
-		return nil, err
-	}
-
-	return metadata, nil
-}
-
-func importReleaseBuildParents(ctx context.Context, loader RegistryInputLoader, registry PreparedBuildRegistry, out io.Writer, buildArgs []string, parents map[string]string, platform, directory string) ([]string, error) {
+func importReleaseBuildParents(ctx context.Context, loader RegistryInputLoader, registry LayoutInspector, out io.Writer, buildArgs []string, parents map[string]string, platform, directory string) ([]string, error) {
 	arguments := append([]string(nil), buildArgs...)
 
 	for _, key := range registryInputKeys(parents) {

@@ -720,7 +720,7 @@ authority token or approval of a child plan. Does not build, sign or promote.
 
 #### `forge-ci container base-images child-base`
 
-one cold child BASE stage: one image, or siblings on one parent; no graph scheduling, warm/cache or expected-parent promotion
+one cold child BASE stage: one image, or siblings on one parent; no graph scheduling or expected-parent promotion
 
 ```
 The protected caller must independently verify the parent with Cosign, its trust key, source/workflow and input ID before supplying parent-base-json. The producer only binds that assertion to its registry input and unsigned lineage; it never authenticates the parent or traverses a graph.
@@ -747,7 +747,7 @@ Requires --inputs-dir from the existing release-images fetch-inputs boundary. No
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
 | `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
-| `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build | string | `""` | n/a |
+| `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
@@ -979,14 +979,14 @@ EXAMPLE:
 
 #### `forge-ci container base-images root-base`
 
-cold single-root native BASE boundary; no parent, mixed or warm graph support
+single-root native BASE boundary; no parent or mixed graph support
 
 ##### `forge-ci container base-images root-base build`
 
 build one admitted root base's native architecture without registry writes
 
 ```
-Builds a plan admitted by root-base plan using the existing native builder. Parents, mixed/multiple images and warm caches are unsupported.
+Builds a plan admitted by root-base plan using the existing native builder. Parents and mixed/multiple images are unsupported.
 ```
 
 | Flag | Description | Type | Default | Env vars |
@@ -1002,7 +1002,7 @@ Builds a plan admitted by root-base plan using the existing native builder. Pare
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
 | `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
-| `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build | string | `""` | n/a |
+| `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
@@ -1086,7 +1086,7 @@ Signer side of the base-image boundary, in one process and in this order:
      as the source, --source-sha as its commit and --workflow as the caller;
   3. log in to that repository's registry with a short-lived auth config;
   4. sign each image digest and attest its CycloneDX SBOM and its per-image
-     SLSA predicate, as "container ledger sign" does.
+     SLSA predicate, as "container release-images sign" does.
 
 A refusal in step 1 or 2 happens before any credential is read and before
 anything is signed or written to a registry. The source repository and commit
@@ -1385,7 +1385,7 @@ EXAMPLES:
 | `--ref` | digest-pinned image ref (registry/path@sha256:<64 hex>) | string | `""` | n/a |
 | `--digest` | image digest (sha256:<64 hex>) | string | `""` | n/a |
 | `--sbom` | CycloneDX SBOM path; a release image's is named as --default-sbom names it, or for an index <flavor\|role>-<version>-<sha>-analyzed-container-index-sbom.cyclonedx.json | string | `""` | n/a |
-| `--sbom-sha256` | sha256 hex pin of the premade --sbom file; ledger sign verifies the pin and attests that exact document instead of generating a fresh one | string | `""` | `$LEDGER_SBOM_SHA256` |
+| `--sbom-sha256` | sha256 hex pin of the premade --sbom file; the signer verifies the pin and attests that exact document instead of generating a fresh one | string | `""` | `$LEDGER_SBOM_SHA256` |
 | `--provenance-json` | JSON object of extra externalParameters recorded on the entry and merged into its enriched SLSA predicate at signing; engine-computed keys are reserved (a collision fails the signing run) | string | `""` | `$LEDGER_PROVENANCE_JSON` |
 | `--image-name` | image registry/path (no tag); with --tag, derives --final-tag=<image>:<tag> and --candidate-tag=<image>:staging-<tag> so callers don't hand-assemble both (explicit flags still win) | string | `""` | n/a |
 | `--final-tag-name` | immutable release tag name/portion combined with --image-name; when --tag is empty, derives the release tag from vMAJOR.MINOR.PATCH[-suffix] | string | `""` | n/a |
@@ -1462,56 +1462,6 @@ EXAMPLES:
 | `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
 | `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
 
-#### `forge-ci container ledger rollback`
-
-undo a release-tag promotion from its pre-promotion rollback journal
-
-```
-EXAMPLE:
-	   forge-ci container ledger rollback --journal image-promotions.jsonl --tag v1.2.3
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--auth-file` | registry auth file for the digest checks the rollback makes before deleting | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
-| `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
-| `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
-
-#### `forge-ci container ledger sign`
-
-sign and attest every release image recorded in the ledger
-
-```
-Signer-side release-image loop: validates the digest-first ledger,
-resolves each image by candidate_tag or digest ref, cosign-signs the immutable
-digest, generates a CycloneDX image SBOM with syft, attests that SBOM, enriches
-the release SLSA predicate with per-image/base-lineage fields, and attests it.
-
-This is the reusable-workflow signer boundary; promotion remains a separate
-ledger promote operation.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--evidence-root` | verified canonical workspace root for producer-pinned SBOMs; ledger and provenance paths remain unchanged (no SBOM generation) | string | `""` | n/a |
-| `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
-| `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--auth-file` | registry auth file for resolving each image before signing | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--provenance-predicate` | base SLSA provenance predicate JSON enriched per image before attestation | string | `"dist/slsa-provenance.predicate.json"` | `$SLSA_PROVENANCE_PREDICATE` |
-| `--provenance-envelope` | in-toto statement JSON; its .predicate is enriched per image before attestation | string | `""` | `$SLSA_PROVENANCE_ENVELOPE` |
-| `--recursive` | pass --recursive to cosign sign for manifest-list children (default false) | bool | `false` | `$LEDGER_SIGN_RECURSIVE` |
-| `--expected-image-repository` | optional exact image repository allowed for ref, final_tag, moving_tag, and candidate_tag (for forge-specific signer boundaries) | string | `""` | `$LEDGER_SIGN_EXPECTED_IMAGE_REPOSITORY`, `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
-| `--expected-base-repository` | optional exact base image repository allowed for base_ref | string | `""` | `$LEDGER_SIGN_EXPECTED_BASE_REPOSITORY` |
-| `--sbom-path-pattern` | optional regular expression every ledger SBOM path must match | string | `""` | `$LEDGER_SIGN_SBOM_PATH_PATTERN` |
-| `--method` | signing backend: sigstore (keyless cosign + OIDC) or kms (cosign + --key). gpg is rejected — it cannot sign OCI images. | string | `""` | `$SIGN_METHOD` |
-| `--key` | cosign --key for --method=kms: KMS/PKCS#11 URI (awskms://, gcpkms://, hashivault://, azurekms://, pkcs11:), env://VAR, or file path. Forbidden for --method=sigstore. | string | `""` | `$SIGN_KEY` |
-| `--oidc-issuer` | OIDC issuer URL for --method=sigstore (default: cosign auto-detect). Forbidden for --method=kms. | string | `""` | `$SIGN_OIDC_ISSUER` |
-| `--fulcio-url` | certificate authority for --method=sigstore (default: public Sigstore). Set this for a self-hosted Sigstore: --oidc-issuer alone does not redirect it, so the token is minted by your issuer and then presented to the public CA. Forbidden for --method=kms. | string | `""` | `$SIGN_FULCIO_URL` |
-| `--trusted-root` | trust material cosign verifies the new signature against, as produced by "cosign trusted-root create" (default: cosign's own). Required for a self-hosted CA: cosign verifies the certificate it was just issued and cannot learn a private root any other way. Forbidden for --method=kms. | string | `""` | `$SIGN_TRUSTED_ROOT` |
-| `--rekor-url` | transparency log for --method=sigstore (default: public Sigstore). Where to publish, not whether: see FORGE_CI_COSIGN_TRANSPARENCY for that. Forbidden for --method=kms. | string | `""` | `$SIGN_REKOR_URL` |
-
 #### `forge-ci container ledger validate`
 
 re-validate every entry in the ledger against the release tag (trust-boundary check)
@@ -1526,21 +1476,6 @@ EXAMPLE:
 | `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
 | `--allow-empty` | accept a ledger with no entries (default: an empty ledger is a failure) | bool | `false` | n/a |
-
-#### `forge-ci container ledger validate-digests`
-
-re-validate each entry's recorded digest against what the registry serves (candidate_tag → final_tag → digest ref); distinct from `validate`, which checks entries against the release tag offline
-
-```
-EXAMPLE:
-   forge-ci container ledger validate-digests --ledger release-images.json --tag v1.2.3
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
-| `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--auth-file` | registry auth file for the recorded-digest checks | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
 
 ### `forge-ci container login`
 
@@ -1933,7 +1868,7 @@ EXAMPLE:
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
 | `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
-| `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build | string | `""` | n/a |
+| `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
@@ -1978,7 +1913,7 @@ delete release candidate tags after verified final/moving promotion; on Forgejo,
 
 #### `forge-ci container release-images fetch-inputs`
 
-fetch planned cache and pinned parents without running consumer code
+fetch the pinned parents of one planned build without running consumer code
 
 ```
 --inputs-dir must not exist yet; its missing parents are created, so a build's inputs/<name>-arch-<arch> can be named directly.
@@ -2025,10 +1960,11 @@ plan the release images artifacts.yml declares: one build per container and arch
 Reads the containers: section of artifacts.yml and writes these outputs:
 builds, a JSON array with one entry per container and architecture for the
 native build jobs; images, one entry per container for the job that scans,
-assembles and records it; and registry-user, the user the registry token logs
-in as there. build-matrix and image-matrix hold the same as matrix include
-rows of the name and architecture alone, which Forgejo shows in a job's name,
-and builds-by-name and images-by-name the rest of each row by those keys.
+assembles and records it; image-repository, the one repository they publish
+to; and registry-user, the user the registry token logs in as there.
+build-matrix and image-matrix hold the same as matrix include rows of the name
+and architecture alone, which Forgejo shows in a job's name, and
+builds-by-name and images-by-name the rest of each row by those keys.
 Each image is published under staging-<final tag>
 for the signer to promote; the final tag is the release tag followed by the
 container's tag-suffix. A release publishes to one repository, the one its
@@ -2045,10 +1981,10 @@ empty name is no name, as a workflow passes an input left empty.
 A consumer with its own image policy can pass --image-plan-json, the same
 builds/images contract this planner emits. It is checked against the destination
 repository, exact architecture partition, local build paths and the existing
-ledger rules before any outputs are emitted. Base entries may use content-derived
-tags; their graph and input-ID computation remain consumer policy. This input
-does not choose a builder or permit build secrets, and cannot be combined with
-an explicit artifacts file.
+ledger rules before any outputs are emitted. A base image is refused: base
+images go through the base-images lifecycle (base-images.yml or
+base-image-lifecycle.yml). This input does not choose a builder or permit build
+secrets, and cannot be combined with an explicit artifacts file.
 When RELEASE_PLATFORMS is set, the resolved plan must already match it; the
 engine refuses a different frozen selection rather than silently rewriting it.
 
@@ -2062,9 +1998,8 @@ revision, title, version, url, documentation, ref.name and created labels,
 which a label may not replace. It is refused with --image-plan-json, whose
 builds carry their own labels.
 
-With --output, the plan is written to that file instead, for release-images
-build and publish on a forge whose jobs take no multiline outputs, and only
-registry-user is emitted.
+--output also writes the plan to that file, for release-images build and
+publish.
 
 The layer passes its runner inputs with --runner-input; a build of a platform
 whose image build runner input has no value is refused here.
@@ -2077,7 +2012,7 @@ EXAMPLE:
 |------|-------------|------|---------|----------|
 | `--context-artifact` | optional prebuilt context artifact; requires context-digest | string | `""` | `$CONTEXT_ARTIFACT` |
 | `--context-digest` | producer's release dist-digest with manifest-root .; requires context-artifact | string | `""` | `$CONTEXT_DIGEST` |
-| `--image-plan-json` | resolved consumer image policy as builds/images JSON; admitted against --image-repository instead of loading artifacts.yml; supports content-addressed base tags | string | `""` | `$IMAGE_PLAN_JSON` |
+| `--image-plan-json` | resolved consumer image policy as builds/images JSON; admitted against --image-repository instead of loading artifacts.yml; release images only | string | `""` | `$IMAGE_PLAN_JSON` |
 | `--file` | path to the artifacts.yml file declaring the containers; without it and the default file, the root Containerfile is the repository's image | string | `".forge-ci/artifacts.yml"` | `$ARTIFACTS_CONFIG` |
 | `--image-repository` | the one repository the release's images publish to, e.g. ghcr.io/owner/app; empty is the forge's own registry, <server host>/<owner>/<repository> | string | `""` | `$IMAGE_REPOSITORY` |
 | `--server-url` | forge server URL, whose registry an empty --image-repository names | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
@@ -2085,7 +2020,7 @@ EXAMPLE:
 | `--release-tag` | release tag the image tags are made of, e.g. v1.2.3 (required) | string | `""` | n/a |
 | `--release-platforms` | comma-separated subset of each container's platforms to build; empty builds every declared platform, linux/amd64 when a container declares none | string | `""` | `$RELEASE_PLATFORMS` |
 | `--label` | key=value label every image carries after the standard ones, such as org.opencontainers.image.licenses=MIT (repeatable); a standard provenance label is refused | string | `""` | n/a |
-| `--output` | write the builds/images plan to this file instead of the builds, images and image-names outputs | string | `""` | n/a |
+| `--output` | also write the builds/images plan to this file | string | `""` | n/a |
 | `--runner-input` | runner input of the calling layer as it passed it, name=value, such as build-runs-on-linux-arm64=["arm64"] (repeatable); a planned platform whose input has no value is refused; none passed checks nothing | string | `""` | n/a |
 | `--registry-username` | user the registry token logs in as, written to the registry-user output; empty is the --repository owner on the forge's own registry and refused on another one | string | `""` | `$REGISTRY_USER` |
 
@@ -2115,11 +2050,10 @@ promote signed release image candidates to their final/moving release tags
 scan, assemble and push every planned release image from its staged layouts, and write the release-images ledger
 
 ```
-Reads the plan file and admits --layouts-dir: it must hold exactly the
-planned <name>-arch-<arch> layouts, with no other entry and no link, and is
-only read. Alternatively, repeat --layout-source arch=PATH to admit each native
-job's own root and read layouts directly, without a merged copy. These source
-modes are exclusive. Then it verifies and scans every staged architecture layout of
+Reads the plan file and admits one --layout-source arch=PATH per built
+architecture, each native job's own root: it must hold exactly that
+architecture's planned <name>-arch-<arch> layouts, with no other entry and no
+link, and is only read. Then it verifies and scans every staged architecture layout of
 every image, and only when all of them pass pushes each index under its
 staging candidate tag, as multiarch-image assemble --from-layouts does, and
 records it as ledger add does. The ledger
@@ -2128,7 +2062,7 @@ release-images.json, the Trivy results and the index manifests are written to
 administrator policy decides whether findings block.
 
 EXAMPLE:
-   forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layouts-dir layouts --output-dir images --auth-file auth.json
+   forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json
 ```
 
 | Flag | Description | Type | Default | Env vars |
@@ -2141,8 +2075,7 @@ EXAMPLE:
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
 | `--auth-file` | registry auth file that may push to --image-repository | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--layouts-dir` | directory holding the <name>-arch-<arch> layouts; exclusive with --layout-source | string | `""` | n/a |
-| `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH (repeatable); admit/read without copying | string | `""` | n/a |
+| `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read without copying | string | `""` | n/a |
 | `--output-dir` | directory for release-images.json and the scan evidence; must not exist yet (required) | string | `""` | n/a |
 | `--prepublication-sboms` | retain release-image platform inventories and pin signer-ready index SBOM bytes | bool | `false` | n/a |
 
@@ -2195,44 +2128,6 @@ sign and attest release images from the confined release-image ledger
 | `--fulcio-url` | certificate authority for --method=sigstore (default: public Sigstore). Set this for a self-hosted Sigstore: --oidc-issuer alone does not redirect it, so the token is minted by your issuer and then presented to the public CA. Forbidden for --method=kms. | string | `""` | `$SIGN_FULCIO_URL` |
 | `--trusted-root` | trust material cosign verifies the new signature against, as produced by "cosign trusted-root create" (default: cosign's own). Required for a self-hosted CA: cosign verifies the certificate it was just issued and cannot learn a private root any other way. Forbidden for --method=kms. | string | `""` | `$SIGN_TRUSTED_ROOT` |
 | `--rekor-url` | transparency log for --method=sigstore (default: public Sigstore). Where to publish, not whether: see FORGE_CI_COSIGN_TRANSPARENCY for that. Forbidden for --method=kms. | string | `""` | `$SIGN_REKOR_URL` |
-
-#### `forge-ci container release-images validate`
-
-validate an existing digest-pinned release image before reusing it
-
-```
-Checks Cosign signature, CycloneDX SBOM attestation, and SLSA
-provenance fields for a digest-pinned release image. With --allow-reattest, an
-image the registry stores no SLSA provenance attestation for returns status
-"reattestable" when it is signed, SBOM-attested, and its OCI release labels
-match the expected identity. Whether it stores one is read from the registry
-(the OCI referrers of the digest and the sha256-<hex>.att tag), not taken from
-the failed verification. A stored provenance attestation that does not verify
-is refused with or without the flag, and so is signed provenance that verifies
-and names another release. A registry that cannot be read for the stored
-attestations fails the command as an unavailable dependency. The check guards
-against provenance that does not match and provenance that was changed, not
-against whoever controls the registry deleting it.
-The command prints one status token to stdout on success: verified or
-reattestable.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--cosign-public-key-path` | relative path to the trusted Cosign public key in the consumer checkout | string | `""` | `$COSIGN_PUBLIC_KEY_PATH` |
-| `--cosign-public-key-sha256` | expected sha256 digest of the trusted Cosign public key | string | `""` | `$COSIGN_PUBLIC_KEY_SHA256` |
-| `--ref` | digest-pinned image ref to verify (required) | string | `""` | `$IMAGE_REF` |
-| `--expected-tag` | release tag expected in SLSA workflow externalParameters.workflow.ref (required) | string | `""` | `$RELEASE_TAG` |
-| `--expected-commit` | source commit expected in SLSA resolvedDependencies[].digest.gitCommit (required) | string | `""` | `$RELEASE_SHA` |
-| `--expected-source` | source repository URL expected in SLSA workflow externalParameters.workflow.repository (required) | string | `""` | `$EXPECTED_SOURCE` |
-| `--expected-workflow` | workflow path expected in SLSA workflow externalParameters.workflow.path (required) | string | `""` | `$EXPECTED_WORKFLOW` |
-| `--expected-base-ref` | optional digest-pinned base ref expected in SLSA base lineage | string | `""` | `$EXPECTED_BASE_REF` |
-| `--expected-base-input-id` | optional sha256 base input ID expected in SLSA base lineage | string | `""` | `$EXPECTED_BASE_INPUT_ID` |
-| `--allow-reattest` | allow signed/SBOM-attested images with matching OCI identity labels and no stored provenance attestation to be re-attested | bool | `false` | `$ALLOW_REATTEST` |
-| `--identity-version` | OCI org.opencontainers.image.version expected for --allow-reattest; defaults to --expected-tag | string | `""` | n/a |
-| `--identity-ref-name` | OCI org.opencontainers.image.ref.name expected for --allow-reattest; defaults to --expected-tag | string | `""` | n/a |
-| `--identity-source` | OCI org.opencontainers.image.source expected for --allow-reattest; defaults to --expected-source | string | `""` | n/a |
-| `--auth-file` | Docker/containers auth config for registry label and attestation reads and cosign verification | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
 
 ### `forge-ci container runtime-images`
 
@@ -5683,9 +5578,8 @@ Validation gates the next operation. Some checks are local; others
 make read-only provider calls, such as "validate auth token".
 
 Checks of produced artifacts also live under their owning groups:
-"release validate-tag" rechecks a remote release tag, "release validate-dist"
-recomputes a distribution digest, and "container ledger validate-digests"
-compares recorded digests with the registry.
+"release validate-tag" rechecks a remote release tag, and "release
+validate-dist" recomputes a distribution digest.
 
 "report status" renders collected outcomes; it is not a validation gate.
 ```

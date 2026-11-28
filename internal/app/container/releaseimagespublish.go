@@ -31,12 +31,9 @@ const ReleaseImagesLedgerName = "release-images.json"
 // layouts the build jobs staged, and where the ledger and evidence go.
 type PublishReleaseImagesInput struct {
 	Plan pipeline.ReleaseImagesPlan
-	// LayoutsDir holds the build jobs' <name>-arch-<arch> layouts. They ran
-	// consumer code, so the directory is read only after it is admitted, and
-	// never written.
-	LayoutsDir string
-	// LayoutSources binds each native job's extracted root to its architecture.
-	// Exclusive with LayoutsDir; roots are admitted/read directly, never merged.
+	// LayoutSources binds each native job's extracted root to its
+	// architecture: its <name>-arch-<arch> layouts. They ran consumer code,
+	// so a root is read only after it is admitted, never merged or written.
 	LayoutSources map[string]string
 	// OutputDir receives the ledger, the scan results and the index
 	// manifests. It must not exist yet.
@@ -58,7 +55,7 @@ type PublishReleaseImagesInput struct {
 // PublishReleaseImages publishes every planned image from its staged layouts
 // and writes their ledger to OutputDir. It admits, verifies, scans and gates
 // the layouts of all images first and pushes only when every one passes. The
-// ledger is built in memory: nothing under LayoutsDir is appended to or
+// ledger is built in memory: nothing under LayoutSources is appended to or
 // trusted beyond the planned layouts. With PrepublicationSBOMs the platform
 // inventories come from these local layouts, not a later signer rescan. The
 // release index BOM binds them to the exact served index, as in Forgejo.
@@ -71,15 +68,7 @@ func PublishReleaseImages(ctx context.Context, registry StagedSignerRegistry, su
 		return fmt.Errorf("release-images publish: %s already exists: %w", in.OutputDir, errs.ErrUsage)
 	}
 
-	if len(in.LayoutSources) != 0 {
-		if in.LayoutsDir != "" {
-			return fmt.Errorf("use layouts-dir or layout-source, not both: %w", errs.ErrUsage)
-		}
-
-		if err := AdmitReleaseImageLayoutSources(in.LayoutSources, in.Plan.Images); err != nil {
-			return err
-		}
-	} else if err := AdmitReleaseImageLayouts(in.LayoutsDir, in.Plan.Images); err != nil {
+	if err := AdmitReleaseImageLayoutSources(in.LayoutSources, in.Plan.Images); err != nil {
 		return err
 	}
 
@@ -178,8 +167,6 @@ func publishReleaseImagesLedger(ctx context.Context, registry StagedSignerRegist
 // releaseImageAssembleInput is the staged-layout publication of one planned
 // image, its scans and gate run before any upload.
 func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, image pipeline.ReleaseImage, work string) (SignerImageAssembleInput, error) {
-	revision := cmp.Or(image.Revision, in.ReleaseSHA)
-
 	evidence := &StagedLayoutEvidence{
 		Trivy: in.Trivy, Syft: in.Syft, Stderr: out,
 		TrivyOutputTemplate: filepath.Join(in.OutputDir, "trivy-results-"+image.Name+"-{arch}.json"), Gate: in.Gate,
@@ -198,16 +185,14 @@ func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, imag
 	}
 
 	return SignerImageAssembleInput{
-		LayoutsDir:      in.LayoutsDir,
 		LayoutRoots:     in.LayoutSources,
 		AuthFile:        in.AuthFile,
-		SourceSHA:       revision,
+		SourceSHA:       in.ReleaseSHA,
 		ServerURL:       in.ServerURL,
 		Repository:      in.Repository,
 		ImageRepository: image.ImageRepository,
 		TagName:         image.CandidateTag,
-		RequiredLabels:  append([]string{"org.opencontainers.image.revision=" + revision}, nonEmptyLines(image.RequiredLabels)...),
-		CacheTagPrefix:  image.CacheTagPrefix,
+		RequiredLabels:  append([]string{"org.opencontainers.image.revision=" + in.ReleaseSHA}, nonEmptyLines(image.RequiredLabels)...),
 		ManifestOutput:  filepath.Join(in.OutputDir, "index-"+image.Name+".json"),
 		Name:            image.Name,
 		Archs:           nonEmptyLines(image.Archs),
@@ -226,13 +211,13 @@ func releaseImageSBOMFile(in PublishReleaseImagesInput, image pipeline.ReleaseIm
 	return filepath.Join(in.OutputDir, mapping.outputSBOM), nil
 }
 
-// ValidateNativeReleaseImagesPlan retains the base refusal until native jobs
-// carry a separate base ledger and its canonical premade-sboms/ evidence through
-// the dist-only handoff and the trusted base-images sign path.
+// ValidateNativeReleaseImagesPlan refuses a base image: base images have one
+// family on every forge, the base-images lifecycle, with its own ledger and
+// premade-sboms/ evidence.
 func ValidateNativeReleaseImagesPlan(plan pipeline.ReleaseImagesPlan) error {
 	for _, image := range plan.Images {
 		if image.ImageKind == string(imageledger.ImageKindBase) {
-			return fmt.Errorf("release image %s: native jobs do not support the base ledger and canonical premade-sboms handoff; use the base-images lifecycle: %w", image.Name, errs.ErrInvalidConfig)
+			return fmt.Errorf("release image %s is a base image; base images go through the base-images lifecycle (base-images.yml or base-image-lifecycle.yml), not release images: %w", image.Name, errs.ErrInvalidConfig)
 		}
 	}
 

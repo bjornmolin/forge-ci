@@ -76,7 +76,7 @@ on:
         default: ''
       image-plan-json:
         description: >-
-          The frozen plan of this one stage in the builds/images plan shape: images of image-kind base only, with no architecture cache, base-ref or moving tag. A root stage is exactly one image. A child stage is one image or several siblings; every build of each has exactly one registry input, the parent's digest-pinned ref, and each image's provenance-json names the same parent_base.
+          The frozen plan of this one stage in the builds/images plan shape: images of image-kind base only, with no base-ref or moving tag. A root stage is exactly one image. A child stage is one image or several siblings; every build of each has exactly one registry input, the parent's digest-pinned ref, and each image's provenance-json names the same parent_base.
         type: string
         required: true
       parent-base-json:

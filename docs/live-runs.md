@@ -495,8 +495,10 @@ the build input. Select it with `FORGE_CI_LIVE_GITLAB_IMAGE_BUILDER=kaniko`; see
 ## Focused resolved-image-plan smoke
 
 `TestForgejoLayer_ResolvedImagePlan` is the smallest live acceptance case for
-the resolved-policy shared image workflow: one public SHA-256 consumer, two
-tiny native linux/amd64 `FROM scratch` images, and no product release or signer job.
+a consumer-resolved release plan through `release-images.yml`: one public
+SHA-256 consumer, one tiny native linux/amd64 `FROM scratch` release image, and
+no product release or signer job. Base images go through the base-images
+lifecycle, which `hello-base-images` covers.
 It uses the ordinary restricted runner with the admitted Kaniko job image:
 
 ```text
@@ -511,22 +513,13 @@ The image publisher uses the same consumer-trial scratch layer coordinate as
 this scenario. Publish the job image before starting the trial, not while a
 live run holds the account lock.
 
-Three sequential runs exercise bounded architecture slots: `cold` builds both
-`steady` and `changing`; `partial` changes only `changing`'s marker, content
-revision and required input label; `warm` repeats that policy. The shared
-publisher populates the slots through its normal complete-set gates. The host
-requires actual build-job logs: misses must execute Kaniko, and hits must report
-the previously observed immutable cache-child ref without executing Kaniko.
-Equal digests alone are insufficient, because a fresh build can be reproducible.
-
-Each phase omits `scan`, requiring real per-platform Trivy and CycloneDX evidence;
-carries an opaque native builder identity and base-lineage fields; and uses its
-own `resolved-base-review-<phase>` artifact namespace and shared ledger output.
-Both unselected Containerfile stages reference a missing file. The host checks
-the registry-served candidate against the ledger, the delivered premade SBOM
-against its ledger pin and platform inventory, and the actual marker filesystem
-bytes without executing them. Provider-free fixture tests execute the policy,
-admit its plans, and reject missing or contradictory cache/evidence signals.
+One run publishes the image. Its plan omits `scan`, requiring real Trivy and
+CycloneDX evidence, and carries an opaque native builder identity. The
+unselected Containerfile stage references a missing file. The host checks the
+registry-served candidate against the retained index, the index BOM against
+its ledger pin and platform inventory, and the actual marker filesystem bytes
+without executing them. A provider-free fixture test executes the policy and
+admits its plan with the engine.
 Scratch repositories, image packages and temporary engine
 packages use the normal guarded scenario cleanup. The prepared job image is a
 separate reusable lab prerequisite.
@@ -3305,7 +3298,7 @@ conformance scenarios check against a real GitLab and Forgejo:
 | `TOK-1..4` | the run's own credential validates; a refusal is classified as a refusal and not as an outage; bot permissions match real access |
 | `REL-1..5` | create with assets, verified through the raw forge API; asset upload as its own role; re-release of an existing tag; `release publish`; a 40 MiB asset served back with a matching digest |
 | `REG-1..5` | registry fixture; image ledger against a real registry; cleanup deletes staging without disturbing the release; promotion rollback; `ResolveRegistryAuth` |
-| `SIGN-1..3` | `container ledger sign` against a real registry; GitLab and Forgejo keyless OIDC against the lab's own Fulcio; `container base-images sign` accepted by `base-images promote`, and refused for another workflow |
+| `SIGN-1..3` | `container release-images sign` against a real registry; GitLab and Forgejo keyless OIDC against the lab's own Fulcio; `container base-images sign` accepted by `base-images promote`, and refused for another workflow |
 | `ART-1..3` | a forge without an artifact store refuses and says what is missing; one with a store does not refuse as though it lacked one; run-artifact round trip |
 | `PKG-1..2` | `publish forge-packages` for npm and Maven, where the auth schemes diverge (Job-Token on GitLab, `Authorization: token` on Forgejo) and both are proven |
 | `CAP-1..3` | the published matrix is rendered from the adapters and fails on drift; SARIF and provenance refusals |

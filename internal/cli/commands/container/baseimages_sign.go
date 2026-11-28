@@ -39,7 +39,7 @@ func baseImagesSignCmd() *cli.Command {
      as the source, --source-sha as its commit and --workflow as the caller;
   3. log in to that repository's registry with a short-lived auth config;
   4. sign each image digest and attest its CycloneDX SBOM and its per-image
-     SLSA predicate, as "container ledger sign" does.
+     SLSA predicate, as "container release-images sign" does.
 
 A refusal in step 1 or 2 happens before any credential is read and before
 anything is signed or written to a registry. The source repository and commit

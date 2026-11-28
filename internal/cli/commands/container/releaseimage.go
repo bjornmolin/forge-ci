@@ -4,101 +4,18 @@
 package container
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/urfave/cli/v3"
-
-	"github.com/diggsweden/forge-ci/internal/adapters/cosign"
-	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
-	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
-	"github.com/diggsweden/forge-ci/internal/cli/deps"
-	"github.com/diggsweden/forge-ci/internal/cli/regflags"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/provenance"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
-// releaseImagesVerifyCmd is the `container release-images verify` verb: it
-// re-checks one already-produced, digest-pinned release image at the trust
-// boundary. It lives under release-images (the public boundary) rather than in
-// a singleton release-image group.
-func releaseImagesVerifyCmd() *cli.Command {
-	return &cli.Command{
-		Name:  subCmdValidate,
-		Usage: "validate an existing digest-pinned release image before reusing it",
-		Description: `Checks Cosign signature, CycloneDX SBOM attestation, and SLSA
-provenance fields for a digest-pinned release image. With --allow-reattest, an
-image the registry stores no SLSA provenance attestation for returns status
-"reattestable" when it is signed, SBOM-attested, and its OCI release labels
-match the expected identity. Whether it stores one is read from the registry
-(the OCI referrers of the digest and the sha256-<hex>.att tag), not taken from
-the failed verification. A stored provenance attestation that does not verify
-is refused with or without the flag, and so is signed provenance that verifies
-and names another release. A registry that cannot be read for the stored
-attestations fails the command as an unavailable dependency. The check guards
-against provenance that does not match and provenance that was changed, not
-against whoever controls the registry deleting it.
-The command prints one status token to stdout on success: verified or
-reattestable.`,
-		Flags: append(baseImagesPublicKeyFlags(),
-			&cli.StringFlag{Name: flagRef, Required: true, Sources: cli.EnvVars("IMAGE_REF"), Usage: "digest-pinned image ref to verify"},
-			&cli.StringFlag{Name: "expected-tag", Required: true, Sources: cli.EnvVars("RELEASE_TAG"), Usage: "release tag expected in SLSA workflow externalParameters.workflow.ref"},
-			&cli.StringFlag{Name: "expected-commit", Required: true, Sources: cli.EnvVars("RELEASE_SHA"), Usage: "source commit expected in SLSA resolvedDependencies[].digest.gitCommit"},
-			&cli.StringFlag{Name: flagExpectedSource, Required: true, Sources: cli.EnvVars("EXPECTED_SOURCE"), Usage: "source repository URL expected in SLSA workflow externalParameters.workflow.repository"},
-			&cli.StringFlag{Name: flagExpectedWorkflow, Required: true, Sources: cli.EnvVars("EXPECTED_WORKFLOW"), Usage: "workflow path expected in SLSA workflow externalParameters.workflow.path"},
-			&cli.StringFlag{Name: "expected-base-ref", Sources: cli.EnvVars("EXPECTED_BASE_REF"), Usage: "optional digest-pinned base ref expected in SLSA base lineage"},
-			&cli.StringFlag{Name: "expected-base-input-id", Sources: cli.EnvVars("EXPECTED_BASE_INPUT_ID"), Usage: "optional sha256 base input ID expected in SLSA base lineage"},
-			&cli.BoolFlag{Name: "allow-reattest", Sources: cli.EnvVars("ALLOW_REATTEST"), Usage: "allow signed/SBOM-attested images with matching OCI identity labels and no stored provenance attestation to be re-attested"},
-			&cli.StringFlag{Name: "identity-version", Usage: "OCI org.opencontainers.image.version expected for --allow-reattest; defaults to --expected-tag"},
-			&cli.StringFlag{Name: "identity-ref-name", Usage: "OCI org.opencontainers.image.ref.name expected for --allow-reattest; defaults to --expected-tag"},
-			&cli.StringFlag{Name: "identity-source", Usage: "OCI org.opencontainers.image.source expected for --allow-reattest; defaults to --expected-source"},
-			regflags.AuthFile(regflags.AuthFileOpts{Usage: "Docker/containers auth config for registry label and attestation reads and cosign verification"}),
-		),
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			if err := validateReleaseImageCLIInput(cmd); err != nil {
-				return err
-			}
-
-			registry := ociregistry.WithAuthFile(cmd.String(flagAuthFile))
-
-			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
-				return withReleaseImageDockerConfig(cmd.String(flagAuthFile), func() error {
-					result, err := appcontainer.VerifyExistingReleaseImage(ctx,
-						cosign.NewIsolated("DOCKER_CONFIG"),
-						registry,
-						os.Stderr,
-						releaseImageVerifyExistingInputFromCmd(cmd),
-					)
-					if err != nil {
-						return err
-					}
-
-					_, _ = fmt.Fprintln(os.Stdout, result.Status)
-
-					return dep.OutputSink.Set(ctx, "status", result.Status)
-				})
-			})
-		},
-	}
-}
-
-func validateReleaseImageCLIInput(cmd *cli.Command) error {
-	if err := validateReleaseImagePublicKey(cmd.String("cosign-public-key-path"), cmd.String("cosign-public-key-sha256")); err != nil {
-		return err
-	}
-
-	if workflow := cmd.String(flagExpectedWorkflow); !provenance.ValidWorkflowPath(workflow) {
-		return fmt.Errorf("release image verify: unsafe expected-workflow path: %s: %w", workflow, errs.ErrUsage)
-	}
-
-	return nil
-}
-
+// validateReleaseImagePublicKey and withReleaseImageDockerConfig serve the
+// runtime-images verbs that verify a published image with a Cosign public key.
 func validateReleaseImagePublicKey(path, want string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -117,23 +34,6 @@ func validateReleaseImagePublicKey(path, want string) error {
 	}
 
 	return verifyCosignPublicKeyDigest("release image verify", path, want)
-}
-
-func releaseImageVerifyExistingInputFromCmd(cmd *cli.Command) appcontainer.ReleaseImageVerifyExistingInput {
-	return appcontainer.ReleaseImageVerifyExistingInput{
-		Ref:                     cmd.String(flagRef),
-		CosignPublicKey:         cmd.String("cosign-public-key-path"),
-		ExpectedTag:             cmd.String("expected-tag"),
-		ExpectedCommit:          cmd.String("expected-commit"),
-		ExpectedSource:          cmd.String(flagExpectedSource),
-		ExpectedWorkflow:        cmd.String(flagExpectedWorkflow),
-		ExpectedBaseRef:         cmd.String("expected-base-ref"),
-		ExpectedBaseInputID:     cmd.String("expected-base-input-id"),
-		AllowReattest:           cmd.Bool("allow-reattest"),
-		ExpectedIdentityVersion: cmd.String("identity-version"),
-		ExpectedIdentityRefName: cmd.String("identity-ref-name"),
-		ExpectedIdentitySource:  cmd.String("identity-source"),
-	}
 }
 
 func withReleaseImageDockerConfig(authFile string, fn func() error) error {

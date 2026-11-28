@@ -138,8 +138,8 @@ func TestVerifyExistingBaseImages_AnAnonymousRefusalIsAMiss(t *testing.T) {
 // TestBaseLineageSource_MatchesBothSignerGenerations pins the signer-flip
 // compatibility contract: one EXPECTED_SOURCE (the bare repository URL)
 // must verify base images signed by the retired `base-images sign` engine
-// (externalParameters.source = URL) AND images signed via `container
-// ledger sign` over a `release provenance` base predicate
+// (externalParameters.source = URL) AND images signed by today's `container
+// base-images sign` over a `release provenance` base predicate
 // (externalParameters.source = "git+" + URL, the SLSA VCS URI). Any other
 // source, and the git+ form of a DIFFERENT repository, still fail.
 func TestBaseLineageSource_MatchesBothSignerGenerations(t *testing.T) {
@@ -159,7 +159,7 @@ func TestBaseLineageSource_MatchesBothSignerGenerations(t *testing.T) {
 		wantOK bool
 	}{
 		{"retired signer bare URL", "https://forge.example/examplescope/myapp", true},
-		{"ledger sign SLSA git+ URI", "git+https://forge.example/examplescope/myapp", true},
+		{"release provenance SLSA git+ URI", "git+https://forge.example/examplescope/myapp", true},
 		{"different repository", "https://forge.example/attacker/nanolinter", false},
 		{"git+ different repository", "git+https://forge.example/attacker/nanolinter", false},
 		{"double git+ prefix", "git+git+https://forge.example/examplescope/myapp", false},

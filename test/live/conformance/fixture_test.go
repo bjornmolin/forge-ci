@@ -13,6 +13,7 @@ package conformance_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
@@ -101,6 +102,36 @@ func (f ledgerFixture) assertAbsent(t *testing.T, tag, why string) {
 	if _, found := livetest.ImageDigest(t, f.target, f.repo, tag); found {
 		t.Errorf("%s: %s:%s still serves an image — %s", f.target.Forge, f.imagePath, tag, why)
 	}
+}
+
+// releaseImagesFlags are the flags a person gives the release-images verbs
+// outside CI, where no job variable supplies them: the forge and the source
+// repository, the forge's registry and the image repository on it, and the
+// registry credential, read from a file so that it stays out of argv. The
+// provider token for a tag deletion is the target's own, which the closed
+// environment already carries.
+func releaseImagesFlags(t *testing.T, target livetest.Target, repo, imageRepository string) []string {
+	t.Helper()
+
+	registry, _, _ := strings.Cut(imageRepository, "/")
+
+	return []string{
+		"--server-url", target.BaseURL(),
+		"--repository", target.Owner + "/" + repo,
+		"--registry", registry,
+		"--expected-image-repository", imageRepository,
+		"--registry-username", target.CredentialUsername,
+		"--registry-password-file", writeToken(t, target.Token),
+	}
+}
+
+// releaseImagesRollback is `container release-images rollback` undoing the
+// promotion journal names, for the fixture's repository.
+func (f ledgerFixture) releaseImagesRollback(t *testing.T, journal, tag string) []string {
+	t.Helper()
+
+	return append([]string{"container", "release-images", "rollback", "--journal", journal, "--tag", tag},
+		releaseImagesFlags(t, f.target, f.repo, f.imagePath)...)
 }
 
 // writeSBOM produces a minimal CycloneDX document at a path the ledger's schema

@@ -646,3 +646,25 @@ func TestReleaseImageSBOMPath(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_StrictCandidateAndMovingRules(t *testing.T) {
+	t.Parallel()
+
+	// candidate must be the exact staging counterpart of final_tag's suffix.
+	suffixed := validEntry()
+	suffixed.FinalTag = "forge.example/examplescope/myapp:v1.2.3-amd64"
+
+	suffixed.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-amd64"
+	if err := suffixed.Validate("v1.2.3"); err != nil {
+		t.Errorf("matching suffixed candidate rejected: %v", err)
+	}
+
+	// wrong suffix on candidate → reject.
+	wrong := validEntry()
+	wrong.FinalTag = "forge.example/examplescope/myapp:v1.2.3-amd64"
+
+	wrong.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-arm64"
+	if err := wrong.Validate("v1.2.3"); !errors.Is(err, errs.ErrValidation) {
+		t.Errorf("mismatched candidate suffix should be rejected, got %v", err)
+	}
+}

@@ -47,8 +47,6 @@ type ReleaseImageBuild struct {
 	Labels            string            `json:"labels,omitempty"`              // per-image public labels, before workflow-wide labels
 	BuilderMaterialID string            `json:"builder-material-id,omitempty"` // optional opaque identity captured on this native runner
 	Revision          string            `json:"revision,omitempty"`            // content revision for reusable bases; empty uses the release commit
-	CacheTag          string            `json:"cache-tag,omitempty"`           // bounded architecture slot in the admitted repository
-	RequiredLabels    string            `json:"required-labels,omitempty"`
 	ImageRepository   string            `json:"image-repository"`
 	CandidateTag      string            `json:"candidate-tag"`
 	// FinalTagName is the tag the signer promotes the image to, which the
@@ -78,7 +76,6 @@ type ReleaseImage struct {
 	RequiredLabels  string `json:"required-labels,omitempty"`
 	ProvenanceJSON  string `json:"provenance-json,omitempty"`
 	Revision        string `json:"revision,omitempty"`
-	CacheTagPrefix  string `json:"cache-tag-prefix,omitempty"`
 }
 
 // ReleaseImagesPlan is the build matrix (container × architecture) and the

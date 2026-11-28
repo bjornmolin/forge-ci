@@ -11,9 +11,10 @@ package conformance_test
 //
 // The signer exists for one reason: the base-image verifiers match a signature,
 // a CycloneDX attestation and four lineage fields (source, workflow, flavor,
-// base input ID) that somebody has to have attested. Its unit tests compare the
-// cosign argv with what `container ledger sign` would have sent; only a registry
-// can show that the engine's own verifier then finds all of it and agrees.
+// base input ID) that somebody has to have attested. Its unit tests compare
+// what cosign is given with what `release provenance` records; only a
+// registry can show that the engine's own verifier then finds all of it and
+// agrees.
 //
 // `promote` is the verifier used, not `validate`. Both run the same evidence
 // check, but `validate` reads the registry anonymously and exits 0 for a tag it

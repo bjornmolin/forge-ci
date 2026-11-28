@@ -6,13 +6,13 @@
 
 package conformance_test
 
-// PAR-SIGN-1: `container ledger sign` against a real registry.
+// PAR-SIGN-1: `container release-images sign` against a real registry.
 //
-// Signing is the last Tier A verb family with no coverage, and the one whose
-// unit tests prove the least: what `ledger sign` does is resolve each ledger
-// entry to a digest, shell out to cosign, and leave a signature in the registry.
-// A fake can confirm the argv; only a registry can confirm a verifier can then
-// find and check the signature.
+// Signing is the verb family whose unit tests prove the least: what
+// `release-images sign` does is log in, resolve each ledger entry to a digest,
+// shell out to cosign, and leave a signature in the registry. A fake can
+// confirm the argv; only a registry can confirm a verifier can then find and
+// check the signature.
 //
 // Containment is not set up here. $FORGE_CI_COSIGN_TRANSPARENCY=none is in
 // the closed environment every invocation gets (see livetest/cli.go), because
@@ -27,11 +27,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provenance"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -70,7 +70,7 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 
 			pushed := livetest.PushImageTags(t, target, repo, candidateTag, releaseTag)
 
-			ledger := "release-images.json"
+			ledger := "dist/release-images.json"
 			sbom := writeSBOM(t, work, "sign")
 
 			add := livetest.CLIIn(t, target, repo, opts,
@@ -87,14 +87,9 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 				t.Fatalf("%s ledger add exited %d\nstderr: %s", forge, add.ExitCode, add.Stderr)
 			}
 
-			sign := livetest.CLIIn(t, target, repo, opts,
-				"container", "ledger", "sign",
-				"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-				"--method", "kms", "--key", privateKey,
-				"--provenance-predicate", writePredicate(t, work),
-			)
+			sign := releaseImagesSign(t, target, repo, opts, imagePath, sbom, privateKey)
 			if sign.ExitCode != 0 {
-				t.Fatalf("%s ledger sign exited %d\nstderr: %s", forge, sign.ExitCode, sign.Stderr)
+				t.Fatalf("%s release-images sign exited %d\nstderr: %s", forge, sign.ExitCode, sign.Stderr)
 			}
 
 			// The claim, checked with cosign rather than with the tool's own
@@ -102,13 +97,11 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 			// the ledger recorded.
 			verifyCosignSignature(t, target, imagePath+"@"+pushed.Digest, publicKey, authDir)
 
-			// The attestations are the other half of what `ledger sign`
-			// leaves behind, and the half a signature check says nothing
+			// The attestations are the other half of what `release-images
+			// sign` leaves behind, and the half a signature check says nothing
 			// about: an independent verifier must find the CycloneDX and the
 			// SLSA statement, each bound to this exact digest.
 			verifyCosignAttestations(t, target, imagePath+"@"+pushed.Digest, publicKey, authDir, pushed.Digest)
-			requireReleaseImageIdentityRejection(t, target, repo, opts, imagePath+"@"+pushed.Digest, publicKey, authFile)
-			requireReleaseImageSubjectRejection(t, target, repo, opts, imagePath, pushed.Digest, privateKey, publicKey, authFile, authDir)
 
 			// And that the containment held. Publishing to Rekor is
 			// irreversible, so this is asserted every run rather than trusted
@@ -122,22 +115,40 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 }
 
 const (
+	signReleaseTag      = "v0.0.1"
 	signReleaseSource   = "https://example.invalid/livetest"
 	signReleaseCommit   = "cccccccccccccccccccccccccccccccccccccccc"
 	signReleaseWorkflow = ".forgejo/workflows/release-workflow.yml"
 )
 
-// writePredicate supplies a fixture release identity that ledger sign enriches
-// per image. The verifier must accept it, then reject one changed expectation.
-func writePredicate(t *testing.T, dir string) string {
+// releaseImagesSign runs `container release-images sign` over the ledger at
+// dist/release-images.json, with the flags a person gives it outside CI, the
+// fixture provenance envelope and a rule admitting the one SBOM.
+func releaseImagesSign(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, imageRepository, sbom, privateKey string) livetest.Run {
 	t.Helper()
 
-	name := "slsa-provenance.predicate.json"
-	source := provenance.SourceDependency(signReleaseSource, "v0.0.1", signReleaseCommit)
-	body := `{"buildDefinition":{"buildType":"https://example.invalid/livetest","externalParameters":{"workflow":` +
-		`{"ref":"v0.0.1","repository":"` + signReleaseSource + `","path":"` + signReleaseWorkflow + `"}},` +
+	args := append([]string{
+		"container", "release-images", "sign", "--tag", signReleaseTag,
+		"--provenance-envelope", writeProvenanceEnvelope(t, opts.Dir),
+		"--sbom-path-pattern", "^" + regexp.QuoteMeta(sbom) + "$",
+		"--method", "kms", "--key", privateKey,
+	}, releaseImagesFlags(t, target, repo, imageRepository)...)
+
+	return livetest.CLIIn(t, target, repo, opts, args...)
+}
+
+// writeProvenanceEnvelope supplies a fixture release identity in the in-toto
+// statement a release writes; the signer enriches its predicate per image.
+func writeProvenanceEnvelope(t *testing.T, dir string) string {
+	t.Helper()
+
+	name := "slsa-provenance.intoto.json"
+	source := provenance.SourceDependency(signReleaseSource, signReleaseTag, signReleaseCommit)
+	body := `{"_type":"https://in-toto.io/Statement/v1","subject":[],"predicateType":"https://slsa.dev/provenance/v1",` +
+		`"predicate":{"buildDefinition":{"buildType":"https://example.invalid/livetest","externalParameters":{"workflow":` +
+		`{"ref":"` + signReleaseTag + `","repository":"` + signReleaseSource + `","path":"` + signReleaseWorkflow + `"}},` +
 		`"resolvedDependencies":[{"uri":"` + source.URI + `","digest":{"gitCommit":"` + source.Digest + `"}}]},` +
-		`"runDetails":{"builder":{"id":"https://example.invalid/livetest"}}}`
+		`"runDetails":{"builder":{"id":"https://example.invalid/livetest"}}}}`
 
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -146,142 +157,38 @@ func writePredicate(t *testing.T, dir string) string {
 	return name
 }
 
-// This fixture must follow the producer contract rather than require the
-// shared verifier to accept a legacy bare repository URI.
-func TestSignPredicateFixtureUsesProducerSourceDependency(t *testing.T) {
+// The fixture follows the producer contract, as a release's own provenance
+// does, rather than a legacy bare repository URI.
+func TestSignEnvelopeFixtureUsesProducerSourceDependency(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 
-	body, err := os.ReadFile(filepath.Join(dir, writePredicate(t, dir)))
+	body, err := os.ReadFile(filepath.Join(dir, writeProvenanceEnvelope(t, dir)))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var predicate struct {
-		BuildDefinition struct {
-			ResolvedDependencies []struct {
-				URI    string            `json:"uri"`
-				Digest map[string]string `json:"digest"`
-			} `json:"resolvedDependencies"`
-		} `json:"buildDefinition"`
+	var statement struct {
+		Predicate struct {
+			BuildDefinition struct {
+				ResolvedDependencies []struct {
+					URI    string            `json:"uri"`
+					Digest map[string]string `json:"digest"`
+				} `json:"resolvedDependencies"`
+			} `json:"buildDefinition"`
+		} `json:"predicate"`
 	}
-	if err := json.Unmarshal(body, &predicate); err != nil {
+	if err := json.Unmarshal(body, &statement); err != nil {
 		t.Fatal(err)
 	}
 
-	want := provenance.SourceDependency(signReleaseSource, "v0.0.1", signReleaseCommit)
+	want := provenance.SourceDependency(signReleaseSource, signReleaseTag, signReleaseCommit)
 
-	dependencies := predicate.BuildDefinition.ResolvedDependencies
+	dependencies := statement.Predicate.BuildDefinition.ResolvedDependencies
 	if len(dependencies) != 1 || dependencies[0].URI != want.URI || dependencies[0].Digest[want.DigestType] != want.Digest {
 		t.Fatalf("fixture lost the producer source URI/ref/commit binding: %+v", dependencies)
 	}
-}
-
-func requireReleaseImageIdentityRejection(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, ref, publicKey, authFile string) {
-	t.Helper()
-
-	wrongKeyDir := filepath.Join(opts.Dir, "wrong-key")
-	if err := os.Mkdir(wrongKeyDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	_, wrongPublicKey := livetest.CosignKey(t, wrongKeyDir)
-	for _, tc := range []struct {
-		name, source, commit, workflow string
-	}{
-		{"matching", signReleaseSource, signReleaseCommit, signReleaseWorkflow},
-		{"wrong source", "https://example.invalid/other", signReleaseCommit, signReleaseWorkflow},
-		{"wrong commit", signReleaseSource, strings.Repeat("d", 40), signReleaseWorkflow},
-		{"wrong workflow", signReleaseSource, signReleaseCommit, ".forgejo/workflows/other.yml"},
-		{"wrong key", signReleaseSource, signReleaseCommit, signReleaseWorkflow},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			key, reason := filepath.Base(publicKey), "signed release image provenance does not match this release"
-			if tc.name == "wrong key" {
-				key = filepath.Join("wrong-key", filepath.Base(wrongPublicKey))
-				reason = "signature verification failed"
-			}
-
-			result := livetest.CLIIn(t, target, repo, opts,
-				"container", "release-images", "validate", "--ref", ref,
-				"--cosign-public-key-path", key, "--auth-file", authFile,
-				"--expected-tag", "v0.0.1", "--expected-source", tc.source,
-				"--expected-commit", tc.commit, "--expected-workflow", tc.workflow)
-			if tc.name == "matching" {
-				if result.ExitCode != 0 || strings.TrimSpace(result.Stdout) != "verified" {
-					t.Fatalf("valid signed release image was not verified: exit=%d\n%s\n%s", result.ExitCode, result.Stdout, result.Stderr)
-				}
-
-				return
-			}
-
-			if result.ExitCode != int(errs.ExitCodeValidation) ||
-				!strings.Contains(result.Stderr, reason) {
-				t.Fatalf("wrong identity/key was not rejected for %q: exit=%d\n%s\n%s", reason, result.ExitCode, result.Stdout, result.Stderr)
-			}
-		})
-	}
-}
-
-// Attach a genuinely signed SLSA envelope to a different image. Its signature
-// remains valid, but its subject must not authorize reuse of that other digest.
-func requireReleaseImageSubjectRejection(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, imagePath, digest, privateKey, publicKey, authFile, authDir string) {
-	t.Helper()
-	t.Run("wrong subject", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(livetest.Context(t), 2*time.Minute)
-		defer cancel()
-
-		cosignRun := func(args ...string) []byte {
-			t.Helper()
-
-			cmd := exec.CommandContext(ctx, "cosign", args...)
-			cmd.Dir = opts.Dir
-			cmd.Env = livetest.ToolEnvironment(t, target, map[string]string{"DOCKER_CONFIG": authDir, "COSIGN_PASSWORD": ""}) //nolint:contextcheck // credential proxy lifetime belongs to the test, not this subprocess timeout.
-
-			var stderr strings.Builder
-
-			cmd.Stderr = &stderr
-
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("cosign %s: %v\n%s", args[0], err, stderr.String())
-			}
-
-			return out
-		}
-
-		other := livetest.PushImage(t, target, repo, "wrong-subject")
-		if other.Digest == digest {
-			t.Fatal("subject rejection requires two distinct image digests")
-		}
-
-		ref := imagePath + "@" + other.Digest
-		// attach uses legacy attestation storage; keep this second image's
-		// evidence in that format rather than mixing it with OCI referrers.
-		cosignRun("sign", "--yes", "--key", privateKey, "--use-signing-config=false", "--tlog-upload=false", "--new-bundle-format=false", ref)
-		cosignRun("attest", "--yes", "--key", privateKey, "--use-signing-config=false", "--tlog-upload=false", "--new-bundle-format=false", "--type", "cyclonedx", "--predicate", writeSBOM(t, opts.Dir, "wrong-subject"), ref)
-		envelope := cosignRun("verify-attestation", "--key", publicKey, "--insecure-ignore-tlog=true", "--type", "slsaprovenance1", imagePath+"@"+digest)
-
-		file := filepath.Join(opts.Dir, "wrong-subject.dsse.json")
-		if err := os.WriteFile(file, envelope, 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		cosignRun("attach", "attestation", "--attestation", file, ref)
-		// Establish that the attached envelope exists and is cryptographically
-		// valid before asking the real release verifier to enforce its subject.
-		cosignRun("verify-attestation", "--key", publicKey, "--insecure-ignore-tlog=true", "--check-claims=false", "--type", "slsaprovenance1", ref)
-
-		result := livetest.CLIIn(t, target, repo, opts,
-			"container", "release-images", "validate", "--ref", ref,
-			"--cosign-public-key-path", filepath.Base(publicKey), "--auth-file", authFile,
-			"--expected-tag", "v0.0.1", "--expected-source", signReleaseSource,
-			"--expected-commit", signReleaseCommit, "--expected-workflow", signReleaseWorkflow)
-		if result.ExitCode != int(errs.ExitCodeValidation) || !strings.Contains(result.Stderr, "SLSA provenance attestation verification failed") {
-			t.Fatalf("wrong subject was not rejected by attestation verification: exit=%d\n%s\n%s", result.ExitCode, result.Stdout, result.Stderr)
-		}
-	})
 }
 
 // verifyCosignSignature runs the real cosign against the registry, which is the
@@ -319,7 +226,7 @@ func verifyCosignSignature(t *testing.T, target livetest.Target, digestRef, publ
 }
 
 // verifyCosignAttestations runs the real `cosign verify-attestation` for both
-// predicate types `ledger sign` attaches and reads the statements back from
+// predicate types the release-image signer attaches and reads the statements back from
 // the DSSE envelopes cosign prints, one per line. The subject digest of every
 // statement has to be the image digest the ledger recorded: an attestation
 // bound to a tag, a different manifest or nothing at all would verify as a

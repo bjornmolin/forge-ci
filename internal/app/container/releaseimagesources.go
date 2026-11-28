@@ -70,7 +70,7 @@ func ParseReleaseImageLayoutSources(values []string) (map[string]string, error) 
 	// Each root is one native job's artifact, admitted with only its own
 	// architecture's layouts; one root for both would always be refused there.
 	if amd, arm := sources[domaincontainer.ArchAMD64], sources[domaincontainer.ArchARM64]; amd != "" && arm != "" && filepath.Clean(amd) == filepath.Clean(arm) {
-		return nil, fmt.Errorf("layout-source amd64 and arm64 name the same root %q; pass each native job's own root, or --layouts-dir for one merged directory: %w", amd, errs.ErrUsage)
+		return nil, fmt.Errorf("layout-source amd64 and arm64 name the same root %q; pass each native job's own root: %w", amd, errs.ErrUsage)
 	}
 
 	return sources, nil

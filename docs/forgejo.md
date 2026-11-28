@@ -1056,13 +1056,13 @@ job graph you write yourself.
 
 #### Resolved consumer image policy
 
-A consumer that computes its image selection or content-addressed base IDs
-itself passes `image-plan-json` instead of `artifacts-config`: the
+A consumer that computes its release image selection itself passes
+`image-plan-json` instead of `artifacts-config`: the
 `builds`/`images` JSON that `container release-images plan` emits. Each build
 names its image, native architecture, Containerfile, context, target, build
 arguments and optional labels; each image its destination, staging and final
-tags, architectures and optional ledger fields (kind, flavor, base ref and
-input ID, moving tag, `required-labels`). The engine refuses unknown fields,
+tags, architectures and optional ledger fields (kind, release only, flavor,
+base ref and input ID, moving tag, `required-labels`). The engine refuses unknown fields, a base image,
 foreign destinations, conflicting tags, incomplete architecture sets and paths
 outside the checkout before anything is scheduled. The plan cannot choose the
 builder, add build secrets, replace the provenance labels or turn the scan
@@ -1070,9 +1070,9 @@ off. [`docs/schemas/release-images.schema.json`](schemas/release-images.schema.j
 is the full contract.
 
 Use a distinct `artifact-name` for each call in one run; the `ledger-json`
-output returns the published images to your policy gate. Building a base
-image here neither signs nor promotes it; that is the
-[base image](#base-images) lifecycle.
+output returns the published images to your policy gate. Base images go
+through the [base image](#base-images) lifecycle, `base-images.yml` or
+`base-image-lifecycle.yml`, never through `release-images.yml`.
 
 A private parent image is declared in each build's `registry-inputs`, for
 example `{"BASE_IMAGE":"ghcr.io/owner/base@sha256:..."}`, matching a build
@@ -1168,8 +1168,8 @@ one parent. A stage goes through four workflows, in this order:
 
 1. **`base-images.yml`** takes the plan of the stage, `image-plan-json`, in
    the shape of a [resolved consumer image policy](#resolved-consumer-image-policy):
-   images of `image-kind: base` only, with no `base-ref`, moving tag or
-   architecture cache; a root stage is exactly one image. It admits the plan
+   images of `image-kind: base` only, with no `base-ref` or moving tag; a
+   root stage is exactly one image. It admits the plan
    before any build starts, builds each image and architecture natively in a
    job with no secret, scans every layout and only then pushes the unsigned
    `staging-<final tag>` candidates. Its outputs are the

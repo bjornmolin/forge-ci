@@ -45,8 +45,8 @@ type PublishRootBaseInput struct {
 // dist/base-images.json ledger. As in the existing base lifecycle, the pinned
 // base SBOM is the first selected platform inventory, not an aggregate index BOM.
 //
-// The narrow root-base CLI boundary uses this primitive. Parents,
-// mixed/multiple images and architecture caches are deliberately unsupported.
+// The narrow root-base CLI boundary uses this primitive. Parents and
+// mixed/multiple images are deliberately unsupported.
 // The caller must transport/digest this payload and independently admit it before
 // using the existing trusted import, sign and promote use cases.
 // A failure can leave evidence or unsigned candidates, but no completed ledger;
@@ -229,8 +229,8 @@ func admitBaseStagePublication(in PublishRootBaseInput) ([]pipeline.ReleaseImage
 	entries := make([]imageledger.Entry, 0, len(plan.Images))
 
 	for _, image := range plan.Images {
-		if image.BaseRef != "" || image.MovingTagName != "" || image.CacheTagPrefix != "" {
-			return nil, nil, fmt.Errorf("native base stage does not support base-ref, moving tags or architecture caches: %w", errs.ErrInvalidConfig)
+		if image.BaseRef != "" || image.MovingTagName != "" {
+			return nil, nil, fmt.Errorf("native base stage does not support base-ref or moving tags: %w", errs.ErrInvalidConfig)
 		}
 
 		if image.FinalTagName != image.BaseInputID+"-"+image.Flavor {

@@ -183,7 +183,6 @@ func sharedEnvSpellings() map[string]sharedEnvSpelling {
 			Sites: []string{"forge-ci container build-push-oci-image --image"}},
 		"IMAGE_REF": {Canonical: "image-ref", Why: imageRef, Sites: []string{
 			"forge-ci container manifest digest --ref",
-			"forge-ci container release-images validate --ref",
 		}},
 		"JOB_STATUS": {Canonical: "job-status", Why: "the runner's job status",
 			Sites: []string{"forge-ci report job-result --status"}},
@@ -197,8 +196,6 @@ func sharedEnvSpellings() map[string]sharedEnvSpelling {
 			Sites: []string{"forge-ci release assemble-dist --release-images-path"}},
 		"RELEASE_REQUEST_SHA": {Canonical: "expected-commit", Why: "the release-request commit; the tag check expects it as the parent",
 			Sites: []string{"forge-ci release validate-tag --expected-parent"}},
-		"RELEASE_SHA": {Canonical: "release-sha", Why: "the release commit, which the provenance check expects",
-			Sites: []string{"forge-ci container release-images validate --expected-commit"}},
 		"RELEASE_VERSION": {Canonical: "release-version", Why: "the release version; the Android Maven uploader uses the publication command's version spelling",
 			Sites: []string{"forge-ci publish forge-packages android-release --version"}},
 		"SBOMS": {Canonical: "sboms", Why: "the configured SBOM layer list",

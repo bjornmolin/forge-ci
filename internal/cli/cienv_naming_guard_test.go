@@ -220,11 +220,6 @@ func TestNoFlagCarriesAPartialRunContextChain(t *testing.T) {
 // which is the drift this guard is about.
 func declaredPartialChains() map[string][]string {
 	return map[string][]string{
-		// Arguably a different concept: the tag expected inside a SLSA
-		// provenance envelope, not the tag this run is producing. If that is
-		// right it should say so in the flag; if not it should bind cienv.Tag().
-		"forge-ci container release-images validate --expected-tag": {"RELEASE_TAG"},
-
 		// The final tag in the SBOM bundle name of an unsigned hand-off. The
 		// build job runs for the release-request tag, so the ref-name
 		// fallbacks of cienv.Tag() would name the bundle after the request.

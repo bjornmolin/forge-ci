@@ -6,9 +6,10 @@
 
 package conformance_test
 
-// PAR-UX-2: --dry-run mutates nothing, on every destructive ledger verb.
+// PAR-UX-2: --dry-run mutates nothing, on every destructive image verb.
 //
-// promote, cleanup and rollback all move or delete tags in a real registry, and
+// ledger promote, ledger cleanup and release-images rollback all move or
+// delete tags in a real registry, and
 // --dry-run is what a release engineer reaches for before letting any of them
 // run. Nothing has ever checked that the flag is honoured end to end: a fake
 // registry cannot, because the decorator that implements dry-run is exactly the
@@ -55,22 +56,32 @@ func TestDryRun_DestructiveLedgerVerbs_MutateNothing(t *testing.T) {
 		// and rollback has it to remove.
 		promoteFirst bool
 
-		args []string
+		args func(*testing.T, ledgerFixture) []string
 	}{
 		{
-			verb: "promote",
-			args: []string{"promote", "--ledger", dryRunLedger, "--stage", dryRunPromotedTag},
+			verb: "ledger promote",
+			args: func(_ *testing.T, fixture ledgerFixture) []string {
+				return []string{"container", "ledger", "promote", "--ledger", dryRunLedger, "--stage", dryRunPromotedTag,
+					"--auth-file", fixture.authFile, "--tag", dryRunReleaseTag}
+			},
 		},
 		{
 			// cleanup deletes the candidate once the final tag serves the
 			// digest, which it does from the initial push.
-			verb: "cleanup",
-			args: []string{"cleanup", "--ledger", dryRunLedger},
+			verb: "ledger cleanup",
+			args: func(_ *testing.T, fixture ledgerFixture) []string {
+				return []string{"container", "ledger", "cleanup", "--ledger", dryRunLedger,
+					"--auth-file", fixture.authFile, "--tag", dryRunReleaseTag}
+			},
 		},
 		{
-			verb:         "rollback",
+			verb:         "release-images rollback",
 			promoteFirst: true,
-			args:         []string{"rollback", "--journal", dryRunJournal},
+			args: func(t *testing.T, fixture ledgerFixture) []string {
+				t.Helper()
+
+				return fixture.releaseImagesRollback(t, dryRunJournal, dryRunReleaseTag)
+			},
 		},
 	}
 
@@ -81,18 +92,18 @@ func TestDryRun_DestructiveLedgerVerbs_MutateNothing(t *testing.T) {
 			for _, testCase := range cases {
 				t.Run(testCase.verb, func(t *testing.T) {
 					target := livetest.Accept(t, forge)
-					fixture := newLedgerFixture(t, forge, "dryrun-"+testCase.verb)
+					name := testCase.verb[strings.LastIndex(testCase.verb, " ")+1:]
+					fixture := newLedgerFixture(t, forge, "dryrun-"+name)
 
-					seedDryRunLedger(t, fixture, testCase.verb, testCase.promoteFirst)
+					seedDryRunLedger(t, fixture, name, testCase.promoteFirst)
 
-					args := append([]string{"container", "ledger"}, testCase.args...)
-					args = append(args, "--auth-file", fixture.authFile, "--tag", dryRunReleaseTag)
+					args := testCase.args(t, fixture)
 
 					before := livetest.RegistrySnapshot(t, target, fixture.repo)
 
 					preview := fixture.run(t, append(args, "--dry-run")...)
 					if preview.ExitCode != 0 {
-						t.Fatalf("%s ledger %s --dry-run exited %d\nstderr: %s",
+						t.Fatalf("%s %s --dry-run exited %d\nstderr: %s",
 							forge, testCase.verb, preview.ExitCode, preview.Stderr)
 					}
 
@@ -100,23 +111,23 @@ func TestDryRun_DestructiveLedgerVerbs_MutateNothing(t *testing.T) {
 					// output IS the deliverable, since the point is to show what
 					// would happen before it does.
 					if !strings.Contains(preview.Combined(), "[dry-run]") {
-						t.Errorf("%s ledger %s --dry-run printed no plan, so it previewed nothing a reader can check\nstdout: %s\nstderr: %s",
+						t.Errorf("%s %s --dry-run printed no plan, so it previewed nothing a reader can check\nstdout: %s\nstderr: %s",
 							forge, testCase.verb, preview.Stdout, preview.Stderr)
 					}
 
 					after := livetest.RegistrySnapshot(t, target, fixture.repo)
 					if !maps.Equal(before, after) {
-						t.Errorf("%s ledger %s --dry-run mutated the registry\nbefore: %v\nafter:  %v",
+						t.Errorf("%s %s --dry-run mutated the registry\nbefore: %v\nafter:  %v",
 							forge, testCase.verb, before, after)
 					}
 
 					// The control. Without it, a verb that did nothing at all
 					// would pass everything above.
-					fixture.mustRun(t, "ledger "+testCase.verb, args...)
+					fixture.mustRun(t, testCase.verb, args...)
 
 					wet := livetest.RegistrySnapshot(t, target, fixture.repo)
 					if maps.Equal(before, wet) {
-						t.Errorf("%s ledger %s changed nothing when run for real, so the dry-run assertion proved nothing\nstate: %v",
+						t.Errorf("%s %s changed nothing when run for real, so the dry-run assertion proved nothing\nstate: %v",
 							forge, testCase.verb, wet)
 					}
 				})

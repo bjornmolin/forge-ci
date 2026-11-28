@@ -174,7 +174,7 @@ func TestReleasePublicationRejectsCoherentReplacementAcrossCompletePlan(t *testi
 			}}
 			scanner := &fakeImageEvidenceTrivy{}
 			err := appcontainer.PublishReleaseImages(t.Context(), registry, nil, io.Discard, appcontainer.PublishReleaseImagesInput{
-				Plan: plan, LayoutsDir: "layouts", OutputDir: "published", AuthFile: "auth.json",
+				Plan: plan, LayoutSources: publicationLayoutSources, OutputDir: "published", AuthFile: "auth.json",
 				ReleaseTag: "v1.2.3", ReleaseSHA: strings.Repeat("b", 40), ServerURL: "https://source.example", Repository: "org/app", RetryAttempts: 1,
 				Trivy: scanner,
 				Gate: func(ctx context.Context, directory, _ string) error {
@@ -185,7 +185,7 @@ func TestReleasePublicationRejectsCoherentReplacementAcrossCompletePlan(t *testi
 						imageName, arch, _ := strings.Cut(target, "/")
 						for _, image := range plan.Images {
 							if image.Name == imageName {
-								_, _ = replaceStagedPublicationLayout(t, ctx, "layouts", image, arch)
+								_, _ = replaceStagedPublicationLayout(t, ctx, publicationLayoutSources[arch], image, arch)
 							}
 						}
 					}
@@ -209,11 +209,15 @@ func TestReleasePublicationRejectsCoherentReplacementAcrossCompletePlan(t *testi
 	}
 }
 
+// publicationLayoutSources is each native job's root writePublicationLayouts
+// stages into.
+var publicationLayoutSources = map[string]string{"amd64": "layouts-amd64", "arm64": "layouts-arm64"}
+
 func writePublicationLayouts(t *testing.T, image pipeline.ReleaseImage) {
 	t.Helper()
 
 	for arch := range strings.FieldsSeq(image.Archs) {
-		directory := filepath.Join("layouts", image.Name+"-arch-"+arch)
+		directory := filepath.Join(publicationLayoutSources[arch], image.Name+"-arch-"+arch)
 		tag := image.ImageRepository + ":" + image.CandidateTag + "-" + arch
 		_, content := stagedLayout(t, t.Context(), filepath.Join(directory, "layout"), tag, arch)
 		digest, err := content.Digest()

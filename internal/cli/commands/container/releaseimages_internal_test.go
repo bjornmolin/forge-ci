@@ -38,11 +38,11 @@ func TestReleaseImagesGroupExposesBoundaryCommands(t *testing.T) {
 		require.Empty(t, cmd.Aliases)
 	}
 
-	require.ElementsMatch(t, []string{"plan", "build", "fetch-inputs", "build-prepared", "publish", "import", "sign", "validate", "promote", "rollback", "cleanup"}, found)
+	require.ElementsMatch(t, []string{"plan", "build", "fetch-inputs", "build-prepared", "publish", "import", "sign", "promote", "rollback", "cleanup"}, found)
 }
 
 // Only the verbs that act on every ledger entry can be told that a release
-// has no images. Rollback follows its journal and validate is a check.
+// has no images. Rollback follows its journal.
 func TestReleaseImagesAllowMissingLedger_IsOfferedBySignPromoteAndCleanupOnly(t *testing.T) {
 	t.Parallel()
 

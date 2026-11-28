@@ -14,8 +14,8 @@ package conformance_test
 // and promote each read or write a real registry, so a fake one can only prove
 // the code calls itself correctly.
 //
-// The digest is the thread: captured from the registry at add, re-checked at
-// validate-digests, and required to survive the tag copy at promote. A
+// The digest is the thread: captured from the registry at add, re-checked
+// offline at validate, and required to survive the tag copy at promote. A
 // promotion that lands a different manifest is the failure this exists to
 // catch, and it is most plausible for an index, which is why both shapes run.
 //
@@ -33,7 +33,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -68,8 +67,8 @@ func TestLedger_RecordVerifyPromote_PreservesTheDigest(t *testing.T) {
 }
 
 // recordVerifyPromote is one shape's whole journey: record it, re-check it
-// offline and then against the registry, promote it, and require the promoted
-// pointer to serve the manifest the candidate did.
+// offline, promote it, and require the promoted pointer to serve the manifest
+// the candidate did.
 //
 // A named function rather than a closure, so the test above reads as what it
 // selects — both shapes, on every forge with a registry — and this reads as the
@@ -146,25 +145,6 @@ func recordVerifyPromote(
 		"--ledger", ledger, "--tag", releaseTag)
 	if validate.ExitCode != 0 {
 		t.Fatalf("%s ledger validate exited %d\nstderr: %s", forge, validate.ExitCode, validate.Stderr)
-	}
-
-	// validate-digests is the registry-facing half: what the
-	// forge serves must still be the recorded digest.
-	verify := livetest.CLIIn(t, target, repo, opts,
-		"container", "ledger", "validate-digests",
-		"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag)
-	if verify.ExitCode != 0 {
-		t.Fatalf("%s ledger validate-digests exited %d against the registry it just recorded\nstderr: %s",
-			forge, verify.ExitCode, verify.Stderr)
-	}
-
-	wrongLedger := writeWrongDigestLedger(t, filepath.Join(work, ledger), releaseTag)
-
-	wrong := livetest.CLIIn(t, target, repo, opts,
-		"container", "ledger", "validate-digests",
-		"--ledger", wrongLedger, "--auth-file", authFile, "--tag", releaseTag)
-	if wrong.ExitCode != int(errs.ExitCodeValidation) || !strings.Contains(wrong.Stderr, "resolves to "+pushed.Digest) {
-		t.Fatalf("%s wrong-digest control did not report the digest actually served by the registry: exit=%d stderr=%s", forge, wrong.ExitCode, wrong.Stderr)
 	}
 
 	promote := livetest.CLIIn(t, target, repo, opts,
@@ -344,33 +324,32 @@ func TestLedger_Promote_AcrossRegistries_CarriesTheSignature(t *testing.T) {
 
 	pushed := livetest.PushImageTags(t, source, repo, candidateTag, releaseTag)
 
-	const ledger = "release-images.json"
+	const ledger = "dist/release-images.json"
 
-	for _, step := range [][]string{
-		{
-			"container", "ledger", "add",
-			"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-			"--role", "distroless",
-			"--candidate-tag", sourcePath + ":" + candidateTag,
-			"--final-tag", sourcePath + ":" + releaseTag,
-			"--sbom", writeSBOM(t, work, "cross-registry"),
-			"--capture-digest",
-		},
-		{
-			"container", "ledger", "sign",
-			"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-			"--method", "kms", "--key", privateKey,
-			"--provenance-predicate", writePredicate(t, work),
-		},
-		{
-			"container", "ledger", "promote",
-			"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-			"--stage", "release", "--stage-repo", destinationRegistry,
-		},
-	} {
-		if run := livetest.CLIIn(t, source, repo, opts, step...); run.ExitCode != 0 {
-			t.Fatalf("ledger %s exited %d\nstderr: %s", step[2], run.ExitCode, run.Stderr)
-		}
+	sbom := writeSBOM(t, work, "cross-registry")
+
+	if run := livetest.CLIIn(t, source, repo, opts,
+		"container", "ledger", "add",
+		"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
+		"--role", "distroless",
+		"--candidate-tag", sourcePath+":"+candidateTag,
+		"--final-tag", sourcePath+":"+releaseTag,
+		"--sbom", sbom,
+		"--capture-digest",
+	); run.ExitCode != 0 {
+		t.Fatalf("ledger add exited %d\nstderr: %s", run.ExitCode, run.Stderr)
+	}
+
+	if run := releaseImagesSign(t, source, repo, opts, sourcePath, sbom, privateKey); run.ExitCode != 0 {
+		t.Fatalf("release-images sign exited %d\nstderr: %s", run.ExitCode, run.Stderr)
+	}
+
+	if run := livetest.CLIIn(t, source, repo, opts,
+		"container", "ledger", "promote",
+		"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
+		"--stage", "release", "--stage-repo", destinationRegistry,
+	); run.ExitCode != 0 {
+		t.Fatalf("ledger promote exited %d\nstderr: %s", run.ExitCode, run.Stderr)
 	}
 
 	for _, tag := range []string{"release", releaseTag} {

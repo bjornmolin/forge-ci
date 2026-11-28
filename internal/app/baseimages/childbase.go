@@ -25,9 +25,9 @@ type PublishChildBaseInput struct {
 	ParentBase BaseImageParent
 }
 
-// PublishChildBase publishes the unsigned candidates of one cold child base,
-// or of several that are siblings on the one parent. No recursive graph, warm
-// cache, final-tag write or signing authority is added.
+// PublishChildBase publishes the unsigned candidates of one child base, or of
+// several that are siblings on the one parent. No recursive graph, final-tag
+// write or signing authority is added.
 func PublishChildBase(ctx context.Context, registry appcontainer.StagedSignerRegistry, out io.Writer, in PublishChildBaseInput) error {
 	images, entries, err := admitChildBasePublication(in.PublishRootBaseInput, in.ParentBase)
 	if err != nil {

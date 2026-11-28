@@ -12,7 +12,7 @@ import (
 )
 
 func TestLedgerSignCommandsExposeOptInEvidenceRoot(t *testing.T) {
-	for _, command := range []*cli.Command{ledgerSignCmd(), baseImagesSignCmd(), releaseImagesSignCmd()} {
+	for _, command := range []*cli.Command{baseImagesSignCmd(), releaseImagesSignCmd()} {
 		t.Run(command.Usage, func(t *testing.T) {
 			// Binding only: do not acquire auth, resolve a registry or invoke tools.
 			for _, root := range []string{"", "private/verified-workspace"} {

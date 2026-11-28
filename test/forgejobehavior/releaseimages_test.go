@@ -167,13 +167,13 @@ func TestReleaseImages_StagedPathsAreRelativeAndMeet(t *testing.T) {
 		"FORGEJO_SERVER=https://forgejo.invalid", "FORGEJO_REPO=owner/app", "CONTAINER_FILE=Containerfile",
 		"BUILD_CONTEXT=.", "BUILD_TARGET=", "BUILD_ARGS=", "IMAGE_LABELS=", "IMAGE_SCAN=true",
 		"REGISTRY_TOKEN=fixture-token", "REGISTRY_USER=owner",
-		"IMAGE_ARTIFACT_NAMESPACE=base-images", "PLANNED_IMAGE_LABELS=org.example.base-id=expected",
+		"IMAGE_ARTIFACT_NAMESPACE=final-images", "PLANNED_IMAGE_LABELS=org.example.base-id=expected",
 		"REQUIRED_IMAGE_LABELS=org.example.base-id=expected",
-		"IMAGE_KIND=base", "IMAGE_FLAVOR=core", "BASE_INPUT_ID=" + strings.Repeat("b", 64),
-		"IMAGE_ROLE=base", `IMAGE_PROVENANCE_JSON={"build_inputs":"approved"}`,
+		"IMAGE_KIND=release", "IMAGE_FLAVOR=core", "BASE_REF=registry.invalid/owner/base@sha256:" + strings.Repeat("b", 64),
+		"IMAGE_ROLE=slim", `IMAGE_PROVENANCE_JSON={"build_inputs":"approved"}`,
 		"IMAGE_DIGEST=sha256:" + strings.Repeat("c", 64), "RELEASE_IMAGES_ADMIN_VULNERABILITIES=false",
+		"IMAGE_SBOM=dist/core-1.2.3-aaaaaaa-analyzed-container-index-sbom.cyclonedx.json", "IMAGE_SBOM_SHA256=" + strings.Repeat("d", 64),
 	}
-	box.write("workspace/image-artifacts/base-images-ledger-app/inventory-app-amd64.cyclonedx.json", `{"bomFormat":"CycloneDX"}`, 0o600)
 
 	engine := func(file, job, name string) (string, []string) {
 		t.Helper()
@@ -228,7 +228,7 @@ func TestReleaseImages_StagedPathsAreRelativeAndMeet(t *testing.T) {
 	}
 
 	_, upload := engine("release-images.yml", "build", "Upload ${{ matrix.arch }} layout")
-	if name := flag(upload, "--name"); name != "base-images-layout-app-amd64" {
+	if name := flag(upload, "--name"); name != "final-images-layout-app-amd64" {
 		t.Errorf("layout artifact %q escaped its invocation namespace", name)
 	}
 
@@ -250,12 +250,12 @@ func TestReleaseImages_StagedPathsAreRelativeAndMeet(t *testing.T) {
 	}
 
 	_, record := engine("release-images.yml", "publish", "Record ${{ matrix.name }} in the ledger")
-	if flag(record, "--image-kind") != "base" || flag(record, "--role") != "base" || flag(record, "--flavor") != "core" || flag(record, "--base-input-id") != strings.Repeat("b", 64) || flag(record, "--provenance-json") != `{"build_inputs":"approved"}` {
-		t.Errorf("publication lost the consumer's base lineage: %q", record)
+	if flag(record, "--image-kind") != "release" || flag(record, "--role") != "slim" || flag(record, "--flavor") != "core" || flag(record, "--base-ref") != "registry.invalid/owner/base@sha256:"+strings.Repeat("b", 64) || flag(record, "--provenance-json") != `{"build_inputs":"approved"}` {
+		t.Errorf("publication lost the consumer's image lineage: %q", record)
 	}
 
-	if len(flag(record, "--sbom-sha256")) != 64 {
-		t.Errorf("publication omitted the premade inventory pin: %q", record)
+	if flag(record, "--sbom-sha256") != strings.Repeat("d", 64) {
+		t.Errorf("publication omitted the index SBOM pin: %q", record)
 	}
 }
 
@@ -319,7 +319,7 @@ esac
 
 	got := box.run(workflowStep(t, "release-images.yml", "collect", "Merge and upload the release-images artifact").Run,
 		"HELPERS_DIR="+box.root, "GITHUB_WORKSPACE="+box.root,
-		"IMAGE_ARTIFACT_NAMESPACE=forge-ci-layer", "IMAGE_NAMES=core\ngo")
+		"IMAGE_ARTIFACT_NAMESPACE=forge-ci-layer", "IMAGE_NAMES=core go")
 	if got.status != 0 {
 		t.Fatalf("collection: status %d stderr %s", got.status, got.stderr)
 	}

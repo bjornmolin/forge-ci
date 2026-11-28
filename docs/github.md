@@ -393,8 +393,8 @@ the native build job, after trusted CLI bootstrap and before running consumer
 code. Pass the verified binary path as `engine`, the admitted matrix entry
 as `build-json`, the caller-verified `parent-base-json`, the `release-sha`, and
 a fresh relative `inputs-dir`. The release caller must verify the signature
-and input ID and admit the plan first. The action rejects a missing parent,
-a mismatched digest, or an architecture cache before pulling. Pass the
+and input ID and admit the plan first. The action rejects a missing parent
+or a mismatched digest before pulling. Pass the
 resulting local layout directly to the prepared build; do not upload it as
 an Actions artifact.
 

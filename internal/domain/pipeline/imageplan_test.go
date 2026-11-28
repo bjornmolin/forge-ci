@@ -44,7 +44,6 @@ func TestRegistryInputsRequirePinnedMatchingBuildArguments(t *testing.T) {
 		{"mutable", "BASE_IMAGE", "ghcr.io/acme/private:latest", "ghcr.io/acme/private:latest", false},
 		{"different input", "BASE_IMAGE", ref, "ghcr.io/other/private@sha256:" + strings.Repeat("b", 64), false},
 		{"path traversal", "../BASE", ref, ref, false},
-		{"cache collision", "cache", ref, ref, false},
 		{"shell key", "$(command)", ref, ref, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,8 +121,7 @@ func TestReadImageBuildPlan_RefusesIncompleteOrInconsistentPublication(t *testin
 		"malformed provenance":           func(p *pipeline.ReleaseImagesPlan) { p.Images[0].ProvenanceJSON = "{" },
 		"unsafe derived SBOM flavor":     func(p *pipeline.ReleaseImagesPlan) { p.Images[0].Flavor = "../../../escape" },
 		"invalid builder material":       func(p *pipeline.ReleaseImagesPlan) { p.Builds[0].BuilderMaterialID = "not-a-digest" },
-		"unbound cache":                  func(p *pipeline.ReleaseImagesPlan) { p.Images[0].CacheTagPrefix = "cache-arch-core" },
-		"foreign cache":                  func(p *pipeline.ReleaseImagesPlan) { p.Builds[0].CacheTag = "registry.invalid/other:cache" },
+		"build revision differs":         func(p *pipeline.ReleaseImagesPlan) { p.Builds[0].Revision = strings.Repeat("c", 40) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -134,6 +132,50 @@ func TestReadImageBuildPlan_RefusesIncompleteOrInconsistentPublication(t *testin
 			require.NoError(t, err)
 			_, err = pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app-base", "v1.2.3")
 			require.Error(t, err)
+		})
+	}
+}
+
+func TestReadImageBuildPlan_RefusesRevisionOnReleaseImages(t *testing.T) {
+	t.Parallel()
+
+	plan, err := pipeline.PlanReleaseImages(plannedContainers(t, "  - name: app\n"), releaseImagesInput())
+	require.NoError(t, err)
+
+	plan.Images[0].Revision = strings.Repeat("c", 40)
+	for idx := range plan.Builds {
+		plan.Builds[idx].Revision = plan.Images[0].Revision
+	}
+
+	body, err := json.Marshal(plan)
+	require.NoError(t, err)
+	_, err = pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3")
+	require.ErrorIs(t, err, errs.ErrInvalidConfig)
+	require.ErrorContains(t, err, "only base images may declare a full content revision")
+}
+
+// The architecture cache fields and a build's required-labels are gone from
+// the plan: the strict decoder names one a consumer still writes instead of
+// ignoring it. An image's required-labels stays.
+func TestReadImageBuildPlan_RefusesRemovedFields(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct{ list, field string }{{"builds", "cache-tag"}, {"images", "cache-tag-prefix"}, {"builds", "required-labels"}} {
+		t.Run(tc.field, func(t *testing.T) {
+			t.Parallel()
+
+			body, err := json.Marshal(resolvedBasePlan())
+			require.NoError(t, err)
+
+			var plan map[string][]map[string]any
+			require.NoError(t, json.Unmarshal(body, &plan))
+			plan[tc.list][0][tc.field] = "cache"
+			body, err = json.Marshal(plan)
+			require.NoError(t, err)
+
+			_, err = pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app-base", "v1.2.3")
+			require.ErrorIs(t, err, errs.ErrInvalidConfig)
+			require.ErrorContains(t, err, `unknown field "`+tc.field+`"`)
 		})
 	}
 }

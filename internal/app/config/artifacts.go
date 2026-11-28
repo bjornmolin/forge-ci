@@ -127,25 +127,20 @@ type EmitReleaseImagesPlanInput struct {
 	Runners *runners.Inputs
 }
 
-// EmitReleaseImagesPlan writes the release-images build and publication
-// matrices of the declared containers as the builds and images outputs, and
-// the same as matrix rows and by name; see emitImageMatrices.
-func EmitReleaseImagesPlan(ctx context.Context, sink ci.OutputSink, annot output.Annotator, in EmitReleaseImagesPlanInput) (pipeline.ReleaseImagesPlan, error) {
-	images, err := resolveReleaseImagesPlan(in, annot)
-	if err != nil {
-		return pipeline.ReleaseImagesPlan{}, err
-	}
-
+// EmitReleaseImagesOutputs writes a resolved plan's release-images build and
+// publication matrices as the builds and images outputs, and the same as
+// matrix rows and by name; see emitImageMatrices.
+func EmitReleaseImagesOutputs(ctx context.Context, sink ci.OutputSink, images pipeline.ReleaseImagesPlan) error {
 	if err := emitValueOutput(ctx, sink, "builds", images.Builds); err != nil {
-		return pipeline.ReleaseImagesPlan{}, err
+		return err
 	}
 
 	if err := emitValueOutput(ctx, sink, "images", images.Images); err != nil {
-		return pipeline.ReleaseImagesPlan{}, err
+		return err
 	}
 
 	if err := emitImageMatrices(ctx, sink, images); err != nil {
-		return pipeline.ReleaseImagesPlan{}, err
+		return err
 	}
 
 	names := make([]string, 0, len(images.Images))
@@ -153,15 +148,14 @@ func EmitReleaseImagesPlan(ctx context.Context, sink ci.OutputSink, annot output
 		names = append(names, image.Name)
 	}
 
-	if err := sink.SetMultiline(ctx, "image-names", names); err != nil {
-		return pipeline.ReleaseImagesPlan{}, err
-	}
-
-	return images, nil
+	// A JSON array, as every output here: GitLab's dotenv outputs take no
+	// multiline value, and the plan job emits these on every forge.
+	return emitValueOutput(ctx, sink, "image-names", names)
 }
 
-// ResolveReleaseImagesPlan is the plan EmitReleaseImagesPlan emits, for a
-// caller that hands it on as a file instead of as CI outputs.
+// ResolveReleaseImagesPlan resolves the release-images plan of the declared
+// containers or of a resolved consumer policy, for EmitReleaseImagesOutputs or
+// a plan file.
 func ResolveReleaseImagesPlan(in EmitReleaseImagesPlanInput, annot output.Annotator) (pipeline.ReleaseImagesPlan, error) {
 	return resolveReleaseImagesPlan(in, annot)
 }

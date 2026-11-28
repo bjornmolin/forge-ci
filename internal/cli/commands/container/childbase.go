@@ -41,7 +41,7 @@ func childBaseGroup() *cli.Command {
 
 	return &cli.Command{
 		Name:        "child-base",
-		Usage:       "one cold child BASE stage: one image, or siblings on one parent; no graph scheduling, warm/cache or expected-parent promotion",
+		Usage:       "one cold child BASE stage: one image, or siblings on one parent; no graph scheduling or expected-parent promotion",
 		Description: "The protected caller must independently verify the parent with Cosign, its trust key, source/workflow and input ID before supplying parent-base-json. The producer only binds that assertion to its registry input and unsigned lineage; it never authenticates the parent or traverses a graph.",
 		Commands:    []*cli.Command{plan, fetch, build, publish},
 	}
@@ -114,7 +114,7 @@ build --inputs-dir reads. --inputs-dir must not hold a build's directory yet.`,
 				input.AuthFile = cmd.String(flagAuthFile)
 
 				directory := filepath.Join(cmd.String(flagInputsDir), build.Name+"-arch-"+build.Arch)
-				if err := appcontainer.FetchReleaseBuildInputs(ctx, registry, os.Stderr, input, build.RegistryInputs, directory); err != nil {
+				if err := appcontainer.FetchReleaseBuildInputs(ctx, registry, input, build.RegistryInputs, directory); err != nil {
 					return err
 				}
 			}

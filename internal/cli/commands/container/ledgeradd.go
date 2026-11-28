@@ -43,7 +43,7 @@ func ledgerAddCmd() *cli.Command {
 			&cli.StringFlag{Name: flagRef, Usage: "digest-pinned image ref (registry/path@sha256:<64 hex>)"},
 			&cli.StringFlag{Name: flagDigest, Usage: "image digest (sha256:<64 hex>)"},
 			&cli.StringFlag{Name: flagSBOM, Usage: "CycloneDX SBOM path; a release image's is named as --default-sbom names it, or for an index <flavor|role>-<version>-<sha>-analyzed-container-index-sbom.cyclonedx.json"},
-			&cli.StringFlag{Name: flagSBOMSHA256, Sources: cli.EnvVars("LEDGER_SBOM_SHA256"), Usage: "sha256 hex pin of the premade --sbom file; ledger sign verifies the pin and attests that exact document instead of generating a fresh one"},
+			&cli.StringFlag{Name: flagSBOMSHA256, Sources: cli.EnvVars("LEDGER_SBOM_SHA256"), Usage: "sha256 hex pin of the premade --sbom file; the signer verifies the pin and attests that exact document instead of generating a fresh one"},
 			&cli.StringFlag{Name: "provenance-json", Sources: cli.EnvVars("LEDGER_PROVENANCE_JSON"), Usage: "JSON object of extra externalParameters recorded on the entry and merged into its enriched SLSA predicate at signing; engine-computed keys are reserved (a collision fails the signing run)"},
 			&cli.StringFlag{Name: flagImageName, Usage: "image registry/path (no tag); with --tag, derives --final-tag=<image>:<tag> and --candidate-tag=<image>:staging-<tag> so callers don't hand-assemble both (explicit flags still win)"},
 			&cli.StringFlag{Name: "final-tag-name", Usage: "immutable release tag name/portion combined with --image-name; when --tag is empty, derives the release tag from vMAJOR.MINOR.PATCH[-suffix]"},

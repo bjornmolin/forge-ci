@@ -14,6 +14,7 @@ import (
 
 	appconfig "github.com/diggsweden/forge-ci/internal/app/config"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	appsnapshot "github.com/diggsweden/forge-ci/internal/app/snapshotimage"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
@@ -31,10 +32,11 @@ func releaseImagesPlanCmd() *cli.Command {
 		Description: `Reads the containers: section of artifacts.yml and writes these outputs:
 builds, a JSON array with one entry per container and architecture for the
 native build jobs; images, one entry per container for the job that scans,
-assembles and records it; and registry-user, the user the registry token logs
-in as there. build-matrix and image-matrix hold the same as matrix include
-rows of the name and architecture alone, which Forgejo shows in a job's name,
-and builds-by-name and images-by-name the rest of each row by those keys.
+assembles and records it; image-repository, the one repository they publish
+to; and registry-user, the user the registry token logs in as there.
+build-matrix and image-matrix hold the same as matrix include rows of the name
+and architecture alone, which Forgejo shows in a job's name, and
+builds-by-name and images-by-name the rest of each row by those keys.
 Each image is published under staging-<final tag>
 for the signer to promote; the final tag is the release tag followed by the
 container's tag-suffix. A release publishes to one repository, the one its
@@ -51,10 +53,10 @@ empty name is no name, as a workflow passes an input left empty.
 A consumer with its own image policy can pass --image-plan-json, the same
 builds/images contract this planner emits. It is checked against the destination
 repository, exact architecture partition, local build paths and the existing
-ledger rules before any outputs are emitted. Base entries may use content-derived
-tags; their graph and input-ID computation remain consumer policy. This input
-does not choose a builder or permit build secrets, and cannot be combined with
-an explicit artifacts file.
+ledger rules before any outputs are emitted. A base image is refused: base
+images go through the base-images lifecycle (base-images.yml or
+base-image-lifecycle.yml). This input does not choose a builder or permit build
+secrets, and cannot be combined with an explicit artifacts file.
 When RELEASE_PLATFORMS is set, the resolved plan must already match it; the
 engine refuses a different frozen selection rather than silently rewriting it.
 
@@ -68,9 +70,8 @@ revision, title, version, url, documentation, ref.name and created labels,
 which a label may not replace. It is refused with --image-plan-json, whose
 builds carry their own labels.
 
-With --output, the plan is written to that file instead, for release-images
-build and publish on a forge whose jobs take no multiline outputs, and only
-registry-user is emitted.
+--output also writes the plan to that file, for release-images build and
+publish.
 
 The layer passes its runner inputs with --runner-input; a build of a platform
 whose image build runner input has no value is refused here.
@@ -82,7 +83,7 @@ EXAMPLE:
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "context-artifact", Sources: cli.EnvVars("CONTEXT_ARTIFACT"), Usage: "optional prebuilt context artifact; requires context-digest"},
 			&cli.StringFlag{Name: "context-digest", Sources: cli.EnvVars("CONTEXT_DIGEST"), Usage: "producer's release dist-digest with manifest-root .; requires context-artifact"},
-			&cli.StringFlag{Name: "image-plan-json", Sources: cli.EnvVars("IMAGE_PLAN_JSON"), Usage: "resolved consumer image policy as builds/images JSON; admitted against --image-repository instead of loading artifacts.yml; supports content-addressed base tags"},
+			&cli.StringFlag{Name: "image-plan-json", Sources: cli.EnvVars("IMAGE_PLAN_JSON"), Usage: "resolved consumer image policy as builds/images JSON; admitted against --image-repository instead of loading artifacts.yml; release images only"},
 			&cli.StringFlag{Name: flagFile, Value: defaultArtifactsFile, Sources: cli.EnvVars("ARTIFACTS_CONFIG"), Usage: "path to the artifacts.yml file declaring the containers; without it and the default file, the root Containerfile is the repository's image"},
 			&cli.StringFlag{Name: flagImageRepository, Sources: cli.EnvVars("IMAGE_REPOSITORY"), Usage: "the one repository the release's images publish to, e.g. ghcr.io/owner/app; empty is the forge's own registry, <server host>/<owner>/<repository>"},
 			&cli.StringFlag{Name: flagServerURL, Sources: cienv.ServerURL(), Usage: "forge server URL, whose registry an empty --image-repository names"},
@@ -92,7 +93,7 @@ EXAMPLE:
 			&cli.StringFlag{Name: "release-tag", Required: true, Usage: "release tag the image tags are made of, e.g. v1.2.3"},
 			&cli.StringFlag{Name: flagReleasePlatforms, Sources: cli.EnvVars("RELEASE_PLATFORMS"), Usage: "comma-separated subset of each container's platforms to build; empty builds every declared platform, linux/amd64 when a container declares none"},
 			&cli.StringSliceFlag{Name: flagLabel, Usage: "key=value label every image carries after the standard ones, such as org.opencontainers.image.licenses=MIT (repeatable); a standard provenance label is refused"},
-			&cli.StringFlag{Name: flagOutput, Usage: "write the builds/images plan to this file instead of the builds, images and image-names outputs"},
+			&cli.StringFlag{Name: flagOutput, Usage: "also write the builds/images plan to this file"},
 			commonflags.RunnerInput(),
 			regflags.UsernameFor("user the registry token logs in as, written to the registry-user output; empty is the --repository owner on the forge's own registry and refused on another one"),
 		},
@@ -148,25 +149,35 @@ EXAMPLE:
 					_, _ = fmt.Fprintf(os.Stderr, "%s: %s:%s, staged as %s\n", image.Name, image.ImageRepository, image.FinalTagName, image.CandidateTag)
 				}
 
+				if err := dep.OutputSink.Set(ctx, "image-repository", imageRepository); err != nil {
+					return err
+				}
+
 				return dep.OutputSink.Set(ctx, "registry-user", registryUser)
 			})
 		},
 	}
 }
 
-// runReleaseImagesPlan writes the plan to --output, or emits it as outputs.
+// runReleaseImagesPlan emits the plan as outputs and, with --output, writes it
+// to that file. A base image is refused before any output or file is written.
 func runReleaseImagesPlan(ctx context.Context, cmd *cli.Command, dep *deps.Deps, input appconfig.EmitReleaseImagesPlanInput) (pipeline.ReleaseImagesPlan, error) {
-	output := cmd.String(flagOutput)
-	if output == "" {
-		return appconfig.EmitReleaseImagesPlan(ctx, dep.OutputSink, deps.Annotator(cmd), input)
-	}
-
 	plan, err := appconfig.ResolveReleaseImagesPlan(input, deps.Annotator(cmd))
 	if err != nil {
 		return pipeline.ReleaseImagesPlan{}, err
 	}
 
-	return plan, writeReleaseImagesPlanFile(output, plan)
+	if err := appcontainer.ValidateNativeReleaseImagesPlan(plan); err != nil {
+		return pipeline.ReleaseImagesPlan{}, err
+	}
+
+	if output := cmd.String(flagOutput); output != "" {
+		if err := appsnapshot.WriteJSON(output, plan); err != nil {
+			return pipeline.ReleaseImagesPlan{}, err
+		}
+	}
+
+	return plan, appconfig.EmitReleaseImagesOutputs(ctx, dep.OutputSink, plan)
 }
 
 // releasePlanRegistryUser is the user the publishing job logs in as, decided

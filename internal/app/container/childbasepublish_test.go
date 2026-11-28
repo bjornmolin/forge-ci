@@ -190,7 +190,7 @@ func TestChildBaseStagePublishesSiblingsOfOneParent(t *testing.T) {
 }
 
 func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
-	for _, defect := range []string{"missing parent", "mutable parent", "malformed parent id", "self id", "missing lineage", "wrong lineage", "extra lineage field", "missing registry input", "wrong registry input", "extra registry input", "conflicting argument", "duplicate argument", "different platform argument", "missing build", "unsafe name", "mixed images", "cache", "missing layout", "last scan fails", "valid postgate replacement"} {
+	for _, defect := range []string{"missing parent", "mutable parent", "malformed parent id", "self id", "missing lineage", "wrong lineage", "extra lineage field", "missing registry input", "wrong registry input", "extra registry input", "conflicting argument", "duplicate argument", "different platform argument", "missing build", "unsafe name", "mixed images", "missing layout", "last scan fails", "valid postgate replacement"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture, parent := childBaseFixture(t)
 
@@ -231,8 +231,6 @@ func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
 				}
 			case "mixed images":
 				fixture.in.Plan.Images = append(fixture.in.Plan.Images, pipeline.ReleaseImage{Name: "other", ImageKind: "release"})
-			case "cache":
-				fixture.in.Plan.Images[0].CacheTagPrefix = "cache-root"
 			case "missing layout":
 				require.NoError(t, os.Rename("layouts/root-arch-arm64", "unselected"))
 			case "last scan fails":

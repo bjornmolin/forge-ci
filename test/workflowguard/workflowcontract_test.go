@@ -626,10 +626,6 @@ func TestPromoteWorkflowResolvesDryRunAsBoolean(t *testing.T) {
 	if got := strings.Count(text, `[[ "$DRY_RUN" == true ]] && exit 0`); got != 1 {
 		t.Fatalf("cleanup dry-run guards = %d, want 1", got)
 	}
-
-	if strings.Contains(text, "container ledger rollback") {
-		t.Fatal("promote-stage must retry forward rather than delete tags without a promotion journal")
-	}
 }
 
 // githubReleaseCallers returns every GitHub release caller under examples/.

@@ -335,16 +335,6 @@ func TestRootBasePublicationRefusesIncompleteOrUnsupportedInputs(t *testing.T) {
 			f.in.Plan.Builds[0].BuildArgs = "PARENT=" + parent
 			f.in.Plan.Builds[0].RegistryInputs = map[string]string{"PARENT": parent}
 		},
-		"architecture cache": func(_ *testing.T, f *rootBaseFixture) {
-			image := &f.in.Plan.Images[0]
-			image.CacheTagPrefix, image.Revision = "cache-root", strings.Repeat("c", 64)
-
-			for idx := range f.in.Plan.Builds {
-				build := &f.in.Plan.Builds[idx]
-				build.Revision, build.RequiredLabels = image.Revision, image.RequiredLabels
-				build.CacheTag, build.BuilderMaterialID = "cache-root-"+build.Arch, strings.Repeat("d", 64)
-			}
-		},
 		"missing layout": func(t *testing.T, _ *rootBaseFixture) {
 			t.Helper()
 			require.NoError(t, os.Rename("layouts/root-arch-arm64", "saved"))
@@ -499,7 +489,7 @@ func rootBaseSigningInput(t *testing.T, f *rootBaseFixture, admitted []imageledg
 
 	sign := signInput(t, admitted[0])
 	sign.EvidenceRoot, sign.Entries, sign.ExpectedImageRepository = "verified", admitted, domaincontainer.StripTagOrDigest(admitted[0].Ref)
-	sign.PredicatePath, sign.PredicateEnvelopePath = "", "statement.json"
+	sign.PredicateEnvelopePath = "statement.json"
 	sign.SBOMPathPattern = `^premade-sboms/base-sbom-[-A-Za-z0-9_.]+[.]cyclonedx[.]json$`
 
 	return sign

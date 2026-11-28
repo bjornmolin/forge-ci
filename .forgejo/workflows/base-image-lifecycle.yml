@@ -58,7 +58,7 @@ on:
         default: ''
       image-plan-json:
         description: >-
-          The frozen plan of exactly one flavor in the builds/images plan shape: image-kind base only, with no architecture cache, base-ref or moving tag. A root has no parent. Every native build of a child has exactly one registry input, the parent's digest-pinned ref, and its provenance-json names the same parent_base.
+          The frozen plan of exactly one flavor in the builds/images plan shape: image-kind base only, with no base-ref or moving tag. A root has no parent. Every native build of a child has exactly one registry input, the parent's digest-pinned ref, and its provenance-json names the same parent_base.
         type: string
         required: true
       parent-base-json:

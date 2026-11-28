@@ -23,7 +23,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-// The inputs both signing paths in the parity test share.
+// The inputs the signing run and the reference statement share.
 const (
 	basePinnedCommit = "cccccccccccccccccccccccccccccccccccccccc"
 	baseRunCommit    = "dddddddddddddddddddddddddddddddddddddddd"
@@ -33,37 +33,24 @@ const (
 	baseSlug         = "Owner/App"
 )
 
-// `base-images sign` is one verb for a sequence a caller can also run by hand:
-// derive a subjects file from the ledger, run `release provenance` for the
-// pinned commit, then hand the statement to `container ledger sign` with the
-// base-image repository. This runs both against the same ledger and compares
-// everything cosign is given: the arguments of every sign and attest call, and
-// the content of every predicate.
-func TestBaseImagesSign_HandsCosignWhatReleaseProvenanceThenLedgerSignHandIt(t *testing.T) {
+// `base-images sign` builds the run-level statement itself, as `release
+// provenance` would for the pinned commit, then signs each image and attests
+// its SBOM and a per-image predicate enriched from that statement. This runs
+// `release provenance` as the reference and checks what cosign was given
+// against it.
+func TestBaseImagesSign_AttestsWhatReleaseProvenanceRecordsForThePinnedCommit(t *testing.T) {
 	fixture := newBaseSignFixture(t)
 
-	wantCalls, wantPredicates := fixture.given(t, func() {
-		// `container ledger sign` resolves digests with the job's own
-		// registry login, which the caller prepared with `container login`.
-		t.Setenv("DOCKER_CONFIG", fixture.env.MkdirAll("signer-docker"))
-		require.NoError(t, os.WriteFile(fixture.env.Path("signer-docker", "config.json"), []byte(`{"auths":{}}`), 0o600))
+	t.Run("release provenance", func(t *testing.T) {
+		for _, prefix := range []string{"FORGEJO_", "GITHUB_"} {
+			t.Setenv(prefix+"SERVER_URL", fixture.serverURL)
+			t.Setenv(prefix+"REPOSITORY", baseSlug)
+			t.Setenv(prefix+"SHA", basePinnedCommit)
+		}
 
-		t.Run("release provenance", func(t *testing.T) {
-			for _, prefix := range []string{"FORGEJO_", "GITHUB_"} {
-				t.Setenv(prefix+"SERVER_URL", fixture.serverURL)
-				t.Setenv(prefix+"REPOSITORY", baseSlug)
-				t.Setenv(prefix+"SHA", basePinnedCommit)
-			}
-
-			fixture.run(t, "release", "provenance", "--checksums-file", "base-subjects.sha256", "--go-sum", "",
-				"--profile", "generic", "--workflow", baseWorkflow, "--started-on", baseStartedOn,
-				"--output", "base-provenance.intoto.json")
-		})
-
-		fixture.run(t, "container", "ledger", "sign", "--ledger", "base-images.ledger.json",
-			"--provenance-envelope", "base-provenance.intoto.json", "--method", "kms", "--key", "env://COSIGN_KEY",
-			"--expected-image-repository", fixture.host+"/"+strings.ToLower(baseSlug)+"-base",
-			"--sbom-path-pattern", baseSBOMPattern)
+		fixture.run(t, "release", "provenance", "--checksums-file", "base-subjects.sha256", "--go-sum", "",
+			"--profile", "generic", "--workflow", baseWorkflow, "--started-on", baseStartedOn,
+			"--output", "base-provenance.intoto.json")
 	})
 
 	gotCalls, gotPredicates := fixture.given(t, func() {
@@ -74,15 +61,12 @@ func TestBaseImagesSign_HandsCosignWhatReleaseProvenanceThenLedgerSignHandIt(t *
 			"--registry-username", "fixture")
 	})
 
-	require.Len(t, wantCalls, 6, "two images, each signed and attested twice")
-	require.Equal(t, wantCalls, gotCalls)
-	require.Len(t, wantPredicates, 4)
-	require.Equal(t, wantPredicates, gotPredicates)
+	require.Len(t, gotCalls, 6, "two images, each signed and attested twice")
+	require.Len(t, gotPredicates, 4)
 
-	// Equal is not enough if both are wrong. The statement the two-call path
-	// wrote names the flags' source and the pinned commit, not the commit the
-	// signing run is on, and its predicate is what each per-image predicate
-	// handed to cosign was enriched from.
+	// The reference statement names the flags' source and the pinned commit,
+	// not the commit the signing run is on, and its predicate is what each
+	// per-image predicate handed to cosign was enriched from.
 	type predicate struct {
 		BuildDefinition struct {
 			ExternalParameters   map[string]any `json:"externalParameters"`

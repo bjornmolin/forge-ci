@@ -78,6 +78,34 @@ func TestReleaseImagesPlanOutput_RoundTripsThroughTheJobVerbs(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrInvalidConfig)
 }
 
+// One plan run writes the file the job verbs read and the outputs the matrix
+// jobs read, with the repository an empty --image-repository resolves to for
+// the one publish job, which has no build row to read it from.
+func TestReleaseImagesPlan_WritesTheFileAndOutputsInOneRun(t *testing.T) {
+	writeReleaseJobsArtifacts(t)
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("FORGEJO_OUTPUT", "outputs")
+
+	require.NoError(t, releaseImagesPlanCmd().Run(t.Context(), []string{
+		"plan", "--file", ".forge-ci/artifacts.yml", "--server-url", "https://forge.example", "--repository", "group/app",
+		"--registry-username", "bot", "--release-tag", "v1.2.3", "--output", "plan.json",
+	}))
+
+	body, err := os.ReadFile("plan.json")
+	require.NoError(t, err)
+	_, err = pipeline.ReadImageBuildPlan(string(body), "forge.example/group/app", "v1.2.3")
+	require.NoError(t, err)
+
+	outputs, err := os.ReadFile("outputs")
+	require.NoError(t, err)
+
+	lines := strings.Split(string(outputs), "\n")
+	require.Contains(t, lines, "image-repository=forge.example/group/app")
+	require.Contains(t, lines, "registry-user=bot")
+	require.Contains(t, lines, `image-names=["app"]`)
+	require.Contains(t, string(outputs), "\nbuild-matrix=")
+}
+
 // A container whose architecture has no image build runner stops at the plan,
 // before any runner builds.
 func TestReleaseImagesPlanOutput_RefusesAnArchitectureWithoutABuildRunner(t *testing.T) {
@@ -120,14 +148,11 @@ func TestReleaseImagesResolvedNativePlansPreserveIdentityAndBasePolicy(t *testin
 			image.CandidateTag = "staging-" + image.FinalTagName
 			image.Revision = image.BaseInputID
 			image.RequiredLabels = "org.example.base-input-id=" + image.BaseInputID
-			image.CacheTagPrefix = "cache-" + image.FinalTagName
 
 			for i := range plan.Builds {
 				build := &plan.Builds[i]
 				build.FinalTagName, build.CandidateTag, build.Revision = image.FinalTagName, image.CandidateTag, image.Revision
-				build.RequiredLabels = image.RequiredLabels
 				build.Labels = image.RequiredLabels
-				build.CacheTag = image.CacheTagPrefix + "-" + build.Arch
 			}
 		}
 
@@ -135,16 +160,31 @@ func TestReleaseImagesResolvedNativePlansPreserveIdentityAndBasePolicy(t *testin
 			plan.Builds[i].BuilderMaterialID = identity.MaterialID()
 		}
 
+		body, err = json.Marshal(plan)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile("resolved.json", body, 0o600))
+
 		if base {
-			require.ErrorIs(t, writeReleaseImagesPlanFile("refused-base.json", plan), errs.ErrInvalidConfig)
-			require.NoFileExists(t, "refused-base.json")
 			// Domain transport still admits base plans for the supported base
-			// lifecycle. A planted plan cannot bypass native job admission.
-			body, err = json.Marshal(plan)
-			require.NoError(t, err)
-			require.NoError(t, os.WriteFile("resolved.json", body, 0o600))
-		} else {
-			require.NoError(t, writeReleaseImagesPlanFile("resolved.json", plan))
+			// lifecycle; the planner refuses one as a resolved policy before
+			// any output or plan file, and the job verbs below refuse a
+			// planted one.
+			t.Run("planner", func(t *testing.T) {
+				// A Forgejo runner, whose outputs go to the FORGEJO_OUTPUT file.
+				t.Setenv("GITHUB_ACTIONS", "true")
+				t.Setenv("FORGEJO_OUTPUT", "outputs")
+
+				for _, extra := range [][]string{nil, {"--output", "refused-base.json"}} {
+					err := releaseImagesPlanCmd().Run(t.Context(), append([]string{
+						"plan", "--image-plan-json", string(body), "--image-repository", "registry.example/group/app",
+						"--repository", "group/app", "--registry-username", "bot", "--release-tag", "v1.2.3",
+					}, extra...))
+					require.ErrorIs(t, err, errs.ErrInvalidConfig)
+					require.ErrorContains(t, err, "base-images lifecycle")
+					require.NoFileExists(t, "outputs")
+					require.NoFileExists(t, "refused-base.json")
+				}
+			})
 		}
 
 		body, err = os.ReadFile("resolved.json")
@@ -157,8 +197,6 @@ func TestReleaseImagesResolvedNativePlansPreserveIdentityAndBasePolicy(t *testin
 
 		if base {
 			require.Equal(t, admitted.Images[0].Revision, input.SourceSHA)
-			require.Equal(t, admitted.Builds[0].CacheTag, input.CacheTag)
-			require.Equal(t, []string{admitted.Images[0].RequiredLabels}, input.CacheLabels)
 			require.Contains(t, input.Labels, admitted.Images[0].RequiredLabels)
 		}
 
@@ -176,7 +214,7 @@ func TestReleaseImagesResolvedNativePlansPreserveIdentityAndBasePolicy(t *testin
 		})
 		if base {
 			require.ErrorIs(t, err, errs.ErrInvalidConfig)
-			require.ErrorContains(t, err, "canonical premade-sboms handoff")
+			require.ErrorContains(t, err, "base-images lifecycle")
 		} else {
 			require.ErrorIs(t, err, errs.ErrValidation)
 			require.ErrorContains(t, err, "native builder material ID differs")
@@ -293,4 +331,18 @@ func TestStagePreparedReleaseImageBuild_DiscardsTheParentsOfAFailedBuild(t *test
 	err := stagePreparedReleaseImageBuild(t.Context(), &cli.Command{}, builder, pipeline.ReleaseImageBuild{Name: "app", Arch: "amd64"}, t.TempDir())
 	require.Error(t, err)
 	require.True(t, builder.discarded, "the failed build's parents outlive it")
+}
+
+func TestScopedParentPullRequiresExactlyOneParent(t *testing.T) {
+	t.Parallel()
+
+	repository := "registry.example/group/parent"
+	ref := repository + "@sha256:" + strings.Repeat("c", 64)
+
+	for name, inputs := range map[string]map[string]string{"none": nil, "two": {"A": ref, "B": ref}} {
+		err := validateParentPullScope(pipeline.ReleaseImageBuild{RegistryInputs: inputs}, repository, "reader", "token", "")
+		require.ErrorIs(t, err, errs.ErrInvalidConfig, name)
+	}
+
+	require.NoError(t, validateParentPullScope(pipeline.ReleaseImageBuild{RegistryInputs: map[string]string{"A": ref}}, repository, "reader", "token", ""))
 }

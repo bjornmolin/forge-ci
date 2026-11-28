@@ -403,6 +403,10 @@ fi`, captured, captured+".sbom", captured))
 
 		buildArgs = append(buildArgs, "--inputs-dir", "inputs")
 		refuseReplacedPreparedParent(t, bins, buildArgs)
+	} else {
+		// A build without registry inputs builds unprepared, so a job may
+		// pass --inputs-dir for every plan; nothing is read from it.
+		buildArgs = append(buildArgs, "--inputs-dir", "absent-inputs")
 	}
 
 	unplanned := slices.Replace(slices.Clone(buildArgs), slices.Index(buildArgs, "root"), slices.Index(buildArgs, "root")+1, "absent")

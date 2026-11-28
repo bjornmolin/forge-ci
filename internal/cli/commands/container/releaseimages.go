@@ -70,7 +70,6 @@ available for custom workflows; reusable workflows should use this group.`,
 			releaseImagesPublishCmd(),
 			releaseImagesImportCmd(),
 			releaseImagesSignCmd(),
-			releaseImagesVerifyCmd(),
 			releaseImagesPromoteCmd(),
 			releaseImagesRollbackCmd(),
 			releaseImagesCleanupCmd(),
@@ -305,7 +304,7 @@ func releaseImagesRollback(ctx context.Context, cmd *cli.Command, common release
 		if dryrun.Enabled(cmd) {
 			reg := newDryRunRegistry(ociregistry.WithAuthFile(authFile), os.Stderr)
 
-			return runPromotionJournalRollback(ctx, reg, records, common.ReleaseTag, "release images")
+			return runPromotionJournalRollback(ctx, reg, records, common.ReleaseTag)
 		}
 
 		deleter, err := releaseImagesTagDeleter(cmd, common, authFile)
@@ -318,8 +317,20 @@ func releaseImagesRollback(ctx context.Context, cmd *cli.Command, common release
 			out:                       os.Stderr,
 		}
 
-		return runPromotionJournalRollback(ctx, reg, records, common.ReleaseTag, "release images")
+		return runPromotionJournalRollback(ctx, reg, records, common.ReleaseTag)
 	})
+}
+
+// runPromotionJournalRollback undoes the journaled promotion and reports
+// how many journal entries it rolled back.
+func runPromotionJournalRollback(ctx context.Context, reg imageledger.PromotionRollbackRegistry, records []imageledger.PromotionRecord, tag string) error {
+	if err := imageledger.RollbackReleasePromotion(ctx, reg, records, tag); err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(os.Stderr, "release images: rolled back %d promotion journal entr(y/ies)\n", len(records))
+
+	return nil
 }
 
 func releaseImagesCleanupCmd() *cli.Command {

@@ -120,7 +120,7 @@ func (index *imagePlanIndex) addImage(image ReleaseImage, repository, releaseTag
 		return fmt.Errorf("image candidate tag must be staging-<final-tag>: %w", errs.ErrInvalidConfig)
 	}
 
-	if err := errors.Join(validateImageCachePolicy(image), validateImageLedgerPolicy(image, repository, releaseTag)); err != nil {
+	if err := errors.Join(validateImageRevision(image), validateImageLedgerPolicy(image, repository, releaseTag)); err != nil {
 		return err
 	}
 
@@ -180,14 +180,9 @@ func validateImageLedgerPolicy(image ReleaseImage, repository, releaseTag string
 	return entry.ValidateBeforeCapture(releaseTag)
 }
 
-func validateImageCachePolicy(image ReleaseImage) error {
-	base := image.ImageKind == string(imageledger.ImageKindBase)
-	if image.Revision != "" && (!base || !git.ValidCommitSHA(image.Revision)) {
+func validateImageRevision(image ReleaseImage) error {
+	if image.Revision != "" && (image.ImageKind != string(imageledger.ImageKindBase) || !git.ValidCommitSHA(image.Revision)) {
 		return fmt.Errorf("only base images may declare a full content revision: %w", errs.ErrInvalidConfig)
-	}
-
-	if image.CacheTagPrefix != "" && (!base || image.Revision == "" || image.RequiredLabels == "") {
-		return fmt.Errorf("architecture cache requires a base content revision and required labels: %w", errs.ErrInvalidConfig)
 	}
 
 	return nil
@@ -221,9 +216,6 @@ func (index *imagePlanIndex) reserveTags(image ReleaseImage, repository string, 
 
 	for _, arch := range arches {
 		tags = append(tags, image.CandidateTag+"-"+arch)
-		if image.CacheTagPrefix != "" {
-			tags = append(tags, image.CacheTagPrefix+"-"+arch)
-		}
 	}
 
 	refs := make([]string, 0, len(tags))
@@ -251,8 +243,8 @@ func (index *imagePlanIndex) claimBuild(build ReleaseImageBuild, repository stri
 		return fmt.Errorf("image build paths must remain inside the consumer checkout: %w", errs.ErrInvalidConfig)
 	}
 
-	if err := validateImageBuilderMaterial(build.BuilderMaterialID, image.CacheTagPrefix != ""); err != nil {
-		return err
+	if build.BuilderMaterialID != "" && !domaincontainer.ValidSHA256Hex(build.BuilderMaterialID) {
+		return fmt.Errorf("expected builder material ID must be a SHA-256 value: %w", errs.ErrInvalidConfig)
 	}
 
 	if _, err := ReleaseImageLabels(imagePlanLines(build.Labels)); err != nil {
@@ -291,7 +283,7 @@ func ValidateRegistryInputs(build ReleaseImageBuild) error {
 	}
 
 	for key, ref := range build.RegistryInputs {
-		if key == "" || key == "cache" || strings.ContainsAny(key, "/\\.\n\r=") || arguments[key] != ref {
+		if key == "" || strings.ContainsAny(key, "/\\.\n\r=") || arguments[key] != ref {
 			return fmt.Errorf("registry input must match a named image build argument: %w", errs.ErrInvalidConfig)
 		}
 
@@ -321,28 +313,10 @@ func validRegistryInputArgument(key string) bool {
 	return true
 }
 
-func validateImageBuilderMaterial(id string, cache bool) error {
-	if id != "" && !domaincontainer.ValidSHA256Hex(id) {
-		return fmt.Errorf("expected builder material ID must be a SHA-256 value: %w", errs.ErrInvalidConfig)
-	}
-
-	if cache && id == "" {
-		return fmt.Errorf("architecture cache requires a native builder material ID: %w", errs.ErrInvalidConfig)
-	}
-
-	return nil
-}
-
 func matchesPlannedImageBuild(build ReleaseImageBuild, image ReleaseImage, repository string) bool {
-	cacheTag := ""
-	if image.CacheTagPrefix != "" {
-		cacheTag = image.CacheTagPrefix + "-" + build.Arch
-	}
-
 	return build.Platform == "linux/"+build.Arch && build.ImageRepository == repository &&
 		build.CandidateTag == image.CandidateTag && build.FinalTagName == image.FinalTagName &&
-		build.Revision == image.Revision && build.CacheTag == cacheTag &&
-		(cacheTag == "" || build.RequiredLabels == image.RequiredLabels)
+		build.Revision == image.Revision
 }
 
 func imagePlanLines(value string) []string {

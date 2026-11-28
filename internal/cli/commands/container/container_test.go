@@ -102,7 +102,7 @@ func TestCommands_RefuseWhatIsMissingWithItsExitClass(t *testing.T) {
 		{name: "validate_containerfile", args: []string{"container", "validate", "containerfile"}, want: `Required flag "path" not set`, exit: errs.ExitCodeUsage},
 		{name: "validate_artifacts_missing_artifact_dir", args: []string{"container", "validate", "artifacts", "--project-type", "maven"}, want: `Required flag "artifact-dir" not set`, exit: errs.ExitCodeUsage},
 		{name: "suffix_extracted_binaries_missing_arch", args: []string{"container", "suffix-extracted-binaries", "--binaries-dir", "./extracted"}, want: `Required flag "arch" not set`, exit: errs.ExitCodeUsage},
-		{name: "ledger_rollback_requires_journal", args: []string{"container", "ledger", "rollback"}, want: `--journal is required because rollback without pre-promotion state cannot prove tag ownership`, exit: errs.ExitCodeUsage},
+		{name: "release_images_rollback_requires_journal", args: []string{"container", "release-images", "rollback", "--registry", "registry.example.com", "--expected-image-repository", "registry.example.com/owner/repo"}, want: "--journal or --state-dir is required", exit: errs.ExitCodeUsage},
 		{name: "login_without_a_password", args: []string{"container", "login", "--registry", "registry.example.com", "--registry-username", "ci"}, want: "the registry password is required", exit: errs.ExitCodeNoPerm},
 	}
 	for _, testCase := range tests {
@@ -127,9 +127,9 @@ func TestCommands_RefuseWhatIsMissingWithItsExitClass(t *testing.T) {
 
 // Rollback deletes the tags its journal names, so a journal naming another
 // repository than the one the caller expects is refused before any registry
-// is asked. The refs point at a closed loopback port: were the journal let
-// through, the lookup would fail there as a dependency error instead.
-func TestLedgerRollbackCmd_RefusesAJournalOutsideTheExpectedRepository(t *testing.T) {
+// is asked or logged in to. The refs point at a closed loopback port: were
+// the journal let through, the login would fail there instead.
+func TestReleaseImagesRollbackCmd_RefusesAJournalOutsideTheExpectedRepository(t *testing.T) {
 	ghaenv.Setup(t)
 
 	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -139,8 +139,8 @@ func TestLedgerRollbackCmd_RefusesAJournalOutsideTheExpectedRepository(t *testin
 			`"final_tag":"127.0.0.1:1/other/repo:v1.2.3","candidate_tag":"127.0.0.1:1/other/repo:staging-v1.2.3"}`+"\n"))
 
 	err := containercmd.New().Run(t.Context(), []string{
-		"container", "ledger", "rollback", "--dry-run", "--tag", "v1.2.3",
-		"--journal", journal, "--expected-image-repository", "127.0.0.1:1/owner/repo",
+		"container", "release-images", "rollback", "--dry-run", "--tag", "v1.2.3",
+		"--journal", journal, "--registry", "127.0.0.1:1", "--expected-image-repository", "127.0.0.1:1/owner/repo",
 	})
 	if !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "must be under 127.0.0.1:1/owner/repo") {
 		t.Fatalf("err = %v, want the repository refusal", err)
