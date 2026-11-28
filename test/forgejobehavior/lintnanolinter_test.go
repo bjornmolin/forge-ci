@@ -78,16 +78,14 @@ func TestLintNanolinter(t *testing.T) {
 		box.write("tools/nanolinter", fakeNanolinter, 0o700)
 		box.write(".engine/bin/lib-forge-ci.sh", string(reporoot.ReadFile(t, ".engine/bin/lib-forge-ci.sh")), 0o600)
 
-		for _, arch := range []string{"amd64", "arm64"} {
-			file := ".engine/bin/forge-ci-linux-" + arch + ".sha256"
-			box.write(file, string(reporoot.ReadFile(t, file)), 0o600)
-		}
+		engine := forgeCIEngine(t)
+		writeEnginePins(t, box, engine)
 
 		log := filepath.Join(box.root, "nanolinter-argv")
 
 		got := box.run(script, append([]string{
 			"PATH=" + filepath.Join(box.root, "tools") + ":" + os.Getenv("PATH"), "FAKE_NANOLINTER_LOG=" + log,
-			"FORGE_CI_BIN=" + forgeCIEngine(t), "LINT_ADMIN_LINT=true", "LINT_ADMIN_VULNERABILITIES=true",
+			"FORGE_CI_BIN=" + engine, "LINT_ADMIN_LINT=true", "LINT_ADMIN_VULNERABILITIES=true",
 		}, env...)...)
 		if box.argv() != nil {
 			t.Fatalf("the lint step ran the layer's binary: %q", box.argv())

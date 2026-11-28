@@ -315,11 +315,7 @@ func engineSandbox(t *testing.T, action string, tools map[string]string) (*sandb
 	box := newSandbox(t, action)
 	box.write(".engine/bin/lib-forge-ci.sh", string(reporoot.ReadFile(t, ".engine/bin/lib-forge-ci.sh")), 0o600)
 
-	for _, arch := range []string{"amd64", "arm64"} {
-		file := ".engine/bin/forge-ci-linux-" + arch + ".sha256"
-		box.write(file, string(reporoot.ReadFile(t, file)), 0o600)
-	}
-
+	writeEnginePins(t, box, engine)
 	box.write("tools/forge-ci", "#!/usr/bin/env bash\nexec '"+engine+"' \"$@\"\n", 0o700)
 
 	for name, body := range tools {
@@ -329,6 +325,18 @@ func engineSandbox(t *testing.T, action string, tools map[string]string) (*sandb
 	return box, []string{
 		"FORGE_CI_BIN=" + engine, "PATH=" + filepath.Join(box.root, "tools") + ":" + os.Getenv("PATH"),
 		"FAKE_TOOL_LOG=" + filepath.Join(box.root, "tool-log"), "FORGEJO_ACTIONS=true",
+	}
+}
+
+// writeEnginePins records engine in the sandbox as the layer's binary, so a
+// strict step accepts the build under test. Whether the tracked records match
+// the tree is TestRecordedEngineChecksumIsABuildOfThisTree's question.
+func writeEnginePins(t *testing.T, box *sandbox, engine string) {
+	t.Helper()
+
+	record := fileSHA256(t, engine) + "  bin/forge-ci\n"
+	for _, arch := range engineArchitectures() {
+		box.write(trackedChecksum(arch), record, 0o600)
 	}
 }
 

@@ -41,15 +41,13 @@ func TestPRCheckResults(t *testing.T) {
 		box := newSandbox(t, "pr-check-results")
 		box.write(".engine/bin/lib-forge-ci.sh", string(reporoot.ReadFile(t, ".engine/bin/lib-forge-ci.sh")), 0o600)
 
-		for _, arch := range []string{"amd64", "arm64"} {
-			file := ".engine/bin/forge-ci-linux-" + arch + ".sha256"
-			box.write(file, string(reporoot.ReadFile(t, file)), 0o600)
-		}
+		engine := forgeCIEngine(t)
+		writeEnginePins(t, box, engine)
 
 		summary := filepath.Join(box.root, "summary.md")
 
 		got := box.run(script, append([]string{
-			"PATH=" + os.Getenv("PATH"), "FORGE_CI_BIN=" + forgeCIEngine(t),
+			"PATH=" + os.Getenv("PATH"), "FORGE_CI_BIN=" + engine,
 			"GITHUB_ACTIONS=true", "FORGEJO_ACTIONS=true", "FORGEJO_EVENT_NAME=pull_request",
 			"FORGEJO_STEP_SUMMARY=" + summary, "FORGEJO_REPOSITORY=example/app",
 			// A closed loopback port: nothing here reaches a forge.
