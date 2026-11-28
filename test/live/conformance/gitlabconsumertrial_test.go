@@ -30,7 +30,7 @@ import (
 // that same canary to the protected signer environment then permits the actual
 // checks, on the same MR commit. No signing credential is used by this trial.
 func TestGitLabLayer_ConsumerTrial(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t)
+	livetest.RegisterLiveScenario(t)
 
 	forEachConsumerCheckout(t, provider.ForgeGitLab, "just test-live-consumer gitlab <checkout> pull-request job-archive=<prepared-job-image.tar>", func(t *testing.T, root string) {
 		t.Helper()

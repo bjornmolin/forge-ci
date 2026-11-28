@@ -55,7 +55,7 @@ const (
 // consumer asked, offers at least one Cosign bundle and each verifies against
 // the trial's public key. Job names and asset counts are the consumer's.
 func TestForgejoLayer_ConsumerTrial(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t, livetest.BuildsBases, livetest.WarmReuseAcceptance)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases, livetest.WarmReuseAcceptance)
 
 	forEachConsumerCheckout(t, provider.ForgeForgejo, "just test-live-consumer forgejo <checkout> <pull-request|release>", func(t *testing.T, root string) {
 		t.Helper()

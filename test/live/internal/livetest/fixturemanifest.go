@@ -42,7 +42,7 @@ const (
 // The scenario independently compares these identities with provider responses.
 func PublishedCheckoutFixture(tb TB, target Target) CheckoutFixture {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	manifest, err := fixturemanifest.Load(target.fixtureManifestFile)
 	if err != nil {

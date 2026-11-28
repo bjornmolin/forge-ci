@@ -243,7 +243,7 @@ func writeNotes(t *testing.T, body string) string {
 // The shared release read-back must reject the missing planned asset before
 // upload and accept it after upload, without a provider-specific inventory.
 func TestRelease_UploadAssetToExistingRelease_ServesTheSameBytes(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t)
+	livetest.RegisterLiveScenario(t)
 
 	const tag = "v0.0.2-rc-live"
 

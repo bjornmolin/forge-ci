@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"codefloe.com/itiquette/forge-lab-contract/labcontract"
@@ -86,8 +87,23 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 	return LivePreflightSummary{
 		Selected:    selected,
 		Generation:  lab.Generation.ID,
-		Explanation: "execution_provider=" + name + "\n" + labcontract.Explain(usedEndpoints(lab, scope), now),
+		Explanation: "execution_provider=" + name + "\n" + ignoredEndpoints(lab) + labcontract.Explain(usedEndpoints(lab, scope), now),
 	}, nil
+}
+
+// ignoredEndpoints says, one line each, which endpoints the contract carries
+// of a kind this tier never drives, such as gitea, so a contract minted for
+// them is not taken for one this run uses.
+func ignoredEndpoints(lab *labcontract.Contract) string {
+	var lines strings.Builder
+
+	for _, endpoint := range lab.Endpoints {
+		if !slices.Contains(liveForges, provider.ForgeAPI(endpoint.Kind)) {
+			fmt.Fprintf(&lines, "ignored_endpoint=%s (%s): this tier drives gitlab and forgejo only\n", endpoint.Name, endpoint.Kind)
+		}
+	}
+
+	return lines.String()
 }
 
 // usedEndpoints is the contract with only the endpoints this run drives: a

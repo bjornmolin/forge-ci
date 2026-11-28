@@ -21,22 +21,19 @@ const (
 	verdictAdmitted = "admitted"
 )
 
-// errPreflightEffect refuses a lab client in a preflight run: an admission
-// reads the contract, the host and anonymous registries, never the lab with
-// its credential.
-var errPreflightEffect = errors.New("a preflight run reached a lab effect; end the scenario's admission with Admitted before its first effect")
+var (
+	// errNoPreflightBoundary is why a preflight run stops a scenario at its
+	// first lab effect (requireAccepted) when it never reached Admitted.
+	errNoPreflightBoundary = errors.New("no preflight boundary; call livetest.Admitted to check this scenario in preflight")
+	// errPreflightEffect refuses a lab client in a preflight run, behind
+	// requireAccepted: an admission reads the contract, the host and
+	// anonymous registries, never the lab with its credential.
+	errPreflightEffect = errors.New("a preflight run reached a lab effect; end the scenario's admission with Admitted before its first effect")
+)
 
 // PreflightRun reports whether this live run is a preflight.
 func PreflightRun() bool {
 	return os.Getenv(livePreflightEnv) == "1"
-}
-
-// RegisterAdmittedScenario is RegisterLiveScenario for a scenario that ends
-// its admission with Admitted. Only such a scenario runs in a preflight run;
-// it runs there until Admitted.
-func RegisterAdmittedScenario(t interface{ Name() string }, options ...ScenarioOption) {
-	fmt.Printf("%s%s\n", liveScenarioPrefix, t.Name())
-	refuseColdBaseUnlessBuilt(t, options)
 }
 
 // Admitted ends a scenario's admission: every check it makes before any
@@ -54,22 +51,4 @@ func Admitted(tb TB) {
 	}
 
 	tb.Skipf("preflight: admitted; the run would go on to its first effect here")
-}
-
-// skipUnadmittedInPreflight stops, in a preflight run, a scenario that
-// declares no admission boundary: nothing says where its effects begin, so
-// it does not run at all.
-func skipUnadmittedInPreflight(t any) {
-	if !PreflightRun() {
-		return
-	}
-
-	skipper, ok := t.(interface {
-		Skipf(format string, args ...any)
-	})
-	if !ok {
-		panic("livetest: a preflight run cannot stop this scenario")
-	}
-
-	skipper.Skipf("preflight: this scenario declares no admission boundary (RegisterAdmittedScenario and Admitted), so a preflight cannot run it without effects")
 }

@@ -50,10 +50,13 @@ const (
 // subtests. Registration alone is not execution: a passing leaf is still required.
 // Keep this explicit in scenarios; guard helpers are also used by offline tests.
 // A scenario that may build base images says so with BuildsBases.
+// In a preflight run the scenario runs its admission until Admitted, which
+// stops it there. One without that boundary is skipped at its first lab
+// effect, before it (requireAccepted), and makes the preflight unadmitted; a
+// failed admission check still fails.
 func RegisterLiveScenario(t interface{ Name() string }, options ...ScenarioOption) {
 	fmt.Printf("%s%s\n", liveScenarioPrefix, t.Name())
 	refuseColdBaseUnlessBuilt(t, options)
-	skipUnadmittedInPreflight(t)
 }
 
 // LiveRunResult distinguishes real scenario execution from Go's package-level

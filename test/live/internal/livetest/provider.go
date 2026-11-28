@@ -89,7 +89,24 @@ func (t Target) Reading(owner string) Target {
 	return t
 }
 
+// requireAccepted is the lab-effect boundary every helper that reaches the
+// lab passes: it refuses a target the destructive guard never accepted and,
+// in a preflight run, stops the scenario here, before the effect. A scenario
+// that calls Admitted stops there first, so only one without a boundary gets
+// this far; its preflight is then unadmitted.
 func requireAccepted(tb TB, target Target) {
+	tb.Helper()
+	requireAcceptedTarget(tb, target)
+
+	if PreflightRun() {
+		tb.Skipf("preflight: %v", errNoPreflightBoundary)
+	}
+}
+
+// requireAcceptedTarget is requireAccepted without the effect boundary, for
+// helpers that read only the contract or the local checkout, which an
+// admission may do.
+func requireAcceptedTarget(tb TB, target Target) {
 	tb.Helper()
 
 	if !target.accepted {

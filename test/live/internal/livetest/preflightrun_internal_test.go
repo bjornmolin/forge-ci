@@ -61,15 +61,17 @@ func (*namedTB) Name() string { return "TestTrial" }
 // skipped is the one skip the TB recorded, or "" when it recorded none.
 func (n *namedTB) skipped() string { return strings.Join(n.skips, "; ") }
 
-// Outside a preflight run Admitted and registration change nothing; in one,
-// an unbounded scenario is stopped at registration, an admitted one at
-// Admitted, and the lab client is refused.
+// Outside a preflight run Admitted, registration and the effect boundary
+// change nothing; in one, a scenario runs past registration and stops at
+// Admitted, one without a boundary is skipped at its first lab effect, a
+// contract read is not an effect, and the lab client is refused.
 func TestPreflightRunStopsBeforeEffects(t *testing.T) {
 	t.Run("an ordinary run", func(t *testing.T) {
 		t.Setenv(livePreflightEnv, "")
 
 		tb := &namedTB{}
 		RegisterLiveScenario(tb)
+		requireAccepted(tb, Target{accepted: true})
 		Admitted(tb)
 
 		if tb.skipped() != "" {
@@ -80,15 +82,8 @@ func TestPreflightRunStopsBeforeEffects(t *testing.T) {
 	t.Run("a preflight run", func(t *testing.T) {
 		t.Setenv(livePreflightEnv, "1")
 
-		unbounded := &namedTB{}
-		RegisterLiveScenario(unbounded)
-
-		if !strings.Contains(unbounded.skipped(), "declares no admission boundary") {
-			t.Fatalf("an unbounded scenario ran: %q", unbounded.skipped())
-		}
-
 		bounded := &namedTB{}
-		RegisterAdmittedScenario(bounded)
+		RegisterLiveScenario(bounded)
 
 		if bounded.skipped() != "" {
 			t.Fatalf("an admitted scenario was stopped at registration: %s", bounded.skipped())
@@ -98,6 +93,20 @@ func TestPreflightRunStopsBeforeEffects(t *testing.T) {
 
 		if !strings.Contains(bounded.skipped(), "preflight: admitted") {
 			t.Fatalf("Admitted did not stop the scenario: %q", bounded.skipped())
+		}
+
+		unbounded := &namedTB{}
+		RegisterLiveScenario(unbounded)
+		requireAcceptedTarget(unbounded, Target{accepted: true})
+
+		if unbounded.skipped() != "" {
+			t.Fatalf("a contract read stopped the scenario: %s", unbounded.skipped())
+		}
+
+		requireAccepted(unbounded, Target{accepted: true})
+
+		if !strings.Contains(unbounded.skipped(), "no preflight boundary; call livetest.Admitted") {
+			t.Fatalf("a scenario without a boundary was not stopped at its first effect: %q", unbounded.skipped())
 		}
 
 		if _, err := scratchClient(Target{}); !errors.Is(err, errPreflightEffect) {

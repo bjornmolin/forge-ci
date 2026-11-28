@@ -270,13 +270,6 @@ func TestRegistrationRefusesAColdBaseUnlessTheScenarioBuildsBases(t *testing.T) 
 		t.Fatalf("a scenario that builds no bases admitted %s: %q", ColdBaseEnv, plain.fatal)
 	}
 
-	admitted := &namedTB{}
-	RegisterAdmittedScenario(admitted)
-
-	if admitted.fatal == "" {
-		t.Fatal("an admitted scenario that builds no bases admitted the setting")
-	}
-
 	building := &namedTB{}
 	RegisterLiveScenario(building, BuildsBases)
 

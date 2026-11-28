@@ -25,7 +25,7 @@ import (
 // image build. Source and workflow files are pushed unchanged to a new scratch
 // repository; existing job-image bytes are reused and no release keys are set.
 func TestForgeCI_SelfBuild(t *testing.T) {
-	RegisterAdmittedScenario(t)
+	RegisterLiveScenario(t)
 
 	root := os.Getenv("FORGE_CI_LIVE_CONSUMER")
 	if root == "" {

@@ -21,7 +21,7 @@ import (
 // TestForgejoLayer_CargoCache exercises the runner's cache service across fresh
 // job containers, including a workspace-only version bump and unavailable cache.
 func TestForgejoLayer_CargoCache(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t)
+	livetest.RegisterLiveScenario(t)
 	admission := requireLayerRunner(t)
 	livetest.Admitted(t)
 	// Runner cache entries outlive deletion of a repository with the same name.

@@ -147,7 +147,10 @@ func requireExplained(t *testing.T, summary LivePreflightSummary) {
 		t.Fatalf("summary = %+v", summary)
 	}
 
-	for _, want := range []string{"generation run-neutral-fixture\n", "\nforgejo (forgejo)\n", "\ngitlab (gitlab)\n"} {
+	for _, want := range []string{
+		"generation run-neutral-fixture\n", "\nforgejo (forgejo)\n", "\ngitlab (gitlab)\n",
+		"\nignored_endpoint=gitea (gitea): this tier drives gitlab and forgejo only\n",
+	} {
 		if !strings.Contains(summary.Explanation, want) {
 			t.Fatalf("explanation lacks %q:\n%s", want, summary.Explanation)
 		}
@@ -298,7 +301,7 @@ func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 		}
 
 		if summary.Selected != 1 || strings.Contains(summary.Explanation, "STALE") ||
-			strings.Contains(summary.Explanation, "forgejo (forgejo)") || strings.Contains(summary.Explanation, "gitea") {
+			strings.Contains(summary.Explanation, "forgejo (forgejo)") || strings.Contains(summary.Explanation, "\ngitea (gitea)") {
 			t.Fatalf("the explanation names an endpoint the run does not use:\n%s", summary.Explanation)
 		}
 	})

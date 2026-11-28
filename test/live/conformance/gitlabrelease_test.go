@@ -47,7 +47,7 @@ func TestGitLabRelease_MinimalSignedArtifacts(t *testing.T) {
 }
 
 func TestGitLabRelease_ConsumerTrial(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t, livetest.BuildsBases)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	// A full run keeps its coverage requirement: only a focused one may skip.
 	if os.Getenv(consumerCheckoutEnv) == "" && os.Getenv(livetest.PreparedEnv) == "" {

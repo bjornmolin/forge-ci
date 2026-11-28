@@ -96,8 +96,9 @@ all | gitlab | forgejo) ;;
 esac
 export FORGE_CI_LIVE_PROVIDER="$provider_scope"
 # FORGE_CI_LIVE_PREFLIGHT=1 makes the run a preflight: each scenario runs its
-# admission, every check it makes before an effect, and stops there; one that
-# declares no admission boundary does not run. It writes nothing to the lab.
+# admission, every check it makes before an effect, and stops there at
+# livetest.Admitted; one without that boundary is skipped at its first lab
+# effect, before it. It writes nothing to the lab.
 preflight=${FORGE_CI_LIVE_PREFLIGHT:-}
 case "$preflight" in
 '' | 1) ;;

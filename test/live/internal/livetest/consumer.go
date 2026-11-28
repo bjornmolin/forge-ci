@@ -1065,7 +1065,7 @@ type Consumer struct {
 // that is not the one in front of the caller.
 func OpenConsumer(tb TB, target Target, root string) Consumer {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	gitBase := strings.TrimSuffix(target.endpoint.GitURL(), "/")
 	git := layerGit{

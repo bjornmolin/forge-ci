@@ -120,7 +120,8 @@ const (
 )
 
 // liveForges are the forge kinds this tier drives. A contract may carry
-// other endpoints (gitea); they are never selected.
+// other endpoints (gitea); they are never selected, and the preflight names
+// each one it ignores (ignoredEndpoints).
 var liveForges = []provider.ForgeAPI{provider.ForgeGitLab, provider.ForgeForgejo}
 
 // Target names one selected forge instance and the identity to act as.
@@ -425,7 +426,7 @@ func validateFulcioAuthority(target Target) error {
 // accepted target's Fulcio and issuer relationship at the use boundary.
 func FulcioConfig(tb TB, target Target) (string, string) {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	if target.FulcioURL == "" || target.OIDCIssuer == "" {
 		tb.Fatalf("livetest: target has no Fulcio issuer mapping")

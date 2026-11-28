@@ -323,15 +323,17 @@ plan whose platform has no runner when the run plans it. A prepared run first
 checks the prepared directory against the checkout, as for the run, and then
 preflights each case.
 
-A scenario declares its boundary with `livetest.RegisterAdmittedScenario(t)` in
-place of `RegisterLiveScenario`, and calls `livetest.Admitted(t)` before its
-first lab write. A preflight run stops the scenario at `Admitted` and reports it
-admitted; one with a subtest per visibility is admitted only when every
-subtest was. A scenario that declares no boundary does not run, and the
-verdict is `unadmitted`, because a preflight that skipped its admission cannot
-vouch for the run. A preflight run blanks the credential a scenario is handed
-and refuses the lab client, so a scenario that forgets `Admitted` fails at its
-first effect instead of making it. The GitLab consumer trial declares a
+Every scenario registers with `livetest.RegisterLiveScenario(t)` and declares
+its boundary by calling `livetest.Admitted(t)` before its first lab write. A
+preflight run stops the scenario at `Admitted` and reports it admitted; one
+with a subtest per visibility is admitted only when every subtest was. A
+scenario without that boundary is skipped at its first lab effect, before it
+("no preflight boundary; call livetest.Admitted to check this scenario in
+preflight"), and the verdict is `unadmitted`, because a preflight that skipped
+its admission cannot vouch for the run. An admission check that refuses still
+fails the preflight. Every livetest helper that reaches the lab passes that
+boundary; behind it the preflight also blanks the credential a scenario is
+handed and refuses the lab client, so no lab effect happens either way. The GitLab consumer trial declares a
 boundary. The verdict is `admitted` (exit 0), `unadmitted`, `skipped`
 (nothing ran) or `failed` (an admission check refused); `verdict.json` beside the
 log lists the admitted scenarios.
@@ -3526,6 +3528,7 @@ back independently of the publisher. Each runs with
 
 | Test | What it checks |
 |---|---|
+| `TestInRunner_ForgePackages_NPMPublishReachesTheRegistry` (PAR-PKG-1) | On Forgejo and GitLab runners, a job publishes a minimal npm package at a per-run version through the product, installs that exact version and checks its content and dist-tag; the forge's package API, read before and after, must list the version only afterwards. Forgejo gets a `write:package` secret; GitLab uses its job token. |
 | `TestInRunner_ExportedMavenPublications` | Stable and repeated snapshot uploads of exported Maven publications on Forgejo and GitLab runners, read back through the registry API, Maven metadata and archive contents. Needs `workflow-runs` and `packages`. |
 | `TestInRunner_ForgePackages_MavenDeployReachesTheRegistry` | A native Maven build with a project-owned profile deploys main, source and Javadoc JARs; a checksum receipt frozen before publication must match the four files downloaded from the registry. A `-snapshot` subtest per forge deploys the same build as `-SNAPSHOT`. |
 | `TestInRunner_ForgePackages_GradleLibraryReachesAFreshConsumer` | On Forgejo, a [two-build fixture](../test/live/fixtures/libraries/gradle-jvm/README.md) exports and uploads a Gradle library; a second build with no token and an empty cache resolves it, runs its code and compares what it resolved with the exported files. |

@@ -846,9 +846,9 @@ test-live scenario="":
 # Preflight the live run the same arguments start, and write nothing to the
 # lab: the contract and its CA, the credentials of the endpoints the run uses,
 # the host tools and the build, then each scenario up to its admission, the
-# checks it makes before its first effect, where it stops. A scenario
-# that declares no admission boundary does not run and fails the preflight as
-# unadmitted. It takes no live lock. Run it before Forge Lab's full-release
+# checks it makes before its first effect, where it stops (livetest.Admitted).
+# A scenario without that boundary is skipped at its first lab effect, before
+# it, and makes the preflight unadmitted. It takes no live lock. Run it before Forge Lab's full-release
 # wrapper, which swaps the runner in before the run's own preflight can refuse;
 # a refusal here costs no runner swap.
 #

@@ -20,7 +20,7 @@ import (
 // and addressable after rollback. This is a same-registry, separate-destination
 // test; the existing cross-registry test remains a separate acceptance cell.
 func TestGitLabPromotion_NamedStageMultiImageRollback(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t)
+	livetest.RegisterLiveScenario(t)
 
 	if !livetest.Requires(t, provider.ForgeGitLab, livetest.NeedsInRunner) {
 		livetest.NotCoveredf(t, "stage failure/retry requires a native GitLab runner")

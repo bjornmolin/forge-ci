@@ -89,7 +89,7 @@ func labRunnerArch(lab *labcontract.Contract) (string, error) {
 // executes.
 func RunnerArch(tb TB, target Target) string {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	arch := runnerArchOf(target.endpoint)
 	if arch == "" {

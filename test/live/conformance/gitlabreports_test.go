@@ -27,7 +27,7 @@ import (
 // advisory database or the release's scanner invocation. The positive finding
 // is deterministic fixture data; the image itself need not be vulnerable.
 func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t)
+	livetest.RegisterLiveScenario(t)
 
 	if !livetest.Requires(t, provider.ForgeGitLab, livetest.NeedsInRunner) {
 		livetest.NotCoveredf(t, "native report ingestion requires a GitLab runner")
