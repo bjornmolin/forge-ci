@@ -293,22 +293,6 @@ func TestNanolinterImageIsRequiredAndDigestPinned(t *testing.T) {
 	}
 }
 
-func TestPublishContainerAlwaysRemovesMaterializedBuildSecrets(t *testing.T) {
-	t.Parallel()
-
-	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "publish-container.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	script, err := materializedCleanup(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	checkMaterializedCleanup(t, script)
-}
-
 func TestPinnedSuiteUsesStrictBlackboxContract(t *testing.T) {
 	t.Parallel()
 
@@ -619,12 +603,13 @@ func TestPromoteWorkflowResolvesDryRunAsBoolean(t *testing.T) {
 	}
 
 	text := string(body)
-	if !strings.Contains(text, `[[ "$DRY_RUN" == true ]] && args+=(--dry-run)`) {
-		t.Fatal("promote must add --dry-run only for the resolved true boolean")
+	if !strings.Contains(text, `dry-run: ${{ inputs['dry-run'] }}`) {
+		t.Fatal("public promotion must forward the typed boolean to the shared engine")
 	}
 
-	if got := strings.Count(text, `[[ "$DRY_RUN" == true ]] && exit 0`); got != 1 {
-		t.Fatalf("cleanup dry-run guards = %d, want 1", got)
+	shared := string(reporoot.ReadFile(t, ".github/workflows/release-images-promote.yml"))
+	if !strings.Contains(shared, `--dry-run="$DRY_RUN"`) {
+		t.Fatal("shared promotion must pass an explicit resolved boolean")
 	}
 }
 
@@ -889,9 +874,9 @@ func TestReleaseRecoveryAndIdentityContracts(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`REF_NAME: ${{ inputs['release-tag'] || needs.prep.outputs.source-ref-name }}`,
-		`RELEASE_TAG: ${{ inputs['release-tag'] }}`,
-		`--tag "$RELEASE_TAG"`,
+		`RELEASE_SHA: ${{ inputs['release-sha'] }}`,
+		`RELEASE_TAG: ${{ inputs['source-ref'] }}`,
+		`--release-tag "$RELEASE_TAG"`,
 	} {
 		if !strings.Contains(publish, want) {
 			t.Errorf("container release boundary is missing explicit identity %q", want)

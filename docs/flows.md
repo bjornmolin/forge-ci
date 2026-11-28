@@ -103,6 +103,112 @@ A release without images passes `--allow-missing-ledger` to
 ledger is then not an error. An existing ledger is checked in full either way;
 see the [CLI reference](cli-reference.md).
 
+#### Independent image evidence controls
+
+The shared `ReleaseImage` plan preserves `enable-slsa` and
+`enable-analyzed-container-sbom` independently. Resolved artifacts declarations
+retain their derived values; omitted controls in direct plans default to true.
+`sign-image` also defaults to true. These are caller policy, not ledger facts:
+the trusted caller must carry them from its plan to the signer invocation.
+
+For a GitHub shared-route integration, preserve these gates:
+
+| push-image | sign-image | enable-slsa | enable-analyzed-container-sbom | Result |
+| --- | --- | --- | --- | --- |
+| false | any | any | any | Build/stage layouts only; skip publish, sign, promote and cleanup |
+| true | false | any | false | Publish unsigned; no public analyzed SBOM |
+| true | false | any | true | Publish unsigned; public analyzed SBOM, no attestations |
+| true | true | false | false | Image signature only |
+| true | true | true | false | Image signature and SLSA attestation |
+| true | true | false | true | Image signature and SBOM attestations/output |
+| true | true | true | true | Image signature and both kinds of attestation/output |
+
+`sign-artifacts=false` explicitly selects the unsigned rows even when SLSA is
+default-on. With signing enabled, a requested SLSA attestation still requires
+a cosign-capable method.
+
+Actual shared APIs and wiring:
+
+- `container release-images build` stages local layouts. There is no
+  `--push-image` flag on `release-images publish`: invoking it publishes.
+  The workflow owns the build-only gate.
+- `container release-images publish --prepublication-sboms` retains pinned
+  platform inventories and an index BOM for internal admission and signer
+  handoff. Keep this enabled for the pinned release signer regardless of the
+  optional public SBOM switch. Do not expose those internal files as user SBOM
+  artifacts when `enable-analyzed-container-sbom=false`.
+- `container release-images sign` accepts `--sign-image`, `--enable-slsa`, and
+  `--enable-analyzed-container-sbom`, each defaulting to true. Pass explicit
+  `--flag=false` values. Unsigned mode returns before ledger, credentials or
+  registry access. SLSA-off does not read `--provenance-envelope`; SBOM-off
+  suppresses both index and child inventory attestations but still verifies
+  internal inventory pins and index membership before signing.
+- In Go, `SignLedgerImagesInput.ImageEvidenceControls` carries the same
+  nullable booleans (nil means enabled). The controls apply to that whole
+  invocation. Heterogeneous image policies need separate per-image ledgers
+  and invocations; never collapse their switches into a single release-wide
+  provenance switch.
+- Preserve GitHub's recursive image-signing behavior by passing `--recursive`;
+  the shared sign CLI defaults it to false. Existing public SPDX/CycloneDX
+  generation remains `sbom assemble`, gated independently of signing. The
+  internal shared inventories are CycloneDX and do not replace that public
+  two-format output contract.
+
+These primitives do not change the GitHub job graph. Promotion may follow a
+successful signer or an explicit unsigned decision; it must never follow a
+failed requested signature or attestation.
+
+#### GitHub shared release integration boundary
+
+`release-images-build.yml` is the orchestrator's shared image helper. It uses
+canonical admission, exact producer context mappings, native image×architecture
+builds, action-scoped blob uploads and one aggregate publisher. Its build jobs
+have no package-write permission or signing authority. `push-image: false`
+retains layouts and binary assets and skips the publisher. Reports survive a
+failed publication gate. The publisher always requests internal inventories,
+independently of optional public SBOM policy.
+
+New shared seams:
+
+- A build's `context-inputs` records exact producer upload names and relative
+  destinations. Maven and Gradle retain their working directories; Go and
+  Cargo artifact-first outputs go under the container context's `dist`; npm
+  unpacks its own package paths. Container-first native artifacts request no
+  nonexistent producer download. `artifact download --context-inputs-json`
+  admits every mapping before transport, stages producer trees separately,
+  refuses collisions, links, empty producers and ambiguous npm tarballs, then
+  installs a new context root and emits `context-digest` with manifest-root `.`.
+- The `image-matrix` output resolves omitted evidence controls to explicit
+  true values; explicit false survives. This output is trusted caller policy,
+  not a field read back from an image ledger.
+- `release-images publish --split-ledgers` retains the aggregate ledger and
+  writes `<name>-release-images.json` only after checking every ledger member,
+  candidate and moving tag against the complete plan. Each signer invocation
+  must select that image's ledger and pass its three explicit evidence flags.
+- `release provenance --image-ledger dist/release-images.json
+  --image-repository ghcr.io/owner/app --ref-name v1.2.3 --source-sha <sha>`
+  supports an image-only checkpoint with real immutable image subjects. It
+  refuses empty, foreign-repository and wrong-release ledgers and conflicts
+  with file-checksum/assembly sources. Authenticate the publisher artifact
+  against its independently retained dist digest before this command.
+- Binary assets use the existing `<name>-binaries-<arch>` upload names, outside
+  layout roots, with the shared build's `<basename>-linux-<arch>` filenames.
+  Extraction runs before parent omission; neither this upload nor primitive
+  tests establish end-to-end release-file signing/provenance acceptance.
+
+The orchestrator now connects release-file assembly/signing and verified
+provenance checkpoints before per-image signing. Public SPDX/CycloneDX selection
+is independent of mandatory internal inventories; failed requested signing
+blocks all promotion. Final and named-stage helpers retain rollback journals
+and use configured environments. External-registry credentials and the native
+Kaniko host/action bridge are supported. Direct binary and non-release calls
+use the same shared lifecycle; public promotion requires the verified checkpoint
+and its independently retained digest. Registry layer caching is not exposed by
+the direct entrypoint. Shared plans reject per-container repositories and
+export-target extraction. See [the current shared API](github-release-images.md).
+Hosted transport and full release acceptance remain unrun; offline guards are
+not acceptance evidence.
+
 #### Stage ladder and registry routing
 
 The [image promotion ladder](workflows.md#image-promotion-ladder) moves one

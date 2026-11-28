@@ -13,7 +13,7 @@
 # This workflow targets container-first cargo artefacts (build-mode:
 # container-first). It deliberately does not invoke `cargo build` or
 # `cargo test`: in container-first the compile happens inside the
-# Containerfile during publish-container.yml's matrix dispatch.
+# Containerfile during the shared native image build matrix.
 # cargo-cyclonedx resolves the dependency graph from Cargo.lock, so the
 # SBOM is accurate without compiling.
 #

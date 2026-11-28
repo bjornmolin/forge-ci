@@ -50,48 +50,18 @@ func TestBootstrapRepositoryNamesMatchAdapterAddressing(t *testing.T) {
 	}
 }
 
-func TestPublishContainerNamingUsesWorkflowEnvironment(t *testing.T) {
+func TestPublishContainerUsesExplicitRepository(t *testing.T) {
 	t.Parallel()
-	engine := forgeCIEngine(t)
-	resolve := jobStep(t, ".github/workflows/publish-container.yml", "prep", "Determine Image Name")
 
-	validate := jobStep(t, ".github/workflows/publish-container.yml", "prep", "Validate Image Namespace")
-	for _, tc := range []struct{ repository, name, image, expected, want string }{
-		{"MixedOrg/My.Repo", "Worker", "", "", "ghcr.io/mixedorg/my.repo/worker"},
-		{"MixedOrg/My.Repo", "my.repo", "", "", "ghcr.io/mixedorg/my.repo"},
-		{"MixedOrg/.github", "", "ghcr.io/mixedorg/github-config", "ghcr.io/mixedorg/github-config", "ghcr.io/mixedorg/github-config"},
-	} {
-		t.Run(tc.repository+"/"+tc.name, func(t *testing.T) {
+	plan := jobStep(t, ".github/workflows/publish-container.yml", "prep", "Plan shared native publication")
+	for _, repository := range []string{"ghcr.io/custom/image", "registry.example/team/app__tools--worker"} {
+		t.Run(repository, func(t *testing.T) {
 			t.Parallel()
-			box := newSandbox(t, "publish-container")
-			values := map[string]string{
-				"${{ inputs.registry }}": "ghcr.io", "${{ inputs['image-name'] }}": tc.image,
-				"${{ github.repository }}": tc.repository, "${{ github.repository_owner }}": "MixedOrg",
-				"${{ inputs.name }}": tc.name, "${{ inputs['enforce-namespace'] || github.repository_owner }}": "MixedOrg",
-				"${{ steps.image-name.outputs.name }}": tc.want, "${{ inputs['expected-image-repository'] }}": tc.expected,
-			}
+			box, env := engineSandbox(t, "publish-container", nil)
 
-			for _, selected := range []step{resolve, validate} {
-				env := make([]string, 0, 4+len(selected.Env))
-				env = append(env, "FORGE_CI_BIN="+engine, "FORGE_CI_PROVIDER=github", "FORGE_CI_RUNNER=github", "GITHUB_OUTPUT="+box.outputs)
-
-				for key, expression := range selected.Env {
-					value, ok := values[expression]
-					if !ok {
-						t.Fatalf("unhandled workflow expression %q", expression)
-					}
-
-					env = append(env, key+"="+value)
-				}
-
-				got := box.run("forge-ci() { \"${FORGE_CI_BIN}\" \"$@\"; }\n"+selected.Run, env...)
-				if got.status != 0 {
-					t.Fatalf("%s: status=%d: %s", selected.Name, got.status, got.stderr)
-				}
-
-				if selected.Name == resolve.Name && box.output() != "name="+tc.want+"\n" {
-					t.Fatalf("output=%q, want %s", box.output(), tc.want)
-				}
+			got := box.run(plan.Run, append(env, "FORGE_CI_PROVIDER=local", "FORGE_CI_RUNNER=github", "GITHUB_OUTPUT="+box.outputs, `DIRECT_POLICY={"container-file":"Containerfile","context":".","platforms":"linux/amd64"}`, "IMAGE_REPOSITORY="+repository, "RELEASE_TAG=v1.2.3", "REF_TYPE=tag", "RELEASE_SHA="+strings.Repeat("a", 40), "RELEASE_PLATFORMS=")...)
+			if got.status != 0 || !strings.Contains(box.output(), "image-reference="+repository+":v1.2.3\n") {
+				t.Fatalf("status=%d output=%s stderr=%s", got.status, box.output(), got.stderr)
 			}
 		})
 	}

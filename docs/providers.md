@@ -131,8 +131,8 @@ Container destinations follow OCI rules:
 - `CONTAINER_NAME` / `--name` adds a subpath unless it equals the repository
   name after lowercasing.
 
-A source name such as `.github` is not a valid OCI component: set an explicit
-`image-name` and `expected-image-repository` in `publish-container.yml`. The
+A source name such as `.github` is not a valid OCI component. Direct calls to
+`publish-container.yml` always supply an explicit `image-repository`. The
 [CLI reference](cli-reference.md) has the `container ref resolve` and
 `container validate namespace` commands that check a name.
 

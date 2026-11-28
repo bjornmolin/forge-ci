@@ -9,7 +9,7 @@ machine when the pool it runs on cannot build container images.
 |---|---|---|
 | Plain | Linux, Bash, Git, curl, `sha256sum`; Node for a job that uses a JavaScript action such as `setup-toolchain`'s cache | lint, tests, release preparation, the engine binary build, SBOM composition, index assembly, release publication |
 | Signing | the signer image as the job container, on a runner that gives each job a fresh container | the four signer workflows |
-| Container build | native architecture, and either **user namespaces** for Buildah and Podman or, on a pool without them, the kaniko job image | jobs using `setup-buildah`, `setup-image-builder`, `release-images.yml` or the `forge-ci container build-push-oci-image` command; smoke tests with `podman run`, which need Buildah's side |
+| Container build | native architecture, and either **user namespaces** for Buildah and Podman or, on a pool without them, the kaniko job image | jobs using `setup-buildah`, `setup-image-builder` or `release-images.yml`; smoke tests with `podman run`, which need Buildah's side |
 
 Rootless Buildah and Podman run as an ordinary user by creating a user
 namespace. A runner pool whose job containers share the host's kernel between
@@ -157,7 +157,7 @@ The planning commands take each runner input of the calling layer with
 `--runner-input name=value`, as the layer passed it after its own defaults:
 `forge-ci plan release`, `plan snapshot-release`,
 `container release-images plan`, `container snapshot-images plan`,
-`container platform-plan` and the base stage plans
+`container release-images plan --runtime-roster` and the base stage plans
 (`container base-images root-base plan` and `child-base plan`). The layers
 pass them for you; a consumer that calls `forge-ci plan release` itself
 passes its runner inputs too, as the GitLab monorepo example does. The plan
@@ -354,7 +354,7 @@ offers.
 
 It is selected per repository by the image builder type, for the verbs that
 build to an OCI layout: `container build` (push-by-digest, oci and local
-modes) and `multiarch-image build-arch`. A `FROM scratch` export stage in
+modes) and `release-images build`. A `FROM scratch` export stage in
 local mode gives the same files under either builder. The image, the digest
 push, the scan, the ledger and the signer are the same as with Buildah.
 `release-images.yml` reads the same variables from the calling organization,
@@ -370,8 +370,7 @@ between the two.
 What kaniko does not do, and the engine refuses by name instead of working
 around:
 
-- **No local image store.** `container build --mode load` and
-  `container build-push-oci-image`'s manifest-list build need Buildah. A
+- **No local image store.** `container build --mode load` needs Buildah. A
   smoke test with `podman run` cannot run on such a pool either; a consumer
   that smoke-tests records the test as not run, never silently.
 - **No build secrets.** kaniko keeps a `--secret` recoverable by later `RUN`
@@ -429,7 +428,7 @@ A job that builds images names no builder. Its container is
 `${{ vars.CI_IMAGE_BUILDER_JOB_IMAGE }}` (empty for Buildah, so the job keeps
 the runner's own environment), its environment passes `CI_IMAGE_BUILDER` and
 `CI_IMAGE_BUILDER_JOB_IMAGE`, and one step, `setup-image-builder`, prepares
-whichever is selected before `multiarch-image build-arch`. The signer example
+whichever is selected before `release-images build`. The signer example
 is that job.
 
 On GitLab the policy project selects the builder, not a project variable: the

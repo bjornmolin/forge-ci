@@ -18,7 +18,7 @@
 # - assemble-release and the cosign-backed signer (sigstore | kms | key, or
 #   no signing) run in the administrator-pinned runtime image digests; cosign
 #   is baked into that image and no installer runs.
-# - The GPG signer runs on the plain runner: the engine refuses to load an
+# - The GPG signer runs on the plain runner: the engine reports or refuses an
 #   OpenPGP key while swap is on, and only a plain runner can turn swap off.
 # - create-release runs on the plain runner so the release token never meets
 #   a job container.
@@ -50,7 +50,19 @@
 name: Create GitHub Release
 on:
   workflow_call: # yamllint disable-line rule:truthy
+    outputs:
+      checkpoint-artifact:
+        value: ${{ jobs.sign-release.outputs.artifact-name || jobs.sign-release-gpg.outputs.artifact-name }}
+      checkpoint-digest:
+        value: ${{ jobs.sign-release.outputs.digest || jobs.sign-release-gpg.outputs.digest }}
     inputs:
+      image-publication-artifact: {type: string, default: ''}
+      image-publication-digest: {type: string, default: ''}
+      image-repository: {type: string, default: ''}
+      publish-release:
+        description: Publish the GitHub release after producing the verified file checkpoint.
+        type: boolean
+        default: true
       # Canonical CLI delivery context, threaded verbatim from the producing
       # canonical-cli-bootstrap.yml call of this same run (see
       # docs/github.md#images-and-the-engine-binary). Every plain-runner job
@@ -283,13 +295,32 @@ jobs:
           SBOMS: ${{ inputs.sboms }}
           ACQUISITION_DIR: ${{ steps.acquisition.outputs.acquisition-dir }}
         run: forge-ci sbom assemble --version "$VERSION"
+      - name: Verify image publication and generate release image subjects
+        if: ${{ inputs['image-publication-artifact'] != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs['image-publication-artifact'] }}
+          DIGEST: ${{ inputs['image-publication-digest'] }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-name'] }}
+          RELEASE_SHA: ${{ steps.epoch.outputs.release-sha }}
+        run: |
+          forge-ci artifact download --name "$ARTIFACT" --dir downloaded-image-publication
+          forge-ci release validate-dist --dist-dir downloaded-image-publication --manifest-root dist --expected-digest "$DIGEST" --stage-dir image-evidence/dist
+          forge-ci release provenance --dist-dir image-evidence/dist --image-ledger image-evidence/dist/release-images.json \
+            --image-repository "$IMAGE_REPOSITORY" --ref-name "$RELEASE_TAG" --source-sha "$RELEASE_SHA" \
+            --output .forge-ci/image-provenance.intoto.json
       - name: Assemble release files
+        # The image statement is a real release attachment and is covered by
+        # checksums and the file signer before any image-signing job can start.
         env:
           CONFIG_PLAN_JSON: ${{ inputs['config-plan-json'] }}
           ARTIFACT_TRANSFER_PLAN_JSON: ${{ inputs['artifact-transfer-plan-json'] }}
           # Extracted producer binaries are already collected by assembly.
           # Only a caller's explicit patterns authorize source attachments.
-          ATTACH_ARTIFACTS: ${{ inputs['attach-artifacts'] }}
+          ATTACH_ARTIFACTS: |-
+            ${{ inputs['attach-artifacts'] }}
+            ${{ inputs['image-publication-artifact'] != '' && '.forge-ci/image-provenance.intoto.json' || '' }}
           ACQUISITION_DIR: ${{ steps.acquisition.outputs.acquisition-dir }}
           PROJECT_NAME: ${{ steps.release-metadata.outputs.project-name }}
           VERSION: ${{ steps.release-metadata.outputs.version }}
@@ -318,8 +349,8 @@ jobs:
           retention-days: "1"
           if-no-files-found: error
   sign-release-gpg:
-    # OpenPGP signing only. The engine refuses to load a GPG key while swap is
-    # on, and only a plain runner can turn swap off, so this job stays on the
+    # OpenPGP signing only. The engine reports or refuses a GPG key while swap
+    # is on, and only a plain runner can turn swap off, so this job stays on the
     # host and runs the canonical exact-ID CLI with root-owned system tools.
     # A failed publisher reuses these exact bytes instead of signing again.
     # The plan's imports_gpg_key is true for sign.method gpg and for
@@ -613,7 +644,7 @@ jobs:
     name: "Publish: release"
     needs: [resolve-bootstrap, assemble-release, sign-release, sign-release-gpg]
     # Exactly one signer runs per release; publish the payload it staged.
-    if: ${{ !failure() && !cancelled() && (needs.sign-release.result == 'success' || needs.sign-release-gpg.result == 'success') }}
+    if: ${{ inputs['publish-release'] && !failure() && !cancelled() && (needs.sign-release.result == 'success' || needs.sign-release-gpg.result == 'success') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:

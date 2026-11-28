@@ -294,21 +294,23 @@ publication; ordinary beta/RC Maven versions are supported.
 
 ### Image Promotion Ladder
 
-`publish-container.yml` uploads a run-scoped image ledger. Three calls to
-`promote-stage.yml` then move the same digest through the environment pointers:
+The shared native lifecycle produces a verified image checkpoint and independently
+retained digest. Final promotion precedes sequential named stages:
 
-1. `promote-dev` moves `:dev` automatically.
-2. `promote-staging` waits on the configured staging environment.
-3. `promote-release` waits on the production environment and may set
-   `stage-repo` for a sovereignty/cross-registry destination.
+1. `release` publishes final and moving tags in the build repository.
+2. `dev` moves `:stage-dev` after final promotion.
+3. `staging` waits on the configured staging environment.
+4. `production` waits on the production environment and may set
+   `stage-repo` for a sovereignty/cross-registry destination. Named stages retain
+   immutable destination tags; `release` forbids destination overrides.
 
 Every rung verifies the candidate digest before and destination digest after the
 copy. Same-repository copies use the in-process OCI client. Cross-repository or
 cross-registry copies use the same client, carry the signatures and attestations
 attached to the digest (OCI referrers and cosign tags), preserve the source
 repository path under the destination prefix, and require destination registry
-credentials. A failed rung leaves the pointers it verified, so you retry
-forward; nothing is rolled back.
+credentials. Each rung retains a journal and attempts journal-bound rollback on
+failure. See [shared image promotion and recovery](github-release-images.md).
 
 ### Snapshot Release Workflow Architecture
 

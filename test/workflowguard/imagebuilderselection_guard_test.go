@@ -41,7 +41,6 @@ var buildahHardWired = regexp.MustCompile(`/setup-buildah@|/setup-buildah\b\s*$|
 // selects it, and the paths that are Buildah's by design.
 var buildahAllowed = map[string]string{
 	".forgejo/actions/setup-buildah/action.yml":                   "the Buildah preparation itself",
-	".github/workflows/publish-container.yml":                     "the GitHub builder selection prepares Buildah only for its host branch",
 	".github/workflows/base-image-lifecycle.yml":                  "the native base lifecycle prepares Buildah only for its host branch",
 	".github/workflows/snapshot-images.yml":                       "the GitHub builder selection prepares Buildah only for its host branch",
 	".github/workflows/self-release.yml":                          "forge-ci's own release on GitHub's runners, no consumer workflow",
@@ -95,7 +94,6 @@ func TestGitHubImageBuildersKeepHostArtifactsAndIsolateKaniko(t *testing.T) {
 	t.Parallel()
 
 	for _, config := range []struct{ file, prepare, build string }{
-		{"publish-container.yml", "prep", "build-arch"},
 		{"snapshot-images.yml", "plan", "build"},
 	} {
 		t.Run(config.file, func(t *testing.T) {
@@ -113,20 +111,8 @@ func TestGitHubImageBuildersKeepHostArtifactsAndIsolateKaniko(t *testing.T) {
 
 			prepared, isolated, hostUpload, source := false, false, false, false
 			ownershipRestored := false
-			sourcePathsValidated := false
 
 			for _, step := range build.Steps {
-				if config.file == "publish-container.yml" && strings.Contains(step.Run, "container validate containerfile") {
-					require.Empty(t, step.If, "both builders must use the same source boundary")
-					require.Contains(t, step.Run, `--context "$BUILD_CONTEXT"`)
-
-					sourcePathsValidated = true
-				}
-
-				if config.file == "publish-container.yml" && strings.Contains(step.Run, "artifact download") {
-					require.True(t, sourcePathsValidated, "reject control-directory contexts before downloading into them")
-				}
-
 				if strings.HasPrefix(step.Uses, "actions/checkout@") && step.With["path"] == "source" {
 					source = true
 				}
@@ -146,19 +132,11 @@ func TestGitHubImageBuildersKeepHostArtifactsAndIsolateKaniko(t *testing.T) {
 				}
 
 				if step.Uses == "./.forge-ci-kaniko-action" {
-					if config.file == "publish-container.yml" {
-						require.True(t, sourcePathsValidated)
-					}
-
 					require.True(t, prepared, "only the trusted CLI may generate the local Docker action")
 					require.Contains(t, step.If, "needs."+config.prepare+".outputs.builder == 'kaniko'")
 
-					if config.file == "publish-container.yml" {
-						require.Equal(t, "${{ inputs['enforce-vulnerabilities'] }}", step.Env["ADMIN_VULNERABILITIES"])
-					} else {
-						require.Equal(t, "snapshot", step.With["operation"])
-						require.NotContains(t, fmt.Sprint(step.Env), "secrets.")
-					}
+					require.Equal(t, "snapshot", step.With["operation"])
+					require.NotContains(t, fmt.Sprint(step.Env), "secrets.")
 
 					isolated = true
 					ownershipRestored = false
@@ -188,7 +166,7 @@ func TestGitHubImageBuildersKeepHostArtifactsAndIsolateKaniko(t *testing.T) {
 			for _, step := range workflow.Jobs[config.prepare].Steps {
 				if step.ID == "builder" {
 					require.Equal(t, "${{ inputs['image-builder'] || vars.CI_IMAGE_BUILDER || 'buildah' }}", step.Env["BUILDER"])
-					testGitHubBuilderAdmission(t, step.Run, config.file == "publish-container.yml")
+					testGitHubBuilderAdmission(t, step.Run, false)
 
 					selectorTested = true
 				}
@@ -328,10 +306,17 @@ func checkDemoBuildJob(t *testing.T, where string, container any, steps []struct
 		Run  string `yaml:"run"`
 	},
 	) bool {
-		return strings.Contains(step.Run, "forge-ci container build ") || strings.Contains(step.Run, "multiarch-image build-arch")
+		return strings.Contains(step.Run, "forge-ci container build ") || strings.Contains(step.Run, "multiarch-image build-arch") || strings.Contains(step.Run, "container release-images build ") || strings.Contains(step.Run, "custom-images.sh build")
 	})
 	if !builds {
 		return 0
+	}
+
+	if where == "examples/forgejo/kaniko-job-image.yml job build" {
+		// The builder bootstraps itself in a pinned upstream debug image.
+		// forgejoguard.TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges
+		// checks its engine/context pins and native execution without actions.
+		return 1
 	}
 
 	prepared := slices.ContainsFunc(steps, func(step struct {

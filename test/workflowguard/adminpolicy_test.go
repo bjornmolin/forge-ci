@@ -21,7 +21,7 @@ import (
 func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 	t.Parallel()
 
-	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github/workflows/publish-container.yml"))
+	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github/workflows/release-images-build.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +32,8 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 
 	var workflow struct {
 		Jobs map[string]struct {
-			If        string   `yaml:"if"`
-			Needs     []string `yaml:"needs"`
+			If        string `yaml:"if"`
+			Needs     any    `yaml:"needs"`
 			Container struct {
 				Image string `yaml:"image"`
 			} `yaml:"container"`
@@ -49,36 +49,32 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const exported = "${{ inputs['push-image'] || needs.prep.outputs.builder == 'kaniko' }}"
+	const exported = "${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' && inputs['push-image'] }}"
 
-	build, scan, publish := workflow.Jobs["build-arch"], workflow.Jobs["scan-layouts"], workflow.Jobs["publish-images"]
+	build, scan := workflow.Jobs["build"], workflow.Jobs["publish"]
 	if scan.Container.Image != "${{ inputs['runtime-image-full'] }}" || scan.If != exported {
 		t.Fatalf("the layout scan must run in the full image for every exported layout, with no consumer toggle: image=%q if=%q", scan.Container.Image, scan.If)
 	}
 
-	if !slices.Contains(publish.Needs, "scan-layouts") {
-		t.Fatalf("publication does not wait for the layout scan: %v", publish.Needs)
+	if !slices.Contains(scan.Needs.([]any), any("build")) {
+		t.Fatalf("publication does not wait for the layouts: %v", scan.Needs)
 	}
 
 	planned, uploaded := false, false
 
 	for _, step := range build.Steps {
 		switch step.Name {
-		case "Write build plan":
+		case "Build retained runtime layout and separate binary assets":
 			if _, ok := step.Env["ENABLE_SCAN"]; ok {
 				t.Fatalf("the build plan carries a scan toggle the engine does not read: %v", step.Env)
 			}
 
-			if step.Env["BUILD_DEFER_SCAN"] != "true" || !strings.Contains(step.Run, `--set "defer-scan=${BUILD_DEFER_SCAN}"`) {
+			if !strings.Contains(step.Run, "release-images build") {
 				t.Fatalf("the build must leave its exported layout to the scan job: env=%v run=%s", step.Env, step.Run)
 			}
 
 			planned = true
-		case "Upload staged OCI layout":
-			if step.If != exported {
-				t.Fatalf("a layout the scan job needs is not uploaded for every exported build: %s", step.If)
-			}
-
+		case "Upload retained layout through action-scoped results credentials":
 			uploaded = true
 		}
 	}
@@ -91,15 +87,15 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 
 	for _, step := range scan.Steps {
 		switch step.Name {
-		case "Scan the staged layout before publication":
-			if !strings.Contains(step.Run, "security scan container") || !strings.Contains(step.Run, "--enforce-vulnerabilities") || step.Env["CONTAINER_OCI_LAYOUT"] == "" || step.If != "" {
+		case "Admit all layouts, scan all images, then publish the aggregate":
+			if !strings.Contains(step.Run, "release-images publish") || !strings.Contains(step.Run, "--enforce-vulnerabilities") || step.If != "" {
 				t.Fatalf("the layout scan is not the gated engine scan of the downloaded layout: if=%q env=%v run=%s", step.If, step.Env, step.Run)
 			}
 
 			scanned = true
 		case "Save GitLab container-scanning report":
 			t.Fatal("GitHub must not upload GitLab-only reports")
-		case "Save container scan SARIF artifact", "Upload container scan results to Code Scanning":
+		case "Retain scan reports on success or failure":
 			if !strings.Contains(step.If, "always()") || strings.Contains(step.If, "enable-scan") {
 				t.Fatalf("blocking findings lose reports at %s: %s", step.Name, step.If)
 			}
@@ -108,7 +104,7 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 		}
 	}
 
-	if !scanned || reports != 2 {
+	if !scanned || reports != 1 {
 		t.Fatalf("the layout scan job was not checked: scanned=%v reports=%d", scanned, reports)
 	}
 }

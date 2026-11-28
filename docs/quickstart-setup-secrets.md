@@ -234,3 +234,30 @@ Keep encrypted backups of keys, passphrases and recovery material. Do not
 commit private files, print them in CI logs, or paste them into chat or issues.
 A passphrase protects a stored file, not a key whose passphrase sits in the
 same CI secret store: a compromised signing job can use both.
+## Authenticated parent image pulls
+
+Configure parent pulls independently of publication. A token alone is incomplete:
+the caller must also declare the exact parent repository and the authenticated
+username belonging to that token. Generate a setup plan before configuring the
+consumer repository:
+
+```sh
+forge-ci --json setup parent-pull --forge forgejo \
+  --repository registry.example/owner/bases --user actual-reader \
+  --credential-file /private/path/package-read-token
+```
+
+Apply the reported `PARENT_REGISTRY_REPOSITORY`, `PARENT_REGISTRY_USER`, and
+`PARENT_REGISTRY_AUTH_ORIGIN` variables together, and store the credential file's
+contents as `PARENT_REGISTRY_READ_TOKEN`. The optional origin is only for a
+separate trusted HTTPS token service; empty means none. The command preserves
+explicit values, prints no token, and changes no remote settings. Use the report's
+forge-specific storage instructions. For differently named consumer variables,
+configure the names its workflow forwards to the same declared inputs.
+
+The credential issuer must enforce package-read-only scope. Neither a token's
+name nor a local setup check proves its remote permissions. Never substitute the
+release/publishing token or signing keys. Forge Lab users can provision this
+separate credential using `forge-labctl targets parent-pull`, whose private output
+includes the complete setup tuple and an exact revocation command. Public
+anonymous parents need no authentication tuple; do not supply partial values.

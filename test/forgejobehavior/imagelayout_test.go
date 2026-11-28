@@ -27,13 +27,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Exercise the actual workflow shell, CLI flag/env wiring, artifact records and
+// Exercise CLI flag/env wiring, artifact records and
 // registry adapter together. Only the owned TLS registry receives requests.
-func TestLayoutPublicationWorkflowUsesExplicitAuthAndChecksEveryArtifact(t *testing.T) {
+func TestLayoutPublicationCLIUsesExplicitAuthAndChecksEveryArtifact(t *testing.T) {
 	t.Parallel()
 	engine := forgeCIEngine(t)
 
-	selected := jobStep(t, ".github/workflows/publish-container.yml", "publish-images", "Verify all layouts and publish their exact digests")
 	for _, broken := range []bool{false, true} {
 		t.Run(fmt.Sprintf("broken-sibling=%t", broken), func(t *testing.T) {
 			t.Parallel()
@@ -68,23 +67,11 @@ func TestLayoutPublicationWorkflowUsesExplicitAuthAndChecksEveryArtifact(t *test
 			authFile := box.write("explicit/auth.json", fmt.Sprintf(`{"auths":{%q:{"username":"fixture-publisher","password":"fixture-password"}}}`, host), 0o600)
 			box.write("ambient/config.json", fmt.Sprintf(`{"auths":{%q:{"username":"wrong","password":"wrong"}}}`, host), 0o600)
 
-			values := map[string]string{
-				"${{ needs.prep.outputs.image-name }}":                          repository,
-				"${{ needs.prep.outputs.source-sha }}":                          source,
-				"${{ join(fromJson(needs.prep.outputs.platforms-json), ',') }}": "linux/amd64,linux/arm64",
-				"${{ steps.registry-login.outputs.auth-file }}":                 authFile,
-			}
-			env := make([]string, 0, 12+len(selected.Env))
+			env := make([]string, 0, 16)
+			env = append(env, "IMAGE_REF="+repository, "SOURCE_SHA="+source, "PLATFORMS=linux/amd64,linux/arm64", "AUTH_FILE="+authFile)
 			env = append(env, "FORGE_CI_BIN="+engine, "FORGE_CI_PROVIDER=github", "FORGE_CI_RUNNER=github", "GITHUB_OUTPUT="+box.outputs,
 				"RUNNER_TEMP="+box.root, "SSL_CERT_FILE="+caFile, "SSL_CERT_DIR="+filepath.Join(box.root, "empty-ca-dir"),
 				"DOCKER_CONFIG="+filepath.Join(box.root, "ambient"))
-
-			for key, expression := range selected.Env {
-				value, ok := values[expression]
-				require.True(t, ok, "unhandled workflow expression %s", expression)
-
-				env = append(env, key+"="+value)
-			}
 
 			want := map[string]string{}
 
@@ -111,7 +98,7 @@ func TestLayoutPublicationWorkflowUsesExplicitAuthAndChecksEveryArtifact(t *test
 				require.NoError(t, os.Remove(filepath.Join(box.root, "image-layouts", "arm64", "index.json")))
 			}
 			// Bound a failing authentication regression to one attempt.
-			script := "forge-ci() { \"$FORGE_CI_BIN\" \"$@\"; }\n" + strings.TrimSpace(selected.Run) + " --retry-attempts 1\n"
+			script := `"$FORGE_CI_BIN" container layout publish --layouts-dir image-layouts --image-ref "$IMAGE_REF" --source-sha "$SOURCE_SHA" --platforms "$PLATFORMS" --auth-file "$AUTH_FILE" --retry-attempts 1`
 
 			got := box.run(script, env...)
 			if broken {

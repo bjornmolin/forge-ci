@@ -1,0 +1,573 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+# SPDX-License-Identifier: CC0-1.0
+name: Build and publish shared release image candidates
+on:
+  workflow_call: # yamllint disable-line rule:truthy
+    inputs:
+      forge-ci-sha:
+        type: string
+        required: true
+      canonical-delivery-json:
+        description: Original canonical producer outputs, including result, artifact-id, artifact-name, producer-run-id, producer-run-attempt, engine-repository and engine-commit.
+        type: string
+        required: true
+      runtime-image:
+        type: string
+        required: true
+      runtime-image-full:
+        type: string
+        required: true
+      release-sha:
+        type: string
+        required: true
+      release-tag:
+        type: string
+        required: true
+      source-date-epoch: {type: string, default: ''}
+      image-repository:
+        description: Exact registry/repository; independent of image names and tag suffixes.
+        type: string
+        required: true
+      artifacts-config:
+        type: string
+        default: .forge-ci/artifacts.yml
+      image-plan-json:
+        description: Optional admitted shared builds/images plan; leave artifacts-config empty when using it.
+        type: string
+        default: ''
+      context-artifact:
+        type: string
+        default: ''
+      context-digest:
+        type: string
+        default: ''
+      artifact-name:
+        type: string
+        default: release-images
+      push-image:
+        type: boolean
+        default: true
+      image-builder:
+        type: string
+        default: ''
+      image-builder-job-image:
+        type: string
+        default: ''
+      use-ci-token:
+        type: boolean
+        default: true
+      registry-username:
+        type: string
+        default: ''
+      registry-read-username:
+        type: string
+        default: ''
+      enforce-vulnerabilities:
+        type: boolean
+        default: false
+      build-runs-on-linux-amd64:
+        type: string
+        default: '["ubuntu-26.04"]'
+      build-runs-on-linux-arm64:
+        type: string
+        default: '["ubuntu-26.04-arm"]'
+    secrets:
+      registry-password:
+        required: false
+      registry-read-password:
+        required: false
+      FORGE_CI_BUILD_SECRETS_JSON:
+        required: false
+    outputs:
+      image-digests:
+        value: ${{ jobs.publish.outputs.image-digests }}
+      image-matrix:
+        description: Trusted per-image policy; retain independently of the publisher artifact.
+        value: ${{ jobs.plan.outputs.image-matrix }}
+      publication-artifact:
+        value: ${{ jobs.publish.outputs.artifact-name }}
+      publication-digest:
+        value: ${{ jobs.publish.outputs.digest }}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  resolve-bootstrap:
+    uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
+    with:
+      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
+      images: |
+        runtime-image=${{ inputs['runtime-image'] }}
+        runtime-image-full=${{ inputs['runtime-image-full'] }}
+  plan:
+    needs: resolve-bootstrap
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build-matrix: ${{ steps.plan.outputs.build-matrix }}
+      image-matrix: ${{ steps.plan.outputs.image-matrix }}
+      builds-by-name: ${{ steps.plan.outputs.builds-by-name }}
+      fetch-required: ${{ steps.plan.outputs.fetch-required }}
+      layouts: ${{ steps.plan.outputs.layouts }}
+      plan-digest: ${{ steps.plan-digest.outputs.value }}
+    steps:
+      - &canonical-context
+        name: Require original canonical success and approved identity
+        shell: /bin/bash --noprofile --norc -peuo pipefail {0}
+        env:
+          ENGINE_REPOSITORY: ${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
+          ENGINE_COMMIT: ${{ inputs['forge-ci-sha'] }}
+          ENGINE_ORIGIN: ${{ github.server_url }}/${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
+          RUNTIME_IMAGE: ${{ (github.job == 'publish' || github.job == 'validate-only' || github.job == 'public-sbom') && inputs['runtime-image-full'] || inputs['runtime-image'] }}
+          PRODUCER_ARTIFACT_ID: ${{ fromJSON(inputs['canonical-delivery-json'])['artifact-id'] }}
+          PRODUCER_ARTIFACT_NAME: ${{ fromJSON(inputs['canonical-delivery-json'])['artifact-name'] }}
+          PRODUCER_RUN_ID: ${{ fromJSON(inputs['canonical-delivery-json'])['producer-run-id'] }}
+          PRODUCER_RUN_ATTEMPT: ${{ fromJSON(inputs['canonical-delivery-json'])['producer-run-attempt'] }}
+          PRODUCER_ENGINE_REPOSITORY: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-repository'] }}
+          PRODUCER_ENGINE_COMMIT: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-commit'] }}
+          CANONICAL_PRODUCER_RESULT: ${{ fromJSON(inputs['canonical-delivery-json']).result }}
+        run: |
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]]
+          [[ "$ENGINE_REPOSITORY" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$ && "$ENGINE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]]
+          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$PRODUCER_ARTIFACT_NAME" == "forge-ci-canonical-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ENGINE_COMMIT" ]]
+          [[ "$RUNTIME_IMAGE" =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_SERVER_URL" =~ ^https://[^/?#@[:space:]]+$ && "$ENGINE_ORIGIN" == "$GITHUB_SERVER_URL/$ENGINE_REPOSITORY" ]]
+          for variable in ENGINE_REPOSITORY ENGINE_COMMIT ENGINE_ORIGIN RUNTIME_IMAGE PRODUCER_ARTIFACT_ID PRODUCER_ARTIFACT_NAME PRODUCER_RUN_ID PRODUCER_RUN_ATTEMPT PRODUCER_ENGINE_REPOSITORY PRODUCER_ENGINE_COMMIT CANONICAL_PRODUCER_RESULT; do
+            printf '%s=%s\n' "$variable" "${!variable}" >>"$GITHUB_ENV"
+          done
+      - &canonical-checkout
+        name: Checkout only the approved engine
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: ${{ env.ENGINE_REPOSITORY }}
+          ref: ${{ env.ENGINE_COMMIT }}
+          path: _forge_ci_bootstrap
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - &canonical-consume
+        name: Consume the canonical CLI
+        id: canonical-bootstrap
+        uses: ./_forge_ci_bootstrap/.github/actions/consume-canonical-cli
+        with:
+          tool-profile: host
+      - &event-context
+        name: Admit release context before privileged steps
+        run: forge-ci validate event-context
+      - &source-checkout
+        name: Checkout immutable release source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs['release-sha'] }}
+        run: |
+          [[ "$SOURCE_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          forge-ci platform checkout --ref "$SOURCE_SHA" --path source
+      - name: Plan every image and native architecture
+        id: plan
+        working-directory: source
+        env:
+          DECLARATION: ${{ inputs['artifacts-config'] }}
+          IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          CONTEXT_ARTIFACT: ${{ inputs['context-artifact'] }}
+          RELEASE_PLATFORMS: ${{ vars.RELEASE_PLATFORMS }}
+          CONTEXT_DIGEST: ${{ inputs['context-digest'] }}
+          RUNNER_AMD64: ${{ inputs['build-runs-on-linux-amd64'] }}
+          RUNNER_ARM64: ${{ inputs['build-runs-on-linux-arm64'] }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          forge-ci container release-images plan --file "$DECLARATION" \
+            --release-tag "$RELEASE_TAG" --registry-username "$REGISTRY_USER" \
+            --runner-input "build-runs-on-linux-amd64=$RUNNER_AMD64" \
+            --runner-input "build-runs-on-linux-arm64=$RUNNER_ARM64" --output ../plan.json
+      - name: Pin admitted plan
+        id: plan-digest
+        run: |
+          mkdir admitted-plan
+          mv plan.json admitted-plan/
+          digest=$(forge-ci release dist-digest --dist-dir admitted-plan --manifest-root .)
+          printf 'value=%s\n' "$digest" >>"$GITHUB_OUTPUT"
+      - name: Retain admitted plan
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs['artifact-name'] }}-plan
+          path: admitted-plan/
+          if-no-files-found: error
+          retention-days: '5'
+  fetch-inputs:
+    needs: [resolve-bootstrap, plan]
+    if: ${{ needs.plan.outputs.fetch-required == 'true' }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    steps:
+      - *canonical-context
+      - *canonical-checkout
+      - *canonical-consume
+      - *event-context
+      - &download-plan
+        name: Download admitted plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_ARTIFACT: ${{ inputs['artifact-name'] }}-plan
+          PLAN_DIGEST: ${{ needs.plan.outputs.plan-digest }}
+        run: |
+          forge-ci artifact download --name "$PLAN_ARTIFACT" --dir downloaded-plan
+          forge-ci release validate-dist --dist-dir downloaded-plan --manifest-root . --expected-digest "$PLAN_DIGEST" --stage-dir plan
+      - name: Fetch registry inputs without consumer code
+        env:
+          REGISTRY_PASSWORD: ${{ inputs['registry-read-username'] == '' && inputs['use-ci-token'] && github.token || secrets['registry-read-password'] }}
+          REGISTRY_USER: ${{ inputs['registry-read-username'] || (inputs['use-ci-token'] && github.actor) || '' }}
+          USE_CI_TOKEN: ${{ inputs['registry-read-username'] == '' && inputs['use-ci-token'] }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+        run: |
+          set -euo pipefail
+          auth=$(mktemp "$RUNNER_TEMP/image-input-auth.XXXXXXXX")
+          trap 'rm -f -- "$auth"' EXIT
+          printf '{"auths":{}}\n' >"$auth"
+          if [ -n "$REGISTRY_USER" ]; then
+            forge-ci validate auth registry --registry "${IMAGE_REPOSITORY%%/*}" --use-ci-token="$USE_CI_TOKEN" --expected-registry ghcr.io
+            forge-ci container login --registry "${IMAGE_REPOSITORY%%/*}" --registry-username "$REGISTRY_USER" --auth-file "$auth"
+          fi
+          for arch in amd64 arm64; do
+            forge-ci container release-images fetch-inputs --plan plan/plan.json --arch "$arch" \
+              --image-repository "$IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+              --inputs-dir registry-inputs --auth-file "$auth"
+          done
+      - name: Upload secret-free registry inputs
+        uses: ./_forge_ci_bootstrap/.github/actions/upload-blob-store
+        with:
+          name: ${{ inputs['artifact-name'] }}-inputs
+          dir: registry-inputs
+          blob-store: ${{ inputs['artifact-name'] }}-blob
+          retention-days: '5'
+  public-sbom:
+    needs: [resolve-bootstrap, plan, publish]
+    if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && needs.publish.result == 'success' && inputs['push-image'] }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image-full'] }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.build-matrix) }}
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    steps:
+      - *canonical-context
+      - *canonical-checkout
+      - name: Consume canonical CLI in the approved full runtime
+        uses: ./_forge_ci_bootstrap/.github/actions/consume-canonical-cli
+        with:
+          tool-profile: runtime
+      - *event-context
+      - *source-checkout
+      - *download-plan
+      - name: Verify publication handoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.publish.outputs.artifact-name }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          forge-ci artifact download --name "$ARTIFACT" --dir downloaded-publication
+          forge-ci release validate-dist --dist-dir downloaded-publication --manifest-root dist --expected-digest "$DIGEST" --stage-dir dist
+      - name: Select plan-bound public evidence inputs
+        id: image
+        env:
+          IMAGE: ${{ matrix.name }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+        run: |
+          forge-ci container release-images describe --plan plan/plan.json --image "$IMAGE" \
+            --image-repository "$IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" --ledger "dist/$IMAGE-release-images.json"
+      - name: Authenticate public evidence reads
+        if: ${{ steps.image.outputs.public-sbom == 'true' }}
+        env:
+          REGISTRY_PASSWORD: ${{ inputs['registry-read-username'] == '' && inputs['use-ci-token'] && github.token || secrets['registry-read-password'] }}
+          REGISTRY_USER: ${{ inputs['registry-read-username'] || (inputs['use-ci-token'] && github.actor) || '' }}
+          USE_CI_TOKEN: ${{ inputs['registry-read-username'] == '' && inputs['use-ci-token'] }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+        run: |
+          if [ -n "$REGISTRY_USER" ]; then
+            forge-ci validate auth registry --registry "${IMAGE_REPOSITORY%%/*}" --use-ci-token="$USE_CI_TOKEN" --expected-registry ghcr.io
+            forge-ci container login --registry "${IMAGE_REPOSITORY%%/*}" --registry-username "$REGISTRY_USER"
+          fi
+      - name: Generate public SPDX and CycloneDX inventories
+        if: ${{ steps.image.outputs.public-sbom == 'true' }}
+        working-directory: source
+        env:
+          IMAGE_ARTIFACT_NAME: ${{ matrix.name }}
+          ARTIFACT_TYPES: ${{ steps.image.outputs.artifact-types }}
+          REF_NAME: ${{ inputs['release-tag'] }}
+          IMAGE_NAME: ${{ steps.image.outputs.image-repository }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          PLATFORM: linux/${{ matrix.arch }}
+        run: forge-ci sbom assemble --name "$IMAGE_ARTIFACT_NAME"
+      - name: Upload selected public inventories
+        if: ${{ steps.image.outputs.public-sbom == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: analyzed-container-sbom-${{ github.run_id }}-${{ matrix.name }}-${{ matrix.arch }}
+          path: |
+            source/*-sbom.spdx.json
+            source/*-sbom.cyclonedx.json
+          if-no-files-found: error
+          retention-days: '5'
+  build:
+    needs: [resolve-bootstrap, plan, fetch-inputs]
+    if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && ((needs.plan.outputs.fetch-required == 'true' && needs.fetch-inputs.result == 'success') || (needs.plan.outputs.fetch-required == 'false' && needs.fetch-inputs.result == 'skipped')) }}
+    runs-on: ${{ fromJSON(inputs[format('build-runs-on-linux-{0}', matrix.arch)]) }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.build-matrix) }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CI_IMAGE_BUILDER: ${{ inputs['image-builder'] || vars.CI_IMAGE_BUILDER || 'buildah' }}
+      CI_IMAGE_BUILDER_JOB_IMAGE: ${{ inputs['image-builder-job-image'] || vars.CI_IMAGE_BUILDER_JOB_IMAGE }}
+    steps:
+      - *canonical-context
+      - *canonical-checkout
+      - *canonical-consume
+      - *event-context
+      - *source-checkout
+      - *download-plan
+      - name: Restore explicit verified context
+        if: ${{ inputs['context-artifact'] != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTEXT_ARTIFACT: ${{ inputs['context-artifact'] }}
+          CONTEXT_DIGEST: ${{ inputs['context-digest'] }}
+        run: |
+          forge-ci artifact download --name "$CONTEXT_ARTIFACT" --dir explicit-context
+          forge-ci release validate-dist --dist-dir explicit-context --manifest-root . --expected-digest "$CONTEXT_DIGEST" --overlay-dir source
+      - name: Restore producer context
+        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['context-inputs'] }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTEXT_INPUTS: ${{ toJSON(fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['context-inputs']) }}
+        run: |
+          forge-ci artifact download --context-inputs-json "$CONTEXT_INPUTS" --dir producer-context
+          digest=$(forge-ci release dist-digest --dist-dir producer-context --manifest-root .)
+          forge-ci release validate-dist --dist-dir producer-context --manifest-root . --expected-digest "$digest" --overlay-dir source
+      - name: Restore prepared parent inputs
+        if: ${{ needs.plan.outputs.fetch-required == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_ARTIFACT: ${{ inputs['artifact-name'] }}-inputs
+          BLOB_STORE: ${{ inputs['artifact-name'] }}-blob
+        run: forge-ci artifact download --name "$INPUT_ARTIFACT" --dir registry-inputs --blob-store "$BLOB_STORE"
+      - name: Prepare the selected native builder
+        run: |
+          forge-ci container setup-image-builder --image-builder "${CI_IMAGE_BUILDER:-buildah}" \
+            --job-image "${CI_IMAGE_BUILDER_JOB_IMAGE:-}" --engine-repository "$ENGINE_ORIGIN" \
+            --install-packages=true --probe-build=true --print-store=false --summary=false
+      - name: Record source timestamp
+        id: created
+        env:
+          EXPECTED_EPOCH: ${{ inputs['source-date-epoch'] }}
+        run: |
+          epoch=$(git -C source show -s --format=%ct HEAD)
+          if [ -n "$EXPECTED_EPOCH" ]; then test "$EXPECTED_EPOCH" = "$epoch"; fi
+          created=$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
+          printf 'value=%s\n' "$created" >>"$GITHUB_OUTPUT"
+      - name: Prepare admitted shared Kaniko action
+        if: ${{ env.CI_IMAGE_BUILDER == 'kaniko' }}
+        env:
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+        run: |
+          forge-ci container prepare-kaniko-action --release-images --plan plan/plan.json \
+            --job-image "$CI_IMAGE_BUILDER_JOB_IMAGE" --image-repository "$IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA"
+      - name: Build shared release layout with Kaniko
+        if: ${{ env.CI_IMAGE_BUILDER == 'kaniko' }}
+        uses: ./.forge-ci-kaniko-action
+        with:
+          operation: release
+        env:
+          IMAGE_NAME: ${{ matrix.name }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+          IMAGE_CREATED: ${{ steps.created.outputs.value }}
+      - name: Restore Kaniko host ownership and disjoint outputs
+        if: ${{ env.CI_IMAGE_BUILDER == 'kaniko' }}
+        run: |
+          sudo -n chown -R "$(id -u):$(id -g)" .forge-ci-kaniko-output
+          mv .forge-ci-kaniko-output/layouts staged
+          if [ -d .forge-ci-kaniko-output/binaries ]; then mv .forge-ci-kaniko-output/binaries binaries; fi
+      - name: Build retained runtime layout and separate binary assets
+        if: ${{ env.CI_IMAGE_BUILDER == 'buildah' }}
+        env:
+          IMAGE_NAME: ${{ matrix.name }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+          FORGE_CI_BUILD_SECRETS_JSON: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['build-secrets'] && secrets.FORGE_CI_BUILD_SECRETS_JSON || '' }}
+        run: |
+          set -euo pipefail
+          build_secrets="${FORGE_CI_BUILD_SECRETS_JSON-}"
+          unset FORGE_CI_BUILD_SECRETS_JSON
+          secret_flags=()
+          if [ -n "$build_secrets" ]; then secret_flags=(--build-secrets-file -); fi
+          created=$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
+          printf '%s' "$build_secrets" | forge-ci container release-images build \
+            --plan plan/plan.json --image "$IMAGE_NAME" --arch "$IMAGE_ARCH" \
+            --image-repository "$IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+            --created "$created" --source-dir source --metadata-dir staged --binaries-dir binaries \
+            --inputs-dir registry-inputs "${secret_flags[@]}"
+      - name: Upload retained layout through action-scoped results credentials
+        uses: ./_forge_ci_bootstrap/.github/actions/upload-blob-store
+        with:
+          name: ${{ inputs['artifact-name'] }}-layout-${{ matrix.name }}-${{ matrix.arch }}
+          dir: staged/${{ matrix.name }}-arch-${{ matrix.arch }}
+          blob-store: ${{ inputs['artifact-name'] }}-blob
+          retention-days: '5'
+      - name: Upload container-first binary assets separately
+        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['binary-paths'] }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.name }}-binaries-${{ matrix.arch }}
+          path: binaries/
+          if-no-files-found: error
+          retention-days: '5'
+  publish:
+    needs: [resolve-bootstrap, plan, build]
+    # The build admits an intentionally skipped fetch-inputs ancestor. Avoid
+    # implicit success() while requiring every direct producer to succeed.
+    if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' && inputs['push-image'] }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image-full'] }}
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    outputs:
+      image-digests: ${{ steps.publish.outputs.image-digests }}
+      artifact-name: ${{ steps.handoff.outputs.artifact-name }}
+      digest: ${{ steps.handoff.outputs.digest }}
+    steps:
+      - *canonical-context
+      - *canonical-checkout
+      - &consume-full-runtime
+        name: Consume canonical CLI in the approved full runtime
+        id: canonical-bootstrap
+        uses: ./_forge_ci_bootstrap/.github/actions/consume-canonical-cli
+        with:
+          tool-profile: runtime
+      - *event-context
+      - *download-plan
+      - &restore-layouts
+        name: Restore each layout once in architecture-confined roots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAYOUTS: ${{ needs.plan.outputs.layouts }}
+          NAMESPACE: ${{ inputs['artifact-name'] }}
+        run: |
+          set -euo pipefail
+          for layout in $LAYOUTS; do
+            arch=${layout##*-}
+            name=${layout%-*}
+            forge-ci artifact download --name "$NAMESPACE-layout-$layout" \
+              --dir "layouts-$arch/$name-arch-$arch" --blob-store "$NAMESPACE-blob"
+          done
+      - name: Admit all layouts, scan all images, then publish the aggregate
+        id: publish
+        env:
+          REGISTRY_PASSWORD: ${{ inputs['use-ci-token'] && github.token || secrets['registry-password'] }}
+          REGISTRY_USER: ${{ inputs['registry-username'] || github.actor }}
+          USE_CI_TOKEN: ${{ inputs['use-ci-token'] }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+          ADMIN_VULNERABILITIES: ${{ inputs['enforce-vulnerabilities'] }}
+        run: |
+          set -euo pipefail
+          auth=$(mktemp "$RUNNER_TEMP/image-publish-auth.XXXXXXXX")
+          trap 'rm -f -- "$auth"' EXIT
+          forge-ci validate auth registry --registry "${IMAGE_REPOSITORY%%/*}" --use-ci-token="$USE_CI_TOKEN" --expected-registry ghcr.io
+          forge-ci container login --registry "${IMAGE_REPOSITORY%%/*}" --registry-username "$REGISTRY_USER" --auth-file "$auth"
+          sources=()
+          for arch in amd64 arm64; do
+            if [ -d "layouts-$arch" ]; then sources+=(--layout-source "$arch=layouts-$arch"); fi
+          done
+          forge-ci container release-images publish --plan plan/plan.json \
+            --enforce-vulnerabilities="$ADMIN_VULNERABILITIES" \
+            --image-repository "$IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+            --auth-file "$auth" "${sources[@]}" --output-dir dist --prepublication-sboms --split-ledgers
+      - &retain-scan-reports
+        name: Retain scan reports on success or failure
+        if: ${{ always() && steps.canonical-bootstrap.outputs.verified == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs['artifact-name'] }}-scan-reports
+          path: |
+            dist/*trivy*.json
+            dist/*.sarif
+          if-no-files-found: ignore
+          retention-days: '5'
+      - name: Pin the internal publisher handoff
+        id: handoff
+        env:
+          NAMESPACE: ${{ inputs['artifact-name'] }}
+        run: |
+          digest=$(forge-ci release dist-digest --dist-dir dist --manifest-root dist)
+          printf 'digest=%s\n' "$digest" >>"$GITHUB_OUTPUT"
+          printf 'artifact-name=%s-publication\n' "$NAMESPACE" >>"$GITHUB_OUTPUT"
+      - name: Retain internal ledgers and mandatory inventory evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.handoff.outputs.artifact-name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: '5'
+  validate-only:
+    needs: [resolve-bootstrap, plan, build]
+    if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' && !inputs['push-image'] }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image-full'] }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - *canonical-context
+      - *canonical-checkout
+      - *consume-full-runtime
+      - *event-context
+      - *download-plan
+      - *restore-layouts
+      - name: Admit and scan the whole build-only set without registry writes
+        env:
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+          ADMIN_VULNERABILITIES: ${{ inputs['enforce-vulnerabilities'] }}
+        run: |
+          sources=()
+          for arch in amd64 arm64; do
+            if [ -d "layouts-$arch" ]; then sources+=(--layout-source "$arch=layouts-$arch"); fi
+          done
+          forge-ci container release-images publish --validate-only --plan plan/plan.json \
+            --enforce-vulnerabilities="$ADMIN_VULNERABILITIES" \
+            --image-repository "$IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+            "${sources[@]}" --output-dir dist --prepublication-sboms
+      - *retain-scan-reports

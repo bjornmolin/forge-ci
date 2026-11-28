@@ -376,7 +376,7 @@ on:
           containers[].build-secrets across the repo's artifacts.yml.
           Stored as a single pre-packed repo/org secret by the
           adopter so the value stays inside the secrets channel
-          end-to-end. Forwarded to publish-container.yml where it
+          end-to-end. Forwarded to the shared native image builder where it
           is unpacked into mode-0600 tmpfiles and mounted via
           Buildah --mount=type=secret — never recorded in SLSA
           provenance, step inputs, or workflow logs. Recipe:
@@ -431,6 +431,7 @@ jobs:
       actions: read # Canonical metadata/download; intentional read-only increase.
     outputs:
       # Typed setup contracts used by the next escape-bash stages.
+      image-repository: ${{ steps.image-repository.outputs.name }}
       config-plan-json: ${{ steps.parse.outputs.config-plan-json }}
       release-plan-json: ${{ steps.plan.outputs.release-plan-json }}
       prepare-stage-plan-json: ${{ steps.plan.outputs.prepare-stage-plan-json }}
@@ -506,6 +507,12 @@ jobs:
       # step needed.
       - name: Refuse PR-context trigger (publish/release secrets in scope)
         run: forge-ci validate event-context
+      - name: Resolve release image repository
+        id: image-repository
+        env:
+          CONTAINER_REGISTRY: ghcr.io
+          REPOSITORY: ${{ github.repository }}
+        run: forge-ci container ref resolve
       - name: Checkout caller repository
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -778,6 +785,8 @@ jobs:
       FORGE_CI_BUILD_SECRETS_JSON: ${{ secrets.FORGE_CI_BUILD_SECRETS_JSON }}
     uses: ./.github/workflows/release-publish-stage.yml
     with:
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
+      artifacts-config: ${{ inputs['artifacts-config'] }}
       runs-on: ${{ inputs['runs-on'] }}
       build-runs-on-linux-amd64: ${{ inputs['build-runs-on-linux-amd64'] }}
       build-runs-on-linux-arm64: ${{ inputs['build-runs-on-linux-arm64'] }}
@@ -810,40 +819,94 @@ jobs:
       sign-artifacts: ${{ fromJson(needs.parse-config.outputs['release-plan-json']).policy.sign_artifacts }}
       cosign-public-key: ${{ inputs['cosign-public-key'] }}
       cosign-public-key-sha256: ${{ inputs['cosign-public-key-sha256'] }}
-  # ===== Stage 4b: Image promotion ladder (build-once / promote-many) =====
-  # Only runs when the release built a container. The publish stage already
-  # pushed the immutable digest + its staging candidate tag and uploaded the
-  # release-image ledger as a run-scoped artifact; each job below promotes that
-  # SAME digest to the next stage pointer (:dev → :staging → :release) by a
-  # verified tag-move, never a rebuild. dev is automatic; staging and release
-  # pause on their GitHub Environment's protection rules. Kept parallel to
-  # create-release (not a dependency of it) so non-container releases — and the
-  # GitHub release itself, which attaches to the already-immutable :<version>
-  # tag — are never gated on the ladder.
-  promote-dev:
-    name: "Publish: images to dev"
-    needs: [parse-config, execute-publish-stage]
-    if: ${{ !failure() && !cancelled() && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
+  sign-images:
+    name: "Sign: images after verified release checkpoint"
+    needs: [canonical-cli, parse-config, execute-prepare-stage, execute-publish-stage, create-release]
+    if: ${{ !failure() && !cancelled() && needs.create-release.result == 'success' && fromJSON(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
     permissions:
       actions: read
       contents: read
       packages: write
-    uses: ./.github/workflows/promote-stage.yml
+      id-token: write
+    uses: ./.github/workflows/release-images-sign.yml
+    secrets:
+      RELEASE_COSIGN_PRIVATE_KEY: ${{ secrets.RELEASE_COSIGN_PRIVATE_KEY }}
+      RELEASE_COSIGN_PASSPHRASE: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
     with:
+      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
+      canonical-delivery-json: &release-canonical-delivery >-
+        {"artifact-id":${{ toJSON(needs.canonical-cli.outputs.artifact-id) }},"artifact-name":${{ toJSON(needs.canonical-cli.outputs.artifact-name) }},"producer-run-id":${{ toJSON(needs.canonical-cli.outputs.producer-run-id) }},"producer-run-attempt":${{ toJSON(needs.canonical-cli.outputs.producer-run-attempt) }},"engine-repository":${{ toJSON(needs.canonical-cli.outputs.engine-repository) }},"engine-commit":${{ toJSON(needs.canonical-cli.outputs.engine-commit) }},"result":${{ toJSON(needs.canonical-cli.result) }}}
+      runtime-image: ${{ inputs['runtime-image'] }}
+      release-sha: ${{ needs.execute-prepare-stage.outputs.release-sha }}
+      release-tag: ${{ needs.parse-config.outputs.release-tag }}
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
+      image-matrix: ${{ needs.execute-publish-stage.outputs.image-matrix }}
+      publication-artifact: ${{ needs.execute-publish-stage.outputs.publication-artifact }}
+      publication-digest: ${{ needs.execute-publish-stage.outputs.publication-digest }}
+      file-checkpoint-artifact: ${{ needs.create-release.outputs.checkpoint-artifact }}
+      file-checkpoint-digest: ${{ needs.create-release.outputs.checkpoint-digest }}
+      sign-artifacts: ${{ needs.execute-publish-stage.outputs.image-signing-enabled == 'true' }}
+      config-plan-json: ${{ needs.parse-config.outputs.config-plan-json }}
+      cosign-public-key: ${{ needs.execute-publish-stage.outputs.cosign-public-key }}
+      cosign-public-key-sha256: ${{ needs.execute-publish-stage.outputs.cosign-public-key-sha256 }}
+  promote-final:
+    name: "Publish: immutable image release and moving aliases"
+    needs: [canonical-cli, parse-config, sign-images]
+    if: ${{ !failure() && !cancelled() && needs.sign-images.result == 'success' }}
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    uses: ./.github/workflows/release-images-promote.yml
+    with:
+      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
+      canonical-delivery-json: *release-canonical-delivery
+      runtime-image: ${{ inputs['runtime-image'] }}
+      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
+      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
+      release-tag: ${{ needs.parse-config.outputs.release-tag }}
+      stage: release
+      environment: ${{ inputs['promote-release-environment'] }}
+      cleanup: ${{ fromJSON(needs.parse-config.outputs['release-plan-json']).policy.prerelease }}
+  # ===== Stage 4b: Image promotion ladder (build-once / promote-many) =====
+  # Every rung follows successful checkpoint verification, requested signing,
+  # and final release promotion. Named stages retain immutable destination
+  # tags and move stage-<stage><suffix>. The legacy external release destination
+  # is the named production stage; reserved 'release' stays in the build repo.
+  # Each helper journals and can roll back its own rung before retaining evidence.
+  promote-dev:
+    name: "Publish: images to dev"
+    needs: [canonical-cli, parse-config, sign-images, promote-final]
+    if: ${{ !failure() && !cancelled() && needs.promote-final.result == 'success' && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    uses: ./.github/workflows/release-images-promote.yml
+    with:
+      canonical-delivery-json: *release-canonical-delivery
+      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
+      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       stage: dev
       runtime-image: ${{ inputs['runtime-image'] }}
       release-tag: ${{ needs.parse-config.outputs.release-tag }}
   promote-staging:
     name: "Publish: images to staging"
-    needs: [parse-config, execute-publish-stage, promote-dev]
-    if: ${{ !failure() && !cancelled() && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
+    needs: [canonical-cli, parse-config, sign-images, promote-dev]
+    if: ${{ !failure() && !cancelled() && needs.promote-dev.result == 'success' && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
     permissions:
       actions: read
       contents: read
       packages: write
-    uses: ./.github/workflows/promote-stage.yml
+    uses: ./.github/workflows/release-images-promote.yml
     with:
+      canonical-delivery-json: *release-canonical-delivery
+      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
+      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       stage: staging
       runtime-image: ${{ inputs['runtime-image'] }}
@@ -851,23 +914,27 @@ jobs:
       release-tag: ${{ needs.parse-config.outputs.release-tag }}
   promote-release:
     name: "Publish: images to release"
-    needs: [parse-config, execute-publish-stage, promote-staging]
-    if: ${{ !failure() && !cancelled() && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
+    needs: [canonical-cli, parse-config, sign-images, promote-staging]
+    if: ${{ !failure() && !cancelled() && needs.promote-staging.result == 'success' && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
     permissions:
       actions: read
       contents: read
       packages: write
-    uses: ./.github/workflows/promote-stage.yml
+    uses: ./.github/workflows/release-images-promote.yml
     with:
+      canonical-delivery-json: *release-canonical-delivery
+      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
+      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      stage: release
+      stage: production
       runtime-image: ${{ inputs['runtime-image'] }}
       environment: ${{ inputs['promote-release-environment'] }}
       release-tag: ${{ needs.parse-config.outputs.release-tag }}
-      # Optional digital-sovereignty target — empty inputs keep release on the
-      # build registry (same-registry tag-move, no cosign/dest login).
+      # Optional digital-sovereignty destination for the named production stage.
       stage-repo: ${{ inputs['promote-release-repo'] }}
       stage-registry: ${{ inputs['promote-release-registry'] }}
+      cleanup: true
       stage-registry-username: ${{ inputs['registry-user'] }}
     secrets:
       stage-registry-password: ${{ secrets.PROMOTE_RELEASE_REGISTRY_PASSWORD }}
@@ -877,7 +944,7 @@ jobs:
     name: "Publish: release"
     needs: [resolve-bootstrap, canonical-cli, parse-config, execute-prepare-stage, validate-release-tag, execute-publish-stage]
     # Run even if previous jobs were skipped but at least one succeeded
-    if: ${{ needs.canonical-cli.result == 'success' && fromJson(needs.parse-config.outputs['release-plan-json']).policy.create_release }}
+    if: ${{ needs.canonical-cli.result == 'success' && (fromJson(needs.parse-config.outputs['release-plan-json']).policy.create_release || fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs) }}
     permissions:
       actions: read
       contents: read
@@ -892,6 +959,10 @@ jobs:
       RELEASE_GPG_PUBLIC_KEY: ${{ secrets.RELEASE_GPG_PUBLIC_KEY }}
     uses: ./.github/workflows/release-create-github.yml
     with:
+      image-publication-artifact: ${{ needs.execute-publish-stage.outputs.publication-artifact }}
+      image-publication-digest: ${{ needs.execute-publish-stage.outputs.publication-digest }}
+      image-repository: ${{ needs.parse-config.outputs.image-repository }}
+      publish-release: ${{ fromJSON(needs.parse-config.outputs['release-plan-json']).policy.create_release }}
       runs-on: ${{ inputs['runs-on'] }}
       canonical-artifact-id: ${{ needs.canonical-cli.outputs.artifact-id }}
       canonical-artifact-name: ${{ needs.canonical-cli.outputs.artifact-name }}
@@ -930,6 +1001,8 @@ jobs:
       - execute-prepare-stage
       - execute-build-stage
       - execute-publish-stage
+      - sign-images
+      - promote-final
       - promote-dev
       - promote-staging
       - promote-release

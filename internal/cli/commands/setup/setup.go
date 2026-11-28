@@ -47,7 +47,7 @@ EXAMPLES:
    forge-ci setup release-request v1.0.0`,
 		// No Action: like every group, a bare `setup` refuses with the list
 		// of its subcommands (see applyParentGuards).
-		Commands: []*cli.Command{statusCmd(commit), signerCmd(), secretsCmd(commit), requestCmd()},
+		Commands: []*cli.Command{statusCmd(commit), signerCmd(), secretsCmd(commit), parentPullCmd(), requestCmd()},
 	}
 }
 

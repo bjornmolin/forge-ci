@@ -5,6 +5,8 @@ name: Release Publish Stage
 on:
   workflow_call: # yamllint disable-line rule:truthy
     inputs:
+      artifacts-config: {type: string, default: .forge-ci/artifacts.yml}
+      image-repository: {type: string, required: true}
       enforce-vulnerabilities:
         description: "Enforcement setting: false reports vulnerability findings without failing; the scans still run. Set it only in the administrator's entry point, since whoever writes this call can pass it; it is the administrator's only where that file is. See docs/admin-policy.md."
         type: boolean
@@ -155,12 +157,24 @@ on:
         description: |
           JSON envelope of {name: value} for every name listed in
           containers[].build-secrets; forwarded verbatim to
-          publish-container.yml. Stored as a single pre-packed
+          the shared native image builder. Stored as a single pre-packed
           repo/org secret by the adopter so the value stays inside
           the secrets channel end-to-end (step / job outputs are not
           a secrets channel and must not be used to assemble it).
         required: false
     outputs:
+      image-matrix:
+        value: ${{ jobs.containers.outputs.image-matrix }}
+      publication-artifact:
+        value: ${{ jobs.containers.outputs.publication-artifact }}
+      publication-digest:
+        value: ${{ jobs.containers.outputs.publication-digest }}
+      image-signing-enabled:
+        value: ${{ inputs['sign-artifacts'] && inputs['config-plan-json'] != '' && fromJSON(inputs['config-plan-json']).sign.signs_containers }}
+      cosign-public-key:
+        value: ${{ inputs['cosign-public-key'] }}
+      cosign-public-key-sha256:
+        value: ${{ inputs['cosign-public-key-sha256'] }}
       stage-ran:
         description: Publish stage ran at least one destination
         value: ${{ jobs.summarize-publish-stage.outputs.stage-ran }}
@@ -302,98 +316,30 @@ jobs:
       runtime-image: ${{ inputs['runtime-image'] }}
   containers:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.container.name }} image"
+    name: "Build and publish all release image candidates"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.containers.runs && (fromJson(inputs['build-result-json']).result == 'success' || fromJson(inputs['build-result-json']).result == 'skipped') }}
-    strategy:
-      matrix:
-        container: ${{ fromJson(inputs['publish-stage-plan-json']).targets.containers.items }}
-      fail-fast: false
     permissions:
       contents: read
       packages: write
-      id-token: write
       actions: read
     secrets:
-      CODE_SCANNING_TOKEN: ${{ secrets.CODE_SCANNING_TOKEN }}
       FORGE_CI_BUILD_SECRETS_JSON: ${{ secrets.FORGE_CI_BUILD_SECRETS_JSON }}
-      RELEASE_COSIGN_PRIVATE_KEY: ${{ secrets.RELEASE_COSIGN_PRIVATE_KEY }}
-      RELEASE_COSIGN_PASSPHRASE: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
-    uses: ./.github/workflows/publish-container.yml
+    uses: ./.github/workflows/release-images-build.yml
     with:
-      runs-on: ${{ inputs['runs-on'] }}
       build-runs-on-linux-amd64: ${{ inputs['build-runs-on-linux-amd64'] }}
       build-runs-on-linux-arm64: ${{ inputs['build-runs-on-linux-arm64'] }}
       enforce-vulnerabilities: ${{ inputs['enforce-vulnerabilities'] }}
-      branch: ${{ inputs.branch }}
       release-tag: ${{ inputs['release-tag'] }}
       release-sha: ${{ inputs['release-sha'] }}
+      artifacts-config: ${{ inputs['artifacts-config'] }}
+      image-repository: ${{ inputs['image-repository'] }}
       source-date-epoch: ${{ inputs['source-date-epoch'] }}
-      container-file: ${{ matrix.container.container_file }}
-      context: ${{ matrix.container.context || '.' }}
-      platforms: ${{ matrix.container.platforms }}
-      # SLSA defaults true in the planner (`Container.EnableSLSAEffective`);
-      # an explicit `enable-slsa: false` in artifacts.yml surfaces here. The
-      # scan is not optional: every published layout is scanned.
-      enable-slsa: ${{ matrix.container.enable_slsa }}
-      # `enable-analyzed-container-sbom` is derived by `forge-ci config parse-artifacts`
-      # from each source artefact's effective-sboms — true if any source includes
-      # 'analyzed-container'. Replaces the v2.x user-facing `enable-sbom` flag.
-      enable-analyzed-container-sbom: ${{ matrix.container.enable_analyzed_container_sbom }}
-      # Per-container blocking threshold; empty → the default ("CRITICAL")
-      # applies and HIGH is reported without blocking. "CRITICAL,HIGH"
-      # also blocks on HIGH.
-      scan-severity: ${{ matrix.container.scan_severity || 'CRITICAL' }}
-      registry: ghcr.io
-      artifact-types: ${{ join(matrix.container.artifact_types, ',') }}
-      artifact-types-json: ${{ toJson(matrix.container.artifact_types) }}
-      maven-artifact-name: ${{ matrix.container.maven_artifact_name || '' }}
-      maven-working-directory: ${{ matrix.container.maven_working_directory || '.' }}
-      npm-artifact-name: ${{ matrix.container.npm_artifact_name || '' }}
-      gradle-artifact-name: ${{ matrix.container.gradle_artifact_name || '' }}
-      gradle-working-directory: ${{ matrix.container.gradle_working_directory || '.' }}
-      go-artifact-name: ${{ matrix.container.go_artifact_name || '' }}
-      cargo-artifact-name: ${{ matrix.container.cargo_artifact_name || '' }}
-      # container-first (compiled-native) fields: optional, default empty for
-      # artefact-first containers (maven/npm/gradle/go/cargo artifact-first).
-      name: ${{ matrix.container.name }}
-      target: ${{ matrix.container.target || '' }}
-      extract-binary-target: ${{ matrix.container.extract_binary_target || '' }}
-      extract-binary-paths: ${{ matrix.container.extract_binary_paths && join(matrix.container.extract_binary_paths, ',') || '' }}
-      extract-binary-names: ${{ matrix.container.extract_binary_names && join(matrix.container.extract_binary_names, ',') || '' }}
-      # build-args is converted from artifacts.yml's object form to
-      # KEY=VALUE lines by `forge-ci config parse-artifacts` (see build-args-string
-      # field). publish-container.yml's build-args input is a newline-separated
-      # string consumed by `forge-ci container build` (buildah --build-arg).
-      build-args: ${{ matrix.container.build_args_string || '' }}
-      # Space-separated NAMES list — values arrive via the workflow
-      # secret FORGE_CI_BUILD_SECRETS_JSON, packed once at the
-      # adopter's top-level caller. Empty when this container declares
-      # no build-secrets, in which case the materialize step is a no-op.
-      build-secrets: ${{ matrix.container.build_secrets && join(matrix.container.build_secrets, ' ') || '' }}
       push-image: true
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       runtime-image: ${{ inputs['runtime-image'] }}
       runtime-image-full: ${{ inputs['runtime-image-full'] }}
-      canonical-artifact-id: ${{ inputs['canonical-artifact-id'] }}
-      canonical-artifact-name: ${{ inputs['canonical-artifact-name'] }}
-      canonical-producer-run-id: ${{ inputs['canonical-producer-run-id'] }}
-      canonical-producer-run-attempt: ${{ inputs['canonical-producer-run-attempt'] }}
-      canonical-producer-engine-repository: ${{ inputs['canonical-producer-engine-repository'] }}
-      canonical-producer-engine-commit: ${{ inputs['canonical-producer-engine-commit'] }}
-      canonical-producer-result: ${{ inputs['canonical-producer-result'] }}
-      # Container image signing: enabled when the release policy says
-      # to sign artifacts AND the configured method is cosign-capable
-      # (sigstore or kms). gpg cannot sign OCI manifests. The fields
-      # are no-ops when the publish-container's own sign-image input
-      # is false (default), so omitting config-plan-json on direct
-      # callers degrades gracefully.
-      sign-image: ${{ inputs['sign-artifacts'] && inputs['config-plan-json'] != '' && fromJson(inputs['config-plan-json']).sign.signs_containers }}
-      sign-method: ${{ inputs['config-plan-json'] != '' && fromJson(inputs['config-plan-json']).sign.method || '' }}
-      sign-key: ${{ inputs['config-plan-json'] != '' && fromJson(inputs['config-plan-json']).sign.key || '' }}
-      transparency-log: ${{ inputs['config-plan-json'] != '' && fromJson(inputs['config-plan-json']).sign.transparency || 'public' }}
-      sign-oidc-issuer: ${{ inputs['config-plan-json'] != '' && fromJson(inputs['config-plan-json']).sign.oidc_issuer || '' }}
-      cosign-public-key: ${{ inputs['cosign-public-key'] }}
-      cosign-public-key-sha256: ${{ inputs['cosign-public-key-sha256'] }}
+      canonical-delivery-json: >-
+        {"artifact-id":${{ toJSON(inputs['canonical-artifact-id']) }},"artifact-name":${{ toJSON(inputs['canonical-artifact-name']) }},"producer-run-id":${{ toJSON(inputs['canonical-producer-run-id']) }},"producer-run-attempt":${{ toJSON(inputs['canonical-producer-run-attempt']) }},"engine-repository":${{ toJSON(inputs['canonical-producer-engine-repository']) }},"engine-commit":${{ toJSON(inputs['canonical-producer-engine-commit']) }},"result":${{ toJSON(inputs['canonical-producer-result']) }}}
   # Container-first cargo's lockfile-derived "build" SBOM. Artefact-first
   # cargo emits its Build SBOM inline in build-cargo.yml at build-stage,
   # so the publish-stage targets.cargo_container_first set excludes

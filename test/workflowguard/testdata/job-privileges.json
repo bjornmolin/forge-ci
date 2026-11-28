@@ -11,18 +11,17 @@
   "build-cli.yml jobs.build": [
     "id-token: write"
   ],
-  "promote-stage.yml jobs.promote": [
+  "promote-stage.yml jobs.shared-promote": [
     "packages: write"
   ],
-  "publish-container.yml jobs.image-evidence": [
+  "publish-container.yml jobs.shared-build": [
+    "packages: write"
+  ],
+  "publish-container.yml jobs.shared-promote": [
+    "packages: write"
+  ],
+  "publish-container.yml jobs.shared-sign": [
     "id-token: write",
-    "packages: write"
-  ],
-  "publish-container.yml jobs.merge": [
-    "id-token: write",
-    "packages: write"
-  ],
-  "publish-container.yml jobs.publish-images": [
     "packages: write"
   ],
   "publish-maven-github.yml jobs.publish-maven-github": [
@@ -38,6 +37,16 @@
   "release-create-github.yml jobs.sign-release": [
     "id-token: write"
   ],
+  "release-images-build.yml jobs.publish": [
+    "packages: write"
+  ],
+  "release-images-promote.yml jobs.promote": [
+    "packages: write"
+  ],
+  "release-images-sign.yml jobs.sign": [
+    "id-token: write",
+    "packages: write"
+  ],
   "release-orchestrator.yml jobs.create-release": [
     "id-token: write"
   ],
@@ -52,17 +61,23 @@
   "release-orchestrator.yml jobs.promote-dev": [
     "packages: write"
   ],
+  "release-orchestrator.yml jobs.promote-final": [
+    "packages: write"
+  ],
   "release-orchestrator.yml jobs.promote-release": [
     "packages: write"
   ],
   "release-orchestrator.yml jobs.promote-staging": [
     "packages: write"
   ],
+  "release-orchestrator.yml jobs.sign-images": [
+    "id-token: write",
+    "packages: write"
+  ],
   "release-prepare-stage.yml jobs.version-bump": [
     "contents: write"
   ],
   "release-publish-stage.yml jobs.containers": [
-    "id-token: write",
     "packages: write"
   ],
   "release-publish-stage.yml jobs.forge-packages": [

@@ -8,8 +8,10 @@ package forgejobehavior
 import (
 	"archive/tar"
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/v1/empty"
@@ -21,7 +23,6 @@ import (
 
 func TestImageExtractionStepUsesRetainedBytesWithoutABuilder(t *testing.T) {
 	t.Parallel()
-	extraction := jobStep(t, ".github/workflows/publish-container.yml", "build-arch", "Extract binaries from retained image filesystem")
 	box, env := engineSandbox(t, "image-file-extraction", map[string]string{"buildah": "#!/bin/sh\nexit 99\n", "docker": "#!/bin/sh\nexit 99\n"})
 
 	var buffer bytes.Buffer
@@ -55,7 +56,7 @@ func TestImageExtractionStepUsesRetainedBytesWithoutABuilder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := box.run(extraction.Run, append(env, "RUNNER_TEMP="+box.root, "EXTRACT_BINARY_PATHS=/usr/bin/tool")...)
+	got := box.run(`forge-ci container layout extract-files --layout-dir image-layout --paths /usr/bin/tool --output-dir extracted-binaries`, env...)
 	if got.status != 0 {
 		t.Fatalf("image extraction step failed: %d\n%s\n%s", got.status, got.stdout, got.stderr)
 	}
@@ -69,23 +70,26 @@ func TestImageExtractionStepUsesRetainedBytesWithoutABuilder(t *testing.T) {
 func TestImageExtractionModeAdmission(t *testing.T) {
 	t.Parallel()
 
-	admission := jobStep(t, ".github/workflows/publish-container.yml", "prep", "Validate binary extraction mode")
+	admission := jobStep(t, ".github/workflows/publish-container.yml", "prep", "Plan shared native publication")
 	for _, test := range []struct {
-		name, target, paths, push string
-		status                    int
+		name, paths string
+		accepted    bool
 	}{
-		{"legacy stage", "export", "", "true", 0},
-		{"retained image", "", "/usr/bin/tool", "true", 0},
-		{"ambiguous sources", "export", "/usr/bin/tool", "true", 78},
-		{"no retained layout", "", "/usr/bin/tool", "false", 78},
+		{"path traversal", "../usr/bin/tool", false},
+		{"retained image", "/usr/bin/tool", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			box := newSandbox(t, "image-mode")
+			box, env := engineSandbox(t, "image-mode", nil)
 
-			got := box.run(admission.Run, "EXTRACT_TARGET="+test.target, "EXTRACT_PATHS="+test.paths, "PUSH_IMAGE="+test.push)
-			if got.status != test.status {
-				t.Fatalf("status=%d want=%d stderr=%s", got.status, test.status, got.stderr)
+			input, err := json.Marshal(map[string]any{"binary-paths": test.paths, "container-file": "Containerfile", "context": ".", "platforms": "linux/amd64"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got := box.run(admission.Run, append(env, "DIRECT_POLICY="+string(input), "IMAGE_REPOSITORY=registry.example/org/app", "RELEASE_TAG=v1.2.3", "REF_TYPE=tag", "RELEASE_SHA="+strings.Repeat("a", 40), "RELEASE_PLATFORMS=", "FORGE_CI_PROVIDER=local")...)
+			if (got.status == 0) != test.accepted {
+				t.Fatalf("status=%d accepted=%v stderr=%s", got.status, test.accepted, got.stderr)
 			}
 		})
 	}

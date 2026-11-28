@@ -5446,6 +5446,27 @@ EXAMPLES:
    forge-ci setup release-request v1.0.0
 ```
 
+### `forge-ci setup parent-pull`
+
+declare the complete repository/user/pull-only secret setup for authenticated parent images
+
+```
+Print the variables and secret to configure together on the consumer repository.
+Use a separately provisioned package-read-only credential, never a publishing or
+signing credential. The registry must enforce read-only scope; a local file cannot
+prove its remote permissions. Values are explicit: nothing is inferred from the
+publication identity. This command reads no remote state and changes no settings.
+Public anonymous parents need none of these settings; do not supply a token alone.
+```
+
+| Flag | Description | Type | Default | Env vars |
+|------|-------------|------|---------|----------|
+| `--forge` | forgejo, github or gitlab (required) | string | `""` | n/a |
+| `--repository` | exact parent OCI repository, without tag or digest (required) | string | `""` | n/a |
+| `--user` | authenticated owner of the separately provisioned pull-only credential (required) | string | `""` | n/a |
+| `--credential-file` | nonempty pull-only token file; its contents are never printed (required) | string | `""` | n/a |
+| `--auth-origin` | only when required: separate trusted HTTPS token-service origin | string | `""` | n/a |
+
 ### `forge-ci setup release-request`
 
 check your signing setup for a release request and print the git commands that make it

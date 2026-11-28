@@ -1,0 +1,233 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+# SPDX-License-Identifier: CC0-1.0
+name: Verify release checkpoint and sign images
+on:
+  workflow_call: # yamllint disable-line rule:truthy
+    inputs:
+      forge-ci-sha: {type: string, required: true}
+      canonical-delivery-json: {type: string, required: true}
+      runtime-image: {type: string, required: true}
+      release-sha: {type: string, required: true}
+      release-tag: {type: string, required: true}
+      source-ref: {type: string, default: ''}
+      image-repository: {type: string, required: true}
+      image-matrix: {type: string, required: true}
+      publication-artifact: {type: string, required: true}
+      publication-digest: {type: string, required: true}
+      file-checkpoint-artifact: {type: string, default: ''}
+      file-checkpoint-digest: {type: string, default: ''}
+      image-only: {type: boolean, default: false}
+      sign-artifacts: {type: boolean, required: true}
+      config-plan-json: {type: string, required: true}
+      cosign-public-key: {type: string, default: ''}
+      cosign-public-key-sha256: {type: string, default: ''}
+      use-ci-token: {type: boolean, default: true}
+      registry-username: {type: string, default: ''}
+      artifact-name: {type: string, default: release-image-checkpoint}
+    secrets:
+      registry-password: {required: false}
+      RELEASE_COSIGN_PRIVATE_KEY: {required: false}
+      RELEASE_COSIGN_PASSPHRASE: {required: false}
+    outputs:
+      artifact-name:
+        value: ${{ jobs.checkpoint.outputs.artifact-name }}
+      digest:
+        value: ${{ jobs.checkpoint.outputs.digest }}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  resolve-bootstrap:
+    uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
+    with:
+      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
+      images: runtime-image=${{ inputs['runtime-image'] }}
+  checkpoint:
+    needs: resolve-bootstrap
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact-name: ${{ steps.handoff.outputs.artifact-name }}
+      digest: ${{ steps.handoff.outputs.digest }}
+    steps:
+      - &canonical-context
+        name: Require original canonical success and approved identity
+        shell: /bin/bash --noprofile --norc -peuo pipefail {0}
+        env:
+          ENGINE_REPOSITORY: ${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
+          ENGINE_COMMIT: ${{ inputs['forge-ci-sha'] }}
+          ENGINE_ORIGIN: ${{ github.server_url }}/${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
+          RUNTIME_IMAGE: ${{ inputs['runtime-image'] }}
+          PRODUCER_ARTIFACT_ID: ${{ fromJSON(inputs['canonical-delivery-json'])['artifact-id'] }}
+          PRODUCER_ARTIFACT_NAME: ${{ fromJSON(inputs['canonical-delivery-json'])['artifact-name'] }}
+          PRODUCER_RUN_ID: ${{ fromJSON(inputs['canonical-delivery-json'])['producer-run-id'] }}
+          PRODUCER_RUN_ATTEMPT: ${{ fromJSON(inputs['canonical-delivery-json'])['producer-run-attempt'] }}
+          PRODUCER_ENGINE_REPOSITORY: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-repository'] }}
+          PRODUCER_ENGINE_COMMIT: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-commit'] }}
+          CANONICAL_PRODUCER_RESULT: ${{ fromJSON(inputs['canonical-delivery-json']).result }}
+        run: |
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]]
+          [[ "$ENGINE_REPOSITORY" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$ && "$ENGINE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]]
+          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$PRODUCER_ARTIFACT_NAME" == "forge-ci-canonical-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ENGINE_COMMIT" ]]
+          [[ "$RUNTIME_IMAGE" =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_SERVER_URL" =~ ^https://[^/?#@[:space:]]+$ && "$ENGINE_ORIGIN" == "$GITHUB_SERVER_URL/$ENGINE_REPOSITORY" ]]
+          for variable in ENGINE_REPOSITORY ENGINE_COMMIT ENGINE_ORIGIN RUNTIME_IMAGE PRODUCER_ARTIFACT_ID PRODUCER_ARTIFACT_NAME PRODUCER_RUN_ID PRODUCER_RUN_ATTEMPT PRODUCER_ENGINE_REPOSITORY PRODUCER_ENGINE_COMMIT CANONICAL_PRODUCER_RESULT; do
+            printf '%s=%s\n' "$variable" "${!variable}" >>"$GITHUB_ENV"
+          done
+      - &canonical-checkout
+        name: Checkout only the approved engine
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: ${{ env.ENGINE_REPOSITORY }}
+          ref: ${{ env.ENGINE_COMMIT }}
+          path: _forge_ci_bootstrap
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Consume canonical CLI
+        uses: ./_forge_ci_bootstrap/.github/actions/consume-canonical-cli
+        with:
+          tool-profile: host
+      - &event-context
+        name: Admit release event context
+        run: forge-ci validate event-context
+      - name: Verify completed release file checkpoint
+        if: ${{ !inputs['image-only'] }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs['file-checkpoint-artifact'] }}
+          DIGEST: ${{ inputs['file-checkpoint-digest'] }}
+        run: |
+          forge-ci artifact download --name "$ARTIFACT" --dir downloaded-files
+          forge-ci release validate-dist --dist-dir downloaded-files --manifest-root . --expected-digest "$DIGEST" --stage-dir checkpoint/files
+      - name: Verify publisher evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs['publication-artifact'] }}
+          DIGEST: ${{ inputs['publication-digest'] }}
+        run: |
+          forge-ci artifact download --name "$ARTIFACT" --dir downloaded-publication
+          forge-ci release validate-dist --dist-dir downloaded-publication --manifest-root dist --expected-digest "$DIGEST" --stage-dir checkpoint/dist
+      - name: Reuse exact file-checkpoint image provenance attachment
+        if: ${{ !inputs['image-only'] }}
+        working-directory: checkpoint
+        env:
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+          FILE_CHECKPOINT_DIGEST: ${{ inputs['file-checkpoint-digest'] }}
+        run: |
+          forge-ci release provenance --image-ledger dist/release-images.json --image-repository "$IMAGE_REPOSITORY" \
+            --image-checkpoint files --image-checkpoint-digest "$FILE_CHECKPOINT_DIGEST" \
+            --ref-name "$RELEASE_TAG" --source-sha "$RELEASE_SHA" --output dist/slsa-provenance.intoto.json
+      - name: Checkout exact image-only release source for its epoch
+        if: ${{ inputs['image-only'] }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+        run: |
+          [[ "$RELEASE_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          forge-ci platform checkout --ref "$RELEASE_SHA" --path source
+      - name: Generate image-only provenance with source-bound epoch
+        if: ${{ inputs['image-only'] }}
+        working-directory: source
+        env:
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          RELEASE_SHA: ${{ inputs['release-sha'] }}
+          SOURCE_REF: ${{ inputs['source-ref'] || inputs['release-tag'] }}
+        run: |
+          forge-ci release provenance --dist-dir ../checkpoint/dist --image-ledger ../checkpoint/dist/release-images.json \
+            --image-repository "$IMAGE_REPOSITORY" --image-ledger-tag "$RELEASE_TAG" --ref-name "${SOURCE_REF:-$RELEASE_TAG}" --source-sha "$RELEASE_SHA" \
+            --started-on-commit "$RELEASE_SHA" --output ../checkpoint/dist/slsa-provenance.intoto.json
+      - name: Retain verified checkpoint identity
+        id: handoff
+        env:
+          ARTIFACT: ${{ inputs['artifact-name'] }}
+        run: |
+          digest=$(forge-ci release dist-digest --dist-dir checkpoint --manifest-root .)
+          printf 'digest=%s\nartifact-name=%s\n' "$digest" "$ARTIFACT" >>"$GITHUB_OUTPUT"
+      - name: Upload verified checkpoint
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.handoff.outputs.artifact-name }}
+          path: checkpoint/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: '30'
+  sign:
+    needs: [resolve-bootstrap, checkpoint]
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image'] }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(inputs['image-matrix']) }}
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    steps:
+      - *canonical-context
+      - *canonical-checkout
+      - name: Consume canonical CLI in signing runtime
+        uses: ./_forge_ci_bootstrap/.github/actions/consume-canonical-cli
+        with:
+          tool-profile: runtime
+      - *event-context
+      - name: Verify checkpoint before signing authority is used
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.checkpoint.outputs.artifact-name }}
+          DIGEST: ${{ needs.checkpoint.outputs.digest }}
+        run: |
+          forge-ci artifact download --name "$ARTIFACT" --dir downloaded-checkpoint
+          forge-ci release validate-dist --dist-dir downloaded-checkpoint --manifest-root . --expected-digest "$DIGEST" --stage-dir evidence
+      - name: Bind configured Cosign key
+        if: ${{ inputs['sign-artifacts'] && matrix['sign-image'] && fromJSON(inputs['config-plan-json']).sign.uses_key_secret }}
+        env:
+          COSIGN_KEY: ${{ secrets.RELEASE_COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
+          TRUSTED_KEY: ${{ inputs['cosign-public-key'] }}
+          TRUSTED_KEY_SHA256: ${{ inputs['cosign-public-key-sha256'] }}
+        run: |
+          trusted_public_key=$(printf '%s' "$TRUSTED_KEY")
+          printf '%s\n' "$trusted_public_key" >"$RUNNER_TEMP/cosign.pub"
+          printf '%s\n' "$TRUSTED_KEY_SHA256" >"$RUNNER_TEMP/cosign.pub.sha256"
+          forge-ci validate signing-key --key env://COSIGN_KEY --trusted-public-key "$RUNNER_TEMP/cosign.pub" --trusted-public-key-digest "$RUNNER_TEMP/cosign.pub.sha256"
+      - name: Admit signing registry authentication
+        if: ${{ inputs['sign-artifacts'] && matrix['sign-image'] }}
+        env:
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          USE_CI_TOKEN: ${{ inputs['use-ci-token'] }}
+          REGISTRY_PASSWORD: ${{ secrets['registry-password'] }}
+        run: forge-ci validate auth registry --registry "${IMAGE_REPOSITORY%%/*}" --use-ci-token="$USE_CI_TOKEN" --expected-registry ghcr.io
+      - name: Sign this image or record explicit unsigned policy
+        env:
+          IMAGE: ${{ matrix.name }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          SIGN_IMAGE: ${{ inputs['sign-artifacts'] && matrix['sign-image'] }}
+          ENABLE_SLSA: ${{ matrix['enable-slsa'] }}
+          ENABLE_SBOM: ${{ matrix['enable-analyzed-container-sbom'] }}
+          SIGN_METHOD: ${{ fromJSON(inputs['config-plan-json']).sign.method }}
+          SIGN_KEY: ${{ fromJSON(inputs['config-plan-json']).sign.key }}
+          SIGN_OIDC_ISSUER: ${{ fromJSON(inputs['config-plan-json']).sign.oidc_issuer }}
+          FORGE_CI_COSIGN_TRANSPARENCY: ${{ fromJSON(inputs['config-plan-json']).sign.transparency }}
+          COSIGN_KEY: ${{ inputs['sign-artifacts'] && matrix['sign-image'] && fromJSON(inputs['config-plan-json']).sign.uses_key_secret && secrets.RELEASE_COSIGN_PRIVATE_KEY || '' }}
+          COSIGN_PASSWORD: ${{ inputs['sign-artifacts'] && matrix['sign-image'] && fromJSON(inputs['config-plan-json']).sign.uses_key_secret && secrets.RELEASE_COSIGN_PASSPHRASE || '' }}
+          REGISTRY_PASSWORD: ${{ inputs['use-ci-token'] && github.token || secrets['registry-password'] }}
+          REGISTRY_USER: ${{ inputs['registry-username'] || github.actor }}
+        run: |
+          forge-ci container release-images sign --dist-dir evidence/dist --ledger "evidence/dist/$IMAGE-release-images.json" \
+            --evidence-root evidence --expected-image-repository "$IMAGE_REPOSITORY" --tag "$RELEASE_TAG" \
+            --registry-username "$REGISTRY_USER" --sign-image="$SIGN_IMAGE" --enable-slsa="$ENABLE_SLSA" \
+            --enable-analyzed-container-sbom="$ENABLE_SBOM" --recursive \
+            --provenance-envelope evidence/dist/slsa-provenance.intoto.json

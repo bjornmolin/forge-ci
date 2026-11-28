@@ -97,7 +97,6 @@ func declaredMutationWorkflows() map[string]string {
 	return map[string]string{
 		"base-image-lifecycle.yml":           "release-sha",
 		"publish-apple-appstore.yml":         "branch",
-		"publish-container.yml":              "branch",
 		"publish-google-play.yml":            "branch",
 		"publish-maven-central.yml":          "branch",
 		"publish-maven-github.yml":           "branch",

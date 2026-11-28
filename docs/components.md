@@ -84,6 +84,18 @@ with:
 
 **B) Compose leaves yourself:**
 
+The internal `release-images-build.yml` helper supplies the shared GitHub
+plan/fetch/native-build/aggregate-publication boundary for the release
+orchestrator and eligible direct image-only calls. Its `canonical-delivery-json`
+is the original canonical producer's output object plus `result`; the helper
+verifies run, attempt, engine and artifact identity before consuming the CLI.
+It supports GHCR job-token authentication and separate external registry
+reader/writer credentials. `release-images-sign.yml` verifies the file and image
+handoffs before per-image signing; `release-images-promote.yml` owns gated final
+and named-stage promotion with recovery journals. See
+[the integration boundary](flows.md#github-shared-release-integration-boundary)
+and [the direct image API](github-release-images.md#direct-image-api).
+
 ```yaml
 jobs:
   build-npm:
@@ -109,23 +121,24 @@ jobs:
       runtime-image: ghcr.io/diggsweden/forge-ci-runtime-node-24@sha256:<digest>
 
   build-container:
-    needs: build-npm
+    needs: [build-npm, canonical-cli]
     uses: diggsweden/forge-ci/.github/workflows/publish-container.yml@PIN_FORGE_CI_SHA # v0.90.0
     permissions:
       contents: read
       packages: write
       id-token: write
-      attestations: write
       actions: read
-    secrets:
-      # Optional: uploads the image scan SARIF to Code Scanning.
-      CODE_SCANNING_TOKEN: ${{ secrets.CODE_SCANNING_TOKEN }}
     with:
-      branch: main
+      release-sha: ${{ github.sha }}
+      source-ref: ${{ github.ref_name }}
+      source-ref-type: ${{ github.ref_type }}
+      image-repository: ghcr.io/my-org/my-app
       # The canonical CLI of this run: a full engine commit, the admitted
-      # image digests and the canonical-* outputs of a canonical-cli-bootstrap.yml
+      # image digests and the delivery of a canonical-cli-bootstrap.yml
       # job in the same run (see publish-container.yml below).
       forge-ci-sha: <full-engine-commit>
+      canonical-delivery-json: >-
+        {"artifact-id":"${{ needs.canonical-cli.outputs.artifact-id }}","artifact-name":"${{ needs.canonical-cli.outputs.artifact-name }}","producer-run-id":"${{ needs.canonical-cli.outputs.producer-run-id }}","producer-run-attempt":"${{ needs.canonical-cli.outputs.producer-run-attempt }}","engine-repository":"${{ needs.canonical-cli.outputs.engine-repository }}","engine-commit":"${{ needs.canonical-cli.outputs.engine-commit }}","result":"${{ needs.canonical-cli.result }}"}
       runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base@sha256:<digest>
       runtime-image-full: ghcr.io/diggsweden/forge-ci-runtime@sha256:<digest>
       container-file: Containerfile
@@ -334,35 +347,27 @@ with:
 
 #### `publish-container.yml`
 Production container builds with full security features. Supports multiple registries.
-The key-holding jobs (early key check, layout publication, manifest signing and
-attestation) run in `runtime-image`, the per-platform SBOM evidence in
-`runtime-image-full`; the Buildah build legs are host jobs that receive the
-canonical CLI of the run. A direct caller therefore runs
-`canonical-cli-bootstrap.yml` first and forwards its outputs as the
-`canonical-*` inputs, with `forge-ci-sha` as the full engine commit and
-`runtime-image` as the admitted base image digest, exactly as
-`release-publish-stage.yml` does.
+Native builds, aggregate admission/publication, checkpoint/signing and promotion
+use the [shared image lifecycle](github-release-images.md). Direct callers run
+`canonical-cli-bootstrap.yml` first and forward its original delivery coordinates.
 ```yaml
 uses: diggsweden/forge-ci/.github/workflows/publish-container.yml@PIN_FORGE_CI_SHA # v0.90.0
 with:
-  branch: main
+  release-sha: ${{ github.sha }}
+  source-ref: ${{ github.ref_name }}
+  source-ref-type: ${{ github.ref_type }}
+  image-repository: ghcr.io/my-org/my-app
   forge-ci-sha: <full-engine-commit>
   runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base@sha256:<digest>
   runtime-image-full: ghcr.io/diggsweden/forge-ci-runtime@sha256:<digest>
-  canonical-artifact-id: ${{ needs.canonical-cli.outputs.artifact-id }}
-  canonical-artifact-name: ${{ needs.canonical-cli.outputs.artifact-name }}
-  canonical-producer-run-id: ${{ needs.canonical-cli.outputs.producer-run-id }}
-  canonical-producer-run-attempt: ${{ needs.canonical-cli.outputs.producer-run-attempt }}
-  canonical-producer-engine-repository: ${{ needs.canonical-cli.outputs.engine-repository }}
-  canonical-producer-engine-commit: ${{ needs.canonical-cli.outputs.engine-commit }}
-  canonical-producer-result: ${{ needs.canonical-cli.result }}
+  canonical-delivery-json: >-
+    {"artifact-id":"${{ needs.canonical-cli.outputs.artifact-id }}","artifact-name":"${{ needs.canonical-cli.outputs.artifact-name }}","producer-run-id":"${{ needs.canonical-cli.outputs.producer-run-id }}","producer-run-attempt":"${{ needs.canonical-cli.outputs.producer-run-attempt }}","engine-repository":"${{ needs.canonical-cli.outputs.engine-repository }}","engine-commit":"${{ needs.canonical-cli.outputs.engine-commit }}","result":"${{ needs.canonical-cli.result }}"}
   container-file: "Containerfile"
   context: "."
   artifact-types: maven
   platforms: "linux/amd64,linux/arm64"
   enable-slsa: true
   enable-analyzed-container-sbom: true   # CycloneDX SBOM of the built image
-  registry: "ghcr.io"
 ```
 
 ### Other Components
@@ -493,7 +498,9 @@ a direct call is a canonical receiver like `publish-container.yml`: a
 `canonical-cli` job in your workflow builds the CLI of the run from the engine
 commit (`canonical-cli-bootstrap.yml`), and the lint job receives it before
 the checkout. The [GHCR example in publishing.md](publishing.md#github-container-registry-ghcrio)
-shows the `canonical-cli` job and the seven `canonical-*` inputs it feeds.
+shows the `canonical-cli` producer. The lint receiver takes its seven
+`canonical-*` fields individually; image publication takes the same coordinates
+as `canonical-delivery-json`.
 
 **Flavour image.** The examples pin a flavour of
 `ghcr.io/itiquette/nanolinter` by digest. Replace `PIN_DIGEST` with the digest your registry serves for the

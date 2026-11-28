@@ -7,6 +7,21 @@ have succeeded by moving or force-replacing a tag.
 
 ## Simple case
 
+For the GitHub shared image route, download
+`release-image-promotion-<stage>-<run_id>-<run_attempt>` before retrying a failed
+promotion. It contains `promotion-state/` and that stage's journal, including
+the pre-mutation pointers needed by rollback. The helper attempts rollback only
+after its promotion step fails and retains the journal on failure. Preserve the
+verified image checkpoint and its independently retained digest alongside it.
+A failed requested signature is not permission to promote unsigned.
+
+Named-stage rollback retains immutable destination images and their evidence.
+An unsupported safe tag deletion is a recovery refusal, not permission to delete
+the shared manifest. Canonical delivery remains bound to the original producer
+run and attempt: do not edit identity fields to bypass a rerun refusal. These
+paths have local failure/retry coverage, not hosted rerun acceptance. See
+[GitHub shared release images](github-release-images.md#promotion-and-recovery).
+
 Identify the failed stage before choosing a retry. Do not delete or move a
 final tag, release or published image to make a retry pass. Preparation and
 downstream publication have different recovery contracts:
@@ -36,6 +51,17 @@ kept for 30 days and contains the exact signed files and notes. Publication
 verifies the signer's digest and rechecks the prepared tag. Do not regenerate
 signatures to repair an already-published release: Sigstore bundles can differ
 even when the binary is unchanged, and immutable releases refuse replacement.
+
+**Canonical-artifact route limitation:** the publisher-only direction above
+describes preserving the signed handoff, but it is not currently executable
+through the shared canonical-artifact workflow after the native run attempt
+increments. That workflow also requires a successful canonical producer from
+the same attempt, as specified in [Engine delivery](engine-delivery.md).
+The retained producer from the previous attempt is refused before publication.
+Do not rewrite its receipt or regenerate signatures to bypass either boundary.
+Whole-chain canonical admission with a fresh producer does not by itself prove
+safe end-to-end replay after release/tag/signature mutations. Preserve the failed
+attempt's evidence and obtain a reviewed recovery decision for this route.
 
 ## 1. Freeze and inventory
 

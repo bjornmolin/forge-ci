@@ -64,7 +64,11 @@ func writableToken(permissions yaml.Node) bool {
 
 func privilegedValue(node yaml.Node, writable bool) bool {
 	if node.Kind == yaml.AliasNode {
-		return true
+		if node.Alias == nil {
+			return true
+		}
+
+		return privilegedValue(*node.Alias, writable)
 	}
 
 	for _, child := range node.Content {

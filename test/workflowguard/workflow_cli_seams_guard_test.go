@@ -5,146 +5,34 @@ package workflowguard
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
-	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
 
-func TestPublishContainerValidatesNamespaceForSelectedRegistry(t *testing.T) {
+func TestDirectPublisherUsesOnlySharedNativeLifecycle(t *testing.T) {
 	t.Parallel()
 
-	env := workflowStepEnv(t, "publish-container.yml", "prep", "Validate Image Namespace")
-	require.Equal(t, "${{ inputs.registry }}", env["CONTAINER_REGISTRY"])
-	// The namespace is checked against the registry pushed to, always: an
-	// allowlist of registries let a push elsewhere skip the check.
-	require.NotContains(t, env, "ENFORCE_NAMESPACE_ON")
-}
+	var workflow struct {
+		Jobs map[string]struct {
+			Uses string            `yaml:"uses"`
+			With map[string]string `yaml:"with"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/publish-container.yml"), &workflow))
+	require.Len(t, workflow.Jobs, 5)
 
-func TestPublishContainerUsesPullOnlyCredentialsForBothBuilders(t *testing.T) {
-	t.Parallel()
-
-	for _, name := range []string{"Log in for registry reads", "Build and retain layout with Kaniko", "Extract binaries with Kaniko"} {
-		env := workflowStepEnv(t, "publish-container.yml", "build-arch", name)
-		require.Contains(t, env["REGISTRY_PASSWORD"], "secrets['registry-read-password']", name)
-		require.NotContains(t, env["REGISTRY_PASSWORD"], "secrets['registry-password']", name)
-		require.Equal(t, "${{ inputs['use-ci-token'] && github.actor || inputs['registry-read-username'] }}", env["REGISTRY_USER"], name)
+	for job, helper := range map[string]string{"shared-build": "build", "shared-sign": "sign", "shared-promote": "promote"} {
+		require.Equal(t, "./.github/workflows/release-images-"+helper+".yml", workflow.Jobs[job].Uses)
 	}
 
-	env := workflowStepEnv(t, "publish-container.yml", "build-arch", "Log in for registry reads")
-	require.Equal(t, "ghcr.io", env["CI_REGISTRY"], "the read-scoped GitHub token must not be sent to another registry")
-}
-
-func TestPublishContainerRequiresProducerContextDigest(t *testing.T) {
-	t.Parallel()
-
-	for _, binding := range []struct{ job, step string }{
-		{"prep", "Admit verified release context"},
-		{"build-arch", "Verify and overlay release context"},
-	} {
-		env := workflowStepEnv(t, "publish-container.yml", binding.job, binding.step)
-		require.Equal(t, "${{ inputs['context-artifact'] }}", env["CONTEXT_ARTIFACT"])
-		require.Equal(t, "${{ inputs['context-digest'] }}", env["CONTEXT_DIGEST"])
+	for _, input := range []string{"context-artifact", "context-digest", "release-sha", "image-repository"} {
+		require.Equal(t, "${{ inputs['"+input+"'] }}", workflow.Jobs["shared-build"].With[input])
 	}
-}
-
-func TestPrivateBuildOnlyReadsRetainTheTrustedEventGate(t *testing.T) {
-	t.Parallel()
-	workflow := readCanonicalConsumerWorkflow(t, "publish-container.yml")
-
-	var login canonicalConsumerStep
-
-	for _, step := range workflow.Jobs["build-arch"].Steps {
-		switch step.Name {
-		case "Log in for registry reads":
-			login = step
-			require.Equal(t, "${{ inputs['push-image'] || inputs['registry-read-username'] != '' }}", step.If)
-		case "Build and retain layout with Kaniko", "Extract binaries with Kaniko":
-			require.Contains(t, step.Env["REGISTRY_PASSWORD"], "(inputs['push-image'] || inputs['registry-read-username'] != '')")
-		case "Write build plan", "Build and retain layout":
-			require.Contains(t, step.Env["BUILD_CACHE_REPO"], "(inputs['push-image'] || inputs['registry-read-username'] != '')")
-			require.Equal(t, "false", step.Env["BUILD_CACHE_PUSH"])
-		}
-	}
-
-	require.NotEmpty(t, login.Run)
-
-	for _, mode := range []string{"private", "anonymous", "untrusted", "invalid-auth"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			calls := filepath.Join(dir, "calls")
-
-			user, password := "reader", "fixture-read-token"
-			if mode == "anonymous" {
-				user, password = "", ""
-			}
-
-			stub := `forge-ci() {
-  case "$*" in
-    'validate event-context') test "$MODE" != untrusted ;;
-    'validate auth registry') test "$MODE" != invalid-auth ;;
-    'container login '*) printf '%s\n' login >>"$CALLS" ;;
-    *) return 99 ;;
-  esac
-}
-`
-			command := exec.CommandContext(t.Context(), testenv.GNUExecutable(t, "bash"), "-c", stub+login.Run)
-			command.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "CALLS=" + calls, "MODE=" + mode,
-				"REGISTRY_USER=" + user, "REGISTRY_PASSWORD=" + password}
-			out, err := command.CombinedOutput()
-			require.NotContains(t, string(out), "fixture-read-token")
-
-			if mode == "private" || mode == "anonymous" {
-				require.NoError(t, err, "%s", out)
-			} else {
-				require.Error(t, err)
-			}
-
-			if mode == "private" {
-				require.FileExists(t, calls)
-			} else {
-				require.NoFileExists(t, calls)
-			}
-		})
-	}
-}
-
-// The Maven and Gradle builds upload target/ and build/libs/ below the
-// artifact's working directory. The image build restores each download
-// there and verifies the jars where a Containerfile copies them from.
-func TestPublishContainerRestoresJVMArtifactsWhereTheyWereBuilt(t *testing.T) {
-	t.Parallel()
-
-	publish, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "publish-container.yml"))
-	require.NoError(t, err)
-	stage, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "release-publish-stage.yml"))
-	require.NoError(t, err)
-
-	for _, build := range []struct{ name, variable, output string }{
-		{"maven", "MAVEN_WORKING_DIRECTORY", "target"},
-		{"gradle", "GRADLE_WORKING_DIRECTORY", "build/libs"},
-	} {
-		require.Contains(t, string(publish), `run: forge-ci artifact download --name "$DOWNLOAD_NAME" --dir "./$`+build.variable+`"`+"\n")
-		require.Contains(t, string(publish), "run: forge-ci container validate artifacts --project-type "+build.name+` --artifact-dir "./$`+build.variable+"/"+build.output+`"`+"\n")
-		require.Contains(t, string(stage), build.name+"-working-directory: ${{ matrix.container."+build.name+"_working_directory || '.' }}\n")
-	}
-
-	// A direct caller chooses both directories: the job refuses one that
-	// leaves the source checkout before anything is unpacked there.
-	require.Contains(t, string(publish), `--context "$BUILD_CONTEXT" --source-dir "$MAVEN_WORKING_DIRECTORY" --source-dir "$GRADLE_WORKING_DIRECTORY"`+"\n")
-
-	// The Gradle layout rests on these two upload patterns: their common
-	// root is the working directory, so the artifact keeps build/libs.
-	gradle, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "build-gradle-app.yml"))
-	require.NoError(t, err)
-	require.Contains(t, string(gradle), "${{ inputs['working-directory'] }}/build/libs/*.jar\n")
-	require.Contains(t, string(gradle), "${{ inputs['working-directory'] }}/**/build/libs/*.jar\n")
 }
 
 // A Containerfile that rebuilds an artifact forge-ci built, and one that names

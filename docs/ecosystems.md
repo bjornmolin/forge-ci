@@ -80,8 +80,8 @@ features, which can differ from the actual build. See [Cargo SBOM scope](sbom.md
 
 ### Container-first reproducibility
 
-`publish-container.yml` sets the image timestamps from `SOURCE_DATE_EPOCH`,
-the commit time unless you pass `source-date-epoch`; see
+The shared native image build uses the exact source commit timestamp and checks
+any supplied `source-date-epoch` against it; see
 [Container reproducibility](verification.md#container-reproducibility-whats-stable-what-isnt).
 The compile step inside the Containerfile does not see `SOURCE_DATE_EPOCH`
 unless the Containerfile declares it, so what gets embedded in the binary
@@ -168,7 +168,7 @@ plain `COPY` reaches them. Paths are relative to the repository root; with
 
 How the files get there differs between the forges:
 
-- **GitHub:** `publish-container.yml` downloads the artifacts named under
+- **GitHub:** `release-images-build.yml` restores the producer artifacts named under
   `from:` to these paths. One artifact of each ecosystem reaches a container.
   The npm tarball is unpacked and removed, so copy the package's files, not
   the tarball.

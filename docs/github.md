@@ -507,7 +507,7 @@ SBOM. [Ecosystem Support](ecosystems.md) has the per-ecosystem matrix,
 [Build Workflows](components.md#build-workflows) each leaf's inputs.
 
 Containers are declared under `containers[]` and built in the publish stage by
-`publish-container.yml`: native multi-arch on split runners, Trivy gate, SBOM
+`release-images-build.yml`: native multi-arch on split runners, Trivy gate, SBOM
 and SLSA provenance attestations, and an entry in the release-image ledger.
 See [Container configuration](artifacts-reference.md#containers-section) and
 [Artifact and Image Flows](flows.md). A Containerfile of a container with
@@ -530,17 +530,20 @@ A signed `release-request/vX.Y.Z` tag starts `release-orchestrator.yml`:
    commit, and the final `vX.Y.Z` tag, created once.
 3. **Build**: one job per artifact.
 4. **Publish**: one job per target: GitHub Packages, Maven Central, Google
-   Play, App Store Connect, and `publish-container` per container.
+   Play and App Store Connect; images use an aggregate native publisher.
 5. **Release**: `release-create-github.yml` creates the GitHub release with
    changelog, checksums, signatures, SBOMs and provenance. Its
    `attach-artifacts` patterns add further files, but never the pipeline's
    own: a pattern that matches the release plan (`release-plan.json`,
    `snapshot-release-plan.json`) or the image ledger `release-images.json`
    fails the release.
-6. **Promotion**: `promote-stage.yml` moves the same image digest through
-   `:dev`, `:staging` and the release tags. Staging and release wait on the
-   GitHub Environments named by `promote-staging-environment` and
-   `promote-release-environment`. Promotion never rebuilds or re-signs.
+6. **Image signing**: `release-images-sign.yml` consumes the verified publication
+   and file-signing checkpoint, preserving the exact file-signed provenance bytes.
+7. **Promotion**: `release-images-promote.yml` publishes final tags, then moves the
+   same digest sequentially through named `dev`, `staging` and `production` stages.
+   Staging and production wait on their configured GitHub Environments.
+   Promotion never rebuilds or re-signs; it retains journals and immutable
+   destination evidence. Direct callers use `promote-stage.yml` with a checkpoint.
 
 The default `release-policy: stable` accepts stable requests only. Select
 `release-policy: stable-prerelease` for complete signed beta/RC releases;
@@ -704,7 +707,7 @@ transparency log. The images keep their Cosign signatures and provenance from
 
 Signing and publishing are separate jobs. `gpg` signs on a plain runner with
 the canonical CLI delivered for the run: GitHub-hosted runners have swap on,
-and `release sign` refuses to load a long-lived key while it is
+and `release sign` reports or refuses a long-lived key while it is
 ([swap policy](verification.md#swap-policy)), so that job turns swap off
 first; a self-hosted runner needs swap off, or passwordless `sudo` for the job
 to do it. `sigstore` and `kms` sign inside the admitted `runtime-image`

@@ -677,7 +677,8 @@ npm install @your-github-org/my-package
 
 ## Container Registries
 
-`ghcr.io` is the default, using `GITHUB_TOKEN` for registry authentication.
+The orchestrator uses `ghcr.io`, with `GITHUB_TOKEN` for registry authentication.
+Direct image calls supply an explicit `image-repository`.
 Other destinations can use the `registry-username` input and `registry-password`
 secret on `publish-container.yml`'s call site. Credentials must authorize writes
 to the chosen destination.
@@ -704,22 +705,16 @@ containers:
 **Image naming:**
 
 ```text
-ghcr.io/OWNER/REPO_NAME/container-name:v1.0.0
+ghcr.io/OWNER/REPO_NAME:v1.0.0<image-tag-suffix>
 ```
 
-When the container name is empty or equals the repository's short name, the
-default image is `ghcr.io/OWNER/REPO_NAME:v1.0.0` without the extra name segment.
+The shared release plan uses one repository and distinct container tag suffixes.
 
 **Namespace security:**
 
-- Under `<registry>/<owner>/`, names may be `<repo>`, `<repo>-<suffix>` or
-  `<repo>/<subpath>`. Combining a sibling suffix and subpath is refused.
-- The owner defaults to `github.repository_owner`; comparison ignores case.
-- `image-name` selects the destination. `enforce-namespace` sets the expected
-  owner and does not rewrite the image name. The repository's short name remains
-  part of the required prefix.
-- The workflow checks its selected registry before a requested push. This
-  confines the destination name; the registry still enforces credential permissions.
+The exact `image-repository` is bound to the plan, admitted layouts and checkpoint
+at each boundary. It is a lowercase OCI repository without a tag or digest.
+Registry credentials must authorize this destination.
 
 **Custom namespace (direct component use only):**
 
@@ -757,22 +752,17 @@ jobs:
       id-token: write
       actions: read
     with:
-      branch: main
+      release-sha: ${{ github.sha }}
+      source-ref: ${{ github.ref_name }}
+      source-ref-type: ${{ github.ref_type }}
       forge-ci-sha: <full-engine-commit>
       runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base@sha256:<digest>
       runtime-image-full: ghcr.io/diggsweden/forge-ci-runtime@sha256:<digest>
-      canonical-artifact-id: ${{ needs.canonical-cli.outputs.artifact-id }}
-      canonical-artifact-name: ${{ needs.canonical-cli.outputs.artifact-name }}
-      canonical-producer-run-id: ${{ needs.canonical-cli.outputs.producer-run-id }}
-      canonical-producer-run-attempt: ${{ needs.canonical-cli.outputs.producer-run-attempt }}
-      canonical-producer-engine-repository: ${{ needs.canonical-cli.outputs.engine-repository }}
-      canonical-producer-engine-commit: ${{ needs.canonical-cli.outputs.engine-commit }}
-      canonical-producer-result: ${{ needs.canonical-cli.result }}
+      canonical-delivery-json: >-
+        {"artifact-id":"${{ needs.canonical-cli.outputs.artifact-id }}","artifact-name":"${{ needs.canonical-cli.outputs.artifact-name }}","producer-run-id":"${{ needs.canonical-cli.outputs.producer-run-id }}","producer-run-attempt":"${{ needs.canonical-cli.outputs.producer-run-attempt }}","engine-repository":"${{ needs.canonical-cli.outputs.engine-repository }}","engine-commit":"${{ needs.canonical-cli.outputs.engine-commit }}","result":"${{ needs.canonical-cli.result }}"}
       container-file: Containerfile
       artifact-types: maven
-      registry: ghcr.io
-      image-name: ghcr.io/my-custom-org/my-app
-      enforce-namespace: my-custom-org
+      image-repository: ghcr.io/my-custom-org/my-app
       registry-username: ${{ vars.REGISTRY_USER }}
       use-ci-token: false
       sign-image: true
@@ -801,9 +791,7 @@ lines of the `publish-container` job:
 ```yaml
     with:
       # ...the other inputs as in the custom-namespace example
-      registry: docker.io
-      image-name: docker.io/dockerhub-org/my-app
-      enforce-namespace: dockerhub-org
+      image-repository: docker.io/dockerhub-org/my-app
       registry-username: ${{ vars.DOCKERHUB_USERNAME }}
       use-ci-token: false
     secrets:
@@ -819,15 +807,13 @@ docker.io/dockerhub-org/my-app:v1.0.0
 ### Custom Registry
 
 Configure `REGISTRY_USER` as a variable and `REGISTRY_TOKEN` as a secret
-authorized for the destination. Use the custom-namespace example above,
-leave out its `image-name` and `enforce-namespace` lines, and change these.
-Without `image-name`, the image keeps the source owner's namespace and
-repository name: `registry.example.com/source-org/my-app`.
+authorized for the destination. Use the custom-namespace example above with
+the exact destination repository:
 
 ```yaml
     with:
       # ...the other inputs as in the custom-namespace example
-      registry: registry.example.com
+      image-repository: registry.example.com/source-org/my-app
       registry-username: ${{ vars.REGISTRY_USER }}
       use-ci-token: false
     secrets:

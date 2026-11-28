@@ -189,7 +189,7 @@ func TestForgeCIInvocationsAreExtractable(t *testing.T) {
 		"validate isolation":               "--signing-secret",
 		"version commit-changelog-release": "--git-url",
 		"container setup-image-builder":    "--extra-packages",
-		"container ledger promote":         "--stage",                  // a GitHub workflow
+		"container release-images promote": "--stage",                  // the shared GitHub workflow
 		"security report to-gitlab-sast":   "--output",                 // a GitLab component
 		"container release-images import":  "--destination-repository", // the GitLab release script
 	} {

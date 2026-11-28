@@ -120,7 +120,7 @@ func TestCanonicalConsumerWorkflowGraph(t *testing.T) {
 		"release-orchestrator.yml":          {"parse-config", "validate-release-tag", "release-summary"},
 		"release-prepare-stage.yml":         {"prepare-version-files", "version-bump", "summarize-prepare-stage"},
 		"release-create-github.yml":         {"sign-release-gpg", "create-release"},
-		"publish-container.yml":             {"build-arch"},
+		"publish-container.yml":             {"prep"},
 		"base-image-lifecycle.yml":          {"build"},
 		"snapshot-images.yml":               {"build"},
 		"release-snapshot-orchestrator.yml": {"setup-snapshot", "snapshot-release-summary"},
@@ -141,12 +141,6 @@ func TestCanonicalConsumerWorkflowGraph(t *testing.T) {
 
 				require.Equal(t, "Require original immutable request source", job.Steps[0].Name)
 				require.Empty(t, job.Steps[0].Uses)
-			}
-
-			if file == "publish-container.yml" {
-				offset = 1
-
-				require.Equal(t, "Harden GitHub runner", job.Steps[0].Name)
 			}
 
 			// The lint image is refused as a tag before anything is fetched,
@@ -360,7 +354,11 @@ func TestReleaseAcquisitionSeparatesSourceFromProducerInventory(t *testing.T) {
 		require.Equal(t, "${{ steps.acquisition.outputs.acquisition-dir }}", steps[indices[name]].Env["ACQUISITION_DIR"])
 	}
 
-	require.Equal(t, "${{ inputs['attach-artifacts'] }}", steps[indices["Assemble release files"]].Env["ATTACH_ARTIFACTS"])
+	require.Equal(t, "${{ inputs['attach-artifacts'] }}\n${{ inputs['image-publication-artifact'] != '' && '.forge-ci/image-provenance.intoto.json' || '' }}", steps[indices["Assemble release files"]].Env["ATTACH_ARTIFACTS"])
+	imageEvidence := indices["Verify image publication and generate release image subjects"]
+	require.Less(t, imageEvidence, indices["Assemble release files"])
+	require.Contains(t, steps[imageEvidence].Run, `--expected-digest "$DIGEST"`)
+	require.Contains(t, steps[imageEvidence].Run, "--image-ledger image-evidence/dist/release-images.json")
 	// Changelog and git metadata remain source-owned, never producer-inventory hints.
 	require.Equal(t, "forge-ci artifact download --name release-changelog --dir .", steps[indices["Download Release Changelog"]].Run)
 	require.Contains(t, steps[indices["Set deterministic release epoch"]].Run, "git rev-parse")

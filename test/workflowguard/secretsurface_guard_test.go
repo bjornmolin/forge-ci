@@ -82,12 +82,29 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 		},
 		"publish-container.yml": {
 			"resolve-bootstrap": nil,
-			"prep":              {"secrets.RELEASE_COSIGN_PASSPHRASE", "secrets.RELEASE_COSIGN_PRIVATE_KEY"},
-			"build-arch":        {"github.token", "secrets.FORGE_CI_BUILD_SECRETS_JSON", "secrets.GITHUB_TOKEN", "secrets['registry-read-password']"},
-			"scan-layouts":      {"github.token", "secrets.CODE_SCANNING_TOKEN"},
-			"publish-images":    {"github.token", "secrets.GITHUB_TOKEN", "secrets['registry-password']"},
-			"image-evidence":    {"secrets.GITHUB_TOKEN", "secrets.RELEASE_COSIGN_PASSPHRASE", "secrets.RELEASE_COSIGN_PRIVATE_KEY", "secrets['registry-password']"},
-			"merge":             {"github.token", "secrets.GITHUB_TOKEN", "secrets.RELEASE_COSIGN_PASSPHRASE", "secrets.RELEASE_COSIGN_PRIVATE_KEY", "secrets['registry-password']"},
+			"prep":              nil,
+			"shared-build":      {"secrets.FORGE_CI_BUILD_SECRETS_JSON", "secrets['registry-password']", "secrets['registry-read-password']"},
+			"shared-sign":       {"secrets.RELEASE_COSIGN_PASSPHRASE", "secrets.RELEASE_COSIGN_PRIVATE_KEY", "secrets['registry-password']"},
+			"shared-promote":    {"secrets['registry-password']"},
+		},
+		"release-images-build.yml": {
+			"resolve-bootstrap": nil,
+			"plan":              {"github.token"},
+			"fetch-inputs":      {"github.token", "secrets['registry-read-password']"},
+			"build":             {"github.token", "secrets.FORGE_CI_BUILD_SECRETS_JSON"},
+			"public-sbom":       {"github.token", "secrets['registry-read-password']"},
+			"publish":           {"github.token", "secrets['registry-password']"},
+			"validate-only":     {"github.token"},
+		},
+		"release-images-sign.yml": {
+			"resolve-bootstrap": nil,
+			"checkpoint":        {"github.token"},
+			"sign":              {"github.token", "secrets.RELEASE_COSIGN_PASSPHRASE", "secrets.RELEASE_COSIGN_PRIVATE_KEY", "secrets['registry-password']"},
+		},
+		"release-images-promote.yml": {
+			"resolve-bootstrap": nil,
+			"gate":              nil,
+			"promote":           {"github.token", "secrets['registry-password']", "secrets['stage-registry-password']"},
 		},
 		"base-image-lifecycle.yml": {
 			"resolve-bootstrap": nil,
@@ -110,8 +127,7 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 			"collect":         nil,
 		},
 		"promote-stage.yml": {
-			"resolve-bootstrap": nil,
-			"promote":           {"github.token", "secrets.GITHUB_TOKEN", "secrets['registry-password']", "secrets['stage-registry-password']"},
+			"shared-promote": {"secrets['registry-password']", "secrets['stage-registry-password']"},
 		},
 		"validate-release-prerequisites.yml": {
 			"resolve-bootstrap": nil,

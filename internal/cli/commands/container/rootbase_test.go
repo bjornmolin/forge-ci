@@ -390,6 +390,7 @@ fi`, captured, captured+".sbom", captured))
 		require.NoDirExists(t, "wrong-repo-refused")
 
 		credential := pull(host+"/shared/parent", "pull-token")
+		parentWorkflowFetchJourney(t, string(buildJSON), string(projection), checkoutSHA, host+"/shared/parent")
 
 		redirectParent.Store(true)
 		require.ErrorContains(t, testFetch("redirect-refused", credential...), "registry TLS verification forbids HTTP")

@@ -3,24 +3,9 @@
 # SPDX-License-Identifier: CC0-1.0
 # Promote Stage
 #
-# Purpose: one rung of the build-once / promote-many image ladder. Takes the
-# release-image ledger emitted by publish-container.yml at build time and
-# promotes the SAME immutable digest to a stage's tag(s) — dev → staging →
-# release — by a verified tag-move, never a rebuild.
-#
-# How it works:
-# 1. Downloads the run-scoped `release-images-ledger` artifact (the ledger the
-#    build job wrote with `container ledger add`).
-# 2. `container ledger promote --stage <name>` re-validates each entry for the
-#    stage, re-checks the candidate digest BEFORE the copy and the destination
-#    digest AFTER it (the trust boundary), and copies via:
-#      - same registry/path  → in-process OCI tag-move via go-containerregistry
-#                               (daemonless; digest-addressed evidence remains)
-#      - different registry   → the same client copies the image and its
-#                               attached evidence (referrers and cosign
-#                               tags) [--stage-repo]
-# 3. On failure, leave verified partial pointers in place and retry forward.
-#    Deleting without a pre-promotion journal cannot prove tag ownership.
+# Requires a publisher/signer checkpoint, its independently retained digest,
+# and original canonical CLI delivery. The shared engine owns admission,
+# recursive evidence copies, journals and conditional rollback.
 #
 # Gating: the caller passes `environment` so each stage can require approval
 # (e.g. dev = auto, staging = reviewers, release/prod = reviewers). The job
@@ -50,34 +35,39 @@ name: Promote Stage
 on:
   workflow_call: # yamllint disable-line rule:truthy
     inputs:
+      canonical-delivery-json:
+        description: Canonical CLI delivery for verified shared-checkpoint promotion.
+        type: string
+        required: true
+      checkpoint-artifact:
+        description: Verified image checkpoint emitted by publish-container or release-images-sign.
+        type: string
+        required: true
+      checkpoint-digest:
+        description: Independently retained digest of checkpoint-artifact.
+        type: string
+        required: true
+      image-repository:
+        description: Exact source image repository bound to the shared checkpoint.
+        type: string
+        required: true
       stage:
-        description: "Promotion stage: dev | staging | release. Every stage adds one moving pointer <base>:<stage> on the same digest; the immutable :<version> tag is build-only. Release also enforces release scope."
+        description: "release is reserved for final tags in the build repository; named ASCII-alphanumeric stages use stage-<name><image-suffix> pointers and retain immutable destination tags."
         required: true
         type: string
       stage-repo:
-        description: "Optional destination PREFIX (typically the registry host, optionally + a new namespace) for cross-registry / sovereignty promotion. Each image's SOURCE PATH is preserved beneath it — <prefix>/<source-path-after-host> (e.g. forge.example + ghcr.io/owner/app → forge.example/owner/app) — so a multi-container release maps to distinct paths by construction; a cross-registry release also carries the immutable :<version> tag. Empty keeps the image's own registry."
+        description: "Optional destination prefix preserving the source repository path. Checkpoint promotion forbids this with reserved stage=release; use a named alphanumeric stage such as production. Named stages retain immutable version tags and evidence. Empty keeps the source repository."
         required: false
         default: ""
         type: string
       release-tag:
-        description: "Release tag the final_tag (and candidate_tag) must be scoped to. Required for the release stage; ignored by named stages."
-        required: false
-        default: ""
+        description: "Release tag or source-bound publication scope emitted by the publisher. Required for every stage."
+        required: true
         type: string
       environment:
         description: "GitHub Environment to gate this promotion on (its protection rules pause the job until approved). Empty = no gate."
         required: false
         default: ""
-        type: string
-      ledger-artifact-pattern:
-        description: "Glob matching the run-scoped ledger artifacts uploaded by publish-container.yml (one per container, named release-images-ledger-<name>). All matches are downloaded and merged into one ledger, so a multi-container release promotes as a single unit."
-        required: false
-        default: "release-images-ledger*"
-        type: string
-      registry:
-        description: "Source container registry to authenticate to."
-        required: false
-        default: "ghcr.io"
         type: string
       registry-username:
         description: "Registry username (defaults to github.actor for ghcr)."
@@ -127,125 +117,33 @@ concurrency:
   # Stage pointers are mutable by design. Serialize every writer to the same
   # destination coordinate so two release runs cannot race a last-writer-wins
   # tag move.
-  group: promote-${{ inputs['stage-registry'] || inputs.registry }}-${{ inputs['stage-repo'] || github.repository }}-${{ inputs.stage }}
+  group: promote-${{ inputs['stage-repo'] || inputs['image-repository'] }}-${{ inputs.stage }}
   cancel-in-progress: false
 permissions:
   contents: read # Base least-privilege; the job adds what it needs.
 jobs:
-  # Admits the engine commit and the runtime image by digest before the job
-  # container starts.
-  resolve-bootstrap:
+  shared-promote:
     permissions:
       contents: read
-    uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
+      actions: read
+      packages: write
+    uses: ./.github/workflows/release-images-promote.yml
+    secrets:
+      registry-password: ${{ secrets['registry-password'] }}
+      stage-registry-password: ${{ secrets['stage-registry-password'] }}
     with:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      images: |
-        runtime-image=${{ inputs['runtime-image'] }}
-  promote:
-    name: "Publish: images to ${{ inputs.stage }}"
-    needs: [resolve-bootstrap]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    container:
-      image: ${{ inputs['runtime-image'] }}
-    # Stage gate: the Environment's protection rules (required reviewers, wait
-    # timer, branch policy) pause this job before any tag-move. Empty = no gate.
-    environment: ${{ inputs.environment }}
-    permissions:
-      actions: read
-      contents: read
-      packages: write
-    steps:
-      # Defense-in-depth: refuse a PR-context trigger before any registry
-      # mutation, matching the orchestrators' top-of-pipeline gate.
-      - name: Refuse PR-context trigger (registry-write secrets in scope)
-        run: forge-ci validate event-context
-      # Downloads every per-container ledger artifact (release-images-ledger-<name>)
-      # into its own subdirectory under ledgers/, then merges them into one
-      # dist/release-images.json — the CLI's default ledger path. This is what
-      # makes a multi-container release promote as a single gated unit.
-      #
-      # Each stage job re-downloads + re-merges rather than threading a merged
-      # artifact forward: GHA jobs are stateless (no shared filesystem), and the
-      # per-container artifacts are the clean hand-off, so this keeps the
-      # workflow self-contained and usable standalone. The cost (a few KB of
-      # JSON, an instant merge) is negligible. Missing or empty ledger input is
-      # a hard failure: a green promotion must move at least one verified image.
-      - name: Download release-image ledgers
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DOWNLOAD_PATTERN: ${{ inputs['ledger-artifact-pattern'] }}
-        run: forge-ci artifact download --pattern "$DOWNLOAD_PATTERN" --dir ledgers
-      - name: Merge ledgers
-        run: forge-ci container ledger merge ledgers
-      - name: Check registry authentication configuration
-        env:
-          USE_CI_TOKEN: ${{ inputs['use-ci-token'] }}
-          REGISTRY: ${{ inputs.registry }}
-          CI_REGISTRY: ghcr.io
-          REGISTRY_PASSWORD: ${{ secrets['registry-password'] }}
-        run: forge-ci validate auth registry
-      - name: Log in to Container Registry
-        env:
-          CONTAINER_REGISTRY: ${{ inputs.registry }}
-          REGISTRY_USER: ${{ inputs['registry-username'] || github.actor }}
-          REGISTRY_PASSWORD: ${{ inputs['use-ci-token'] && secrets.GITHUB_TOKEN || secrets['registry-password'] }}
-        run: forge-ci container login
-      # Cross-registry (sovereignty) promotion only: a second login so the
-      # promotion can push the image and its signatures to a different
-      # registry. Skipped for the same-registry path.
-      - name: Log in to destination registry (cross-registry)
-        if: ${{ inputs['stage-repo'] != '' && inputs['stage-registry'] != '' }}
-        env:
-          CONTAINER_REGISTRY: ${{ inputs['stage-registry'] }}
-          REGISTRY_USER: ${{ inputs['stage-registry-username'] }}
-          REGISTRY_PASSWORD: ${{ secrets['stage-registry-password'] }}
-        run: forge-ci container login
-      # Release stage only: offline schema/scope re-validation against the tag.
-      # Named stages (dev/staging) are validated stage-aware inside `promote`.
-      - name: Validate ledger (release scope)
-        if: ${{ inputs.stage == 'release' }}
-        env:
-          PROMOTE_TAG: ${{ inputs['release-tag'] }}
-        run: forge-ci container ledger validate --tag "$PROMOTE_TAG"
-      # The promote verb is the digest-identity trust boundary: it re-checks the
-      # candidate digest before the copy and the destination digest after it, failing
-      # loud on any mismatch. Same-registry → in-process tag-move via
-      # go-containerregistry (daemonless); cross-registry (--stage-repo) →
-      # the same client, copying the registry-attached evidence with the image.
-      - name: Promote digest to ${{ inputs.stage }}
-        shell: bash
-        env:
-          PROMOTE_STAGE: ${{ inputs.stage }}
-          PROMOTE_STAGE_REPO: ${{ inputs['stage-repo'] }}
-          PROMOTE_TAG: ${{ inputs['release-tag'] }}
-          DRY_RUN: ${{ inputs['dry-run'] }}
-        run: |
-          args=(--stage "$PROMOTE_STAGE")
-          [[ -n "$PROMOTE_STAGE_REPO" ]] && args+=(--stage-repo "$PROMOTE_STAGE_REPO")
-          [[ -n "$PROMOTE_TAG" ]] && args+=(--tag "$PROMOTE_TAG")
-          [[ "$DRY_RUN" == true ]] && args+=(--dry-run)
-          forge-ci container ledger promote "${args[@]}"
-      # Release stage only: after a successful promotion, drop the staging
-      # candidate tag (its job — being the promotion source — is done). The
-      # pre-check inside `cleanup` refuses to delete unless the digest is still
-      # served. Tag deletion is forge-API-specific and forge-aware ON PURPOSE:
-      # Forgejo's package API deletes a single tag, but ghcr can only delete a
-      # package *version* — which the staging and release tags SHARE — so
-      # deleting the staging tag there would delete the released image. Hence
-      # best-effort: it cleans on forges that can do it safely and leaves the
-      # staging tag in place where it can't (a harmless immutable record),
-      # never failing the release.
-      - name: Clean up staging candidate (release)
-        if: ${{ inputs.stage == 'release' }}
-        continue-on-error: true
-        shell: bash
-        env:
-          PROMOTE_TAG: ${{ inputs['release-tag'] }}
-          DRY_RUN: ${{ inputs['dry-run'] }}
-        run: |
-          [[ "$DRY_RUN" == true ]] && exit 0
-          args=()
-          [[ -n "$PROMOTE_TAG" ]] && args+=(--tag "$PROMOTE_TAG")
-          forge-ci container ledger cleanup "${args[@]}"
+      canonical-delivery-json: ${{ inputs['canonical-delivery-json'] }}
+      runtime-image: ${{ inputs['runtime-image'] }}
+      checkpoint-artifact: ${{ inputs['checkpoint-artifact'] }}
+      checkpoint-digest: ${{ inputs['checkpoint-digest'] }}
+      image-repository: ${{ inputs['image-repository'] }}
+      release-tag: ${{ inputs['release-tag'] }}
+      stage: ${{ inputs.stage }}
+      stage-repo: ${{ inputs['stage-repo'] }}
+      stage-registry: ${{ inputs['stage-registry'] }}
+      stage-registry-username: ${{ inputs['stage-registry-username'] }}
+      environment: ${{ inputs.environment }}
+      use-ci-token: ${{ inputs['use-ci-token'] }}
+      registry-username: ${{ inputs['registry-username'] }}
+      dry-run: ${{ inputs['dry-run'] }}

@@ -1,0 +1,154 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+# SPDX-License-Identifier: CC0-1.0
+name: Promote verified release images with recovery
+on:
+  workflow_call: # yamllint disable-line rule:truthy
+    inputs:
+      forge-ci-sha: {type: string, required: true}
+      canonical-delivery-json: {type: string, required: true}
+      runtime-image: {type: string, required: true}
+      checkpoint-artifact: {type: string, required: true}
+      checkpoint-digest: {type: string, required: true}
+      image-repository: {type: string, required: true}
+      release-tag: {type: string, required: true}
+      stage: {type: string, required: true}
+      stage-repo: {type: string, default: ''}
+      stage-registry: {type: string, default: ''}
+      stage-registry-username: {type: string, default: ''}
+      environment: {type: string, default: ''}
+      use-ci-token: {type: boolean, default: true}
+      registry-username: {type: string, default: ''}
+      dry-run: {type: boolean, default: false}
+      cleanup: {type: boolean, default: false}
+    secrets:
+      registry-password: {required: false}
+      stage-registry-password: {required: false}
+concurrency:
+  group: release-images-${{ inputs['stage-repo'] || inputs['image-repository'] }}-${{ inputs.stage }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  resolve-bootstrap:
+    uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
+    with:
+      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
+      images: runtime-image=${{ inputs['runtime-image'] }}
+  gate:
+    needs: resolve-bootstrap
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image'] }}
+    permissions:
+      contents: read
+    steps:
+      - name: Admit event before recovery can receive registry credentials
+        run: forge-ci validate event-context
+  promote:
+    needs: [resolve-bootstrap, gate]
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image'] }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - name: Require original canonical success and approved identity
+        shell: /bin/bash --noprofile --norc -peuo pipefail {0}
+        env:
+          ENGINE_REPOSITORY: ${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
+          ENGINE_COMMIT: ${{ inputs['forge-ci-sha'] }}
+          ENGINE_ORIGIN: ${{ github.server_url }}/${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
+          RUNTIME_IMAGE: ${{ inputs['runtime-image'] }}
+          PRODUCER_ARTIFACT_ID: ${{ fromJSON(inputs['canonical-delivery-json'])['artifact-id'] }}
+          PRODUCER_ARTIFACT_NAME: ${{ fromJSON(inputs['canonical-delivery-json'])['artifact-name'] }}
+          PRODUCER_RUN_ID: ${{ fromJSON(inputs['canonical-delivery-json'])['producer-run-id'] }}
+          PRODUCER_RUN_ATTEMPT: ${{ fromJSON(inputs['canonical-delivery-json'])['producer-run-attempt'] }}
+          PRODUCER_ENGINE_REPOSITORY: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-repository'] }}
+          PRODUCER_ENGINE_COMMIT: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-commit'] }}
+          CANONICAL_PRODUCER_RESULT: ${{ fromJSON(inputs['canonical-delivery-json']).result }}
+        run: |
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]]
+          [[ "$ENGINE_REPOSITORY" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$ && "$ENGINE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]]
+          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$PRODUCER_ARTIFACT_NAME" == "forge-ci-canonical-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ENGINE_COMMIT" ]]
+          [[ "$RUNTIME_IMAGE" =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_SERVER_URL" =~ ^https://[^/?#@[:space:]]+$ && "$ENGINE_ORIGIN" == "$GITHUB_SERVER_URL/$ENGINE_REPOSITORY" ]]
+          for variable in ENGINE_REPOSITORY ENGINE_COMMIT ENGINE_ORIGIN RUNTIME_IMAGE PRODUCER_ARTIFACT_ID PRODUCER_ARTIFACT_NAME PRODUCER_RUN_ID PRODUCER_RUN_ATTEMPT PRODUCER_ENGINE_REPOSITORY PRODUCER_ENGINE_COMMIT CANONICAL_PRODUCER_RESULT; do
+            printf '%s=%s\n' "$variable" "${!variable}" >>"$GITHUB_ENV"
+          done
+      - name: Checkout approved engine
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: ${{ env.ENGINE_REPOSITORY }}
+          ref: ${{ env.ENGINE_COMMIT }}
+          path: _forge_ci_bootstrap
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Consume canonical CLI
+        id: canonical-bootstrap
+        uses: ./_forge_ci_bootstrap/.github/actions/consume-canonical-cli
+        with:
+          tool-profile: runtime
+      - name: Admit release event context
+        run: forge-ci validate event-context
+      - name: Verify exact signer checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs['checkpoint-artifact'] }}
+          DIGEST: ${{ inputs['checkpoint-digest'] }}
+        run: |
+          forge-ci artifact download --name "$ARTIFACT" --dir downloaded-checkpoint
+          forge-ci release validate-dist --dist-dir downloaded-checkpoint --manifest-root . --expected-digest "$DIGEST" --stage-dir evidence
+      - name: Admit source registry authentication
+        env:
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          USE_CI_TOKEN: ${{ inputs['use-ci-token'] }}
+          REGISTRY_PASSWORD: ${{ secrets['registry-password'] }}
+        run: forge-ci validate auth registry --registry "${IMAGE_REPOSITORY%%/*}" --use-ci-token="$USE_CI_TOKEN" --expected-registry ghcr.io
+      - name: Journal and promote exact image digests
+        id: promote
+        env: &promotion-env
+          REGISTRY_PASSWORD: ${{ inputs['use-ci-token'] && github.token || secrets['registry-password'] }}
+          REGISTRY_USER: ${{ inputs['registry-username'] || github.actor }}
+          STAGE_REGISTRY_PASSWORD: ${{ secrets['stage-registry-password'] }}
+          STAGE_REGISTRY_USER: ${{ inputs['stage-registry-username'] }}
+          IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
+          STAGE: ${{ inputs.stage }}
+          STAGE_REPO: ${{ inputs['stage-repo'] }}
+          STAGE_REGISTRY: ${{ inputs['stage-registry'] }}
+          DRY_RUN: ${{ inputs['dry-run'] }}
+          FORGE_CI_PACKAGE_API_TOKEN: ${{ github.token }}
+        run: |
+          forge-ci container release-images promote --dist-dir evidence/dist --expected-image-repository "$IMAGE_REPOSITORY" \
+            --tag "$RELEASE_TAG" --stage "$STAGE" --stage-repo "$STAGE_REPO" --registry-username "$REGISTRY_USER" \
+            --stage-registry "$STAGE_REGISTRY" --state-dir promotion-state --dry-run="$DRY_RUN"
+      - name: Roll back only this stage's journal after failure
+        if: ${{ failure() && steps.promote.outcome == 'failure' && steps.canonical-bootstrap.outputs.verified == 'true' }}
+        env: *promotion-env
+        run: |
+          forge-ci container release-images rollback --dist-dir evidence/dist --expected-image-repository "$IMAGE_REPOSITORY" \
+            --tag "$RELEASE_TAG" --stage "$STAGE" --stage-repo "$STAGE_REPO" --registry-username "$REGISTRY_USER" \
+            --stage-registry "$STAGE_REGISTRY" --state-dir promotion-state --dry-run="$DRY_RUN"
+      - name: Retain promotion and recovery journal
+        if: ${{ always() && steps.canonical-bootstrap.outputs.verified == 'true' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-image-promotion-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: promotion-state/
+          if-no-files-found: ignore
+          retention-days: '30'
+      - name: Cleanup candidates after the configured ladder
+        if: ${{ inputs.cleanup && !inputs['dry-run'] }}
+        env: *promotion-env
+        run: |
+          forge-ci container release-images cleanup --dist-dir evidence/dist --expected-image-repository "$IMAGE_REPOSITORY" \
+            --tag "$RELEASE_TAG" --registry-username "$REGISTRY_USER"
