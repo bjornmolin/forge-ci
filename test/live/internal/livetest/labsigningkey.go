@@ -201,7 +201,7 @@ func checkLabSigningKey(dir string) error {
 // empty, true and false are accepted.
 func ColdBase(getenv func(string) string) (bool, error) {
 	switch value := getenv(ColdBaseEnv); value {
-	case "", "false":
+	case "", variableFalse:
 		return false, nil
 	case variableTrue:
 		return true, nil
@@ -225,9 +225,17 @@ const WarmReuseAcceptance ScenarioOption = 2
 
 // refuseColdBaseUnlessBuilt fails a scenario registered without BuildsBases
 // when the run asks for a cold base route, or names an invalid one.
-func refuseColdBaseUnlessBuilt(t any, options []ScenarioOption) {
+func refuseColdBaseUnlessBuilt(test any, options []ScenarioOption) {
+	if os.Getenv(BaseReuseLifetimeEnv) != "" && (!slices.Contains(options, BuildsBases) || !slices.Contains(options, WarmReuseAcceptance)) {
+		if tb, ok := test.(interface {
+			Fatalf(format string, args ...any)
+		}); ok {
+			tb.Fatalf("livetest: %s is not supported by this scenario", BaseReuseLifetimeEnv)
+		}
+	}
+
 	if os.Getenv(RequireWarmReuseEnv) != "" && !slices.Contains(options, WarmReuseAcceptance) {
-		if tb, ok := t.(interface {
+		if tb, ok := test.(interface {
 			Fatalf(format string, args ...any)
 		}); ok {
 			tb.Fatalf("livetest: %s is not supported by this scenario", RequireWarmReuseEnv)
@@ -238,7 +246,7 @@ func refuseColdBaseUnlessBuilt(t any, options []ScenarioOption) {
 		return
 	}
 
-	tb, ok := t.(interface {
+	tb, ok := test.(interface {
 		Helper()
 		Fatalf(format string, args ...any)
 	})
@@ -267,7 +275,7 @@ func BaseRouteSummary(jobs []RunJob) string {
 	built, verified := 0, 0
 
 	for _, job := range jobs {
-		if job.Status != "success" {
+		if job.Status != runSuccess {
 			continue
 		}
 

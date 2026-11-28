@@ -39,11 +39,11 @@ func testWorkflowAdmin(t *testing.T) *workflowAdmin {
 	return admin
 }
 
-func TestAdminInputsDefaultReportOnlyAndCanBeEnabledIndependently(t *testing.T) {
+func TestAdminInputsOmitDefaultsAndCanBeEnabledIndependently(t *testing.T) {
 	t.Parallel()
 
 	defaults, err := readAdminInputs(func(string) string { return "" })
-	if err != nil || len(defaults) != len(enforcement.Checks) {
+	if err != nil || len(defaults) != 0 {
 		t.Fatalf("defaults=%v err=%v", defaults, err)
 	}
 
@@ -55,8 +55,8 @@ func TestAdminInputsDefaultReportOnlyAndCanBeEnabledIndependently(t *testing.T) 
 
 			return ""
 		})
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || len(values) != 1 {
+			t.Fatalf("values=%v err=%v", values, err)
 		}
 
 		for _, check := range enforcement.Checks {
@@ -99,6 +99,186 @@ func TestAdminInputsWritesOnlyTheControllerOwnedInclude(t *testing.T) {
 	for _, check := range enforcement.Checks {
 		if value, ok := bound[enforcement.Setting(check)].(bool); !ok || value {
 			t.Fatalf("administrator could not disable %s on its include", check)
+		}
+	}
+}
+
+func TestRenderedAdminDefaultsAreOmittedAcrossProviders(t *testing.T) {
+	t.Parallel()
+	root := reporoot.Path(t)
+	commit := mustLayerGit(t, githubStageGit(), root, "rev-parse", "HEAD")
+
+	admin, err := newWorkflowAdmin(t.Context(), root, commit, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	layer := sampleLayer()
+	layer.admin, layer.Commit = admin, commit
+	forgejo := "jobs:\n  image:\n    uses: " + layer.workflowBase() + ".forgejo/workflows/snapshot-images.yml@" + commit + "\n"
+
+	rendered, err := layer.renderAdmin(forgejo)
+	if err != nil || rendered != forgejo {
+		t.Fatalf("Forgejo defaults changed: %v\n%s", err, rendered)
+	}
+
+	engine := trialEngine
+	engine.admin, engine.Commit = admin, commit
+	github := "jobs:\n  quality:\n    uses: diggsweden/forge-ci/.github/workflows/pullrequest-orchestrator.yml@" + strings.Repeat("c", 40) + "\n    with:\n      runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base:tag\n      canonical-builder-image: ghcr.io/diggsweden/forge-ci-runtime-go-1.27:tag\n"
+
+	rendered, _, err = RenderGitHubConsumer("quality.yml", github, engine, nil)
+	if err != nil || strings.Contains(rendered, "enforce-") {
+		t.Fatalf("GitHub synthesized overrides: %v\n%s", err, rendered)
+	}
+
+	pipeline := "workflow:\n  rules:\n    - if: '$CI_PIPELINE_SOURCE == \"merge_request_event\"'\ninclude:\n  - component: $CI_SERVER_FQDN/team/engine/check@" + strings.Repeat("a", 40) + "\n    inputs:\n      forge-ci-repository: team/engine\n      server-url: $CI_SERVER_URL\n      job-image: $CI_JOB_IMAGE\n      commands: [go test ./...]\n"
+
+	rendered, err = renderGitLabAdminPolicy([]byte(pipeline), layer, GitLabGateImages{Job: "registry.invalid/tools@sha256:" + strings.Repeat("c", 64)})
+	if err != nil || strings.Contains(rendered, "enforce-") {
+		t.Fatalf("GitLab synthesized overrides: %v\n%s", err, rendered)
+	}
+
+	if inputs := layer.ComponentAdminInputs(t, "check", map[string]any{"commands": "go test ./..."}); len(inputs) != 1 {
+		t.Fatalf("component synthesized overrides: %v", inputs)
+	}
+}
+
+func TestEmptyAdminEnvironmentPreservesCallerInputs(t *testing.T) {
+	for _, check := range enforcement.Checks {
+		t.Setenv(adminInputEnvironment(check), "")
+	}
+
+	source := map[string]any{"enforce-vulnerabilities": true}
+	if got := AdminInputs(t, source); !reflect.DeepEqual(got, source) {
+		t.Fatalf("empty overrides changed caller: %v", got)
+	}
+}
+
+func TestExplicitAdminOverridesRenderAcrossProviders(t *testing.T) {
+	t.Parallel()
+	root := reporoot.Path(t)
+	commit := mustLayerGit(t, githubStageGit(), root, "rev-parse", "HEAD")
+
+	for _, raw := range []string{"true", "false", "FALSE"} {
+		getenv := func(key string) string {
+			if key == adminInputEnvironment(enforcement.Vulnerabilities) {
+				return raw
+			}
+
+			return ""
+		}
+
+		admin, err := newWorkflowAdmin(t.Context(), root, commit, getenv)
+		if raw == "FALSE" {
+			if !errors.Is(err, errs.ErrValidation) || admin != nil {
+				t.Fatalf("invalid override reached renderers: %v", err)
+			}
+
+			continue
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		layer := sampleLayer()
+		layer.admin, layer.Commit = admin, commit
+		engine := trialEngine
+		engine.admin, engine.Commit = admin, commit
+		forgejo := "jobs:\n  image:\n    uses: " + layer.workflowBase() + ".forgejo/workflows/snapshot-images.yml@" + commit + "\n"
+		github := "jobs:\n  quality:\n    uses: diggsweden/forge-ci/.github/workflows/pullrequest-orchestrator.yml@" + strings.Repeat("c", 40) + "\n    with:\n      runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base:tag\n      canonical-builder-image: ghcr.io/diggsweden/forge-ci-runtime-go-1.27:tag\n"
+		pipeline := "workflow:\n  rules:\n    - if: '$CI_PIPELINE_SOURCE == \"merge_request_event\"'\ninclude:\n  - component: $CI_SERVER_FQDN/team/engine/check@" + strings.Repeat("a", 40) + "\n    inputs:\n      forge-ci-repository: team/engine\n      server-url: $CI_SERVER_URL\n      job-image: $CI_JOB_IMAGE\n      commands: [go test ./...]\n"
+
+		for name, render := range map[string]func() (string, error){
+			"forgejo": func() (string, error) { return layer.renderAdmin(forgejo) },
+			"github": func() (string, error) {
+				text, _, err := RenderGitHubConsumer("quality.yml", github, engine, nil)
+
+				return text, err
+			},
+			"gitlab": func() (string, error) {
+				return renderGitLabAdminPolicy([]byte(pipeline), layer, GitLabGateImages{Job: "registry.invalid/tools@sha256:" + strings.Repeat("c", 64)})
+			},
+		} {
+			text, err := render()
+			if err != nil || strings.Count(text, "enforce-") != 1 || !strings.Contains(text, "enforce-vulnerabilities: "+raw) {
+				t.Fatalf("%s override %s: %v\n%s", name, raw, err, text)
+			}
+		}
+
+		policy, err := LiveAdminPolicyFrom(getenv)
+		if err != nil || policy.Settings["enforce-vulnerabilities"] != (LiveAdminSetting{Enforced: raw == "true", Source: "explicit-override"}) {
+			t.Fatalf("rendered override not tracked: %+v %v", policy, err)
+		}
+	}
+}
+
+func TestSwapAdminOnlyReachesDeclaredSigningInput(t *testing.T) {
+	root := reporoot.Path(t)
+
+	for _, raw := range []string{"", "false", "true"} {
+		values, err := readAdminInputs(func(key string) string {
+			if key == adminInputEnvironment(enforcement.SwapProtection) {
+				return raw
+			}
+
+			return ""
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		layer := sampleLayer()
+		// Read the candidate declarations, including the uncommitted restoration.
+		layer.admin = &workflowAdmin{commit: layer.Commit, values: values, read: func(file string) ([]byte, error) { return os.ReadFile(filepath.Join(root, file)) }}
+		for _, workflow := range []string{"sign-and-publish-release.yml", "snapshot-images.yml"} {
+			text := "jobs:\n  release:\n    uses: " + layer.workflowBase() + ".forgejo/workflows/" + workflow + "@" + layer.Commit + "\n"
+
+			rendered, err := layer.renderAdmin(text)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			want := raw != "" && workflow == "sign-and-publish-release.yml"
+			if strings.Contains(rendered, "enforce-swap-protection:") != want {
+				t.Fatalf("%s %q: %s", workflow, raw, rendered)
+			}
+
+			if want && !strings.Contains(rendered, "enforce-swap-protection: "+raw) {
+				t.Fatal(rendered)
+			}
+		}
+
+		engine := trialEngine
+		engine.admin, engine.Commit = layer.admin, layer.Commit
+		github := "jobs:\n  quality:\n    uses: diggsweden/forge-ci/.github/workflows/pullrequest-orchestrator.yml@" + strings.Repeat("c", 40) + "\n    with:\n      runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base:tag\n      canonical-builder-image: ghcr.io/diggsweden/forge-ci-runtime-go-1.27:tag\n"
+
+		text, _, err := RenderGitHubConsumer("quality.yml", github, engine, nil)
+		if err != nil || strings.Contains(text, "enforce-swap-protection") {
+			t.Fatalf("unsupported GitHub input: %v %s", err, text)
+		}
+
+		if inputs := layer.ComponentAdminInputs(t, "check", map[string]any{"commands": "go test ./..."}); len(inputs) != 1 {
+			t.Fatalf("unsupported component input: %v", inputs)
+		}
+
+		for _, forge := range []string{"github", "gitlab", "forgejo"} {
+			t.Setenv("FORGE_CI_LIVE_PROVIDER", forge)
+
+			err := CheckAdminInputsConsumed(root, func(key string) string {
+				if key == adminInputEnvironment(enforcement.SwapProtection) {
+					return raw
+				}
+
+				return ""
+			})
+			if raw == "true" && forge != "forgejo" {
+				if !errors.Is(err, errs.ErrValidation) {
+					t.Fatalf("%s accepted unsupported true: %v", forge, err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

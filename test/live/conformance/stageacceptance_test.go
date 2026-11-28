@@ -47,13 +47,13 @@ func TestGitLabPromotion_NamedStageMultiImageRollback(t *testing.T) {
 		current.work = t.TempDir()
 		current.opts = livetest.RunOptions{Dir: current.work, Env: livetest.CosignEnv(authDir)}
 
-		sbom := writeSBOM(t, current.work, "stage")
 		for _, suffix := range []string{"go", "rust"} {
 			image := livetest.PushImageTags(t, fixture.target, fixture.repo, "staging-"+version+"-"+suffix, version+"-"+suffix)
+			entry := livetest.StageFixtureEntry(t, current.work, fixture.imagePath, version, suffix, image.Digest)
 			current.mustRun(t, "record stage image", "container", "ledger", "add", "--ledger", "dist/release-images.json", "--auth-file", fixture.authFile,
-				"--tag", version, "--role", suffix, "--candidate-tag", fixture.imagePath+":staging-"+version+"-"+suffix,
-				"--final-tag", fixture.imagePath+":"+version+"-"+suffix, "--sbom", sbom,
-				"--sbom-sha256", fileSHA256(t, filepath.Join(current.work, sbom)), "--capture-digest")
+				"--tag", version, "--role", entry.Role, "--candidate-tag", entry.CandidateTag,
+				"--final-tag", entry.FinalTag, "--sbom", entry.SBOM,
+				"--sbom-sha256", entry.SBOMSHA256, "--capture-digest")
 
 			if version == "v0.0.1" {
 				previous[destinationPath+":stage-qa-"+suffix] = image.Digest
@@ -62,7 +62,7 @@ func TestGitLabPromotion_NamedStageMultiImageRollback(t *testing.T) {
 			}
 		}
 
-		if run := releaseImagesSignVersion(t, fixture.target, fixture.repo, current.opts, fixture.imagePath, sbom, privateKey, version); run.ExitCode != 0 {
+		if run := releaseImagesSignPattern(t, fixture.target, fixture.repo, current.opts, fixture.imagePath, livetest.StageFixtureSBOMPattern(version), privateKey, version); run.ExitCode != 0 {
 			t.Fatalf("sign stage fixtures: %d\n%s", run.ExitCode, run.Stderr)
 		}
 

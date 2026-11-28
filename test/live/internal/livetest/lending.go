@@ -131,7 +131,7 @@ func requireLendingEngine(tb TB, ctx context.Context) string {
 	}
 
 	rootless, err := run(ctx, nil, "info", "--format", "{{.Host.Security.Rootless}}")
-	if err != nil || strings.TrimSpace(rootless) != "true" {
+	if err != nil || strings.TrimSpace(rootless) != variableTrue {
 		tb.Fatalf("local lending requires the local rootless Podman engine")
 	}
 
@@ -255,7 +255,7 @@ func (worker *lendingWorker) start(tb TB, ctx context.Context) {
 func (worker *lendingWorker) configure(tb TB, ctx context.Context) string {
 	created, target, name := &worker.created, worker.target, worker.name
 
-	registration, err := json.Marshal(map[string]any{"id": created.ID, "uuid": created.UUID, "name": name, "token": created.Token, "address": target.BaseURL(), "labels": []string{name + ":host"}, "ephemeral": true})
+	registration, err := json.Marshal(map[string]any{"id": created.ID, "uuid": created.UUID, fieldName: name, "token": created.Token, "address": target.BaseURL(), "labels": []string{name + ":host"}, "ephemeral": true})
 	if err != nil {
 		tb.Fatalf("local lending: encode private registration")
 	}

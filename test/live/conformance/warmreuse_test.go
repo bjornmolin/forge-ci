@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -126,6 +125,7 @@ func prepareRequiredWarmReuse(t *testing.T, target livetest.Target, repo string,
 			}
 
 			decodeWarmReceipt(t, bytes.NewReader(tree["parent-bases.json"]), &parents)
+			livetest.RetainAcceptanceEvidence(t, "warm-reuse-discovery.json", tree["parent-bases.json"])
 		}
 
 		for _, finding := range livetest.WarmReuseFindings(contract, livetest.RunJobs(t, target, repo, runID), parents) {
@@ -143,14 +143,7 @@ func prepareRequiredWarmReuse(t *testing.T, target livetest.Target, repo string,
 func decodeWarmReceipt(t *testing.T, reader io.Reader, into any) {
 	t.Helper()
 
-	decoder := json.NewDecoder(reader)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(into); err != nil {
+	if err := livetest.DecodeWarmReceipt(reader, into); err != nil {
 		t.Fatal("warm reuse JSON: ", err)
-	}
-
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		t.Fatal("warm reuse JSON has trailing data: ", err)
 	}
 }

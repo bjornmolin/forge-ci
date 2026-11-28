@@ -108,6 +108,10 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 
 	requireForgejoReleaseCase(t, releaseCase, settings)
 
+	if os.Getenv(livetest.BaseReuseLifetimeEnv) != "" && (settings.Event != livetest.TrialRelease || releaseCase != forgejoConsumerRelease || settings.InterruptAfter != "") {
+		t.Fatal("base lifetime needs an uninterrupted ordinary release trial")
+	}
+
 	if os.Getenv(livetest.RequireWarmReuseEnv) != "" && (settings.Event != livetest.TrialRelease || releaseCase != forgejoConsumerRelease || settings.InterruptAfter != "") {
 		t.Fatal("required warm reuse needs an uninterrupted ordinary release trial")
 	}
@@ -242,16 +246,26 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 	}
 
 	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
+	lifetime := readBaseLifetime(t, target, repoName, facts.Inputs["base-repository"])
 	// Settings, source, workflows, runner and release-key prerequisites have
 	// been checked. Preflight stops here, before the first repository write.
 	livetest.Admitted(t)
 
-	if release {
-		keys = trialReleaseKeys(t, target, &facts)
-		route.apply(t, target)
+	if lifetime != nil && lifetime.Disposition == "cleanup" {
+		retireBaseLifetime(t, target, repoName, lifetime)
+
+		return
 	}
 
-	scenario.layer, scenario.repo = newConsumerRepos(t, target, consumer, name, private)
+	if release {
+		keys = trialReleaseKeys(t, target, &facts)
+		if lifetime == nil {
+			route.apply(t, target)
+		}
+	}
+
+	captureBases := prepareBaseLifetime(t, target, repoName, keys, lifetime, route.cold)
+	scenario.layer, scenario.repo = newConsumerRepos(t, target, consumer, name, private, lifetime)
 	repo := scenario.repo
 
 	facts.Inputs["forge-ci-repository"] = scenario.layer.Repository
@@ -378,6 +392,8 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 			t.Logf("retention: %s keeps %d of %d files", first, len(after), len(before))
 		}
 	}
+
+	captureBases()
 
 	if release && demo != "" {
 		runDemoPullRequest(t, scenario, consumer, settings.DemoPullRequest, pushed, facts.Secrets, plan.Secrets)
@@ -642,8 +658,12 @@ func callerSecrets(t *testing.T, target livetest.Target, settings livetest.Trial
 // newConsumerRepos makes the layer's and the consumer's repositories: fixed
 // scratch ones a trial resets and deletes, or in demo mode kept ones under the
 // demo's name that nothing deletes.
-func newConsumerRepos(t *testing.T, target livetest.Target, consumer livetest.Consumer, name string, private bool) (livetest.Layer, string) {
+func newConsumerRepos(t *testing.T, target livetest.Target, consumer livetest.Consumer, name string, private bool, lifetime ...*livetest.BaseReuseLifetime) (livetest.Layer, string) {
 	t.Helper()
+
+	if len(lifetime) == 1 && lifetime[0] != nil {
+		return livetest.CreateBaseCampaignRepos(t, target, consumer, private)
+	}
 
 	if demo := livetest.DemoName(); demo != "" {
 		layer := livetest.PushLayer(t, target, livetest.NewDemoRepo(t, target, livetest.DemoLayerRepo(demo), "sha1", true))

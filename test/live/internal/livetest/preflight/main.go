@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -128,6 +129,20 @@ func printLiveInputs() {
 
 	fmt.Printf("live preflight: %d provider(s), generation %s, namespace %s\n\n%s",
 		summary.Selected, summary.Generation, livetest.ResourcePrefix, summary.Explanation)
+
+	policy, err := livetest.LiveAdminPolicyFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "live administrator policy: %v\n", err)
+		os.Exit(2)
+	}
+
+	encoded, err := json.Marshal(policy)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "live administrator policy: %v\n", err)
+		os.Exit(2)
+	}
+	// The launcher retains this preflight report in the run's log header.
+	fmt.Printf("\nadmin_policy=%s\n", encoded)
 }
 
 // classifyRun classifies the run and writes its verdict.json beside the
@@ -161,7 +176,12 @@ func classifyRun(status int, path string) (livetest.LiveRunResult, error) {
 		fmt.Fprintf(os.Stderr, "live result: %v\n", err)
 	}
 
-	verdict.Run = livetest.LiveRunHeaderFrom(os.Getenv)
+	header, policyErr := livetest.LiveRunHeaderFrom(os.Getenv)
+	if policyErr != nil {
+		return livetest.LiveRunResult{}, policyErr
+	}
+
+	verdict.Run = header
 	relativePackages(&verdict)
 
 	// The verdict file serves tooling; the Live result line stays the

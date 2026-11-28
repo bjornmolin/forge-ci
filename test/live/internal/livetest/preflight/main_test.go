@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -11,8 +12,76 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
+	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
+
+func TestClassifyRunRetainsAdminPolicyProvenance(t *testing.T) {
+	for _, name := range livetest.LiveRunInputs {
+		t.Setenv(name, "")
+	}
+
+	t.Setenv("FORGE_CI_LIVE_PREFLIGHT", "")
+
+	for _, check := range enforcement.Checks {
+		name := "FORGE_CI_LIVE_ADMIN_" + strings.ToUpper(strings.ReplaceAll(string(check), "-", "_"))
+		for _, raw := range []string{"", "false", "true", "invalid"} {
+			t.Run(string(check)+"/"+raw, func(t *testing.T) {
+				t.Setenv(name, raw)
+				dir := t.TempDir()
+
+				log := filepath.Join(dir, "live-run.log")
+				if err := os.WriteFile(log, []byte("=== RUN   TestTrial\n--- PASS: TestTrial (0.01s)\nPASS\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+
+				_, err := classifyRun(0, log)
+				if raw == "invalid" {
+					if err == nil {
+						t.Fatal("invalid override accepted by classifier")
+					}
+
+					if _, err := os.Stat(filepath.Join(dir, "verdict.json")); !os.IsNotExist(err) {
+						t.Fatalf("invalid policy produced evidence: %v", err)
+					}
+
+					return
+				}
+
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				body, err := os.ReadFile(filepath.Join(dir, "verdict.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var verdict livetest.LiveRunVerdict
+				if err := json.Unmarshal(body, &verdict); err != nil {
+					t.Fatal(err)
+				}
+
+				policy := verdict.Run.AdminPolicy
+				if policy == nil || len(policy.Settings) != 5 || policy.DefaultPolicySHA256 != enforcement.Digest() {
+					t.Fatalf("policy lost in evidence: %s", body)
+				}
+
+				for _, setting := range enforcement.Checks {
+					want := livetest.LiveAdminSetting{Source: "default"}
+					if setting == check && raw != "" {
+						want = livetest.LiveAdminSetting{Source: "explicit-override", Enforced: raw == "true"}
+					}
+
+					if got := policy.Settings[enforcement.Setting(setting)]; got != want {
+						t.Fatalf("override %q: got %+v want %+v", raw, got, want)
+					}
+				}
+			})
+		}
+	}
+}
 
 // Run the real process entry point, including its argument-count dispatch and
 // exits, without starting a compiler, engine or provider inside the fixture.

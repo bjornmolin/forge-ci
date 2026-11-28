@@ -300,9 +300,19 @@ func TestLiveRunHeaderFrom_TakesOnlyTheRecordedInputs(t *testing.T) {
 		"FORGE_CI_LIVE_REGISTRY_TOKEN":    "glpat-not-recorded",
 	}
 
-	got := LiveRunHeaderFrom(func(name string) string { return env[name] })
+	got, err := LiveRunHeaderFrom(func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	policy, err := LiveAdminPolicyFrom(func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	want := LiveRunHeader{
-		StartedAt: "2026-11-01T10:00:00Z", SourceCommit: "e1166295", Profile: "focused", Provider: "gitlab",
+		AdminPolicy: &policy,
+		StartedAt:   "2026-11-01T10:00:00Z", SourceCommit: "e1166295", Profile: "focused", Provider: "gitlab",
 		Scenario: "TestTrial|TestOffline $'x'", Inputs: map[string]string{"forge_ci_live_consumer": "/work/consumer", "forge_ci_live_test_timeout": "8h0m0s"},
 	}
 

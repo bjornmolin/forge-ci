@@ -359,7 +359,7 @@ jobs:
 	for _, want := range []string{
 		"uses: forgeci/fci-layer-artifact/.forgejo/workflows/prepare-release.yml@" + layer.Commit + "\n",
 		"uses: forgeci/fci-layer-artifact/.forgejo/workflows/sign-and-publish-release.yml@" + layer.Commit + "\n",
-		"uses: https://forgejo.compose.forgelab:8443/forgeci/fci-layer-artifact/.forgejo/actions/record-release-image@" + layer.Commit + "\n",
+		"uses: https://forgejo.compose.forgelab:8443/forgeci/fci-layer-artifact/.forgejo/actions/registry-login@" + layer.Commit + "\n",
 		"      forge-ci-repository: forgeci/fci-layer-artifact\n",
 		"      forge-ci-sha: " + layer.Commit + "\n",
 		"      signer-image: " + labSignerImage + "\n",

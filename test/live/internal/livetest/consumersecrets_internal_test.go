@@ -118,7 +118,7 @@ jobs:
   actions:
     runs-on: ubuntu-latest
     steps:
-      - uses: https://forge.example/examplescope/forge-ci/.forgejo/actions/record-release-image@` + consumerPinned + `
+      - uses: https://forge.example/examplescope/forge-ci/.forgejo/actions/upload-dist@` + consumerPinned + `
         env:
           RELEASE_REGISTRY_TOKEN: ${{ secrets.ACTION_TOKEN }}
       - uses: https://elsewhere.example/other/action@v1

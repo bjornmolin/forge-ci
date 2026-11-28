@@ -24,6 +24,35 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
+// CreateBaseCampaignRepos creates only. Its caller has completed the coordinated
+// reset and registered the sole campaign cleanup before calling it. Deliberately
+// no Recreate, newBareScratchRepo, keepOrDeleteAfter, or prefix-sweep callback.
+func CreateBaseCampaignRepos(tb TB, target Target, consumer Consumer, private bool) (Layer, string) {
+	tb.Helper()
+	requireAccepted(tb, target)
+
+	repo, layerRepo := ScratchRepo(ConsumerTrial), ScratchRepo(LayerScenario(ConsumerTrial))
+	requireRunVisibility(tb, repo, private)
+	requirePublicReason(tb, layerRepo, ReadLayerAnonymously)
+
+	repos, err := scratchRepos(target)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(Context(tb), timeoutScratch)
+	defer cancel()
+
+	if err := repos.Create(ctx, layerRepo); err != nil {
+		tb.Fatalf("create campaign layer: %v", err)
+	}
+
+	layer := PushLayer(tb, target, layerRepo)
+	createBareRepo(ctx, tb, target, repo, consumer.ObjectFormat, private)
+
+	return layer, repo
+}
+
 // This suite creates and destroys its own fixtures through the forge's public
 // API. That is the environment's rule and it is the right one: the lab supplies
 // what needs lab infrastructure — the instances, the trust, the credentials,

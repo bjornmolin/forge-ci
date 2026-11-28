@@ -106,6 +106,8 @@ type LiveRunHeader struct {
 	// Inputs are the consumer inputs of LiveRunInputs that were set, keyed
 	// in lower case as the log's header has them.
 	Inputs map[string]string `json:"inputs,omitempty"`
+	// Effective controller inputs; not proof of check execution or blocking.
+	AdminPolicy *LiveAdminPolicy `json:"admin_policy,omitempty"`
 }
 
 // LiveRunInputs are the consumer inputs a run records, the same names the run
@@ -116,6 +118,7 @@ var LiveRunInputs = []string{
 	"FORGE_CI_LIVE_CONSUMER_SETTINGS", "FORGE_CI_LIVE_CONSUMER_VISIBILITY", "FORGE_CI_LIVE_IMAGE_PLAN_JOB_IMAGE",
 	"FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE", "FORGE_CI_LIVE_EXTERNAL_REGISTRY_USER", "FORGE_CI_LIVE_GITLAB_IMAGE_BUILDER", "FORGE_CI_LIVE_FORGEJO_IMAGE_BUILDER",
 	"FORGE_CI_LIVE_ADMIN_LINT", "FORGE_CI_LIVE_ADMIN_VULNERABILITIES", "FORGE_CI_LIVE_ADMIN_APPLICATION_TESTS", "FORGE_CI_LIVE_ADMIN_REPRODUCIBLE_BUILDS",
+	"FORGE_CI_LIVE_ADMIN_SWAP_PROTECTION",
 	"FORGE_CI_LIVE_SET", "FORGE_CI_LIVE_AFTER", "FORGE_CI_LIVE_PREPARED_ENV_SHA256",
 	"FORGE_CI_LIVE_TEST_TIMEOUT",
 	"FORGE_CI_LIVE_SELF_BUILD_IMAGE",
@@ -124,9 +127,16 @@ var LiveRunInputs = []string{
 
 // LiveRunHeaderFrom reads the run's header from the environment the run
 // script hands the classifier: the run fields it passes, and the inputs of
-// LiveRunInputs, no others.
-func LiveRunHeaderFrom(getenv func(string) string) LiveRunHeader {
+// LiveRunInputs, plus the authoritative default-policy digest and effective
+// controller settings. Invalid policy inputs are refused.
+func LiveRunHeaderFrom(getenv func(string) string) (LiveRunHeader, error) {
+	policy, err := LiveAdminPolicyFrom(getenv)
+	if err != nil {
+		return LiveRunHeader{}, err
+	}
+
 	header := LiveRunHeader{
+		AdminPolicy:  &policy,
 		StartedAt:    getenv("FORGE_CI_LIVE_RUN_STARTED_AT"),
 		SourceCommit: getenv("FORGE_CI_LIVE_RUN_SOURCE_COMMIT"),
 		Profile:      getenv("FORGE_CI_LIVE_PROFILE"),
@@ -144,7 +154,7 @@ func LiveRunHeaderFrom(getenv func(string) string) LiveRunHeader {
 		}
 	}
 
-	return header
+	return header, nil
 }
 
 // LeafTestResult is one leaf test: pass, fail or skip, or unfinished when
@@ -757,7 +767,7 @@ func (scan *liveRunScan) consumeAdminPolicy(line string) {
 		return
 	}
 
-	decision := LiveAdminPolicyDecision{PolicySHA256: match[1], Check: match[2], Result: match[3], Enforcement: match[4] == "true"}
+	decision := LiveAdminPolicyDecision{PolicySHA256: match[1], Check: match[2], Result: match[3], Enforcement: match[4] == variableTrue}
 	if !scan.policies[decision] {
 		scan.policies[decision] = true
 		scan.verdict.AdminPolicy = append(scan.verdict.AdminPolicy, decision)

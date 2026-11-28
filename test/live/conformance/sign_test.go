@@ -133,10 +133,16 @@ func releaseImagesSign(t *testing.T, target livetest.Target, repo string, opts l
 func releaseImagesSignVersion(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, imageRepository, sbom, privateKey, tag string) livetest.Run {
 	t.Helper()
 
+	return releaseImagesSignPattern(t, target, repo, opts, imageRepository, "^"+regexp.QuoteMeta(sbom)+"$", privateKey, tag)
+}
+
+func releaseImagesSignPattern(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, imageRepository, pattern, privateKey, tag string) livetest.Run {
+	t.Helper()
+
 	args := append([]string{
 		"container", "release-images", "sign", "--tag", tag,
 		"--provenance-envelope", writeProvenanceEnvelopeForRelease(t, opts.Dir, tag),
-		"--sbom-path-pattern", "^" + regexp.QuoteMeta(sbom) + "$",
+		"--sbom-path-pattern", pattern,
 		"--method", "kms", "--key", privateKey,
 	}, releaseImagesFlags(t, target, repo, imageRepository)...)
 

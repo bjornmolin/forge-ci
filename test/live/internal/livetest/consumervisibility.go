@@ -22,6 +22,7 @@ const (
 // Cosign transparency setting that names no log.
 const (
 	variableTrue           = "true"
+	variableFalse          = "false"
 	cosignTransparencyNone = "none"
 )
 

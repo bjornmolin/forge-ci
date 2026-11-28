@@ -135,13 +135,28 @@ func scanLiveFile(t *testing.T, rel, source string) ([]liveFinding, map[string]b
 
 	_, privilegedAllowed := privilegedDirect[rel]
 	_, buildahAllowed := buildahNamed[rel]
+	// A handler's comparison against an endpoint is not a creating request.
+	// Still inspect literals passed to calls or assigned as request addresses.
+	comparisons := map[*ast.BasicLit]bool{}
+
+	ast.Inspect(file, func(node ast.Node) bool {
+		if expr, ok := node.(*ast.BinaryExpr); ok && (expr.Op == token.EQL || expr.Op == token.NEQ) {
+			for _, side := range []ast.Expr{expr.X, expr.Y} {
+				if lit, ok := side.(*ast.BasicLit); ok {
+					comparisons[lit] = true
+				}
+			}
+		}
+
+		return true
+	})
 
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.CallExpr:
 			checkLiveCall(n, rel, privilegedAllowed, seen, report)
 		case *ast.BasicLit:
-			checkLiveLiteral(n, rel, buildahAllowed, seen, report)
+			checkLiveLiteral(n, rel, buildahAllowed, comparisons[n], seen, report)
 		}
 
 		return true
@@ -165,7 +180,7 @@ func checkLiveCall(call *ast.CallExpr, rel string, privilegedAllowed bool, seen 
 	}
 }
 
-func checkLiveLiteral(lit *ast.BasicLit, rel string, buildahAllowed bool, seen map[string]bool, report func(ast.Node, string)) {
+func checkLiveLiteral(lit *ast.BasicLit, rel string, buildahAllowed, comparison bool, seen map[string]bool, report func(ast.Node, string)) {
 	if lit.Kind != token.STRING {
 		return
 	}
@@ -185,8 +200,26 @@ func checkLiveLiteral(lit *ast.BasicLit, rel string, buildahAllowed bool, seen m
 		}
 	}
 
-	if !repositoryCreators[rel] && (strings.HasSuffix(value, "/user/repos") || strings.HasSuffix(value, "/api/v4/projects")) {
+	if !comparison && !repositoryCreators[rel] && (strings.HasSuffix(value, "/user/repos") || strings.HasSuffix(value, "/api/v4/projects")) {
 		report(lit, "a repository-creating endpoint outside the scratch helpers, past the run's visibility")
+	}
+}
+
+func TestRepositoryCreationGuardDistinguishesHandlerComparison(t *testing.T) {
+	for _, test := range []struct {
+		source   string
+		findings int
+	}{
+		{`package fixture; func f() { if path == "/api/v1/user/repos" {} }`, 0},
+		{`package fixture; func f() { post("/api/v1/user/repos") }`, 1},
+		{`package fixture; func f() { post("/api/v4/projects") }`, 1},
+		{`package fixture; func f() { address := "/api/v1/user/repos"; post(address) }`, 1},
+		{`package fixture; func f() { createBareRepo() }`, 1},
+	} {
+		findings, _ := scanLiveFile(t, livetestTree+"/fixture.go", test.source)
+		if len(findings) != test.findings {
+			t.Fatalf("%s: got %v", test.source, findings)
+		}
 	}
 }
 

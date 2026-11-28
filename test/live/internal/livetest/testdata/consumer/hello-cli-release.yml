@@ -97,47 +97,68 @@ jobs:
           main-package: ./cmd/hello-cli
           platforms: linux/amd64,linux/arm64
 
+      # Consumer build code receives no registry or signing credential. The
+      # shared publisher later admits this exact native layout and scans it.
+      - name: Plan and build the image layout
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+        run: |
+          set -euo pipefail
+          cat >"${RUNNER_TEMP:?}/image-artifacts.yml" <<'YAML'
+          containers:
+            - name: distroless
+              container-file: Containerfile
+              context: .
+              platforms: linux/amd64
+          YAML
+          forge-ci container release-images plan \
+            --file "${RUNNER_TEMP}/image-artifacts.yml" \
+            --image-repository "${IMAGE_REPOSITORY}" --release-tag "${RELEASE_TAG}" \
+            --output "${RUNNER_TEMP}/image-plan.json"
+          forge-ci container release-images build \
+            --plan "${RUNNER_TEMP}/image-plan.json" --arch amd64 \
+            --image-repository "${IMAGE_REPOSITORY}" --release-tag "${RELEASE_TAG}" \
+            --release-sha "${RELEASE_SHA}" --created "$(git show -s --format=%cI "${RELEASE_SHA}")" \
+            --metadata-dir "${RUNNER_TEMP}/image-layouts"
+
       - name: Log in to the registry
+        id: registry
         uses: https://forge.example/examplescope/forge-ci/.forgejo/actions/registry-login@b369db7d70af68fa93a4b404841c4ce2ddbf90c0
         with:
           token: ${{ secrets.PACKAGE_PUBLISH_TOKEN }}
+          create-auth-file: 'true'
 
-      - name: Build and push the image
-        id: image
+      # Publish writes the pinned index/platform SBOMs and the candidate ledger
+      # together. The signer promotes the final tag only after signing.
+      - name: Publish the image layout
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          REGISTRY_AUTH_FILE: ${{ steps.registry.outputs.auth-file }}
         run: |
           set -euo pipefail
-          forge-ci container build-push-oci-image \
-            --image "${IMAGE_REPOSITORY}" --tag "${RELEASE_TAG}" \
-            --title "${ARTIFACT_NAME}" --version "${RELEASE_TAG}"
+          forge-ci container release-images publish \
+            --plan "${RUNNER_TEMP}/image-plan.json" \
+            --image-repository "${IMAGE_REPOSITORY}" --release-tag "${RELEASE_TAG}" \
+            --release-sha "${RELEASE_SHA}" --layout-source "amd64=${RUNNER_TEMP}/image-layouts" \
+            --prepublication-sboms --output-dir "${RUNNER_TEMP}/image-publication" \
+            --auth-file "${REGISTRY_AUTH_FILE}"
+          cp -- "${RUNNER_TEMP}/image-publication/release-images.json" dist/
+          cp -- "${RUNNER_TEMP}/image-publication/"*-sbom.cyclonedx.json dist/
 
-      # The image's SBOM goes into the release's SBOM bundle, which is final
-      # before the signer runs, so the job writes it before recording.
-      - name: Write the image SBOM
+      - name: Retain publication evidence even on scan refusal
+        if: always()
+        run: |
+          forge-ci artifact upload --name image-publication \
+            --dir "${RUNNER_TEMP}/image-publication" --if-no-files ignore --retention-days 1
+
+      - name: Remove registry authentication
+        if: always()
         env:
-          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          REGISTRY_AUTH_FILE: ${{ steps.registry.outputs.auth-file }}
         run: |
-          set -euo pipefail
-          # --repository names the SBOM by the image's role, as the signer
-          # and the SBOM bundle require.
-          forge-ci sbom assemble --repository distroless \
-            --image-name "${IMAGE_REPOSITORY}" --image-digest "${IMAGE_DIGEST}" \
-            --platform linux/amd64 --ref-name "${RELEASE_TAG}"
-          mv -- distroless-*-analyzed-container-linux-amd64-sbom.cyclonedx.json dist/
-          rm -- distroless-*-analyzed-container-linux-amd64-sbom.spdx.json
-
-      - name: Record the image for the signer
-        uses: https://forge.example/examplescope/forge-ci/.forgejo/actions/record-release-image@b369db7d70af68fa93a4b404841c4ce2ddbf90c0
-        with:
-          role: distroless
-          image: ${{ env.IMAGE_REPOSITORY }}
-          digest: ${{ steps.image.outputs.digest }}
-          tag: ${{ needs.prepare.outputs.release-tag }}
-          release-tag: ${{ needs.prepare.outputs.release-tag }}
-          # The default sbom is the name the step above wrote.
-          platform: linux/amd64
+          if [ -n "${REGISTRY_AUTH_FILE:-}" ]; then rm -f -- "${REGISTRY_AUTH_FILE}"; fi
 
       - name: Declare the release files
         run: |

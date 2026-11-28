@@ -24,22 +24,21 @@ func adminInputEnvironment(check enforcement.Check) string {
 	return "FORGE_CI_LIVE_ADMIN_" + strings.ToUpper(strings.ReplaceAll(string(check), "-", "_"))
 }
 
-// The controller has four independent booleans, all report-only by default. These
-// become literal inputs in its own callers, never job environment settings.
+// Only explicit overrides become literal inputs in controller-owned callers.
+// Missing and empty values leave the pinned entry point's defaults intact.
 func readAdminInputs(getenv func(string) string) (map[string]bool, error) {
 	values := make(map[string]bool, len(enforcement.Checks))
 	for _, check := range enforcement.Checks {
 		name := adminInputEnvironment(check)
 
-		value := false
+		raw := getenv(name)
+		if raw == "" {
+			continue
+		}
 
-		if raw := getenv(name); raw != "" {
-			parsed, err := enforcement.ParseAdminValue(name, raw)
-			if err != nil {
-				return nil, fmt.Errorf("%s must be exactly true or false: %w", name, errs.ErrValidation)
-			}
-
-			value = parsed
+		value, err := enforcement.ParseAdminValue(name, raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s must be exactly true or false: %w", name, errs.ErrValidation)
 		}
 
 		values[enforcement.Setting(check)] = value
@@ -97,7 +96,9 @@ func (layer Layer) ComponentAdminInputs(tb TB, component string, inputs map[stri
 
 	for _, check := range enforcement.Checks {
 		key := enforcement.Setting(check)
-		if gitlabMappingValue(declared, key) == nil {
+
+		value, overridden := layer.admin.values[key]
+		if !overridden || gitlabMappingValue(declared, key) == nil {
 			continue
 		}
 
@@ -105,7 +106,7 @@ func (layer Layer) ComponentAdminInputs(tb TB, component string, inputs map[stri
 			tb.Fatalf("livetest: administrator input %s was already supplied", key)
 		}
 
-		inputs[key] = layer.admin.values[key]
+		inputs[key] = value
 	}
 
 	return inputs
@@ -291,8 +292,8 @@ func (admin *workflowAdmin) bindInputs(call, declared *yaml.Node, field string) 
 	}
 
 	// A caller may opt into enforcement in its own file (docs/admin-policy.md).
-	// Its literal stands only when it is the run's setting, so the run header
-	// still says what was enforced.
+	// A caller literal must agree with the recorded run policy. Missing
+	// controller overrides use the pinned entry point's declared default.
 	supplied := map[string]bool{}
 
 	for _, check := range enforcement.Checks {
@@ -303,9 +304,8 @@ func (admin *workflowAdmin) bindInputs(call, declared *yaml.Node, field string) 
 			continue
 		}
 
-		if value.Kind != yaml.ScalarNode || value.Value != strconv.FormatBool(admin.values[key]) {
-			return false, fmt.Errorf("consumer wrapper supplies administrator input %s, which is not the run's setting %t; "+
-				"set FORGE_CI_LIVE_ADMIN_<CHECK> to match: %w", key, admin.values[key], errs.ErrValidation)
+		if err := admin.validateSuppliedInput(declared, key, value); err != nil {
+			return false, err
 		}
 
 		supplied[key] = true
@@ -319,7 +319,9 @@ func (admin *workflowAdmin) bindInputs(call, declared *yaml.Node, field string) 
 
 	for _, check := range enforcement.Checks {
 		key := enforcement.Setting(check)
-		if gitlabMappingValue(declared, key) == nil || supplied[key] {
+
+		_, overridden := admin.values[key]
+		if !overridden || gitlabMappingValue(declared, key) == nil || supplied[key] {
 			continue
 		}
 
@@ -333,6 +335,29 @@ func (admin *workflowAdmin) bindInputs(call, declared *yaml.Node, field string) 
 	}
 
 	return changed, nil
+}
+
+func (admin *workflowAdmin) validateSuppliedInput(declared *yaml.Node, key string, value *yaml.Node) error {
+	override, overridden := admin.values[key]
+	if !overridden {
+		defaultValue := gitlabMappingValue(gitlabMappingValue(declared, key), "default")
+		if defaultValue == nil || (defaultValue.Value != variableTrue && defaultValue.Value != variableFalse) {
+			return fmt.Errorf("administrator input %s has no literal default: %w", key, errs.ErrValidation)
+		}
+
+		override = defaultValue.Value == variableTrue
+	}
+
+	if value.Kind != yaml.ScalarNode || (value.Value != variableTrue && value.Value != variableFalse) {
+		return fmt.Errorf("consumer wrapper administrator input %s must be a literal boolean: %w", key, errs.ErrValidation)
+	}
+
+	if value.Value != strconv.FormatBool(override) {
+		return fmt.Errorf("consumer wrapper supplies administrator input %s, which is not the run's setting %t; "+
+			"set FORGE_CI_LIVE_ADMIN_<CHECK> to match: %w", key, override, errs.ErrValidation)
+	}
+
+	return nil
 }
 
 // encodeYAML writes YAML the harness stages into a consumer as the repo's
@@ -350,10 +375,11 @@ func encodeYAML(value any) (string, error) {
 
 // adminConsumers are the orchestrators of a lab forge whose declared inputs
 // an administrator check reaches, as globs under the checkout: Forgejo's
-// reusable workflows and actions, GitLab's components.
+// reusable workflows and actions, GitLab's components and GitHub's workflows.
 var adminConsumers = map[provider.ForgeAPI][]string{
 	provider.ForgeForgejo: {".forgejo/workflows/*.yml", ".forgejo/actions/*/action.yml"},
 	provider.ForgeGitLab:  {"templates/*.yml"},
+	provider.ForgeGitHub:  {".github/workflows/*.yml"},
 }
 
 // CheckAdminInputsConsumed refuses a run of one provider that turns on an
@@ -363,6 +389,12 @@ var adminConsumers = map[provider.ForgeAPI][]string{
 // The orchestrators are read only when a check is turned on.
 func CheckAdminInputsConsumed(root string, getenv func(string) string) error {
 	forge, err := liveProviderScope()
+	// GitHub has workflow declarations but is not a local lab endpoint.
+	// Validate its administrator inputs without expanding lab provider scope.
+	if os.Getenv(liveProviderEnv) == string(provider.ForgeGitHub) {
+		forge, err = provider.ForgeGitHub, nil
+	}
+
 	if err != nil || forge == "" {
 		return err
 	}

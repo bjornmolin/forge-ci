@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/app/baseimages"
@@ -18,10 +20,9 @@ import (
 const RequireWarmReuseEnv = "FORGE_CI_LIVE_REQUIRE_WARM_REUSE"
 
 // WarmReuseContract scopes required reuse to independently expected bases and
-// the consumer's declared discovery and mutation job names. Names match either
-// an exact job or its reusable-workflow children ("name / child"). The caller
-// must enumerate every base build/sign/publish route; arbitrary consumer job
-// semantics cannot be inferred from successful workflow status.
+// the consumer's exact discovery and executable base mutation names. Reusable
+// caller statuses are not execution evidence. Only the base build name accepts
+// the provider's constrained architecture/flavor matrix display suffix.
 type WarmReuseContract struct {
 	Repository    string                                `json:"repository"`
 	Source        string                                `json:"source"`
@@ -32,12 +33,41 @@ type WarmReuseContract struct {
 	MutationJobs  []string                              `json:"mutation_jobs"`
 }
 
+// Fixed to the direct jobs of base-image-lifecycle.yml, including authenticate's
+// staging cleanup. Workflow guards reject new/unclassified jobs or name drift.
+func baseMutationJobs() []string {
+	return []string{"Build: base", "Publish: unsigned base candidate", "Sign base container images", "Promote base container images", "Verify and clean base container images"}
+}
+
 var (
-	errWarmPublish  = errors.New("warm reuse verification cannot publish")
-	errWarmReaders  = errors.New("required warm reuse needs readers and explicit discovery and mutation job scopes")
-	errWarmJobScope = errors.New("empty warm reuse job scope")
-	errWarmParents  = errors.New("required warm reuse parents differ from authenticated inputs")
+	errWarmMutationContract = errors.New("warm reuse requires the complete executable base mutation contract")
+	errWarmMissingMutation  = errors.New("warm reuse missing executable base mutation")
+	errWarmPublish          = errors.New("warm reuse verification cannot publish")
+	errWarmReaders          = errors.New("required warm reuse needs readers and explicit discovery and mutation job scopes")
+	errWarmJobScope         = errors.New("empty warm reuse job scope")
+	errWarmParents          = errors.New("required warm reuse parents differ from authenticated inputs")
 )
+
+func validateBaseMutationJobs(jobs []string) error {
+	want := baseMutationJobs()
+	if len(jobs) != len(want) {
+		return errWarmMutationContract
+	}
+
+	for _, name := range want {
+		if !slices.Contains(jobs, name) {
+			return fmt.Errorf("%w %q", errWarmMissingMutation, name)
+		}
+	}
+
+	return nil
+}
+
+var baseBuildDisplay = regexp.MustCompile(`^Build: base \((?:(?:amd64|arm64), [A-Za-z0-9][A-Za-z0-9._-]*|incomplete matrix)\)$`)
+
+func baseMutationMatches(name, scope string) bool {
+	return name == scope || scope == "Build: base" && baseBuildDisplay.MatchString(name)
+}
 
 type warmReuseRegistry struct {
 	resolve func(context.Context, string) (string, error)
@@ -54,6 +84,10 @@ func (warmReuseRegistry) CopyTag(context.Context, string, string) error {
 // after completion. Only the engine's signature/SBOM/lineage verifier can
 // produce the authenticated projection; receipt strings are never trust.
 func AuthenticateWarmReuse(ctx context.Context, contract WarmReuseContract, key string, resolve func(context.Context, string) (string, error), verifier releaseOutputVerifier) error {
+	if err := validateBaseMutationJobs(contract.MutationJobs); err != nil {
+		return err
+	}
+
 	if resolve == nil || verifier == nil || len(contract.DiscoveryJobs) == 0 || len(contract.MutationJobs) == 0 {
 		return errWarmReaders
 	}
@@ -92,6 +126,10 @@ func AuthenticateWarmReuse(ctx context.Context, contract WarmReuseContract, key 
 // this structural check alone makes no cryptographic claim.
 func WarmReuseFindings(contract WarmReuseContract, jobs []RunJob, discovered map[string]baseimages.BaseImageParent) []string {
 	var findings []string
+	if err := validateBaseMutationJobs(contract.MutationJobs); err != nil {
+		findings = append(findings, err.Error())
+	}
+
 	if len(contract.Parents) == 0 || len(contract.Inputs) == 0 || len(contract.DiscoveryJobs) == 0 || len(contract.MutationJobs) == 0 {
 		findings = append(findings, "required warm reuse contract has no complete base/job scope")
 	}
@@ -101,24 +139,15 @@ func WarmReuseFindings(contract WarmReuseContract, jobs []RunJob, discovered map
 	}
 
 	findings = append(findings, warmDiscoveryFindings(contract.DiscoveryJobs, jobs)...)
-	// Known layer-owned base mutations cannot be omitted from the caller's
-	// topology declaration. Generic signing jobs still need caller scoping:
-	// the same job name also signs ordinary release images.
-	mutationJobs := append([]string{"Build: base", basePublishJob, "Promote base container images"}, contract.MutationJobs...)
-	for _, scope := range mutationJobs {
+	for _, scope := range baseMutationJobs() {
 		for _, job := range jobs {
-			if warmJobMatches(job.Name, scope) && job.Status != verdictSkipped {
+			if baseMutationMatches(job.Name, scope) && job.Status != verdictSkipped {
 				findings = append(findings, "required warm reuse executed a base mutation job: "+job.Name)
 			}
 		}
 	}
 
 	return findings
-}
-
-// warmJobMatches accepts an exact job or its reusable-workflow children.
-func warmJobMatches(name, scope string) bool {
-	return name == scope || strings.HasPrefix(name, scope+" / ")
 }
 
 func warmDiscoveryFindings(scopes []string, jobs []RunJob) []string {
@@ -128,7 +157,7 @@ func warmDiscoveryFindings(scopes []string, jobs []RunJob) []string {
 		found := false
 
 		for _, job := range jobs {
-			if warmJobMatches(job.Name, scope) {
+			if job.Name == scope {
 				found = true
 
 				if job.Status != runSuccess {

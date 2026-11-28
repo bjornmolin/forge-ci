@@ -668,16 +668,29 @@ caller sets (`PreparedCase.LaneEnvironment`). Set both as above all the same,
 so the run header records what ran. The other lanes fix nothing: unset
 visibility runs each case public and private.
 
-The four administrator inputs are independent and default to `false`; each
-accepts exactly `true` or `false`, and an invalid value refuses preflight.
+Administrator inputs are independent. Unset or empty overrides are omitted,
+preserving the pinned entry point's defaults (currently all five `false`). Explicit
+overrides accept exactly `true` or `false`; an invalid value refuses preflight.
 Checks still run when their findings are nonblocking. An input reaches a check
 only where an orchestrator of the forge declares it, `enforce-<check>`, read
-from this checkout's `.forgejo/workflows` and `.forgejo/actions` or
-`templates/`. No Forgejo orchestrator takes `enforce-reproducible-builds`, so
+from this checkout's `.forgejo/workflows`, `.forgejo/actions`,
+`.github/workflows` or `templates/`. No Forgejo orchestrator takes `enforce-reproducible-builds`, so
 leave `FORGE_CI_LIVE_ADMIN_REPRODUCIBLE_BUILDS` unset on Forgejo: nothing
 there reads it, and the run header would claim a check that never ran.
 
-The harness supplies literals only in the wrappers and independent GitLab policy
+Only Forgejo's `sign-and-publish-release.yml` declares `enforce-swap-protection`.
+Leave `FORGE_CI_LIVE_ADMIN_SWAP_PROTECTION` unset on GitHub and GitLab;
+enabling an unsupported input refuses provider-scoped preflight.
+
+The header's `admin_policy` and verdict's `run.admin_policy` record the effective
+controller settings, their `default` or `explicit-override` source, and the
+embedded default-policy digest. Explicit `false` is distinct from omission.
+This is run configuration, not proof that a check ran or blocked progression;
+native job decisions remain in the verdict's top-level `admin_policy` evidence.
+Ordinary default-policy acceptance is report-only, not blocking-gate coverage.
+Repository test and lint verification must still pass.
+
+The harness supplies explicit override literals only in the wrappers and independent GitLab policy
 projects it owns. Consumer source checkouts and repository variables receive no
 enforcement settings. A consumer workflow that sets one itself is run as written
 when the literal is the run's setting, and refused otherwise. GitLab MR gates are snapshotted into a separately pinned
@@ -2198,6 +2211,24 @@ report on this one.
   succeed. The harness keeps the contract bytes and their hash with the
   evidence; the contract must hold no secrets.
 
+  Ordinary scratch teardown deletes the `-base` package too. Cross-run reuse
+  therefore requires explicit base campaign ownership through
+  `FORGE_CI_LIVE_BASE_REUSE_LIFETIME`, an operator-owned JSON file with the
+  `campaign`, a `cleanup_owner`, a future `cleanup_by` deadline, a
+  `disposition` (`retain`, `finish` or `cleanup`), the `parent_flavors` and
+  an `expected` block in the required-warm-reuse contract shape. Only the
+  Forgejo consumer release scenario accepts it. This preserves only the configured
+  local container package and authenticates it again after scratch cleanup.
+  A cold/warm pair runs the cold trial with `FORGE_CI_LIVE_COLD_BASE=true` and
+  `disposition=retain`, which writes `base-reuse-retained.json` only after
+  cleanup and authentication both succeed; the warm trial sets
+  `FORGE_CI_LIVE_REQUIRE_WARM_REUSE` to that file and uses
+  `disposition=finish`. `disposition=cleanup`, with both flags unset, only
+  retires the campaign's repositories and package and dispatches nothing.
+  `FORGE_CI_LIVE_REQUIRE_WARM_REUSE` separately requires observed reuse; allowing
+  retention does not make a rebuilt release a warm pass. The campaign owner must
+  finish or explicitly retire the exact package by the declared cleanup deadline.
+
 **Release-file retention** has a separate, short live scenario that needs no
 container-building workflow:
 
@@ -3374,11 +3405,11 @@ covered. A development scenario that builds images
 runs its job in its consumer image archive, which must then be a kaniko job
 image, untagged, with `CI_IMAGE_BUILDER` and `CI_IMAGE_BUILDER_JOB_IMAGE`
 added to that job alone. The base-image fixture builds its base in the
-release's export jobs with the selected builder (`multiarch-image build-arch
---stage`), and its build job only scans and uploads the staged layout when no
-verified base exists. A consumer build that extracts a binary with `forge-ci
-container build`, such as hello-cargo-container's, belongs to its export
-script. The Go CLI integration fixture's checks are Buildah's own
+release's export jobs with the selected builder (`release-images build`),
+and its build job only scans and uploads the staged layout when no
+verified base exists. Cargo consumers extract declared binary paths from their
+retained native layouts with `release-images build --binaries-dir`.
+The Go CLI integration fixture's checks are Buildah's own
 integration tests, so they still need the build runner pool, and are not
 covered without it; `TestGitLabRelease_BuildImageCapability` probes a
 Buildah builder. The minimal release builds no image.

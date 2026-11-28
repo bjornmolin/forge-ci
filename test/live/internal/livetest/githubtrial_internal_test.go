@@ -113,8 +113,8 @@ func TestReuseGitHubEngineOnlyReadsPreparedSessionEngine(t *testing.T) {
 		t.Fatal("reused engine lost the controller's administrator policy")
 	}
 
-	if _, present := got.admin.values["enforce-reproducible-builds"]; !present {
-		t.Fatal("reused engine lost an administrator setting")
+	if _, present := got.admin.values["enforce-reproducible-builds"]; present {
+		t.Fatal("reused engine synthesized an unset administrator override")
 	}
 
 	got.admin = nil
