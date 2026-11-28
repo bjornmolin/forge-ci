@@ -60,8 +60,8 @@ func TestPlanReleaseImages_PublishesTagVariantsOfOneRepository(t *testing.T) {
 	}
 
 	want := []pipeline.ReleaseImage{
-		{Name: "app", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3", FinalTagName: "v1.2.3", Archs: "arm64", Scan: true},
-		{Name: "app-distroless", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3-distroless", FinalTagName: "v1.2.3-distroless", Archs: "arm64", Scan: true},
+		{Name: "app", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3", FinalTagName: "v1.2.3", Archs: "arm64", Scan: true, ScanSeverity: "CRITICAL"},
+		{Name: "app-distroless", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3-distroless", FinalTagName: "v1.2.3-distroless", Archs: "arm64", Scan: true, ScanSeverity: "CRITICAL"},
 	}
 	if !reflect.DeepEqual(plan.Images, want) {
 		t.Fatalf("images = %+v, want %+v", plan.Images, want)
@@ -131,15 +131,41 @@ func TestPlanReleaseImages_PublishesToTheOneFullRepository(t *testing.T) {
 	}
 }
 
-// Release images gate at the default threshold, CRITICAL, however an adopter
-// spells it; a stricter or looser threshold is refused above.
-func TestPlanReleaseImages_AcceptsTheDefaultScanThreshold(t *testing.T) {
+// The plan records the declared threshold as the level publish gates at,
+// as the scan reads it: a comma-list blocks at its least severe entry, and
+// an undeclared one is the default, CRITICAL.
+func TestPlanReleaseImages_RecordsTheScanThreshold(t *testing.T) {
 	t.Parallel()
 
-	for _, severity := range []string{"CRITICAL", "critical", " CRITICAL "} {
+	for severity, want := range map[string]string{
+		"":              "CRITICAL",
+		"critical":      "CRITICAL",
+		"HIGH":          "HIGH",
+		"CRITICAL,HIGH": "HIGH",
+		"low,critical":  "LOW",
+	} {
+		containers := "  - name: app\n"
+		if severity != "" {
+			containers += "    scan-severity: \"" + severity + "\"\n"
+		}
+
+		plan, err := pipeline.PlanReleaseImages(plannedContainers(t, containers), releaseImagesInput())
+		if err != nil || plan.Images[0].ScanSeverity != want {
+			t.Errorf("scan-severity %q: plan = %+v, err = %v, want threshold %s", severity, plan.Images, err, want)
+		}
+	}
+}
+
+// A threshold the scan cannot read is refused before any runner starts.
+func TestPlanReleaseImages_RefusesAnUnknownScanThreshold(t *testing.T) {
+	t.Parallel()
+
+	for _, severity := range []string{"SEVERE", "HIGH,", ",", "NEGLIGIBLE"} {
 		containers := plannedContainers(t, "  - name: app\n    scan-severity: \""+severity+"\"\n")
-		if _, err := pipeline.PlanReleaseImages(containers, releaseImagesInput()); err != nil {
-			t.Errorf("scan-severity %q: err = %v, want the default threshold accepted", severity, err)
+
+		_, err := pipeline.PlanReleaseImages(containers, releaseImagesInput())
+		if !errors.Is(err, errs.ErrInvalidConfig) || errors.Is(err, errs.ErrUsage) || !strings.Contains(err.Error(), "scan-severity") {
+			t.Errorf("scan-severity %q: err = %v, want an invalid configuration naming scan-severity", severity, err)
 		}
 	}
 }
@@ -158,7 +184,6 @@ func TestPlanReleaseImages_RefusesWhatItDoesNotCarryOut(t *testing.T) {
 		"image-name":       {containers: "  - name: app\n    image-name: acme/other\n", want: "tag-suffix"},
 		"build secrets":    {containers: "  - name: app\n    build-secrets: [PRIVATE_REGISTRY_CREDENTIAL]\n", want: "build-secrets"},
 		"extraction":       {containers: "  - name: app\n    extract: {binary: {paths: [/app]}}\n", want: "extract"},
-		"scan threshold":   {containers: "  - name: app\n    scan-severity: CRITICAL,HIGH\n", want: "gate at CRITICAL;"},
 		"foreign platform": {containers: "  - name: app\n    platforms: linux/s390x\n", want: "linux/amd64 and linux/arm64"},
 		"undeclared":       {containers: "  - name: app\n", platforms: "linux/arm64", want: "not declared"},
 		"build metadata":   {containers: "  - name: app\n", tag: "v1.2.3+build", want: "release tag"},

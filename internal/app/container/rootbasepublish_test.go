@@ -164,6 +164,7 @@ type rootBaseFixture struct {
 	in       appbaseimages.PublishRootBaseInput
 	registry *rootBaseRegistry
 	gated    []string
+	severity []string
 	syft     *rootBaseSyft
 }
 
@@ -207,8 +208,9 @@ func newRootBaseFixture(t *testing.T) *rootBaseFixture {
 		ExpectedRepository: repository, LayoutsDir: "layouts", OutputDir: "payload", AuthFile: "auth.json",
 		SourceSHA: strings.Repeat("b", 40), ServerURL: "https://source.example", Repository: "org/app", RetryAttempts: 1,
 		Trivy: &fakeImageEvidenceTrivy{}, Syft: fixture.syft,
-		Gate: func(_ context.Context, _, platform string) error {
+		Gate: func(_ context.Context, _, platform, severity string) error {
 			fixture.gated = append(fixture.gated, platform)
+			fixture.severity = append(fixture.severity, severity)
 
 			return nil
 		},
@@ -298,6 +300,17 @@ func TestRootBasePublicationCanonicalUnsignedOutput(t *testing.T) {
 	require.ErrorIs(t, appcontainer.ValidateNativeReleaseImagesPlan(fixture.in.Plan), errs.ErrInvalidConfig)
 }
 
+// A base image is gated at the threshold its plan image declares, as a
+// release image is, on every platform before the first upload.
+func TestRootBasePublicationGatesAtThePlanImagesThreshold(t *testing.T) {
+	fixture := newRootBaseFixture(t)
+	fixture.in.Plan.Images[0].ScanSeverity = "CRITICAL,HIGH"
+
+	require.NoError(t, fixture.publish(t.Context()))
+	require.Equal(t, []string{"linux/amd64", "linux/arm64"}, fixture.gated)
+	require.Equal(t, []string{"CRITICAL,HIGH", "CRITICAL,HIGH"}, fixture.severity)
+}
+
 func TestRootBasePublicationSelectedPlatformsAndContentRevision(t *testing.T) {
 	for _, selection := range []string{"arm64", "arm64\namd64"} {
 		t.Run(selection, func(t *testing.T) {
@@ -383,7 +396,7 @@ func TestRootBasePublicationRefusesIncompleteOrUnsupportedInputs(t *testing.T) {
 		"bad inventory":   func(_ *testing.T, f *rootBaseFixture) { f.syft.bad = true },
 		"bad scan report": func(_ *testing.T, f *rootBaseFixture) { f.in.Trivy = &fakeImageEvidenceTrivy{jsonBody: `not JSON`} },
 		"layout changed after gates": func(_ *testing.T, f *rootBaseFixture) {
-			f.in.Gate = func(_ context.Context, _, platform string) error {
+			f.in.Gate = func(_ context.Context, _, platform, _ string) error {
 				if platform == "linux/arm64" {
 					return os.WriteFile("layouts/root-arch-amd64/layout/oci-layout", []byte("changed"), 0o600)
 				}
@@ -392,7 +405,7 @@ func TestRootBasePublicationRefusesIncompleteOrUnsupportedInputs(t *testing.T) {
 			}
 		},
 		"last gate fails": func(_ *testing.T, f *rootBaseFixture) {
-			f.in.Gate = func(_ context.Context, _, platform string) error {
+			f.in.Gate = func(_ context.Context, _, platform, _ string) error {
 				f.gated = append(f.gated, platform)
 				if platform == "linux/arm64" {
 					return errs.ErrValidation

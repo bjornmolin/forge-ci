@@ -294,7 +294,7 @@ func TestPreparedScenarioCasesAreThePrivateReleasesOfTheirDemos(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := pipeline.ReleaseImage{Name: recovery.Demo, ImageRepository: repository, CandidateTag: "staging-v" + recovery.Version, FinalTagName: "v" + recovery.Version, Archs: "amd64", Scan: true}
+	want := pipeline.ReleaseImage{Name: recovery.Demo, ImageRepository: repository, CandidateTag: "staging-v" + recovery.Version, FinalTagName: "v" + recovery.Version, Archs: "amd64", Scan: true, ScanSeverity: "CRITICAL"}
 	if len(plan.Images) != 1 || !reflect.DeepEqual(plan.Images[0], want) {
 		t.Errorf("%s releases %+v, and the recovery admits one image, %+v", recovery.Demo, plan.Images, want)
 	}

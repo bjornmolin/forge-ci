@@ -253,6 +253,32 @@ func TestReadImageBuildPlan_ScansByDefaultAndRefusesAnOptOut(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrInvalidConfig)
 }
 
+// A resolved plan's threshold is admitted as the planner's is: empty is the
+// default, and a threshold the scan cannot read is refused before any build.
+func TestReadImageBuildPlan_AdmitsOnlyAReadableScanThreshold(t *testing.T) {
+	t.Parallel()
+
+	for severity, valid := range map[string]bool{"": true, "HIGH": true, "CRITICAL,HIGH": true, "SEVERE": false, "HIGH,": false} {
+		plan, err := pipeline.PlanReleaseImages(plannedContainers(t, "  - name: app\n"), releaseImagesInput())
+		require.NoError(t, err)
+
+		plan.Images[0].ScanSeverity = severity
+		body, err := json.Marshal(plan)
+		require.NoError(t, err)
+
+		got, err := pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3")
+		if !valid {
+			require.ErrorIs(t, err, errs.ErrInvalidConfig, severity)
+			require.ErrorContains(t, err, "scan-severity", severity)
+
+			continue
+		}
+
+		require.NoError(t, err, severity)
+		require.Equal(t, severity, got.Images[0].ScanSeverity)
+	}
+}
+
 func TestReadImageBuildPlan_NormalizesArchitectureTransport(t *testing.T) {
 	t.Parallel()
 

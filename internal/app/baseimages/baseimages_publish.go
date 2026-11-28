@@ -36,7 +36,9 @@ type PublishRootBaseInput struct {
 	RetryAttempts      int
 	Trivy              appcontainer.ImageEvidenceTrivy
 	Syft               appcontainer.ImageEvidenceSyft
-	Gate               func(context.Context, string, string) error
+	// Gate judges each scanned layout before any upload, at the threshold
+	// the plan image declares (empty is the default), as release images are.
+	Gate func(ctx context.Context, layout, platform, severity string) error
 }
 
 // PublishRootBase scans and gates all selected architectures before its first
@@ -162,7 +164,10 @@ func rootBaseAssembleInput(in PublishRootBaseInput, image pipeline.ReleaseImage,
 		RequiredLabels: required,
 		ManifestOutput: filepath.Join(evidence, "index-"+image.Name+".json"), RetryAttempts: in.RetryAttempts,
 		Evidence: &appcontainer.StagedLayoutEvidence{
-			Trivy: in.Trivy, Syft: in.Syft, Gate: in.Gate,
+			Trivy: in.Trivy, Syft: in.Syft,
+			Gate: func(ctx context.Context, layout, platform string) error {
+				return in.Gate(ctx, layout, platform, image.ScanSeverity)
+			},
 			TrivyOutputTemplate: filepath.Join(evidence, "trivy-results-"+image.Name+"-{arch}.json"),
 			SBOMOutputTemplate:  filepath.Join(evidence, "inventory-"+image.Name+"-{arch}.cyclonedx.json"),
 		},

@@ -152,6 +152,7 @@ func TestChildBaseStagePublishesSiblingsOfOneParent(t *testing.T) {
 			sibling := fixture.in.Plan.Images[0]
 			sibling.Name, sibling.Flavor, sibling.BaseInputID = "tools", "tools", id
 			sibling.FinalTagName, sibling.CandidateTag = id+"-tools", "staging-"+id+"-tools"
+			sibling.ScanSeverity = "HIGH"
 			sibling.ProvenanceJSON = fmt.Sprintf(`{"parent_base":{"ref":%q,"input_id":%q}}`, cmp.Or(tc.lineage, parent.Ref), parent.InputID)
 			fixture.in.Plan.Images = append(fixture.in.Plan.Images, sibling)
 			fixture.stage(t, sibling)
@@ -176,6 +177,7 @@ func TestChildBaseStagePublishesSiblingsOfOneParent(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Len(t, fixture.gated, 4)
+			require.Equal(t, []string{"", "", "HIGH", "HIGH"}, fixture.severity, "each image is gated at its own threshold")
 
 			ledger, err := os.ReadFile("payload/dist/base-images.json")
 			require.NoError(t, err)
@@ -234,7 +236,7 @@ func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
 			case "missing layout":
 				require.NoError(t, os.Rename("layouts/root-arch-arm64", "unselected"))
 			case "last scan fails":
-				fixture.in.Gate = func(_ context.Context, _, platform string) error {
+				fixture.in.Gate = func(_ context.Context, _, platform, _ string) error {
 					if platform == "linux/arm64" {
 						return errs.ErrValidation
 					}
@@ -242,7 +244,7 @@ func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
 					return nil
 				}
 			case "valid postgate replacement":
-				fixture.in.Gate = func(ctx context.Context, _, platform string) error {
+				fixture.in.Gate = func(ctx context.Context, _, platform, _ string) error {
 					if platform == "linux/arm64" {
 						replaceChildLayout(ctx, t, fixture)
 					}

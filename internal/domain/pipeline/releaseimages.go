@@ -61,6 +61,9 @@ type ReleaseImageBuild struct {
 // Scan is always true in a plan: every published release image is scanned,
 // and the administrator policy alone decides whether findings block. The
 // field stays on the wire for the plans and outputs that carry it.
+// ScanSeverity is the blocking threshold publish gates the image at, the
+// normalised level of the declared scan-severity; empty is the default,
+// CRITICAL.
 type ReleaseImage struct {
 	Name            string `json:"name"`
 	ImageRepository string `json:"image-repository"`
@@ -68,6 +71,7 @@ type ReleaseImage struct {
 	FinalTagName    string `json:"final-tag-name"`
 	Archs           string `json:"archs"` // newline-separated, as assemble --archs takes them
 	Scan            bool   `json:"scan"`
+	ScanSeverity    string `json:"scan-severity,omitempty"`
 	ImageKind       string `json:"image-kind,omitempty"`
 	Role            string `json:"role,omitempty"`
 	Flavor          string `json:"flavor,omitempty"`
@@ -113,7 +117,7 @@ type ReleaseImagesPlan struct {
 
 // PlanReleaseImages turns the declared containers into the release-images
 // matrices. It refuses, before any runner starts, what the workflow does not
-// do: build secrets, binary extraction, a scan threshold other than its gate,
+// do: build secrets, binary extraction, an unknown scan threshold,
 // platforms other than linux/amd64 and linux/arm64, and two containers that
 // would publish the same tag.
 func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (ReleaseImagesPlan, error) {
@@ -184,6 +188,12 @@ func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (Releas
 		return ReleaseImage{}, nil, fmt.Errorf("container %q: %w", container.Name, err)
 	}
 
+	// The plan records the normalised threshold, the one publish gates at.
+	gate, err := security.ParseContainerSeverityGate(container.ScanSeverity)
+	if err != nil {
+		return ReleaseImage{}, nil, fmt.Errorf("container %q scan-severity: %s: %w", container.Name, err.Error(), errs.ErrInvalidConfig)
+	}
+
 	finalTagName := in.ReleaseTag + container.TagSuffix
 	image := ReleaseImage{
 		Name:            container.Name,
@@ -191,6 +201,7 @@ func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (Releas
 		CandidateTag:    "staging-" + finalTagName,
 		FinalTagName:    finalTagName,
 		Scan:            true,
+		ScanSeverity:    gate.Threshold(),
 	}
 
 	buildArgs := make([]string, 0, len(container.BuildArgs))
@@ -250,10 +261,6 @@ func supportedByReleaseImages(container PlannedContainer) error {
 		return fmt.Errorf("container %q declares build-secrets, which release images do not pass to the build: %w", container.Name, errs.ErrInvalidConfig)
 	case container.ExtractBinaryTarget != "" || len(container.ExtractBinaryPaths) > 0:
 		return fmt.Errorf("container %q declares extract, which release images do not carry out: %w", container.Name, errs.ErrInvalidConfig)
-	// The release-images workflow applies one threshold, the publication
-	// gate of every forge-ci image build: the default.
-	case !releaseImagesScanThreshold(container.ScanSeverity):
-		return fmt.Errorf("container %q scan-severity %q: release images gate at %s; the administrator policy decides whether findings block: %w", container.Name, container.ScanSeverity, security.DefaultContainerBlockSeverity, errs.ErrInvalidConfig)
 	// The build job places the checkout beside the layer's own files, so a
 	// path out of the repository would build from those.
 	case !filepath.IsLocal(container.ContainerFile) || !filepath.IsLocal(container.Context):
@@ -261,14 +268,6 @@ func supportedByReleaseImages(container PlannedContainer) error {
 	}
 
 	return nil
-}
-
-// releaseImagesScanThreshold reports whether a declared scan-severity is the
-// default threshold the release-images workflow gates at.
-func releaseImagesScanThreshold(declared string) bool {
-	gate, err := security.ParseContainerSeverityGate(declared)
-
-	return err == nil && gate.Threshold() == security.DefaultContainerBlockSeverity
 }
 
 // releaseImageLabelKey is an OCI annotation key: dot-separated lowercase

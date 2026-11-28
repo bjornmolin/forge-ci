@@ -50,8 +50,9 @@ type PublishReleaseImagesInput struct {
 	Syft          ImageEvidenceSyft
 	// Opt-in preserves existing native release-image publication behavior.
 	PrepublicationSBOMs bool
-	// Gate judges each scanned layout before any upload.
-	Gate func(ctx context.Context, layout, platform string) error
+	// Gate judges each scanned layout before any upload, at the threshold
+	// the plan records for its image.
+	Gate func(ctx context.Context, layout, platform, severity string) error
 }
 
 // ReleaseImagesRegistry is what release-images publish needs of the registry:
@@ -224,7 +225,10 @@ func publishReleaseImagesLedger(ctx context.Context, registry StagedSignerRegist
 func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, image pipeline.ReleaseImage, work string) (SignerImageAssembleInput, error) {
 	evidence := &StagedLayoutEvidence{
 		Trivy: in.Trivy, Syft: in.Syft, Stderr: out,
-		TrivyOutputTemplate: filepath.Join(in.OutputDir, "trivy-results-"+image.Name+"-{arch}.json"), Gate: in.Gate,
+		TrivyOutputTemplate: filepath.Join(in.OutputDir, "trivy-results-"+image.Name+"-{arch}.json"),
+		Gate: func(ctx context.Context, layout, platform string) error {
+			return in.Gate(ctx, layout, platform, image.ScanSeverity)
+		},
 	}
 	if in.PrepublicationSBOMs {
 		file, err := releaseImageSBOMFile(in, image)

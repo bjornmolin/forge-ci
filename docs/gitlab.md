@@ -628,8 +628,11 @@ the build and signing, as the Forgejo
    the files the Containerfiles copy that are not in the repository, such as
    the jar the build made; see
    [Use the built artifact in the image](ecosystems.md#use-the-built-artifact-in-the-image).
-3. `Images: publish` admits, verifies and scans the layouts of every image
-   and, only when all of them pass the scan gate, pushes each image's index
+3. `Images: publish` admits, verifies and scans the layouts of every image,
+   each gated at its container's
+   [`scan-severity`](artifacts-reference.md#scan-severity), default
+   `CRITICAL`, under the administrator's `enforce-vulnerabilities`, and,
+   only when all of them pass the scan gate, pushes each image's index
    with the job token, records it in `release-images.json` with the scan
    results, and joins them to the build's `dist/` in a hand-off of its own,
    digested again. A finding in any image leaves the registry untouched.

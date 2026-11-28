@@ -978,7 +978,7 @@ admitted builder job image on the ordinary runner pool instead.
 
 - **plan** reads the declaration and stops the run before any build on what
   the workflow does not do: `build-secrets`, `extract`, a `scan-severity`
-  other than its default `CRITICAL` gate, a platform other than `linux/amd64` and
+  the scan cannot read, a platform other than `linux/amd64` and
   `linux/arm64`, two containers publishing the same tag, and a build
   of a platform whose `build-runs-on-linux-<arch>` input is empty. It hands
   its plan file to the later jobs as the run artifact `<artifact-name>-plan`.
@@ -1001,8 +1001,11 @@ admitted builder job image on the ordinary runner pool instead.
   `Images: publish` does: `container release-images publish` takes each
   architecture's layouts, verifies every one against its record and scans
   each with the layer's pinned Trivy. Findings are reported; with
-  `enforce-vulnerabilities: true` a `CRITICAL` finding not approved in the
-  release commit's `.trivyignore.yaml` blocks publication (see
+  `enforce-vulnerabilities: true` a finding at the container's
+  [`scan-severity`](artifacts-reference.md#scan-severity), default
+  `CRITICAL`, with a fixed package blocks publication, and so does an
+  unfixed `CRITICAL` not approved in the release commit's
+  `.trivyignore.yaml` (see
   [Administrator check enforcement](admin-policy.md)). Only when every image
   passed does it upload each index under `staging-<final tag>`. One image's
   finding publishes none. It writes one artifact, `release-images`: a

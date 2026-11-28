@@ -894,11 +894,20 @@ Results appear in Code Scanning when the `CODE_SCANNING_TOKEN` org secret is set
 
 #### `scan-severity`
 
-- **Type:** `string` (a trivy severity, or a comma-separated list)
+- **Type:** `string` (a Trivy severity, `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `UNKNOWN`, in any case, or a comma-separated list of them)
 - **Description:** Blocking threshold of the container scan. Under an enforcing administrator policy, a finding at this severity or above fails the publish when a fixed package exists; an unfixed CRITICAL fails it unless `.trivyignore.yaml` approves it. A list blocks at its least severe entry, so `"CRITICAL,HIGH"` blocks at HIGH and above, as the former default did.
   The scan always reports down to HIGH, or down to the threshold when it is lower: findings below the threshold are listed as "reported, not blocking" and still reach the scan report, SARIF and GitLab report.
+  It applies on every forge: GitHub's image builds read it, and the release images of Forgejo and GitLab record it in their plan, which refuses a value outside these levels before a build starts, and gate each image, release or base, at it when they publish.
 - **Default:** `"CRITICAL"`
 - **Example:** `scan-severity: "CRITICAL,HIGH"`
+
+Who decides what blocks a release image:
+
+| Who | Where | Effect |
+|---|---|---|
+| Administrator | `enforce-vulnerabilities` ([Administrator check enforcement](admin-policy.md)) | Whether the scan blocks at all. The default `false` reports findings without failing; `true` blocks at the container's `scan-severity`. A consumer cannot change it. |
+| Consumer | `scan-severity` in `artifacts.yml` | The blocking threshold when enforcement is on. `CRITICAL` is the default and the highest level, so a consumer can only make the gate stricter, never weaker. |
+| Consumer | `.trivyignore.yaml` in the release commit | Approves one finding at a time, with a reason and a review date, in the commit being released. |
 
 An unfixed CRITICAL that the team accepts is approved in Trivy's own ignore
 file at the repository root, with the reason and a date for another look:

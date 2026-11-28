@@ -83,7 +83,7 @@ func TestReviewRootBaseCoherentReplacementAfterGate(t *testing.T) {
 
 			var before, after string
 
-			fixture.in.Gate = func(ctx context.Context, _, platform string) error {
+			fixture.in.Gate = func(ctx context.Context, _, platform, _ string) error {
 				fixture.gated = append(fixture.gated, platform)
 				if platform == "linux/arm64" {
 					before, after = replaceStagedPublicationLayout(t, ctx, fixture.in.LayoutsDir, fixture.in.Plan.Images[0], arch)
@@ -177,7 +177,7 @@ func TestReleasePublicationRejectsCoherentReplacementAcrossCompletePlan(t *testi
 				Plan: plan, LayoutSources: publicationLayoutSources, OutputDir: "published", AuthFile: "auth.json",
 				ReleaseTag: "v1.2.3", ReleaseSHA: strings.Repeat("b", 40), ServerURL: "https://source.example", Repository: "org/app", RetryAttempts: 1,
 				Trivy: scanner,
-				Gate: func(ctx context.Context, directory, _ string) error {
+				Gate: func(ctx context.Context, directory, _, _ string) error {
 					name := filepath.Base(filepath.Dir(directory))
 					gated = append(gated, name)
 

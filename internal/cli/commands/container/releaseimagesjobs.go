@@ -202,8 +202,9 @@ every image, and only when all of them pass pushes each index under its
 staging candidate tag, as multiarch-image assemble --from-layouts does, and
 records it as ledger add does. The ledger
 release-images.json, the Trivy results and the index manifests are written to
---output-dir, for the signer to import. Every image is scanned; the
-administrator policy decides whether findings block.
+--output-dir, for the signer to import. Every image is scanned and gated at
+the scan-severity threshold its plan records; the administrator policy
+decides whether findings block.
 
 EXAMPLE:
    forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json`,
@@ -244,7 +245,7 @@ EXAMPLE:
 					Trivy:               scanner,
 					Syft:                syft.New(),
 					PrepublicationSBOMs: cmd.Bool("prepublication-sboms"),
-					Gate:                publicationGate(scanner, deps.Annotator(cmd)),
+					Gate:                thresholdGate(scanner, deps.Annotator(cmd)),
 				})
 			})
 		},

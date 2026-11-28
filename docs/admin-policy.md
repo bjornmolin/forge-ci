@@ -11,6 +11,11 @@ by default in the engine and every forge's public entry points:
 | `enforce-application-tests` | Recognized application test assertion failures |
 | `enforce-reproducible-builds` | Missing declared reproducible-build settings |
 
+For image vulnerabilities, `enforce-vulnerabilities: true` blocks at each
+container's `scan-severity` ([who decides what blocks](artifacts-reference.md#scan-severity)):
+a consumer can make that gate stricter but never weaker, so only this
+setting can make the image scan report-only.
+
 The default `false` permits that class of recognized findings to be
 reported without failing the gate. It does not skip the check and does not turn
 findings into a clean pass. Compilation, packaging, scanner startup, invalid

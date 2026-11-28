@@ -234,6 +234,6 @@ func baseStagePublicationInput(cmd *cli.Command, plan pipeline.ReleaseImagesPlan
 		Plan: plan, ExpectedRepository: cmd.String(flagImageRepository),
 		LayoutsDir: cmd.String(flagLayoutsDir), OutputDir: cmd.String(flagOutputDir), AuthFile: cmd.String(flagAuthFile),
 		SourceSHA: cmd.String(flagReleaseSHA), ServerURL: cmd.String(flagServerURL), Repository: cmd.String(flagRepository),
-		RetryAttempts: cmd.Int(flagRetryAttempts), Trivy: scanner, Syft: syft.New(), Gate: publicationGate(scanner, deps.Annotator(cmd)),
+		RetryAttempts: cmd.Int(flagRetryAttempts), Trivy: scanner, Syft: syft.New(), Gate: thresholdGate(scanner, deps.Annotator(cmd)),
 	}, nil
 }

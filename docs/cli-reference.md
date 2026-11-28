@@ -1980,9 +1980,10 @@ When RELEASE_PLATFORMS is set, the resolved plan must already match it; the
 engine refuses a different frozen selection rather than silently rewriting it.
 
 Declared features the release-images workflow does not carry out (build
-secrets, binary extraction, another scan threshold than its default CRITICAL gate,
-platforms other than linux/amd64 and linux/arm64) are refused here, before any
-runner starts. RELEASE_PLATFORMS narrows every container's platforms.
+secrets, binary extraction, platforms other than linux/amd64 and linux/arm64)
+are refused here, before any runner starts, as is a scan-severity the scan
+cannot read. Each image records its threshold, CRITICAL by default, for
+publish to gate at. RELEASE_PLATFORMS narrows every container's platforms.
 
 Each --label is planned onto every build, after the standard source,
 revision, title, version, url, documentation, ref.name and created labels,
@@ -2054,8 +2055,9 @@ every image, and only when all of them pass pushes each index under its
 staging candidate tag, as multiarch-image assemble --from-layouts does, and
 records it as ledger add does. The ledger
 release-images.json, the Trivy results and the index manifests are written to
---output-dir, for the signer to import. Every image is scanned; the
-administrator policy decides whether findings block.
+--output-dir, for the signer to import. Every image is scanned and gated at
+the scan-severity threshold its plan records; the administrator policy
+decides whether findings block.
 
 EXAMPLE:
    forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json

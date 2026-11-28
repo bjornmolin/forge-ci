@@ -100,7 +100,7 @@ func newReleaseImagesPublishFixture(t *testing.T) releaseImagesPublishFixture {
 			Plan: plan, LayoutSources: sources, OutputDir: filepath.Join(t.TempDir(), "images"), AuthFile: auth,
 			ReleaseTag: "v1.2.3", ReleaseSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/app", RetryAttempts: 1,
 			Trivy: &fakeImageEvidenceTrivy{},
-			Gate: func(_ context.Context, _, platform string) error {
+			Gate: func(_ context.Context, _, platform, _ string) error {
 				gated = append(gated, platform)
 
 				return nil
@@ -163,7 +163,7 @@ func TestPublishReleaseImagesGatesBeforeAnyUpload(t *testing.T) {
 	gated := []string{}
 	// Only the last image fails its gate; the ones before it pass theirs and
 	// must not be pushed either.
-	fixture.in.Gate = func(_ context.Context, layout, _ string) error {
+	fixture.in.Gate = func(_ context.Context, layout, _, _ string) error {
 		gated = append(gated, filepath.Base(filepath.Dir(layout)))
 		if strings.HasPrefix(filepath.Base(filepath.Dir(layout)), "worker-") {
 			return errs.ErrValidation
@@ -176,6 +176,26 @@ func TestPublishReleaseImagesGatesBeforeAnyUpload(t *testing.T) {
 	require.Equal(t, []string{"app-arch-amd64", "app-arch-arm64", "worker-arch-amd64"}, gated)
 	require.Zero(t, fixture.writes.Load())
 	require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, appcontainer.ReleaseImagesLedgerName))
+}
+
+// Each image is gated at the threshold its plan records, not one shared
+// across the release.
+func TestPublishReleaseImagesGatesEachImageAtItsPlannedThreshold(t *testing.T) {
+	fixture := newReleaseImagesPublishFixture(t)
+	fixture.in.Plan.Images[0].ScanSeverity = "HIGH"
+	fixture.in.Plan.Images[1].ScanSeverity = "CRITICAL"
+	gated := map[string]string{}
+	fixture.in.Gate = func(_ context.Context, layout, _, severity string) error {
+		gated[filepath.Base(filepath.Dir(layout))] = severity
+
+		return nil
+	}
+
+	require.NoError(t, fixture.publish(t))
+	require.Equal(t, map[string]string{
+		"app-arch-amd64": "HIGH", "app-arch-arm64": "HIGH",
+		"worker-arch-amd64": "CRITICAL",
+	}, gated)
 }
 
 // The layouts come from jobs that ran consumer code. Anything but the planned
@@ -249,7 +269,7 @@ func TestPublishReleaseImagesPinsOriginalInventoriesAndIndexBOM(t *testing.T) {
 
 		return nil
 	}))
-	fixture.in.Gate = func(_ context.Context, _, _ string) error {
+	fixture.in.Gate = func(_ context.Context, _, _, _ string) error {
 		require.Zero(t, fixture.writes.Load(), "all inventories and gates precede the first upload")
 
 		return nil

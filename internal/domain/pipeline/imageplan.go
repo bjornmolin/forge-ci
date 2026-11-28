@@ -17,6 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/git"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
+	"github.com/diggsweden/forge-ci/internal/domain/security"
 )
 
 // UnmarshalJSON preserves the declarative planner's scan-by-default policy for
@@ -59,6 +60,12 @@ func ReadImageBuildPlan(body, expectedRepository, releaseTag string) (ReleaseIma
 	for idx := range plan.Images {
 		if !plan.Images[idx].Scan {
 			return ReleaseImagesPlan{}, fmt.Errorf("image build plan image %q: scan: false is not supported: every published image is scanned, and the administrator policy decides whether findings block; remove the field: %w", plan.Images[idx].Name, errs.ErrInvalidConfig)
+		}
+
+		// A resolved plan's threshold is admitted as the planner's is; empty
+		// is the default.
+		if _, err := security.ParseContainerSeverityGate(plan.Images[idx].ScanSeverity); err != nil {
+			return ReleaseImagesPlan{}, fmt.Errorf("image build plan image %q scan-severity: %s: %w", plan.Images[idx].Name, err.Error(), errs.ErrInvalidConfig)
 		}
 
 		plan.Images[idx].Archs = strings.Join(strings.Fields(plan.Images[idx].Archs), "\n")
