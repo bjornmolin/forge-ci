@@ -26,5 +26,4 @@ containers:
     platforms: linux/amd64,linux/arm64
     extract:
       binary:
-        target: export-binary
-        names: [my-service]
+        paths: [/usr/local/bin/my-service]

@@ -233,16 +233,16 @@ jobs:
             exit 1
           fi
           # The build jobs start in the builder's job image, so it is checked
-          # here, before any of them starts. Buildah runs in the runner's own
-          # environment; setup-image-builder admits the kaniko image by its
-          # labels once it runs.
+          # here, before any of them starts. Buildah uses the selected image
+          # when supplied, otherwise the runner's environment. This preserves
+          # the caller's native builder identity capture environment.
+          # setup-image-builder separately admits kaniko's source labels.
           builder=${BUILDER_INPUT:-buildah}
-          builder_job_image=
+          builder_job_image=${BUILDER_JOB_IMAGE_INPUT:-}
           case "${builder}" in
             buildah) ;;
             kaniko)
-              builder_job_image=${BUILDER_JOB_IMAGE_INPUT}
-              if [[ ! "${builder_job_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+              if [[ -z "${builder_job_image}" ]]; then
                 echo "ERROR: CI_IMAGE_BUILDER=kaniko needs CI_IMAGE_BUILDER_JOB_IMAGE, the kaniko job image pinned by digest (<repository>@sha256:<64 hex>); got '${builder_job_image}'" >&2
                 exit 1
               fi
@@ -252,6 +252,10 @@ jobs:
               exit 1
               ;;
           esac
+          if [[ -n "${builder_job_image}" && ! "${builder_job_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: CI_IMAGE_BUILDER_JOB_IMAGE must be pinned by digest (<repository>@sha256:<64 hex>); got '${builder_job_image}'" >&2
+            exit 1
+          fi
           signer_image=${SIGNER_IMAGE_INPUT}
           if [ -z "${signer_image}" ]; then
             echo "ERROR: signer-image is required: build containers/signer/Containerfile of the forge-ci repository and pass the image by digest" >&2
@@ -386,8 +390,8 @@ jobs:
     # Each architecture builds on a runner of its own architecture: a build
     # runs the Containerfile's steps, and none may rely on CPU emulation.
     runs-on: ${{ fromJSON(inputs[format('build-runs-on-linux-{0}', matrix.arch)]) }}
-    # kaniko's job image, validated above; empty for Buildah, which runs in
-    # the runner's own environment.
+    # The selected builder image, validated above. Only unconfigured Buildah
+    # uses the runner's own environment; identity capture must use the same choice.
     container: ${{ needs.coordinates.outputs.builder_job_image }}
     timeout-minutes: 90
     strategy:
@@ -757,7 +761,7 @@ jobs:
             --retention-days 1 --if-no-files error
 
   sign:
-    name: Sign container images
+    name: Sign base container images
     needs: [coordinates, publish]
     if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['signer-runs-on']) }}
@@ -1114,7 +1118,7 @@ jobs:
           fi
 
   authenticate:
-    name: Verify base container images
+    name: Verify and clean base container images
     needs: [coordinates, publish, promote]
     if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' && needs.promote.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

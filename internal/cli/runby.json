@@ -33,7 +33,6 @@
   "container base-images validate": [".forgejo/workflows/verify-base-container-images.yml"],
   "container build": ["templates/release.yml"],
   "container image usable-digest": [".github/workflows/base-image-lifecycle.yml",".github/workflows/snapshot-images.yml"],
-  "container ledger add": [".forgejo/actions/record-release-image"],
   "container login": [".forgejo/actions/registry-login",".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/base-images.yml",".forgejo/workflows/release-images.yml",".forgejo/workflows/runtime-images.yml",".forgejo/workflows/verify-base-container-images.yml",".github/workflows/base-image-lifecycle.yml",".github/workflows/release-images-build.yml",".github/workflows/slsa-attestor.yml"],
   "container manifest digest": [".forgejo/workflows/prepare-release.yml"],
   "container package-retention": [".forgejo/workflows/package-retention.yml"],

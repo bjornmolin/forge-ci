@@ -32,7 +32,6 @@ var layerActions = map[string]bool{
 	"prepare-release":        false, // the prepare workflow's own step: changelog tooling and a release push
 	"prune-base-images":      true,  // the engine's attested retention pass
 	"publish-forge-packages": true,  // the engine's upload, except the mvn deploy path: see runsMavenDeploy
-	"record-release-image":   true,  // the engine's ledger entry
 	"registry-login":         true,  // the engine writes an auth file
 	"sbom-cargo":             false, // drives the project's toolchain over its manifests
 	"sbom-go":                false, // drives the project's toolchain over its manifests

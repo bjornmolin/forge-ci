@@ -32,6 +32,19 @@ func TestBaseLifecycleKeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
 	if len(lifecycle.jobs) != len(wantNeeds) {
 		t.Fatal("unexpected lifecycle job set")
 	}
+	// A new direct job must be classified before strict warm admission can
+	// claim complete execution coverage. Callers are not mutation evidence.
+	wantNames := map[string]string{
+		"coordinates": "Check: layer and builder coordinates", "plan": "Check: base plan",
+		"build": "Build: base", "publish": "Publish: unsigned base candidate",
+		"sign": "Sign base container images", "promote": "Promote base container images",
+		"authenticate": "Verify and clean base container images",
+	}
+	for id, name := range wantNames {
+		if scalarString(mappingValue(lifecycle.jobs[id].node, "name")) != name {
+			t.Errorf("%s must have stable executable name %q", id, name)
+		}
+	}
 
 	for name, needs := range wantNeeds {
 		job, ok := lifecycle.jobs[name]
@@ -230,16 +243,75 @@ func TestBaseLifecycleCoordinatesAdmitStageFlavorsAndBothBuilders(t *testing.T) 
 			t.Errorf("flavors %q refused: %s", flavors, stderr)
 		}
 	}
+}
 
-	for _, builder := range []string{"buildah", "kaniko"} {
-		ok, output, stderr := runPreflightWithStderr(t, script, exampleRepository, exampleSigner, "BUILDER_INPUT="+builder, "BUILDER_JOB_IMAGE_INPUT="+exampleSigner)
-		if !ok || !strings.Contains(output, "builder="+builder+"\n") {
-			t.Fatalf("%s refused: %s", builder, stderr)
+// Run the real coordinate script, then check its output is the image actually
+// consumed by the build job, not merely accepted and silently discarded. A
+// caller capturing builder-identity in this image must build in the same image.
+func TestBaseLifecyclePreservesNativeBuilderExecutionImage(t *testing.T) {
+	t.Parallel()
+	script := preflightScript(t, baseLifecycleWorkflow)
+	workflow := loadWorkflow(t, baseLifecycleWorkflow)
+	build := workflow.jobs["build"]
+
+	const selected = "${{ needs.coordinates.outputs.builder_job_image }}"
+	if scalarString(mappingValue(build.node, "container")) != selected ||
+		scalarString(mappingValue(mappingValue(build.node, "env"), "CI_IMAGE_BUILDER_JOB_IMAGE")) != selected {
+		t.Fatal("build container and setup environment must consume the admitted image")
+	}
+
+	prepared := false
+
+	for _, step := range build.steps() {
+		if scalarString(mappingValue(step, "uses")) == "./forge-ci-layer/.forgejo/actions/setup-image-builder" {
+			prepared = true
 		}
 	}
 
-	ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, exampleSigner, "BUILDER_INPUT=kaniko", "BUILDER_JOB_IMAGE_INPUT=registry.example/builder:latest")
-	if ok || output != "" {
-		t.Fatal("mutable builder image admitted")
+	if !prepared {
+		t.Fatal("selected image must still pass builder setup, including Kaniko source admission")
+	}
+
+	for _, tc := range []struct {
+		name, builder, image string
+		accepted             bool
+	}{
+		{"default host", "", "", true},
+		{"explicit Buildah host", "buildah", "", true},
+		{"Buildah identity image", "buildah", exampleSigner, true},
+		{"default Buildah identity image", "", exampleSigner, true},
+		{"Kaniko image", "kaniko", exampleSigner, true},
+		{"Kaniko needs image", "kaniko", "", false},
+		{"mutable Buildah", "buildah", "registry.example/builder:latest", false},
+		{"mutable Kaniko", "kaniko", "registry.example/builder:latest", false},
+		{"unknown backend", "docker", exampleSigner, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ok, output, stderr := runPreflightWithStderr(t, script, exampleRepository, exampleSigner,
+				"BUILDER_INPUT="+tc.builder, "BUILDER_JOB_IMAGE_INPUT="+tc.image)
+			if ok != tc.accepted {
+				t.Fatalf("accepted=%t, want %t: %s", ok, tc.accepted, stderr)
+			}
+
+			if !ok {
+				if output != "" {
+					t.Fatal("rejected selection emitted build coordinates")
+				}
+
+				return
+			}
+
+			builder := tc.builder
+			if builder == "" {
+				builder = "buildah"
+			}
+
+			if !strings.Contains(output, "builder="+builder+"\n") ||
+				!strings.Contains(output, "builder_job_image="+tc.image+"\n") {
+				t.Fatalf("builder execution environment changed: %s", output)
+			}
+		})
 	}
 }

@@ -667,7 +667,13 @@ labels: |
 `Check: release request` refuses a label that names one of the standard
 eight, which describe where the image came from, a key that is not a
 lowercase dotted name, a key named twice, and `labels` without
-`release-images`. A binary extraction is the export jobs' work.
+`release-images`. Existing export jobs retain their own binary route. The
+shared image build CLI now supports `extract.binary.paths`, copying executable
+regular files before parent-layer omission to a separate `--binaries-dir`
+(default `binaries`) as `<basename>-linux-<arch>`. The component still transfers
+layouts only: adoption requires separate binary artifact transfer and
+release-file signing/provenance wiring. `extract.binary.target` remains refused
+by the shared image plan.
 
 A container that declares [`build-secrets`](artifacts-reference.md#build-secrets)
 gets them as secret mounts in its `Images: build` job, the one job that reads

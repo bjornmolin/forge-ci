@@ -348,8 +348,8 @@ alone. Each `action.yml` documents its own inputs and outputs.
 | `guard-release-tag`, `generate-changelog`, `prepare-release` | The steps `prepare-release.yml` is made of, with rendering and signing in separate jobs. Call the workflow; see [The prepare job](#the-prepare-job). |
 | `publish-forge-packages` | The publish step of a consumer's own job after the release is signed and published: a Maven project, the packed npm tarball or exported Gradle publications to the owner's package registry. See [Maven, npm and Gradle packages in the owner's registry](#maven-npm-and-gradle-packages-in-the-owners-registry). |
 | `upload-dist`, `assemble-release-dist` | Hand `dist/` to the signer with its digest, from one producer or several. |
-| `registry-login`, `setup-buildah`, `record-release-image` | Registry login, Buildah preparation and ledger recording for a custom image job that builds with `forge-ci container build-push-oci-image`, Buildah only. That command scans as it publishes, so it needs `--scan-output-template` and Trivy on the runner. `record-release-image` records the image's CycloneDX SBOM with its SHA-256, so the job writes that file first. |
-| `setup-image-builder` | Prepares Buildah, or checks the kaniko job image, before an image build; the job's `container:` is `CI_IMAGE_BUILDER_JOB_IMAGE`, empty for Buildah. |
+| `registry-login`, `setup-buildah` | Registry login and Buildah preparation for native image jobs. Shared `container release-images publish` admits retained layouts, scans them and writes the pinned image ledger. |
+| `setup-image-builder` | Prepares Buildah, or checks the kaniko job image, before an image build. The calling workflow selects the job container; setup does not launch one. |
 | `prune-base-images` | Base-image maintenance on a schedule: deletes promoted base images that no supported release image's attestation names. A dry run unless told otherwise. |
 | `verify-forgejo-token` | Checks a release token before it is needed. |
 
@@ -771,25 +771,11 @@ vX.Y.Z --target-file "$RUNNER_TEMP/release-notes.md"`. It selects exactly that v
 level-two section, retains Markdown reference links, and refuses a missing
 or duplicate section.
 
-`forge-ci container build-push-oci-image` builds every requested platform on
-one runner, so it avoids emulation only when the target stages copy files and
-any `RUN` is in a `FROM --platform=$BUILDPLATFORM` stage. For native builds
-per architecture use `release-images.yml`; see [Release images](#release-images).
-
-Before `record-release-image`, write the image's CycloneDX SBOM into
-`dist/`; `forge-ci sbom assemble` in container mode scans the pushed digest.
-The SBOM goes into the release's SBOM bundle under the name image SBOMs have
-on every forge, with the image's flavor or role, which `--repository` gives
-the command, the release version and the release commit:
-`<role>-<version>-<sha>-analyzed-container-<os>-<arch>-sbom.cyclonedx.json`.
-That name, for the action's `platform` input (default `linux/amd64`), is the
-default of its `sbom` input:
-
-```bash
-forge-ci sbom assemble --repository app --image-name "${IMAGE_REPOSITORY}" \
-  --image-digest "${IMAGE_DIGEST}" --platform linux/amd64 --ref-name "${RELEASE_TAG}"
-mv -- app-*-analyzed-container-linux-amd64-sbom.cyclonedx.json dist/
-```
+`release-images.yml` builds each architecture natively and publishes the
+retained layouts through `container release-images publish`. The publisher
+admits the complete image set before writing to the registry and records
+the exact served digests and pinned inventories in the ledger; see
+[Release images](#release-images).
 
 ### Unsigned GoReleaser handoff
 
@@ -913,8 +899,8 @@ differs, a pinned SBOM outside `dist/`, or one not named for its image, the
 release version and the release commit, stops the job. No image SBOM is a
 release file of its own. A release image whose SBOM the ledger does not pin
 stops the job: an SBOM made at signing would be attested but not published.
-`record-release-image` therefore takes the SBOM file the image job wrote and
-records it with its SHA-256. A base image is a build input, not part of the
+The shared publisher records the image SBOM with its SHA-256 in the ledger.
+A base image is a build input, not part of the
 release: its SBOM stays an attestation on the image and is not in the bundle.
 
 **Promotion** is the `promote` job: after signing, it moves the final tags of
@@ -981,7 +967,7 @@ container runners where an installation names them. Kaniko builds use the
 admitted builder job image on the ordinary runner pool instead.
 
 - **plan** reads the declaration and stops the run before any build on what
-  the workflow does not do: `extract`, a `scan-severity`
+  the workflow does not do: `extract.binary.target`, a `scan-severity`
   the scan cannot read, a platform other than `linux/amd64` and
   `linux/arm64`, two containers publishing the same tag, and a build
   of a platform whose `build-runs-on-linux-<arch>` input is empty. It hands
@@ -1006,6 +992,15 @@ admitted builder job image on the ordinary runner pool instead.
   keeps; a private parent a resolved plan names is fetched beforehand by
   `fetch-inputs`, one job per architecture that runs no consumer code. The
   build hands its layout to publish as run artifacts through the namespace's blob store, below.
+
+  The shared build command also supports `extract.binary.paths`. It copies
+  executable regular files from the complete retained runtime layout before
+  parent-layer omission, to `--binaries-dir` (default `binaries`), as
+  `<basename>-linux-<arch>`. Output basenames must be unique per architecture;
+  asset and publisher layout roots must be disjoint. The reusable workflow
+  currently transfers layouts only. Binary adoption still requires a separate
+  asset upload and release-file signing/provenance handoff; this engine feature
+  does not supply that workflow wiring.
 - **publish** runs once for the release, after every build, as GitLab's
   `Images: publish` does: `container release-images publish` takes each
   architecture's layouts, verifies every one against its record and scans
@@ -1133,6 +1128,20 @@ from its base-image cache.
 call with direct jobs: `coordinates → plan → build → publish → sign → promote
 → authenticate`. It does not call another reusable workflow. The standalone
 leaves remain available for callers that compose other stage shapes.
+
+The lifecycle honors `CI_IMAGE_BUILDER_JOB_IMAGE` for both builders. With
+`CI_IMAGE_BUILDER=buildah`, a supplied digest-pinned image is the native build
+job's container; leaving it unset preserves execution in the runner's own
+environment. Kaniko requires a digest-pinned image and still undergoes its
+separate source-label admission in `setup-image-builder`. The selected build
+pool must permit the chosen builder's execution requirements.
+
+Capture `container builder-identity` in the same selected native job image
+and architecture as the build. For host-default Buildah, capture on that same
+runner environment instead. A tool identity captured in an unrelated image
+does not describe a host build. Prepare the selected environment before
+capture when setup would install missing tools; preserve that inventory for
+the build and independently compute the consumer's base inputs from it.
 
 Pass the consumer's `image-plan-json`, the stage's `flavors` separated by
 commas, `parent-base-json` (empty for a root), native runner selections,
@@ -1883,9 +1892,10 @@ Cosign key, whatever `sign.method` names
 
 ### Signing boundary
 
-With `sign.method: gpg`, the sign job must run without swap: the engine
-signs in process with OpenPGP and refuses to read the key while its memory
-can be swapped out, and the signer container cannot turn swap off
+With `sign.method: gpg`, the sign job should run without swap: the engine
+signs in process with OpenPGP, warns before it reads the key while its memory
+can be swapped out and refuses there when `enforce-swap-protection` is true,
+and the signer container cannot turn swap off
 ([swap policy](verification.md#swap-policy)). Turn swap off in the runner
 host's setup, or run the job containers with swap disabled: set
 `--memory-swap` equal to `--memory` in `container.options` of the runner's
@@ -2072,7 +2082,7 @@ actions that run the engine alone: `assemble-release-dist`,
 `check-l3-isolation`, `guard-release-tag`, `pr-check-results`,
 `prune-base-images`, `publish-forge-packages` (not a Maven `mvn deploy`:
 publish the build's hand-off with `from-build: true`),
-`record-release-image`, `registry-login`, `setup-forge-ci`, `upload-dist`
+`registry-login`, `setup-forge-ci`, `upload-dist`
 and `verify-forgejo-token`. No `run:` step, local action or checkout, and
 none of the layer's actions that run the project's code, a tool the project
 configures or the caller's commands (the builds, `checkout-consumer`,
