@@ -43,7 +43,8 @@ ci_pkg_install() {
 
 install_buildah() {
   if command -v buildah &>/dev/null && command -v podman &>/dev/null; then
-    ci_print_already_installed "buildah/podman" "$(buildah --version 2>/dev/null | head -1)"
+    # Distro-managed, not pinned: the same line ci_use_installed_pin prints.
+    printf '%s already installed: %s\n\n' "buildah/podman" "$(buildah --version 2>/dev/null | head -1)"
     return 0
   fi
 
