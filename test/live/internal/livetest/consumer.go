@@ -657,6 +657,12 @@ func sortedKeys(values map[string]string) []string {
 type ConsumerFacts struct {
 	Inputs  map[string]string
 	Secrets map[string]string
+	// AdminRoots names the workflows this trial runs (including later demo
+	// events). Nil preserves whole-consumer admission for lifecycle callers.
+	AdminRoots []string
+	// Variables are caller-requested repository values. Author bindings honor
+	// these before supplying the trial bot facts for otherwise unset variables.
+	Variables map[string]string
 }
 
 // The inputs whose literal a consumer also writes where it is not an input:
@@ -746,6 +752,17 @@ func MergeConsumerVariables(plan, runtime map[string]string) (map[string]string,
 // the trial would then run with the organization's value: a signer image the
 // lab cannot pull, or a key that does not match the lab's signatures.
 func (layer Layer) PlanConsumer(workflows map[string]string, facts ConsumerFacts) (ConsumerPlan, error) {
+	return layer.PlanConsumerContext(context.Background(), workflows, facts)
+}
+
+// PlanConsumerContext binds the same plan while retaining caller cancellation
+// through the release-author admission command.
+func (layer Layer) PlanConsumerContext(ctx context.Context, workflows map[string]string, facts ConsumerFacts) (ConsumerPlan, error) {
+	active, err := consumerWorkflowReachability(workflows, facts.AdminRoots)
+	if err != nil {
+		return ConsumerPlan{}, err
+	}
+
 	pin, err := ReadConsumerPin(workflows)
 	if err != nil {
 		return ConsumerPlan{}, err
@@ -792,17 +809,33 @@ func (layer Layer) PlanConsumer(workflows map[string]string, facts ConsumerFacts
 		return ConsumerPlan{}, err
 	}
 
+	if err := layer.bindConsumerAuthors(ctx, &plan, workflows, entryPoints, active, facts); err != nil {
+		return ConsumerPlan{}, err
+	}
+
+	if err := layer.renderConsumerPlan(&plan, workflows, active); err != nil {
+		return ConsumerPlan{}, err
+	}
+
+	return plan, nil
+}
+
+func (layer Layer) renderConsumerPlan(plan *ConsumerPlan, workflows map[string]string, active map[string]bool) error {
 	renderedWorkflows := make(map[string]string, len(workflows))
 	for _, name := range sortedKeys(workflows) {
 		rendered := plan.renderText(plan.workflowInputs[workflows[name]])
 
-		rendered, err = layer.renderAdmin(rendered)
-		if err != nil {
-			return ConsumerPlan{}, fmt.Errorf("administrator wrapper %s: %w", name, err)
+		if active[name] {
+			var err error
+
+			rendered, err = layer.renderAdmin(rendered)
+			if err != nil {
+				return fmt.Errorf("administrator wrapper %s: %w", name, err)
+			}
 		}
 
-		if err = layer.requireRendered(name, rendered); err != nil {
-			return ConsumerPlan{}, err
+		if err := layer.requireRendered(name, rendered); err != nil {
+			return err
 		}
 
 		renderedWorkflows[workflows[name]] = rendered
@@ -810,7 +843,7 @@ func (layer Layer) PlanConsumer(workflows map[string]string, facts ConsumerFacts
 
 	plan.workflowInputs = renderedWorkflows
 
-	return plan, nil
+	return nil
 }
 
 // inPlaceOf is the old, new pairs that put the layer where the pin is.
@@ -862,13 +895,14 @@ func (plan *ConsumerPlan) renderText(text string) string {
 	return strings.NewReplacer(plan.Replace...).Replace(text)
 }
 
-// bindWorkflowFacts binds every input except base-repository. Secret forwarding
-// is resolved separately through the parsed call graph, never by matching text.
+// bindWorkflowFacts binds replaceable inputs except base-repository. Author
+// identity and secret forwarding are resolved separately through parsed calls;
+// configured authors are preserved rather than replaced like lab trust facts.
 func (plan *ConsumerPlan) bindWorkflowFacts(name, workflow string, facts ConsumerFacts) error {
 	text := foldedExpression.ReplaceAllString(plan.workflowInputs[workflow], " }}")
 
 	for _, input := range sortedKeys(facts.Inputs) {
-		if input == "base-repository" {
+		if input == "base-repository" || input == "bot-name" || input == "bot-email" {
 			continue
 		}
 		// Repository variables already bound by a base declaration keep its

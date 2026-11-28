@@ -69,7 +69,7 @@ func (consumer Consumer) bindDraftLayer(ctx context.Context, layer Layer) (Consu
 		return consumer, nil
 	}
 
-	plan, err := layer.PlanConsumer(workflows, ConsumerFacts{
+	plan, err := layer.PlanConsumerContext(ctx, workflows, ConsumerFacts{
 		Inputs: map[string]string{"forge-ci-repository": layer.Repository},
 	})
 	if err != nil {

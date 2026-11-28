@@ -132,7 +132,10 @@ func TestGitLabPromotion_NamedStageMultiImageRollback(t *testing.T) {
 		}
 	}
 
-	livetest.RetainAcceptanceEvidence(t, "gitlab-stage-first-attempt.jsonl", firstJournal)
+	if err := livetest.RetainAcceptanceEvidence(t, "gitlab-stage-first-attempt.jsonl", firstJournal); err != nil {
+		t.Fatal(err)
+	}
+
 	t.Log("two independent qa pointers restored; both generations' destination immutable finals, signatures and attestations retained after retry and rollback")
 }
 

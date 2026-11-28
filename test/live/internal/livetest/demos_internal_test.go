@@ -5,6 +5,7 @@ package livetest
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -17,15 +18,54 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
+	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
+
+// The shipped Go service uses the shared release-images planner on GitHub and
+// Forgejo. Extraction is a copy from that same built runtime image, not a second
+// export-stage build. Do not skip these declarations merely because they extract.
+func TestGoServiceReleaseDeclarationsExtractFromRuntime(t *testing.T) {
+	t.Parallel()
+
+	root := reporoot.Path(t)
+
+	consumer := "test/live/fixtures/consumers/hello-go-service/consumer/"
+	for _, file := range []string{
+		"examples/go-service/artifacts.yml",
+		consumer + ".forge-ci/artifacts.yml",
+		consumer + ".forge-ci/artifacts-gpg-files.yml",
+		consumer + "test/live/forgejo-gpg-files/.forge-ci/artifacts.yml",
+	} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+
+			plan, err := appconfig.ResolveReleaseImagesPlan(appconfig.EmitReleaseImagesPlanInput{
+				Config: appconfig.EmitConfigPlanInput{Path: filepath.Join(root, file)},
+				Images: pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/example/service", Repository: "example/service", ReleaseTag: "v0.2.0"},
+			}, output.Annotator{})
+			require.NoError(t, err)
+			require.Len(t, plan.Builds, 2)
+
+			for _, build := range plan.Builds {
+				require.Equal(t, []string{"/usr/local/bin/my-service"}, build.BinaryPaths)
+				require.Equal(t, "runtime", build.Target)
+			}
+
+			wire, err := json.Marshal(plan)
+			require.NoError(t, err)
+			_, err = pipeline.ReadImageBuildPlan(string(wire), "ghcr.io/example/service", "v0.2.0")
+			require.NoError(t, err)
+		})
+	}
+}
 
 // A release publishes every container a demo declares to one image
 // repository, so each declaration with containers must plan as release images
 // there: two containers that would publish the same tag are refused by the
-// planner, and a shipped demo must never carry that shape. A container that
-// declares extract is an extraction image, which release images never are;
-// such a demo declares its release images in another file.
+// planner, and a shipped demo must never carry that shape. Legacy export-stage
+// extraction images use another release declaration; runtime-path extraction
+// is part of the release image plan and must not be skipped.
 func TestDemoContainersPlanAsReleaseImages(t *testing.T) {
 	t.Parallel()
 
@@ -60,8 +100,8 @@ func TestDemoContainersPlanAsReleaseImages(t *testing.T) {
 			}
 
 			for _, container := range parsed.Containers {
-				if container.Extract != nil {
-					t.Skip("declares an extraction image")
+				if container.Extract != nil && container.Extract.Binary != nil && container.Extract.Binary.Target != "" {
+					t.Skip("declares a legacy export-stage extraction image")
 				}
 			}
 

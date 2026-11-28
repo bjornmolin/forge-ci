@@ -8,6 +8,8 @@ package conformance_test
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -122,17 +124,39 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 		}
 	}
 
+	target := livetest.Accept(t, provider.ForgeForgejo)
+	if os.Getenv(livetest.BaseReuseLifetimeEnv) != "" {
+		// Recovery derives exact scope independently of build and signing inputs.
+		host, err := livetest.RegistryHost(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		repo := livetest.ScratchRepo(livetest.ConsumerTrial)
+
+		lifetime := readBaseLifetime(t, target, repo, strings.ToLower(host+"/"+target.Owner+"/"+repo+"-base"))
+		if lifetime != nil && lifetime.Disposition == "cleanup" {
+			livetest.Admitted(t)
+			retireBaseLifetime(t, target, repo, lifetime)
+
+			return
+		}
+	}
+
 	trialBuilder, err := livetest.ForgejoConsumerImageBuilder(settings.Variables, os.Getenv(livetest.ForgejoImageBuilderEnv))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	target := livetest.Accept(t, provider.ForgeForgejo)
 	if !livetest.Requires(t, provider.ForgeForgejo, livetest.NeedsInRunner) {
 		t.Skip("no Forgejo runner in this environment, so the consumer's workflow cannot run")
 	}
 
 	consumer := livetest.OpenConsumer(t, target, root)
+	// The handoff binds the admitted source, not the private commit produced
+	// below when the trial installs its requester trust or fixture overlays.
+	originalConsumerCommit := consumer.Commit
+
 	if image := os.Getenv("FORGE_CI_LIVE_NPM_APPLICATION_IMAGE"); image != "" {
 		if livetest.RunnerArch(t, target) != "amd64" || livetest.DemoName() != "" {
 			t.Fatal("npm application acceptance requires disposable native amd64 repositories")
@@ -220,7 +244,7 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 	}
 
 	release := settings.Event == livetest.TrialRelease
-	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}}
+	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}, Variables: settings.Variables}
 
 	var (
 		keys      releaseKeys
@@ -233,6 +257,10 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 	}
 
 	var route baseRoute
+
+	if err := livetest.ValidateConsumerParentPull(workflows, settings, target.Token); err != nil {
+		t.Fatal(err)
+	}
 
 	if release {
 		trialReleaseFacts(t, target, repoName, &facts)
@@ -247,33 +275,73 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 
 	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
 	lifetime := readBaseLifetime(t, target, repoName, facts.Inputs["base-repository"])
-	// Settings, source, workflows, runner and release-key prerequisites have
-	// been checked. Preflight stops here, before the first repository write.
-	livetest.Admitted(t)
 
-	if lifetime != nil && lifetime.Disposition == "cleanup" {
-		retireBaseLifetime(t, target, repoName, lifetime)
-
-		return
+	layerRepo := livetest.ScratchRepo(livetest.LayerScenario(name))
+	if demo != "" {
+		layerRepo = livetest.DemoLayerRepo(demo)
 	}
+
+	scenario.layer = livetest.PrepareLayer(t, target, layerRepo)
+	facts.Inputs["forge-ci-repository"] = scenario.layer.Repository
+
+	facts.AdminRoots, err = livetest.ConsumerAdminRoots(workflows, settings.Workflow, event)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if demo != "" && release {
+		roots, err := livetest.ConsumerAdminRoots(workflows, settings.DemoPullRequest, "pull_request")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		facts.AdminRoots = append(facts.AdminRoots, roots...)
+	}
+
+	if err := scenario.layer.ValidateConsumerTrial(workflows, facts, release); err != nil {
+		t.Fatal(err)
+	}
+
+	runnerBinary, err := os.ReadFile(os.Getenv("FORGE_CI_LIVE_RUNNER_BIN"))
+	if err != nil {
+		t.Fatal("read launcher runner binary: ", err)
+	}
+
+	runnerDigest := fmt.Sprintf("%x", sha256.Sum256(runnerBinary))
+	if runnerDigest != os.Getenv("FORGE_CI_LIVE_RUNNER_SHA256") {
+		t.Fatal("launcher runner binary differs from its supplied digest")
+	}
+
+	t.Logf("admitted binaries: runner sha256=%s layer sha256=%s", runnerDigest, scenario.layer.BinarySHA256)
+	admitRequiredWarmReuse(t, target, repoName, originalConsumerCommit, lifetime)
+	// The complete binding and administrator plan precedes keys and lab writes.
+	livetest.Admitted(t)
 
 	if release {
 		keys = trialReleaseKeys(t, target, &facts)
+	}
+
+	plan, err := scenario.layer.PlanConsumer(workflows, facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if release {
 		if lifetime == nil {
 			route.apply(t, target)
 		}
 	}
 
 	captureBases := prepareBaseLifetime(t, target, repoName, keys, lifetime, route.cold)
+	preparedLayer := scenario.layer
+
 	scenario.layer, scenario.repo = newConsumerRepos(t, target, consumer, name, private, lifetime)
-	repo := scenario.repo
-
-	facts.Inputs["forge-ci-repository"] = scenario.layer.Repository
-
-	plan, err := scenario.layer.PlanConsumer(workflows, facts)
-	if err != nil {
-		t.Fatal(err)
+	if scenario.layer.ServerURL != preparedLayer.ServerURL || scenario.layer.Repository != preparedLayer.Repository ||
+		scenario.layer.Commit != preparedLayer.Commit || scenario.layer.BinarySHA256 != preparedLayer.BinarySHA256 {
+		t.Fatal("served layer differs from the admitted consumer plan")
 	}
+
+	repo := scenario.repo
 
 	t.Logf("consumer %s at %s (%s) names the layer at %s, binary %q", root, consumer.Commit, consumer.ObjectFormat, plan.Pin.Commit, plan.Pin.BinarySHA256)
 	t.Logf("layer under test: %s at %s, binary sha256 %s, runner label %q",
@@ -878,6 +946,8 @@ func trialReleaseFacts(t *testing.T, target livetest.Target, repo string, facts 
 	checkTrialCosignKey(t, target)
 
 	facts.Inputs = map[string]string{
+		"bot-name":                         "Layer acceptance",
+		"bot-email":                        releaseBotEmail,
 		"signer-image":                     signer,
 		"release-git-url":                  gitURL,
 		"release-git-host-key-fingerprint": fingerprint,

@@ -173,7 +173,7 @@ func deletePublishedPackagesAtCleanup(tb TB, target Target, repo, ecosystem, nam
 
 	tb.Cleanup(func() {
 		if err := refuseDemoDeletion(target); err != nil {
-			tb.Errorf("livetest: %v", err)
+			cleanupErrorf(tb, "livetest: %v", err)
 
 			return
 		}
@@ -182,7 +182,7 @@ func deletePublishedPackagesAtCleanup(tb TB, target Target, repo, ecosystem, nam
 			ctx, cancel := cleanupContext(timeoutAPI)
 
 			if err := deletePublishedPackage(target, repo, ecosystem, name, version, requests(ctx)); err != nil {
-				tb.Errorf("livetest: cleanup %s package %s@%s: %v", ecosystem, name, version, err)
+				cleanupErrorf(tb, "livetest: cleanup %s package %s@%s: %v", ecosystem, name, version, err)
 			}
 
 			cancel()

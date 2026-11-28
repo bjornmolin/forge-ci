@@ -137,7 +137,9 @@ fi
 		t.Fatal(err)
 	}
 
-	livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-stage-failed-%d-%d.jsonl", run.ID, failed), original)
+	if err := livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-stage-failed-%d-%d.jsonl", run.ID, failed), original); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, _, err := client.ProjectVariables.UpdateVariable(project, "FIXTURE_FAIL_AFTER_PROMOTION", &gitlabapi.UpdateProjectVariableOptions{
 		Value: new("false"), Filter: &gitlabapi.VariableFilter{EnvironmentScope: scope},

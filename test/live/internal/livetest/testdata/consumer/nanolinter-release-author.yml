@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: The Nanolinter Authors
+# SPDX-License-Identifier: CC0-1.0
+# Captured prepare job from Nanolinter 622eab45d3a8a95f05b64aabdf3d12efdb5ab538b987212c7656fde6507e5ee5,
+# .forgejo/workflows/release-workflow.yml lines 196-221. Other jobs omitted.
+on: push
+jobs:
+  prepare:
+    needs: [candidate-tests]
+    name: "Prepare: release"
+    uses: itiquette/forge-ci/.forgejo/workflows/prepare-release.yml@f30af54a4bed78e8f5fc026dd50b5bfe36ddee30
+    with:
+      runs-on: ${{ vars.CI_RUNNER_LABEL }}
+      forge-ci-repository: itiquette/forge-ci
+      forge-ci-sha: f30af54a4bed78e8f5fc026dd50b5bfe36ddee30
+      signer-image: forgejo.compose.forgelab:8443/sig1345n27/forge-ci-live-signer@sha256:7f44941c038fc0815f51b179cddfdce2c6d660ddb17c7bde33732610c4a19a42
+      bot-name: ${{ vars.RELEASE_BOT_NAME }}
+      bot-email: ${{ vars.RELEASE_BOT_EMAIL }}
+      # git-cliff cannot read this SHA-256 repository.
+      changelog-creator: git-chglog
+      changelog-config: .chglog/config-keepachangelog.yml
+      commit-body-config: .chglog/config-minimal.yml
+      release-git-url: ${{ vars.RELEASE_GIT_URL }}
+      release-git-host-key-fingerprint: ${{ vars.RELEASE_GIT_HOST_KEY_FINGERPRINT }}
+    secrets:
+      RELEASE_SSH_SIGNING_KEY: ${{ secrets.RELEASE_SSH_SIGNING_KEY }}
+      RELEASE_COSIGN_PRIVATE_KEY: ${{ secrets.RELEASE_COSIGN_PRIVATE_KEY }}
+      RELEASE_COSIGN_PASSPHRASE: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
+      RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+      RELEASE_GPG_FINGERPRINT: ${{ secrets.RELEASE_GPG_FINGERPRINT }}
+      RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+      RELEASE_TOKEN: ${{ secrets.RELEASE_API_TOKEN }}
+      RELEASE_REGISTRY_TOKEN: ${{ secrets.PACKAGE_PUBLISH_TOKEN }}

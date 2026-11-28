@@ -70,7 +70,7 @@ func DeletePublishedPackage(tb TB, target Target, repo, ecosystem, name, version
 	requireAccepted(tb, target)
 
 	if err := refuseDemoDeletion(target); err != nil {
-		tb.Errorf("livetest: %v", err)
+		cleanupErrorf(tb, "livetest: %v", err)
 
 		return
 	}
@@ -81,7 +81,7 @@ func DeletePublishedPackage(tb TB, target Target, repo, ecosystem, name, version
 	defer cancel()
 
 	if err := deletePublishedPackage(target, repo, ecosystem, name, version, packageRequests(ctx, target)); err != nil {
-		tb.Errorf("livetest: cleanup %s package %s@%s: %v", ecosystem, name, version, err)
+		cleanupErrorf(tb, "livetest: cleanup %s package %s@%s: %v", ecosystem, name, version, err)
 	}
 }
 

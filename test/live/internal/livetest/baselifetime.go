@@ -158,6 +158,19 @@ func (l *BaseReuseLifetime) Capture(ctx context.Context, key string, resolve fun
 // captures are retired only after teardown succeeds. remove must recheck the
 // campaign's producer/linkage guards and prove absence through the contract.
 func (l *BaseReuseLifetime) Complete(ctx context.Context, key string, resolve func(context.Context, string) (string, error), verifier releaseOutputVerifier, teardown, remove func(context.Context) error) (*WarmReuseContract, error) {
+	return l.complete(ctx, key, resolve, verifier, teardown, remove, false)
+}
+
+// CleanupFailedRun retires an unsuccessful campaign after verified teardown.
+// The caller keeps the original run failure; no retained-success authentication
+// or missing-capture error is appropriate. Real cleanup errors still stop it.
+func (l *BaseReuseLifetime) CleanupFailedRun(teardown, remove func(context.Context) error) error {
+	_, err := l.complete(context.Background(), "", nil, nil, teardown, remove, true)
+
+	return err
+}
+
+func (l *BaseReuseLifetime) complete(ctx context.Context, key string, resolve func(context.Context, string) (string, error), verifier releaseOutputVerifier, teardown, remove func(context.Context) error, runFailed bool) (*WarmReuseContract, error) {
 	// A failed sweep, repository deletion, or authenticated absence readback
 	// stops this single owner. No other callback can proceed to delete resources
 	// or publish retained evidence after a refused linked-package guard.
@@ -178,6 +191,10 @@ func (l *BaseReuseLifetime) Complete(ctx context.Context, key string, resolve fu
 
 		return remove(retireCtx)
 	}
+	if runFailed {
+		return nil, retire(ctx)
+	}
+
 	if l.Disposition == baseDispositionRetain && !l.CleanupBy.After(time.Now()) {
 		return nil, errors.Join(errBaseLifetimeElapsed, retire(ctx))
 	}

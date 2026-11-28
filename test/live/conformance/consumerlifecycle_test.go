@@ -106,7 +106,7 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 	const name = livetest.ConsumerLifecycle
 
 	repoName := livetest.ScratchRepo(name)
-	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}}
+	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}, Variables: settings.Variables}
 	trialReleaseFacts(t, target, repoName, &facts)
 	requester := livetest.NewRequestSigner(t, t.TempDir())
 	external := externalRegistry(t, settings)
@@ -122,6 +122,10 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 		if _, found := workflows[workflow]; !found {
 			t.Fatalf("the consumer has no workflow %s, which a lifecycle runs", workflow)
 		}
+	}
+
+	if err := livetest.ValidateConsumerParentPull(workflows, settings, target.Token); err != nil {
+		t.Fatal(err)
 	}
 
 	keys := trialReleaseKeys(t, target, &facts)

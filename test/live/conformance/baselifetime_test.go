@@ -40,6 +40,10 @@ func readBaseLifetime(t *testing.T, target livetest.Target, repo, configured str
 	var lifetime livetest.BaseReuseLifetime
 	decodeWarmReceipt(t, bytes.NewReader(body), &lifetime)
 
+	if lifetime.Disposition == "finish" && os.Getenv(livetest.RequireWarmReuseEnv) == "" {
+		t.Fatal("campaign finish requires authenticated required-warm selection; use cleanup for explicit retirement")
+	}
+
 	if lifetime.Disposition == "cleanup" && (os.Getenv(livetest.RequireWarmReuseEnv) != "" || os.Getenv(livetest.ColdBaseEnv) == "true") {
 		t.Fatal("cleanup-only campaign retirement conflicts with cold or required-warm execution")
 	}
@@ -53,7 +57,9 @@ func readBaseLifetime(t *testing.T, target livetest.Target, repo, configured str
 		t.Fatal(err)
 	}
 
-	livetest.RetainAcceptanceEvidence(t, "base-reuse-lifetime.json", body)
+	if err := livetest.RetainAcceptanceEvidence(t, "base-reuse-lifetime.json", body); err != nil {
+		t.Fatal(err)
+	}
 
 	if t.Failed() {
 		t.Fatal("base lifetime ownership evidence must be retained before dispatch")
@@ -75,7 +81,9 @@ func retireBaseLifetime(t *testing.T, target livetest.Target, repo string, lifet
 	}
 
 	receipt := fmt.Sprintf("FORGE_CI_LIVE_BASE_LIFETIME campaign=%s cleanup_owner=%s repository=%s producers-drained scratch-absent base-absent\n", lifetime.Campaign, lifetime.CleanupOwner, lifetime.Expected.Repository)
-	livetest.RetainAcceptanceEvidence(t, "base-reuse-cleanup.txt", []byte(receipt))
+	if err := livetest.RetainAcceptanceEvidence(t, "base-reuse-cleanup.txt", []byte(receipt)); err != nil {
+		return
+	}
 
 	if t.Failed() {
 		return
@@ -108,24 +116,30 @@ func prepareBaseLifetime(t *testing.T, target livetest.Target, repo string, keys
 	}
 
 	t.Logf("base route: campaign=%s cold=%t; exact producers drained and scratch reset verified", lifetime.Campaign, cold)
+	cleanupErrors := livetest.TrackCleanupErrors(t)
 	t.Cleanup(func() {
-		retained, err := lifetime.Complete(context.Background(), keys.cosignPublicPath, resolve, verifier, func(ctx context.Context) error {
-			cleanupErr := livetest.CleanupBaseCampaign(ctx, target, repo, false)
-			// Earlier auxiliary cleanup callbacks (for example the exact generic
-			// engine upload) must not fail via t.Errorf and still get a receipt.
-			if t.Failed() {
-				cleanupErr = errors.Join(cleanupErr, errors.New("release or auxiliary cleanup failed"))
-			}
+		teardown := func(ctx context.Context) error {
+			return errors.Join(livetest.CleanupBaseCampaign(ctx, target, repo, false), cleanupErrors())
+		}
+		remove := func(ctx context.Context) error { return livetest.CleanupBaseCampaign(ctx, target, repo, true) }
 
-			return cleanupErr
-		}, func(ctx context.Context) error { return livetest.CleanupBaseCampaign(ctx, target, repo, true) })
+		var (
+			retained *livetest.WarmReuseContract
+			err      error
+		)
+		if t.Failed() {
+			err = lifetime.CleanupFailedRun(teardown, remove)
+		} else {
+			retained, err = lifetime.Complete(context.Background(), keys.cosignPublicPath, resolve, verifier, teardown, remove)
+		}
+
 		if err != nil {
 			t.Errorf("base lifetime cleanup/authentication failed (campaign %s, owner %s): %v", lifetime.Campaign, lifetime.CleanupOwner, err)
 
 			return
 		}
 
-		status := "absent"
+		status := "base-absent"
 
 		if retained != nil {
 			body, err := json.MarshalIndent(retained, "", "  ")
@@ -135,9 +149,7 @@ func prepareBaseLifetime(t *testing.T, target livetest.Target, repo string, keys
 				return
 			}
 
-			livetest.RetainAcceptanceEvidence(t, "base-reuse-retained.json", body)
-
-			if t.Failed() {
+			if err := livetest.RetainAcceptanceEvidence(t, "base-reuse-retained.json", body); err != nil {
 				return
 			}
 
@@ -145,9 +157,7 @@ func prepareBaseLifetime(t *testing.T, target livetest.Target, repo string, keys
 		}
 
 		receipt := fmt.Sprintf("FORGE_CI_LIVE_BASE_LIFETIME campaign=%s cleanup_owner=%s cleanup_by=%s repository=%s producers-drained scratch-absent %s\n", lifetime.Campaign, lifetime.CleanupOwner, lifetime.CleanupBy.Format(time.RFC3339), lifetime.Expected.Repository, status)
-		livetest.RetainAcceptanceEvidence(t, "base-reuse-cleanup.txt", []byte(receipt))
-
-		if t.Failed() {
+		if err := livetest.RetainAcceptanceEvidence(t, "base-reuse-cleanup.txt", []byte(receipt)); err != nil {
 			return
 		}
 

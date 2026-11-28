@@ -27,6 +27,8 @@ var (
 	errJobLogLimit           = errors.New("job log exceeds evidence limit")
 	errJobEvidenceRelative   = errors.New("job evidence requires an absolute external directory")
 	errJobEvidenceInCheckout = errors.New("job evidence must be outside engine and consumer checkouts")
+	errReceiptRoot           = errors.New("acceptance receipt requires FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR")
+	errReceiptWrite          = errors.New("could not retain non-secret acceptance receipt")
 )
 
 func snapshotEvidenceRoot() string {
@@ -39,19 +41,24 @@ func snapshotEvidenceRoot() string {
 
 // RetainAcceptanceEvidence retains a scenario-owned, non-secret receipt before
 // scratch cleanup. Callers must never pass credentials or raw provider errors.
-func RetainAcceptanceEvidence(tb TB, name string, body []byte) {
+// Its result describes this write, independently of earlier test failures.
+func RetainAcceptanceEvidence(tb TB, name string, body []byte) error {
 	tb.Helper()
 
 	root := snapshotEvidenceRoot()
 	if root == "" {
-		tb.Errorf("acceptance receipt requires FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR")
+		tb.Errorf("%v", errReceiptRoot)
 
-		return
+		return errReceiptRoot
 	}
 
 	if err := writeSnapshotEvidence(root, name, body); err != nil {
-		tb.Errorf("could not retain non-secret acceptance receipt")
+		tb.Errorf("%v", errReceiptWrite)
+
+		return errReceiptWrite
 	}
+
+	return nil
 }
 
 // Publish one plain evidence file atomically through a confined descriptor.

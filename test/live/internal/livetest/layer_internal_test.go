@@ -5,8 +5,10 @@
 package livetest
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +21,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 )
 
@@ -364,6 +367,59 @@ func TestLayerSnapshot_IsOneParentlessCommitOfHEADsTree(t *testing.T) {
 
 	if served := mustLayerGit(t, git, remote, "rev-parse", "refs/heads/"+layerBranch); served != commit {
 		t.Errorf("the remote serves %s as %s, want %s", served, layerBranch, commit)
+	}
+}
+
+func TestPrepareLayerRepeatsExactPlanIdentityWithFixedCommitDates(t *testing.T) {
+	// PushLayer calls PrepareLayer again. Exercise that exact preparation twice
+	// against a local checkout, without a forge, publication or remote push.
+	target, err := acceptTarget(loadFixture(t, composeFixtureBody(t)), provider.ForgeForgejo, guardNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	git, root := newLayerCheckout(t)
+	binary := []byte("provider-free delivery build\n")
+	digest := fmt.Sprintf("%x", sha256.Sum256(binary))
+	writeLayerFile(t, root, layerChecksum, digest+"  bin/forge-ci\n")
+	writeLayerFile(t, root, ".forgejo/workflows/release.yml", "on: workflow_call\njobs: {}\n")
+	mustLayerGit(t, git, root, "add", "--all")
+	mustLayerGit(t, git, root, "commit", "--quiet", "--message", "test delivery inputs")
+
+	binaryPath := filepath.Join(t.TempDir(), "forge-ci")
+	if err := os.WriteFile(binaryPath, binary, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv(layerBinaryEnv, binaryPath)
+	t.Chdir(root)
+
+	repo := ScratchRepo(LayerScenario(ConsumerTrial))
+	first := PrepareLayer(t, target, repo)
+
+	second := PrepareLayer(t, target, repo)
+	if first.ServerURL != second.ServerURL || first.Repository != second.Repository || first.Commit != second.Commit || first.BinarySHA256 != second.BinarySHA256 {
+		t.Fatalf("preparation changed identity: first=%+v second=%+v", first, second)
+	}
+
+	if first.Repository != RepoSlug(target, repo) || first.BinarySHA256 != digest || first.admin.commit != first.Commit || second.admin.commit != first.Commit {
+		t.Fatal("repository, binary or administrator declarations differ from the prepared layer")
+	}
+
+	if dates := mustLayerGit(t, git, root, "show", "-s", "--format=%at %ct", first.Commit); dates != "946684800 946684800" {
+		t.Fatalf("snapshot does not use fixed author and committer dates: %s", dates)
+	}
+
+	workflow := "on: push\njobs:\n  release:\n    uses: owner/forge-ci/.forgejo/workflows/release.yml@" + consumerPinned + "\n    with:\n      expected-sha256: " + consumerPinnedBinary + "\n"
+
+	plan, err := first.PlanConsumer(map[string]string{"release.yml": workflow}, ConsumerFacts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rendered := plan.Render(workflow)
+	if !strings.Contains(rendered, second.Repository+"/.forgejo/workflows/release.yml@"+second.Commit) || !strings.Contains(rendered, second.BinarySHA256) {
+		t.Fatalf("plan does not bind the layer that repeated preparation serves: %s", rendered)
 	}
 }
 

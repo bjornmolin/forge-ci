@@ -118,8 +118,12 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 			}
 
 			address := fmt.Sprintf("%s/api/v4/projects/%s/jobs/%d/artifacts/_release-image-scans/gl-container-scanning-fixture.json", target.BaseURL(), url.PathEscape(project), producer)
+
 			body := livetest.Download(t, target, address, 1<<20)
-			livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-report-%d-%d.json", run.ID, producer), body)
+			if err := livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-report-%d-%d.json", run.ID, producer), body); err != nil {
+				t.Fatal(err)
+			}
+
 			rawAddress := fmt.Sprintf("%s/api/v4/projects/%s/jobs/%d/artifacts/_release-image-scans/trivy-results-fixture.json", target.BaseURL(), url.PathEscape(project), producer)
 
 			retainedRaw := livetest.Download(t, target, rawAddress, 1<<20)
@@ -127,7 +131,9 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 				t.Fatal("native upload lost or changed the raw scan fixture")
 			}
 
-			livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-raw-scan-%d-%d.json", run.ID, producer), retainedRaw)
+			if err := livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-raw-scan-%d-%d.json", run.ID, producer), retainedRaw); err != nil {
+				t.Fatal(err)
+			}
 
 			var native map[string]any
 			if json.Unmarshal(body, &native) != nil || native["version"] != "15.2.1" {
@@ -168,7 +174,10 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-ingestion-%d-%d.json", run.ID, producer), receipt)
+			if err := livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-ingestion-%d-%d.json", run.ID, producer), receipt); err != nil {
+				t.Fatal(err)
+			}
+
 			t.Logf("native container_scanning finding ingested: project %d pipeline %d job %d commit %s blocking=%t", details.ID, run.ID, producer, commit.ID, blocking)
 
 			completed++

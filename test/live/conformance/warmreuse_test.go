@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +25,118 @@ import (
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 	"github.com/google/go-containerregistry/pkg/name"
 )
+
+// admitRequiredWarmReuse runs under run-live-tests.sh's normal account lock,
+// before Admitted (including preflight) and before any provider mutation. A
+// campaign requires a selected cold handoff; standalone required-warm tests
+// retain their operator-owned contract semantics but also authenticate early.
+func admitRequiredWarmReuse(t *testing.T, target livetest.Target, repo, consumer string, lifetime *livetest.BaseReuseLifetime) {
+	t.Helper()
+
+	file := os.Getenv(livetest.RequireWarmReuseEnv)
+	if file == "" {
+		if os.Getenv(livetest.WarmHandoffEnv) != "" {
+			t.Fatal("warm handoff requires required-warm selection")
+		}
+
+		return
+	}
+
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal("required warm receipt unavailable")
+	}
+
+	body, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || len(body) > 1<<20 {
+		t.Fatal("required warm receipt unreadable or exceeds budget")
+	}
+
+	var contract livetest.WarmReuseContract
+	decodeWarmReceipt(t, bytes.NewReader(body), &contract)
+
+	host, err := livetest.RegistryHost(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if contract.Repository != strings.ToLower(host+"/"+livetest.RepoSlug(target, repo)+"-base") || contract.Source != target.BaseURL()+"/"+livetest.RepoSlug(target, repo) {
+		t.Fatal("warm receipt belongs to another repository")
+	}
+
+	signing, _, err := livetest.LabSigningKeyDir(os.Getenv, target.CAFile)
+	if err != nil || signing == "" {
+		t.Fatal("warm requires existing lab signing identity")
+	}
+
+	if err := livetest.CheckLabSigningKey(signing); err != nil {
+		t.Fatal(err)
+	}
+
+	publicKey := filepath.Join(signing, "lab-cosign.pub")
+	if _, err := os.Stat(publicKey); err != nil {
+		t.Fatal("warm signing public key unavailable")
+	}
+
+	verifier := &cosign.Adapter{Bin: livetest.HostTool(t, "cosign"), AuthFile: livetest.RegistryAuthFile(t, target, t.TempDir()), Env: livetest.ToolEnvironment(t, target, nil), Transparency: release.TransparencyNone}
+	resolve := func(ctx context.Context, ref string) (string, error) {
+		return livetest.ResolveBaseLifetimeDigest(ctx, target, repo+"-base", ref)
+	}
+	authenticate := func(ctx context.Context, expected livetest.WarmReuseContract) error {
+		return livetest.AuthenticateWarmReuse(ctx, expected, publicKey, resolve, verifier)
+	}
+
+	ctx, cancel := context.WithTimeout(livetest.Context(t), 2*time.Minute)
+	defer cancel()
+
+	if lifetime != nil {
+		envelope, err := livetest.ReadWarmEvidence(livetest.WarmEvidenceFile{Path: os.Getenv(livetest.WarmHandoffEnv), SHA256: os.Getenv("FORGE_CI_LIVE_WARM_HANDOFF_SHA256")}, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		runID, err := strconv.ParseInt(os.Getenv("FORGE_CI_LIVE_COLD_RUN_ID"), 10, 64)
+		if err != nil {
+			t.Fatal("warm requires independently selected cold run ID")
+		}
+
+		repositoryID, err := strconv.ParseInt(os.Getenv("FORGE_CI_LIVE_COLD_REPOSITORY_ID"), 10, 64)
+		if err != nil {
+			t.Fatal("warm requires independently selected cold repository ID")
+		}
+
+		selected := livetest.WarmCampaignIdentity{Campaign: os.Getenv("FORGE_CI_LIVE_COLD_CAMPAIGN"), Generation: livetest.WarmTargetGeneration(target), EngineCommit: livetest.WarmEngineCommit(t, target), ConsumerCommit: consumer, RunID: runID, RepositoryID: repositoryID, SourceSHA256: os.Getenv("FORGE_CI_LIVE_COLD_SOURCE_SHA256"), DependencySHA256: os.Getenv("FORGE_CI_LIVE_COLD_DEPENDENCY_SHA256")}
+		if err := livetest.AdmitWarmCampaign(ctx, envelope, os.Getenv("FORGE_CI_LIVE_WARM_HANDOFF_SHA256"), selected, lifetime, body, contract, authenticate); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := livetest.RetainAcceptanceEvidence(t, "warm-cold-handoff.json", envelope); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if os.Getenv(livetest.WarmHandoffEnv) != "" {
+			t.Fatal("campaign handoff requires lifetime ownership")
+		}
+
+		if err := authenticate(ctx, contract); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Later pre-dispatch and post-run checks use exactly these admitted bytes,
+	// even if the original operator file changes. No caller receipt is re-read.
+	captured := filepath.Join(t.TempDir(), "required-warm.json")
+	if err := os.WriteFile(captured, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv(livetest.RequireWarmReuseEnv, captured)
+
+	if err := livetest.RetainAcceptanceEvidence(t, "warm-early-admitted.json", body); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // This opt-in contract is independent of the run's artifact. Authenticate the
 // already-existing bases before dispatch, then require the run's discovery
@@ -56,8 +170,12 @@ func prepareRequiredWarmReuse(t *testing.T, target livetest.Target, repo string,
 	decodeWarmReceipt(t, bytes.NewReader(body), &contract)
 	digest := fmt.Sprintf("%x", sha256.Sum256(body))
 	filename := "warm-reuse-contract-" + digest + ".json"
-	livetest.RetainAcceptanceEvidence(t, filename, body)
-	livetest.RetainAcceptanceEvidence(t, filename+".sha256", []byte(digest+"  "+filename+"\n"))
+	bodyErr := livetest.RetainAcceptanceEvidence(t, filename, body)
+
+	digestErr := livetest.RetainAcceptanceEvidence(t, filename+".sha256", []byte(digest+"  "+filename+"\n"))
+	if bodyErr != nil || digestErr != nil {
+		t.Fatal("required warm reuse contract evidence must be retained before dispatch")
+	}
 
 	if t.Failed() {
 		t.Fatal("required warm reuse contract evidence must be retained before dispatch")
@@ -125,7 +243,10 @@ func prepareRequiredWarmReuse(t *testing.T, target livetest.Target, repo string,
 			}
 
 			decodeWarmReceipt(t, bytes.NewReader(tree["parent-bases.json"]), &parents)
-			livetest.RetainAcceptanceEvidence(t, "warm-reuse-discovery.json", tree["parent-bases.json"])
+
+			if err := livetest.RetainAcceptanceEvidence(t, "warm-reuse-discovery.json", tree["parent-bases.json"]); err != nil {
+				t.Fatal(err)
+			}
 		}
 
 		for _, finding := range livetest.WarmReuseFindings(contract, livetest.RunJobs(t, target, repo, runID), parents) {
