@@ -106,7 +106,13 @@ func TestPromoteToStage_RefusesCompetingDestinationsBeforeAnyCopy(t *testing.T) 
 			first.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 			second.FinalTag += "-rust"
 			second.CandidateTag += "-rust"
+
 			second.MovingTags = []string{first.MovingTags[0]}
+			if !stage.UseEntryReleaseTags {
+				second.FinalTag = first.FinalTag
+				second.CandidateTag = first.CandidateTag
+			}
+
 			second.Digest = otherDigest
 			second.Ref = "forge.example/examplescope/myapp@" + otherDigest
 			reg := &fakeRegistry{digests: map[string]string{first.CandidateTag: first.Digest, second.CandidateTag: second.Digest}}
@@ -124,7 +130,7 @@ func TestPromoteToStage_RefusesCompetingDestinationsBeforeAnyCopy(t *testing.T) 
 func TestPromote_CopiesCandidateToReleasePointerAndVerifies(t *testing.T) {
 	t.Parallel()
 
-	const releasePointer = "forge.example/examplescope/myapp:release"
+	const releasePointer = "forge.example/examplescope/myapp:stage-release"
 
 	entry := candidateEntry()
 	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: goodDigest}}
@@ -310,34 +316,31 @@ func TestPromoteToStage_DevPromotesCandidateToStageTag(t *testing.T) {
 	entry := candidateEntry()
 	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: goodDigest}}
 
-	// A pre-release (dev) promotion needs no release tag; it retags the
-	// candidate's digest to <base>:dev and verifies — same trust boundary.
-	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "", imageledger.Stage{Name: "dev"}); err != nil {
+	// The explicit release prefix determines the stage pointer's image suffix.
+	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "dev"}); err != nil {
 		t.Fatalf("dev promote failed: %v", err)
 	}
 
-	if reg.digests["forge.example/examplescope/myapp:dev"] != goodDigest {
+	if reg.digests["forge.example/examplescope/myapp:stage-dev"] != goodDigest {
 		t.Errorf("dev tag not promoted to digest: %v", reg.digests)
 	}
 
-	// A dev promotion must NOT touch the final tag.
-	if _, ok := reg.digests[entry.FinalTag]; ok {
-		t.Errorf("dev promotion must not touch final tag, got %v", reg.digests)
+	// The immutable final keeps this digest available after the pointer moves.
+	if reg.digests[entry.FinalTag] != goodDigest {
+		t.Errorf("dev promotion must retain final tag, got %v", reg.digests)
 	}
 }
 
-func TestPromoteToStage_DevSkipsReleaseScope(t *testing.T) {
+func TestPromoteToStage_DevRequiresReleaseScope(t *testing.T) {
 	t.Parallel()
 
-	// final_tag is not scoped to any release tag (no release exists yet at
-	// dev time); the dev promotion must still pass — release scope is only
-	// enforced at the terminal release promotion.
+	// A mismatched final cannot be silently interpreted as an unsuffixed image.
 	e := candidateEntry()
 	e.FinalTag = "forge.example/examplescope/myapp:main"
 	reg := &fakeRegistry{digests: map[string]string{e.CandidateTag: goodDigest}}
 
-	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{e}, "", imageledger.Stage{Name: "dev"}); err != nil {
-		t.Fatalf("dev promotion must skip release scope, got %v", err)
+	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{Name: "dev"}); !errors.Is(err, errs.ErrValidation) {
+		t.Fatalf("dev promotion must require release scope, got %v", err)
 	}
 }
 
@@ -351,19 +354,19 @@ func TestPromoteToStage_CrossRepoUsesSignatureCopier(t *testing.T) {
 	// Promote the Codeberg candidate to a ghcr release tag (cross-registry):
 	// must route through the signature copier, not CopyTag, and verify. The
 	// target is a registry prefix; the source path (examplescope/myapp) is
-	// preserved beneath it, so the dest is ghcr.io/examplescope/myapp:release-prod.
-	stage := imageledger.Stage{Name: "release-prod", TargetRepo: "ghcr.io"}
-	if _, err := imageledger.PromoteToStage(context.Background(), reg, sig, []imageledger.Entry{entry}, "", stage); err != nil {
+	// preserved beneath it, so the dest is ghcr.io/examplescope/myapp:stage-prod.
+	stage := imageledger.Stage{Name: "prod", TargetRepo: "ghcr.io"}
+	if _, err := imageledger.PromoteToStage(context.Background(), reg, sig, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("cross-repo promote failed: %v", err)
 	}
 
-	dest := "ghcr.io/examplescope/myapp:release-prod"
+	dest := "ghcr.io/examplescope/myapp:stage-prod"
 	if reg.digests[dest] != goodDigest {
 		t.Errorf("cross-repo dest not promoted to digest: %v", reg.digests)
 	}
 
-	if len(sig.copies) != 1 {
-		t.Errorf("expected 1 signature-preserving copy, got %v", sig.copies)
+	if len(sig.copies) != 2 {
+		t.Errorf("expected 2 signature-preserving copies, got %v", sig.copies)
 	}
 
 	if len(reg.copies) != 0 {
@@ -379,9 +382,9 @@ func TestPromoteToStage_CrossRepoRefusedWithoutCopier(t *testing.T) {
 
 	// Cross-repo destination but no signature copier → refuse, don't silently
 	// drop the signature.
-	stage := imageledger.Stage{Name: "release-prod", TargetRepo: "ghcr.io/examplescope/myapp"}
+	stage := imageledger.Stage{Name: "prod", TargetRepo: "ghcr.io/examplescope/myapp"}
 
-	_, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "", stage)
+	_, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage)
 	if !errors.Is(err, errs.ErrUsage) {
 		t.Errorf("cross-repo without a copier must be refused as usage error, got %v", err)
 	}
@@ -494,8 +497,8 @@ func TestPromote_PromotesEveryEntry(t *testing.T) {
 	// Both promotable entries copied to their :release moving pointer, in
 	// entry order, and the entry with no candidate contributed nothing.
 	const (
-		firstPointer  = "forge.example/examplescope/myapp:release"
-		secondPointer = "forge.example/examplescope/myapp-static:release"
+		firstPointer  = "forge.example/examplescope/myapp:stage-release"
+		secondPointer = "forge.example/examplescope/myapp-static:stage-release"
 	)
 
 	want := []string{
@@ -515,7 +518,7 @@ func TestPromote_PromotesEveryEntry(t *testing.T) {
 	}
 
 	// The skipped entry got no pointer of its own.
-	if _, ok := reg.digests["forge.example/examplescope/myapp-debug:release"]; ok {
+	if _, ok := reg.digests["forge.example/examplescope/myapp-debug:stage-release"]; ok {
 		t.Error("promoted an entry that has no candidate tag")
 	}
 }

@@ -132,6 +132,7 @@ func newStageFixture(t *testing.T) stageFixture {
 	signature, err := random.Image(16, 1)
 	require.NoError(t, err)
 	require.NoError(t, crane.Push(signature, repository+":"+fixture.sigTag, options...))
+	require.NoError(t, crane.Push(signature, repository+":"+strings.TrimSuffix(fixture.sigTag, ".sig")+".att", options...))
 
 	ledger, err := imageledger.Marshal([]imageledger.Entry{{
 		Ref: repository + "@" + fixture.digest, Digest: fixture.digest,
@@ -199,7 +200,7 @@ func TestReleaseImagesStage_InTheBuildRepositoryMovesTheTag(t *testing.T) {
 
 	require.NoError(t, fixture.run(t, subCmdPromote, "--stage", "dev"))
 
-	got, ok := fixture.build.digest(t, "owner/app:dev")
+	got, ok := fixture.build.digest(t, "owner/app:stage-dev")
 	require.True(t, ok)
 	require.Equal(t, fixture.digest, got)
 	require.Empty(t, fixture.build.uploads())
@@ -212,7 +213,60 @@ func TestReleaseImagesStage_InTheBuildRepositoryMovesTheTag(t *testing.T) {
 
 	output, err := fixture.output(t, subCmdRollback, "--stage", "dev", "--dry-run")
 	require.NoError(t, err)
-	require.Equal(t, []string{"[dry-run] would delete " + fixture.build.host + "/owner/app:dev"}, dryRunLines(output))
+	require.Equal(t, []string{"[dry-run] would delete " + fixture.build.host + "/owner/app:stage-dev"}, dryRunLines(output))
+}
+
+func TestReleaseImagesStage_SingleSuffixRequiresExplicitMatchingTag(t *testing.T) {
+	for _, release := range []string{"", "v1.0.1", "v1.0.0"} {
+		t.Run(release, func(t *testing.T) {
+			fixture := newStageFixture(t)
+			for _, key := range []string{"TAG_NAME", "RELEASE_TAG", "REF_NAME", "CI_REF_NAME", "FORGEJO_REF_NAME", "GITHUB_REF_NAME"} {
+				t.Setenv(key, "")
+			}
+
+			base := fixture.build.host + "/owner/app"
+			require.NoError(t, crane.Tag(base+":staging-v1.0.0", "staging-v1.0.0-go", fixture.build.options(t)...))
+			ledger, err := imageledger.Marshal([]imageledger.Entry{{
+				Ref: base + "@" + fixture.digest, Digest: fixture.digest,
+				FinalTag: base + ":v1.0.0-go", CandidateTag: base + ":staging-v1.0.0-go",
+			}})
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile("dist/release-images.json", ledger, 0o600))
+
+			args := []string{subCmdPromote, "--stage", "dev", "--state-dir", "state",
+				"--server-url", "https://registry.example", "--repository", "owner/app",
+				"--registry", "registry.example", "--expected-image-repository", base,
+				"--registry-username", "builder", "--registry-password-file", "registry-token"}
+			if release != "" {
+				args = append(args, "--tag", release)
+			}
+
+			for _, command := range releaseImagesGroup().Commands {
+				if command.Name == subCmdPromote {
+					err = command.Run(t.Context(), args)
+				}
+			}
+
+			if release != "v1.0.0" {
+				require.Error(t, err)
+				require.NoFileExists(t, "state/image-promotions-dev.jsonl")
+				_, ok := fixture.build.digest(t, "owner/app:v1.0.0-go")
+				require.False(t, ok, "invalid prefix cannot create the retained final")
+			} else {
+				require.NoError(t, err)
+			}
+
+			got, ok := fixture.build.digest(t, "owner/app:stage-dev-go")
+			require.Equal(t, release == "v1.0.0", ok)
+
+			if ok {
+				require.Equal(t, fixture.digest, got)
+			}
+
+			_, ok = fixture.build.digest(t, "owner/app:stage-dev")
+			require.False(t, ok, "the image suffix must never be dropped")
+		})
+	}
 }
 
 // A stage in another repository on the build registry copies the image with
@@ -223,7 +277,7 @@ func TestReleaseImagesStage_InAnotherRepositoryMountsTheBlobs(t *testing.T) {
 
 	require.NoError(t, fixture.run(t, subCmdPromote, "--stage", "dev", "--stage-repo", fixture.build.host+"/mirror"))
 
-	got, ok := fixture.build.digest(t, "mirror/owner/app:dev")
+	got, ok := fixture.build.digest(t, "mirror/owner/app:stage-dev")
 	require.True(t, ok)
 	require.Equal(t, fixture.digest, got)
 
@@ -260,22 +314,37 @@ func TestReleaseImagesStage_OnAnotherRegistryCopiesTheImageAndItsSignature(t *te
 
 	require.NoError(t, fixture.run(t, subCmdPromote, fixture.otherRegistryArgs("dev")...))
 
-	got, ok := fixture.other.digest(t, "owner/app:dev")
+	got, ok := fixture.other.digest(t, "owner/app:stage-dev")
 	require.True(t, ok)
 	require.Equal(t, fixture.digest, got)
 
 	_, ok = fixture.other.digest(t, "owner/app:"+fixture.sigTag)
 	require.True(t, ok, "the signature travels with the image")
 	require.NotEmpty(t, fixture.other.uploads())
+	attestation := "owner/app:" + strings.TrimSuffix(fixture.sigTag, ".sig") + ".att"
+	wantAttestation, ok := fixture.build.digest(t, attestation)
+	require.True(t, ok)
+	gotAttestation, ok := fixture.other.digest(t, attestation)
+	require.True(t, ok, "attestations travel with the retained immutable image")
+	require.Equal(t, wantAttestation, gotAttestation)
 
 	err = fixture.run(t, subCmdRollback, "--stage", "staging", "--journal", "state/image-promotions-dev.jsonl", "--stage-repo", fixture.other.host)
 	require.ErrorIs(t, err, errs.ErrValidation)
 	require.ErrorContains(t, err, `is for stage "dev", not "staging"`)
 
-	require.NoError(t, fixture.run(t, subCmdRollback, fixture.otherRegistryArgs("dev")...))
-
-	_, ok = fixture.other.digest(t, "owner/app:dev")
-	require.False(t, ok, "rollback deletes the tag on the destination registry")
+	// This generic registry has no tag-scoped deletion; deleting the shared
+	// manifest would destroy the retained final. Preview the rollback instead.
+	output, err := fixture.output(t, subCmdRollback, append(fixture.otherRegistryArgs("dev"), "--dry-run")...)
+	require.NoError(t, err)
+	require.Equal(t, []string{"[dry-run] would delete " + fixture.other.host + "/owner/app:stage-dev"}, dryRunLines(output))
+	err = fixture.run(t, subCmdRollback, fixture.otherRegistryArgs("dev")...)
+	require.ErrorIs(t, err, errs.ErrValidation)
+	require.ErrorContains(t, err, "serves the same manifest")
+	_, ok = fixture.other.digest(t, "owner/app:stage-dev")
+	require.True(t, ok, "a refused deletion preserves the pointer too")
+	got, ok = fixture.other.digest(t, "owner/app:v1.0.0")
+	require.True(t, ok, "the immutable final is retained at the destination")
+	require.Equal(t, fixture.digest, got)
 }
 
 // Cleanup takes the release stage only: a named stage's tag moves on with
@@ -396,9 +465,9 @@ func TestReleaseImagesStage_ReleaseIgnoresTheStageRegistryVariables(t *testing.T
 	require.Equal(t, fixture.digest, got)
 }
 
-// A stage name is a DNS label, refused before the ledger is read.
-func TestReleaseImagesStage_RefusesANameThatIsNotADNSLabel(t *testing.T) {
-	for _, name := range []string{"", "Dev", "-dev", "dev-", "dev_1", "dev.1", strings.Repeat("a", 64)} {
+// Stage labels cannot consume the hyphen reserved for an image suffix.
+func TestReleaseImagesStage_RefusesNonAlphanumericNames(t *testing.T) {
+	for _, name := range []string{"", "dev-go", "-dev", "dev-", "dev_1", "dev.1", "dév", strings.Repeat("a", 64)} {
 		for _, verb := range []string{subCmdPromote, subCmdRollback, subCmdCleanup} {
 			t.Run(verb+"/"+name, func(t *testing.T) {
 				env := testenv.New(t)
@@ -406,13 +475,13 @@ func TestReleaseImagesStage_RefusesANameThatIsNotADNSLabel(t *testing.T) {
 
 				_, err := runReleaseImagesVerb(t, env, verb, "--stage", name)
 				require.ErrorIs(t, err, errs.ErrUsage)
-				require.ErrorContains(t, err, "must be a DNS label")
+				require.ErrorContains(t, err, "alphanumeric token")
 			})
 		}
 	}
 
-	for _, name := range []string{"dev", "staging", "prod-eu1", "7", strings.Repeat("a", 63)} {
-		require.True(t, stageNamePattern.MatchString(name), name)
+	for _, name := range []string{"dev", "Dev", "staging", "prodEU1", "7", strings.Repeat("a", 63)} {
+		require.NoError(t, (imageledger.Stage{Name: name}).Validate(), name)
 	}
 }
 
@@ -451,9 +520,9 @@ func TestReleaseImagesStageTagDeleter_DeletesOnTheStagesRegistry(t *testing.T) {
 	require.ErrorContains(t, err, "provider tag-deletion token")
 }
 
-// A stage never moves a tag the release writes: latest, refused by every
-// verb before anything is read, or the ledger's own moving tag.
-func TestReleaseImagesStage_RefusesANameThatIsAReleaseTag(t *testing.T) {
+// Stage pointers are separate from ordinary release aliases; the historical
+// latest stage-label refusal still applies before any registry operation.
+func TestReleaseImagesStage_SeparatesReleaseAliases(t *testing.T) {
 	fixture := newStageFixture(t)
 
 	for _, verb := range []string{subCmdPromote, subCmdRollback, subCmdCleanup} {
@@ -463,12 +532,16 @@ func TestReleaseImagesStage_RefusesANameThatIsAReleaseTag(t *testing.T) {
 	}
 
 	err := fixture.run(t, subCmdPromote, "--stage", "stable")
-	require.ErrorIs(t, err, errs.ErrUsage)
-	require.ErrorContains(t, err, "would move the release's own tag "+fixture.build.host+"/owner/app:stable")
+	require.NoError(t, err)
+	got, ok := fixture.build.digest(t, "owner/app:stage-stable")
+	require.True(t, ok)
+	require.Equal(t, fixture.digest, got)
+	_, ok = fixture.build.digest(t, "owner/app:stable")
+	require.False(t, ok, "the ordinary alias was not written")
 
-	_, ok := fixture.build.digest(t, "owner/app:latest")
+	_, ok = fixture.build.digest(t, "owner/app:latest")
 	require.False(t, ok)
 	require.Empty(t, fixture.build.uploads())
 	require.NoFileExists(t, "state/image-promotions-latest.jsonl")
-	require.NoFileExists(t, "state/image-promotions-stable.jsonl")
+	require.FileExists(t, "state/image-promotions-stable.jsonl")
 }

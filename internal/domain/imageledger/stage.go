@@ -13,12 +13,22 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-// validStageName reports whether a stage name is safe to use as the tag
-// component of a promoted ref (<base>:<name>). A stage name IS an OCI tag
-// component, so it shares container's single-sourced charset rather than
-// re-spelling it. A release stage (empty name) is exempt; it uses the entry's
-// existing tags verbatim.
-func validStageName(name string) bool { return container.ValidOCITagComponent(name) }
+// validStageName reserves '-' as the unambiguous boundary between the stage
+// token and an image suffix. Keep the workflow environment's 63-byte limit.
+// Empty names are handled separately as the special release stage.
+func validStageName(name string) bool {
+	if len(name) == 0 || len(name) > 63 {
+		return false
+	}
+
+	for _, char := range name {
+		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') && (char < '0' || char > '9') {
+			return false
+		}
+	}
+
+	return true
+}
 
 // Stage names a promotion target and computes the destination tags the
 // recorded digest is retagged to for that stage. It encodes the
@@ -26,16 +36,11 @@ func validStageName(name string) bool { return container.ValidOCITagComponent(na
 // immutable digest (@sha256:…), so promotion is a verified tag-move, never
 // a rebuild.
 //
-// Every stage — including release (the zero value or the "release" name) —
-// promotes the digest to a single moving pointer <base>:<name>, where <base>
-// is the registry/path of the entry's final tag (e.g. final
-// "ghcr.io/owner/repo:v1.2.3" + stage "dev" → "ghcr.io/owner/repo:dev"; + "release" →
-// "ghcr.io/owner/repo:release"). The immutable :<version> tag is applied once at
-// build and is never re-written by promotion.
-//
-// Naming is deliberately registry-agnostic: the same <base>:<name> scheme
-// works on ghcr, GitLab CR, and Forgejo alike, matching the
-// ledger's existing cross-registry design.
+// Stage pointers use the reserved stage-<name><image-suffix> namespace:
+// v1.2.3-go at dev becomes stage-dev-go. Named stages retain the immutable
+// final tag in each destination before moving the pointer, keeping previous
+// manifests and their attached evidence available for rollback. Release with
+// UseEntryReleaseTags instead uses the ledger's final and moving tags.
 type Stage struct {
 	// Name is the stage label ("dev", "stage", "release"). Empty == release.
 	Name string
@@ -106,7 +111,7 @@ func (s Stage) Validate() error {
 	}
 
 	if !validStageName(s.Name) {
-		return fmt.Errorf("imageledger: invalid stage name %q (must be a valid OCI tag component): %w", s.Name, errs.ErrUsage)
+		return fmt.Errorf("imageledger: invalid stage name %q (must be an ASCII alphanumeric token, at most 63 characters): %w", s.Name, errs.ErrUsage)
 	}
 
 	return s.refuseTagCollision()
@@ -126,10 +131,8 @@ func (s Stage) DestinationRepository(repository string) string {
 // latestTag is the tag a registry serves when none is named; no stage moves it.
 const latestTag = "latest"
 
-// refuseTagCollision refuses a named stage whose <base>:<name> tag is one the
-// release writes itself: latest, or the tag of any of tags (an entry's or a
-// journal record's final, candidate and moving tags, aliases included). Promoting to it would
-// move a release tag, and rolling the stage back would delete it.
+// refuseTagCollision reserves stage pointers independently of ordinary aliases.
+// Keep the historical refusal of "latest" as a stage label.
 func (s Stage) refuseTagCollision(tags ...string) error {
 	if s.IsRelease() {
 		return nil
@@ -140,8 +143,8 @@ func (s Stage) refuseTagCollision(tags ...string) error {
 	}
 
 	for _, tag := range tags {
-		if tagName(tag) == s.Name {
-			return fmt.Errorf("imageledger: stage %q would move the release's own tag %s: %w", s.Name, tag, errs.ErrUsage)
+		if strings.HasPrefix(tagName(tag), StageTagPrefix) {
+			return fmt.Errorf("imageledger: release tag %s uses the reserved stage pointer namespace: %w", tag, errs.ErrUsage)
 		}
 	}
 
@@ -182,28 +185,21 @@ func validateTargetRepo(repo string) error {
 }
 
 // stageDest is one promotion destination tag. Immutable marks a tag that
-// must never move once present — the release final tag, or the cross-registry
-// copy of the immutable :<version> tag. Promotion treats an existing
-// immutable destination already serving the recorded digest as done
-// (idempotent rerun) and refuses to overwrite one serving a different
-// digest. Carrying this as a field, rather than by slice position, keeps
+// must never move once present — the release final tag, or a retained immutable
+// :<version> tag. Promotion refuses to overwrite a different digest and replays
+// cross-repository evidence copies even when the image already exists.
+// Carrying this as a field, rather than by slice position, keeps
 // promote and the rollback-journal planner from depending on ordering.
 type stageDest struct {
 	Ref       string
 	Immutable bool
 }
 
-// destinations returns the ordered tags the recorded digest is promoted to
-// for this stage, relative to the entry. Every stage — dev, staging, release —
-// adds one moving pointer <base>:<stage> on the same digest; the immutable
-// :<version> tag is applied once at build and never re-written here. base is
-// TargetRepo when set, else the registry/path of the entry's final tag.
-//
-// One exception carries the full release across registries: a cross-registry
-// RELEASE (TargetRepo set) also copies the immutable :<version> tag to the
-// target, so a sovereign registry holds the complete release — the version tag
-// and the :release pointer — not just a dangling pointer.
-func (s Stage) destinations(entry Entry) []stageDest {
+// destinations orders immutable retention before pointer movement. Named-stage
+// finals are retained even after rollback; release finals retain their existing
+// transactional journal semantics. Suffixes come from the final coordinate,
+// never the optional descriptive role or flavor.
+func (s Stage) destinations(entry Entry, releaseTag string) []stageDest {
 	if s.IsRelease() && s.UseEntryReleaseTags {
 		return s.entryReleaseDestinations(entry)
 	}
@@ -217,14 +213,19 @@ func (s Stage) destinations(entry Entry) []stageDest {
 	base := s.DestinationRepository(container.StripTag(entry.FinalTag))
 
 	dests := make([]stageDest, 0, 2)
-	if s.IsRelease() && s.TargetRepo != "" {
+	if !s.IsRelease() || s.TargetRepo != "" {
 		dests = append(dests, stageDest{Ref: base + ":" + tagName(entry.FinalTag), Immutable: true})
 	}
 
-	dests = append(dests, stageDest{Ref: base + ":" + name})
+	// Admission has validated the release prefix before destinations are used.
+	suffix := strings.TrimPrefix(tagName(entry.FinalTag), releaseTag)
+	dests = append(dests, stageDest{Ref: base + ":" + StageTagPrefix + name + suffix})
 
 	return dests
 }
+
+// StageTagPrefix reserves stage pointers independently of release aliases.
+const StageTagPrefix = "stage-"
 
 // entryReleaseDestinations is the final tag, immutable, then each moving tag,
 // all in the stage's destination repository.

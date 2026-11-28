@@ -810,6 +810,7 @@ jobs:
       # One artifact for the signer's dist/: release-images.json and every
       # original scan, platform and index SBOM and index beside it.
       - name: Upload the release-images artifact
+        if: ${{ always() && steps.publish.outcome != 'skipped' }}
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
         run: |
@@ -818,6 +819,8 @@ jobs:
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           run_forge_ci artifact upload \
             --name "${IMAGE_ARTIFACT_NAMESPACE:?}" \
-            --dir "${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/" \
+            --path "${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/*" \
+            --path "!${GITHUB_WORKSPACE}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/*.sarif" \
+            --path "!${GITHUB_WORKSPACE}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/gl-container-scanning-*.json" \
             --retention-days 1 \
-            --if-no-files error
+            --if-no-files ignore

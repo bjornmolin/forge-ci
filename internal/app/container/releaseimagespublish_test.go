@@ -178,6 +178,37 @@ func TestPublishReleaseImagesGatesBeforeAnyUpload(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, appcontainer.ReleaseImagesLedgerName))
 }
 
+func TestPublishReleaseImagesRetainsScanReportsWhenGateFails(t *testing.T) {
+	fixture := newReleaseImagesPublishFixture(t)
+	scanner := &fakeImageEvidenceTrivy{jsonBody: `{"Results":[{"Target":"alpine","Vulnerabilities":[{"VulnerabilityID":"CVE-2026-1234","PkgName":"openssl","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"CRITICAL"}]}]}`}
+	fixture.in.Trivy = scanner
+	fixture.in.Gate = func(_ context.Context, _, _, _ string) error {
+		return errs.ErrValidation
+	}
+
+	require.ErrorIs(t, fixture.publish(t), errs.ErrValidation)
+	require.Zero(t, fixture.writes.Load())
+	require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, appcontainer.ReleaseImagesLedgerName))
+	require.Len(t, scanner.calls, 2, "both architectures are scanned once, with no report rescan")
+
+	for _, arch := range []string{"amd64", "arm64"} {
+		for _, name := range []string{
+			"trivy-results-app-" + arch + ".json",
+			"trivy-results-app-" + arch + ".sarif",
+			"gl-container-scanning-app-" + arch + ".json",
+		} {
+			body, err := os.ReadFile(filepath.Join(fixture.in.OutputDir, name))
+			require.NoError(t, err)
+			require.True(t, json.Valid(body), name)
+			require.Contains(t, string(body), "CVE-2026-1234", name)
+
+			if !strings.HasPrefix(name, "trivy-results") || strings.HasSuffix(name, ".sarif") {
+				require.Contains(t, string(body), fixture.in.Plan.Images[0].ImageRepository+":staging-v1.2.3-"+arch, name)
+			}
+		}
+	}
+}
+
 // Each image is gated at the threshold its plan records, not one shared
 // across the release.
 func TestPublishReleaseImagesGatesEachImageAtItsPlannedThreshold(t *testing.T) {

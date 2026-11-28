@@ -29,10 +29,10 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 		entry Entry
 		want  []stageDest
 	}{
-		{"release zero-value → :release pointer", Stage{}, entry, []stageDest{{Ref: base + ":release"}}},
-		{"release explicit → :release pointer", Stage{Name: "release"}, entry, []stageDest{{Ref: base + ":release"}}},
-		{"dev → <base>:dev pointer", Stage{Name: "dev"}, entry, []stageDest{{Ref: base + ":dev"}}},
-		{"stage → <base>:stage pointer", Stage{Name: "stage"}, entry, []stageDest{{Ref: base + ":stage"}}},
+		{"release zero-value", Stage{}, entry, []stageDest{{Ref: base + ":stage-release"}}},
+		{"release explicit", Stage{Name: "release"}, entry, []stageDest{{Ref: base + ":stage-release"}}},
+		{"dev", Stage{Name: "dev"}, entry, []stageDest{{Ref: base + ":v1.2.3", Immutable: true}, {Ref: base + ":stage-dev"}}},
+		{"stage", Stage{Name: "stage"}, entry, []stageDest{{Ref: base + ":v1.2.3", Immutable: true}, {Ref: base + ":stage-stage"}}},
 		{
 			"release with ledger tags → immutable final_tag + moving_tags",
 			Stage{Name: "release", UseEntryReleaseTags: true},
@@ -49,19 +49,19 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 			"named stage with TargetRepo → <prefix>/<source-path> pointer",
 			Stage{Name: "prod", TargetRepo: "forge.example/sovereign"},
 			entry,
-			[]stageDest{{Ref: "forge.example/sovereign/owner/repo:prod"}},
+			[]stageDest{{Ref: "forge.example/sovereign/owner/repo:v1.2.3", Immutable: true}, {Ref: "forge.example/sovereign/owner/repo:stage-prod"}},
 		},
 		{
 			"cross-registry release → immutable :<version> + :release, source path preserved",
 			Stage{Name: "release", TargetRepo: "forge.example"},
 			entry,
-			[]stageDest{{Ref: "forge.example/owner/repo:v1.2.3", Immutable: true}, {Ref: "forge.example/owner/repo:release"}},
+			[]stageDest{{Ref: "forge.example/owner/repo:v1.2.3", Immutable: true}, {Ref: "forge.example/owner/repo:stage-release"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := tc.stage.destinations(tc.entry); !slices.Equal(got, tc.want) {
+			if got := tc.stage.destinations(tc.entry, "v1.2.3"); !slices.Equal(got, tc.want) {
 				t.Errorf("destinations() = %v, want %v", got, tc.want)
 			}
 		})
@@ -78,11 +78,11 @@ func TestStageDestinations_MultiContainerSovereigntyNoCollision(t *testing.T) {
 	apiEntry := Entry{FinalTag: "ghcr.io/org/api:v1.2.3"}
 	webEntry := Entry{FinalTag: "ghcr.io/org/web:v1.2.3"}
 
-	api := destRefs(stage.destinations(apiEntry))
-	web := destRefs(stage.destinations(webEntry))
+	api := destRefs(stage.destinations(apiEntry, "v1.2.3"))
+	web := destRefs(stage.destinations(webEntry, "v1.2.3"))
 
-	wantAPI := []string{"forge.example/sovereign/org/api:v1.2.3", "forge.example/sovereign/org/api:release"}
-	wantWeb := []string{"forge.example/sovereign/org/web:v1.2.3", "forge.example/sovereign/org/web:release"}
+	wantAPI := []string{"forge.example/sovereign/org/api:v1.2.3", "forge.example/sovereign/org/api:stage-release"}
+	wantWeb := []string{"forge.example/sovereign/org/web:v1.2.3", "forge.example/sovereign/org/web:stage-release"}
 
 	if !slices.Equal(api, wantAPI) || !slices.Equal(web, wantWeb) {
 		t.Fatalf("collision-free mapping broken:\n api = %v (want %v)\n web = %v (want %v)", api, wantAPI, web, wantWeb)

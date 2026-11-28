@@ -26,7 +26,7 @@ func digestRefFallbackFlag() cli.Flag {
 func ledgerPromoteCmd() *cli.Command {
 	return &cli.Command{
 		Name:  subCmdPromote,
-		Usage: "promote each entry's candidate image to the stage's moving pointer (<base>:<stage>) on the same digest, verifying after each copy; the immutable :<version> tag is build-only",
+		Usage: "promote each entry's candidate image to <base>:stage-<stage><image-suffix> on the same digest, verifying after each copy; named stages retain immutable final tags",
 		Description: `EXAMPLES:
    # Promote to the :release pointer (release scope requires --tag)
    forge-ci container ledger promote --ledger release-images.json --tag v1.2.3 --stage release

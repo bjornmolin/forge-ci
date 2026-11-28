@@ -14,11 +14,12 @@ import (
 
 // Defaults / constants surfaced to callers that want to override them.
 const (
-	scanTypeContainer = "container_scanning"
-	scannerID         = "trivy"
-	scannerName       = "Trivy"
-	scannerVendor     = "Aqua Security"
-	defaultStatus     = "success"
+	scanTypeContainer   = "container_scanning"
+	scannerID           = "trivy"
+	scannerName         = "Trivy"
+	scannerVendor       = "Aqua Security"
+	defaultStatus       = "success"
+	unknownScanMetadata = "unknown"
 )
 
 // Options carries the inputs the transform can't infer from the Trivy JSON
@@ -57,6 +58,12 @@ func TrivyToGitLabContainer(report *TrivyReport, opts Options) *GitLabReport {
 	}
 
 	osDesc := report.OSDescription()
+	if osDesc == "" {
+		// Scratch images can contain vulnerable language packages without OS
+		// metadata. GitLab requires a nonempty OS; do not invent a distro.
+		osDesc = unknownScanMetadata
+	}
+
 	for _, r := range report.Results {
 		for _, v := range r.Vulnerabilities {
 			out.Vulnerabilities = append(out.Vulnerabilities, buildContainerVuln(v, imageRef, osDesc))
@@ -80,7 +87,7 @@ func buildBase(opts Options) *GitLabReport {
 
 	version := opts.TrivyVersion
 	if version == "" {
-		version = "unknown" //nolint:goconst // test fixture / generic identifier — extracting would explode setup boilerplate.
+		version = unknownScanMetadata
 	}
 
 	scanner := GitLabScanner{

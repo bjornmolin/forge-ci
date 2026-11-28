@@ -52,7 +52,7 @@ func checkBaseStagePlanning(t *testing.T, file string) {
 			t.Parallel()
 
 			box := newSandbox(t, "base-plan")
-			got := box.run(run, "HELPERS_DIR="+box.root, "GITHUB_WORKSPACE="+box.root, "RUNNER_TEMP="+box.root,
+			got := box.run(run, "STAGE_REQUIRED=true", "HELPERS_DIR="+box.root, "GITHUB_WORKSPACE="+box.root, "RUNNER_TEMP="+box.root,
 				"STAGE_FLAVORS=base", "IMAGE_PLAN_JSON={\"builds\":[]}", "PARENT_BASE_JSON="+tc.parent, "IMAGE_REPOSITORY=registry.example/owner/base",
 				"RELEASE_SHA=cccc", "FORGEJO_SERVER=https://forge.example", "FORGEJO_REPO=owner/app",
 				`RUNS_ON=["ordinary"]`, "BUILD_RUNS_ON_LINUX_AMD64="+tc.amd64, "BUILD_RUNS_ON_LINUX_ARM64="+tc.arm64)
@@ -152,6 +152,7 @@ esac
 			}
 
 			env := []string{
+				"STAGE_REQUIRED=true",
 				"STAGE_FLAVORS=base",
 				"HELPERS_DIR=" + box.root, "GITHUB_WORKSPACE=" + box.root, "RUNNER_TEMP=" + box.root,
 				"IMAGE_PLAN_JSON={}", "PARENT_BASE_JSON=" + parent, "IMAGE_REPOSITORY=registry.example/owner/base", "RELEASE_SHA=cccc",

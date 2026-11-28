@@ -18,6 +18,10 @@ name: Base image lifecycle (reusable)
 on:
   workflow_call:
     inputs:
+      stage-required:
+        description: Whether the consumer admitted this cold stage. False runs no lifecycle steps and exposes no plan or authenticated result.
+        type: boolean
+        default: true
       runs-on:
         description: JSON array of runner labels for the plan and publication jobs, for example the calling repository's CI_RUNNER_LABEL variable.
         type: string
@@ -144,12 +148,17 @@ on:
         value: ${{ jobs.authenticate.outputs.parent_bases_json }}
 
 env:
+  # Forgejo may expand a reusable call despite a false caller condition. Gate
+  # direct jobs, steps (including the builder action), and shell entry points
+  # before validation, helper bootstrap or credential use.
+  STAGE_REQUIRED: ${{ inputs['stage-required'] }}
   FORGEJO_SERVER: ${{ forgejo.server_url }}
   FORGEJO_REPO: ${{ forgejo.repository }}
   FORGE_CI_PROVIDER: forgejo
 
 jobs:
   coordinates:
+    if: ${{ inputs['stage-required'] && !cancelled() }}
     name: "Check: layer and builder coordinates"
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 5
@@ -161,6 +170,7 @@ jobs:
       builder_job_image: ${{ steps.validate.outputs.builder_job_image }}
     steps:
       - name: Validate trust coordinates
+        if: ${{ inputs['stage-required'] }}
         id: validate
         env:
           # The caller names the repository the layer's files are fetched from:
@@ -178,6 +188,8 @@ jobs:
           ARTIFACT_NAME_INPUT: ${{ inputs['artifact-name'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${FLAVORS_INPUT}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]]; then
             echo 'ERROR: flavors must name the stage base flavors, separated by commas' >&2
             exit 1
@@ -270,7 +282,7 @@ jobs:
   plan:
     name: "Check: base plan"
     needs: coordinates
-    if: ${{ !cancelled() && needs.coordinates.result == 'success' }}
+    if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 10
     outputs:
@@ -282,10 +294,13 @@ jobs:
       FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
     steps:
       - name: Checkout layer helpers
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
             echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
             exit 1
@@ -324,6 +339,7 @@ jobs:
           fetch_forge_ci
 
       - name: Admit the base plan
+        if: ${{ inputs['stage-required'] }}
         id: plan
         env:
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
@@ -335,6 +351,8 @@ jobs:
           BUILD_RUNS_ON_LINUX_ARM64: ${{ inputs['build-runs-on-linux-arm64'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           cd "${GITHUB_WORKSPACE:?}"
@@ -364,7 +382,7 @@ jobs:
   build:
     name: "Build: base"
     needs: [coordinates, plan]
-    if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.plan.result == 'success' }}
+    if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.plan.result == 'success' }}
     # Each architecture builds on a runner of its own architecture: a build
     # runs the Containerfile's steps, and none may rely on CPU emulation.
     runs-on: ${{ fromJSON(inputs[format('build-runs-on-linux-{0}', matrix.arch)]) }}
@@ -385,10 +403,13 @@ jobs:
       CI_IMAGE_BUILDER_JOB_IMAGE: ${{ needs.coordinates.outputs.builder_job_image }}
     steps:
       - name: Checkout layer helpers
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
             echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
             exit 1
@@ -429,10 +450,11 @@ jobs:
       # The builder is the organization's choice; this step prepares the one
       # CI_IMAGE_BUILDER names, and admits the kaniko job image by its labels.
       - name: Prepare the image builder
+        if: ${{ inputs['stage-required'] }}
         uses: ./forge-ci-layer/.forgejo/actions/setup-image-builder
 
       - name: Fetch the parent by digest
-        if: ${{ inputs['parent-base-json'] != '' }}
+        if: ${{ inputs['stage-required'] && inputs['parent-base-json'] != '' }}
         env:
           BUILD_JSON: ${{ toJSON(fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]) }}
           PARENT_BASE_JSON: ${{ inputs['parent-base-json'] }}
@@ -445,6 +467,8 @@ jobs:
           PARENT_REGISTRY_READ_TOKEN: ${{ secrets.PARENT_REGISTRY_READ_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           cd "${GITHUB_WORKSPACE:?}"
@@ -458,11 +482,14 @@ jobs:
             --inputs-dir "registry-inputs/${IMAGE_NAME:?}-arch-${IMAGE_ARCH:?}"
 
       - name: Checkout release commit
+        if: ${{ inputs['stage-required'] }}
         env:
           CHECKOUT_REF: ${{ inputs['release-sha'] }}
           FORGEJO_TOKEN: ${{ forgejo.token }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           run_forge_ci platform checkout \
@@ -476,6 +503,7 @@ jobs:
       # uploads only after every architecture is built and scanned.
       # Stable API evidence name; the job matrix already identifies the architecture.
       - name: Build native layout
+        if: ${{ inputs['stage-required'] }}
         env:
           IMAGE_NAME: ${{ matrix.name }}
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
@@ -485,6 +513,8 @@ jobs:
           IMAGE_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           cd "${GITHUB_WORKSPACE:?}"
@@ -507,12 +537,15 @@ jobs:
           fi
 
       - name: Upload ${{ matrix.arch }} layout
+        if: ${{ inputs['stage-required'] }}
         env:
           BASE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
           IMAGE_NAME: ${{ matrix.name }}
           IMAGE_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           run_forge_ci artifact upload \
@@ -523,7 +556,7 @@ jobs:
   publish:
     name: "Publish: unsigned base candidate"
     needs: [coordinates, plan, build]
-    if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' }}
+    if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 45
     outputs:
@@ -536,10 +569,13 @@ jobs:
       FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
     steps:
       - name: Checkout layer helpers
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
             echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
             exit 1
@@ -581,11 +617,14 @@ jobs:
       # from the working directory: publication runs in the commit's top
       # level, which a sparse checkout brings without the tree below it.
       - name: Checkout release commit
+        if: ${{ inputs['stage-required'] }}
         env:
           CHECKOUT_REF: ${{ inputs['release-sha'] }}
           FORGEJO_TOKEN: ${{ forgejo.token }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           run_forge_ci platform checkout \
@@ -597,11 +636,14 @@ jobs:
             --path source
 
       - name: Download the staged layouts
+        if: ${{ inputs['stage-required'] }}
         env:
           BASE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
           IMAGE_LAYOUTS: ${{ needs.plan.outputs.layouts }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           # One <name>-<arch> per planned build, on one line with a space
@@ -619,16 +661,22 @@ jobs:
       # install scripts; the gate's verdict does not depend on the caller's
       # tool versions.
       - name: Install Trivy
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           export CI_TEMP_DIR="${RUNNER_TEMP:?}"
           # shellcheck source=scripts/bootstrap/install-trivy.sh
           source "${HELPERS_DIR:?}/scripts/bootstrap/install-trivy.sh"
           install_trivy
 
       - name: Install Syft for platform inventories
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           export CI_TEMP_DIR="${RUNNER_TEMP:?}"
           # shellcheck source=scripts/bootstrap/install-syft.sh
           source "${HELPERS_DIR:?}/scripts/bootstrap/install-syft.sh"
@@ -638,6 +686,7 @@ jobs:
       # caller's: the layouts are data, admitted against the plan before the
       # first upload, and the candidate it pushes is unsigned.
       - name: Scan and publish the unsigned candidate
+        if: ${{ inputs['stage-required'] }}
         id: publish
         env:
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
@@ -649,6 +698,8 @@ jobs:
           REGISTRY_USER: ${{ inputs['registry-user'] || vars.RELEASE_REGISTRY_USER }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           registry_token="${REGISTRY_TOKEN:?the caller passes RELEASE_REGISTRY_TOKEN, which may write the base repository}"
           unset REGISTRY_TOKEN
           # shellcheck source=.engine/bin/lib-forge-ci.sh
@@ -685,10 +736,13 @@ jobs:
           printf 'ledger-json=%s\n' "$(tr -d '\n' <"${payload}/dist/base-images.json")" >>"${FORGEJO_OUTPUT:?}"
 
       - name: Upload the payload and its SBOMs
+        if: ${{ inputs['stage-required'] }}
         env:
           BASE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           # The signer takes the SBOMs the ledger pins from an artifact of
@@ -705,7 +759,7 @@ jobs:
   sign:
     name: Sign container images
     needs: [coordinates, publish]
-    if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' }}
+    if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['signer-runs-on']) }}
     container:
       image: ${{ needs.coordinates.outputs.signer_image }}
@@ -716,10 +770,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout layer helpers
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
             echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
             exit 1
@@ -753,10 +810,13 @@ jobs:
           git -C "${helpers_dir}" checkout --quiet --detach "${EXPECTED_HELPERS_SHA}"
 
       - name: Verify trusted helper checkout
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # Input hex-validation happens once at the checkout step (workflow
           # inputs are immutable between steps); this step verifies the LIVE
           # checkout matches the pinned SHA, which subsumes the format check.
@@ -773,18 +833,25 @@ jobs:
       # later step, each of which may hold a key, has to reach the network
       # for it. The toolchain check below refuses a job that skipped this.
       - name: Fetch engine binary
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           fetch_forge_ci
 
       - name: Verify signer toolchain
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           bash "${HELPERS_DIR:?}/.forgejo/scripts/verify-signer-toolchain.sh"
 
       - name: Bind Cosign signing key to trusted public key
+        if: ${{ inputs['stage-required'] }}
         env:
           COSIGN_KEY: ${{ secrets.RELEASE_COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
@@ -792,6 +859,8 @@ jobs:
           TRUSTED_KEY_SHA256_INPUT: ${{ inputs['cosign-public-key-sha256'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           # The caller supplies the trust root; the layer ships none. The
@@ -807,6 +876,7 @@ jobs:
             --trusted-public-key "${trusted_key}" \
             --trusted-public-key-digest "${trusted_key}.sha256"
       - name: Sign and attest images
+        if: ${{ inputs['stage-required'] }}
         timeout-minutes: 30
         env:
           # `artifact download` reads this run's artifact through the Forgejo
@@ -825,6 +895,8 @@ jobs:
           REGISTRY_USER: ${{ inputs['registry-user'] || vars.RELEASE_REGISTRY_USER }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           cd "${SIGNER_WORK_DIR:?}"
           cosign_key="${COSIGN_KEY:?}"
           cosign_password="${COSIGN_PASSWORD:?}"
@@ -860,9 +932,11 @@ jobs:
             --key env://COSIGN_KEY
 
       - name: Cleanup signer workspace
-        if: always()
+        if: ${{ always() && inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [ -n "${SIGNER_WORKSPACE:-}" ]; then
             rm -rf "${SIGNER_WORKSPACE}"
           fi
@@ -870,7 +944,7 @@ jobs:
   promote:
     name: Promote base container images
     needs: [coordinates, publish, sign]
-    if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' && needs.sign.result == 'success' }}
+    if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' && needs.sign.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     container:
       image: ${{ needs.coordinates.outputs.signer_image }}
@@ -883,10 +957,13 @@ jobs:
       base_images_json: ${{ steps.promote.outputs.base_images_json }}
     steps:
       - name: Checkout layer helpers
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
             echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
             exit 1
@@ -920,10 +997,13 @@ jobs:
           git -C "${helpers_dir}" checkout --quiet --detach "${EXPECTED_HELPERS_SHA}"
 
       - name: Verify trusted helper checkout
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # Input hex-validation happens once at the checkout step (workflow
           # inputs are immutable between steps); this step verifies the LIVE
           # checkout matches the pinned SHA, which subsumes the format check.
@@ -940,22 +1020,31 @@ jobs:
       # later step, each of which may hold a key, has to reach the network
       # for it. The toolchain check below refuses a job that skipped this.
       - name: Fetch engine binary
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           fetch_forge_ci
 
       - name: Verify signer toolchain
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           bash "${HELPERS_DIR:?}/.forgejo/scripts/verify-signer-toolchain.sh"
 
       - name: Checkout consumer at release SHA
+        if: ${{ inputs['stage-required'] }}
         env:
           CHECKOUT_REF: ${{ inputs.release-sha }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           FORGEJO_WORKSPACE="${CONSUMER_WORKSPACE:?}" \
@@ -963,6 +1052,7 @@ jobs:
             run_forge_ci platform checkout --ref "${CHECKOUT_REF}"
 
       - name: Verify signatures and promote base tags
+        if: ${{ inputs['stage-required'] }}
         id: promote
         env:
           ALL_IMAGES_JSON: ''
@@ -978,6 +1068,8 @@ jobs:
           REGISTRY_USER: ${{ inputs['registry-user'] || vars.RELEASE_REGISTRY_USER }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           cd "${CONSUMER_WORKSPACE:?}"
           # The caller supplies the trust root; the layer ships none. The
           # engine refuses an empty key, an empty digest and a mismatch.
@@ -1012,9 +1104,11 @@ jobs:
             --registry-password-file -
 
       - name: Cleanup signer workspace
-        if: always()
+        if: ${{ always() && inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [ -n "${SIGNER_WORKSPACE:-}" ]; then
             rm -rf "${SIGNER_WORKSPACE}"
           fi
@@ -1022,7 +1116,7 @@ jobs:
   authenticate:
     name: Verify base container images
     needs: [coordinates, publish, promote]
-    if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' && needs.promote.result == 'success' }}
+    if: ${{ inputs['stage-required'] && !cancelled() && needs.coordinates.result == 'success' && needs.publish.result == 'success' && needs.promote.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     container:
       image: ${{ needs.coordinates.outputs.signer_image }}
@@ -1036,10 +1130,13 @@ jobs:
       parent_bases_json: ${{ steps.verify.outputs.parent_bases_json }}
     steps:
       - name: Checkout layer helpers
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
             echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
             exit 1
@@ -1073,10 +1170,13 @@ jobs:
           git -C "${helpers_dir}" checkout --quiet --detach "${EXPECTED_HELPERS_SHA}"
 
       - name: Verify trusted helper checkout
+        if: ${{ inputs['stage-required'] }}
         env:
           EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # Input hex-validation happens once at the checkout step (workflow
           # inputs are immutable between steps); this step verifies the LIVE
           # checkout matches the pinned SHA, which subsumes the format check.
@@ -1093,22 +1193,31 @@ jobs:
       # later step, each of which may hold a key, has to reach the network
       # for it. The toolchain check below refuses a job that skipped this.
       - name: Fetch engine binary
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           fetch_forge_ci
 
       - name: Verify signer toolchain
+        if: ${{ inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           bash "${HELPERS_DIR:?}/.forgejo/scripts/verify-signer-toolchain.sh"
 
       - name: Checkout consumer at release SHA
+        if: ${{ inputs['stage-required'] }}
         env:
           CHECKOUT_REF: ${{ inputs.release-sha }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           FORGEJO_WORKSPACE="${CONSUMER_WORKSPACE:?}" \
@@ -1116,6 +1225,7 @@ jobs:
             run_forge_ci platform checkout --ref "${CHECKOUT_REF}"
 
       - name: Authenticate promoted bases
+        if: ${{ inputs['stage-required'] }}
         id: verify
         env:
           # Authenticate every promoted digest in the same explicit repository
@@ -1132,6 +1242,8 @@ jobs:
           REGISTRY_USER: ${{ inputs['registry-user'] || vars.RELEASE_REGISTRY_USER }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           cd "${CONSUMER_WORKSPACE:?}"
           # The caller supplies the trust root; the layer ships none. The
           # engine refuses an empty key, an empty digest and a mismatch.
@@ -1179,9 +1291,11 @@ jobs:
           unset registry_token
 
       - name: Cleanup signer workspace
-        if: always()
+        if: ${{ always() && inputs['stage-required'] }}
         run: |
           set -euo pipefail
+          if [ "${STAGE_REQUIRED:?}" = false ]; then exit 0; fi
+          test "${STAGE_REQUIRED}" = true
           if [ -n "${SIGNER_WORKSPACE:-}" ]; then
             rm -rf "${SIGNER_WORKSPACE}"
           fi

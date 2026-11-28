@@ -277,18 +277,27 @@ const (
 	placeholderCaptureHex    = "0000000000000000000000000000000000000000000000000000000000000000"
 )
 
-// ValidateForStage scopes the trust-boundary check to a promotion stage.
-// The release stage applies the full release-scoped rules (identical to
-// Validate). A named, pre-release stage (dev, stage) applies only the
-// stage-agnostic format/required checks, because no release tag exists yet
-// — the entry is recorded at build time and its release scope is enforced
-// only at the terminal release promotion.
+// ValidateForStage requires an explicit, matching release prefix even for named
+// stages: that prefix determines the image suffix in the stage pointer.
 func (e Entry) ValidateForStage(stage Stage, releaseTag string) error {
 	if stage.IsRelease() {
 		return e.Validate(releaseTag)
 	}
 
-	return e.validateFormat()
+	if err := e.validateFormat(); err != nil {
+		return err
+	}
+
+	if releaseTag == "" {
+		return fmt.Errorf("imageledger: release tag is required for stage image identity: %w", errs.ErrUsage)
+	}
+
+	finalName := tagName(e.FinalTag)
+	if !container.ValidOCITagComponent(releaseTag) || (finalName != releaseTag && !strings.HasPrefix(finalName, releaseTag+"-")) {
+		return fmt.Errorf("imageledger: final_tag %q must be scoped to release tag %q: %w", e.FinalTag, releaseTag, errs.ErrValidation)
+	}
+
+	return nil
 }
 
 // RequirePinnedSBOM refuses a release image whose SBOM the ledger does not
@@ -401,6 +410,12 @@ func (e Entry) validateReleaseMovingTags(releaseTag string) error {
 // every promotion stage, so both Validate (release) and ValidateForStage
 // (pre-release) build on them.
 func (e Entry) validateFormat() error {
+	for _, tag := range e.tags() {
+		if strings.HasPrefix(tagName(tag), StageTagPrefix) {
+			return fmt.Errorf("imageledger: tag %q uses the reserved stage pointer namespace: %w", tag, errs.ErrValidation)
+		}
+	}
+
 	for _, req := range []struct{ name, val string }{
 		{"ref", e.Ref}, {"digest", e.Digest}, {finalTagField, e.FinalTag},
 	} {

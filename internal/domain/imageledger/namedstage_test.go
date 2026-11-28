@@ -31,7 +31,7 @@ func TestPlanReleasePromotionRollback_JournalsANamedStage(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	dev := "mirror.example/examplescope/myapp:dev"
+	dev := "mirror.example/examplescope/myapp:stage-dev"
 	stage := imageledger.Stage{Name: "dev", TargetRepo: "mirror.example"}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.CandidateTag: goodDigest, dev: otherDigest}}
 
@@ -72,7 +72,7 @@ func TestPlanReleasePromotionRollback_RefusesTheReleasePointerWithoutLedgerTags(
 func TestRollbackReleasePromotion_RestoresOrDeletesTheStageTag(t *testing.T) {
 	t.Parallel()
 
-	const dev = "forge.example/examplescope/myapp:dev"
+	const dev = "forge.example/examplescope/myapp:stage-dev"
 
 	record := imageledger.PromotionRecord{
 		Version:    imageledger.PromotionJournalVersion,
@@ -103,7 +103,7 @@ func TestRollbackReleasePromotion_RefusesAMalformedStageRecord(t *testing.T) {
 		Version:    imageledger.PromotionJournalVersion,
 		Stage:      "dev",
 		SourceRef:  "forge.example/examplescope/myapp:staging-v1.2.3@" + goodDigest,
-		MovingTags: []imageledger.MovedTag{{Tag: "forge.example/examplescope/myapp:dev"}},
+		MovingTags: []imageledger.MovedTag{{Tag: "forge.example/examplescope/myapp:stage-dev"}},
 	}
 
 	for name, mutate := range map[string]func(*imageledger.PromotionRecord){
@@ -203,15 +203,14 @@ func TestValidatePromotionRecordRepository_SeparatesSourceAndDestination(t *test
 	require.ErrorIs(t, imageledger.ValidatePromotionRecordRepository(record, destination, destination), errs.ErrValidation)
 }
 
-// A named stage whose tag is one the release writes is refused before any
-// copy or delete: latest, and each tag the entry carries, every alias included.
-func TestStage_RefusesANameThatIsAReleaseTag(t *testing.T) {
+// The historical latest stage-label refusal is preserved.
+func TestStage_RefusesLatestStageLabel(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
 	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust", "forge.example/examplescope/myapp:v1", "forge.example/examplescope/myapp:v1.2"}
 
-	for _, name := range []string{"latest", "v1.2.3", "rust", "v1", "v1.2", "staging-v1.2.3"} {
+	for _, name := range []string{"latest"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 

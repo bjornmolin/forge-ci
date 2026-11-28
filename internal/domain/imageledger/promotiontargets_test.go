@@ -43,7 +43,7 @@ func TestPromotionTargets_RejectInvalidComposedReferences(t *testing.T) {
 				reg := &fakeRegistry{digests: map[string]string{first.CandidateTag: first.Digest, second.CandidateTag: second.Digest}}
 				signatures := &fakeSigCopier{reg: reg}
 
-				copied, err := imageledger.PromoteToStage(t.Context(), reg, signatures, entries, "", imageledger.Stage{Name: "dev", TargetRepo: prefix})
+				copied, err := imageledger.PromoteToStage(t.Context(), reg, signatures, entries, "v1.2.3", imageledger.Stage{Name: "dev", TargetRepo: prefix})
 				if !errors.Is(err, errs.ErrValidation) || copied != 0 || len(reg.copies) != 0 || len(signatures.copies) != 0 {
 					t.Fatalf("invalid target: copied=%d err=%v writes=%v signature copies=%v", copied, err, reg.copies, signatures.copies)
 				}

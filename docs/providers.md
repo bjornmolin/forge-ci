@@ -385,11 +385,17 @@ such API, so these commands refuse there.
 ## Promotion stages
 
 `container release-images promote` promotes to the `release` stage by
-default: each image's final and moving tags. `--stage <name>`, a DNS label
-such as `dev` or `staging`, moves `<repository>:<name>` to the image's digest
-instead, on every forge. A stage is never named `latest` or after a tag the
-release writes (an image's final or candidate tag, or any of its moving tags
-and aliases). `--stage-repo <registry>[/<namespace>]` puts a
+default: each image's final and moving tags. `--stage <name>` takes an ASCII
+alphanumeric token, at most 63 characters, with no hyphens or other punctuation.
+For example, `dev`, `staging` or `prod` moves
+`<repository>:stage-<name><image-suffix>` to each image's
+digest instead, on every forge (for example `stage-dev-go`). The `stage-`
+namespace is reserved independently of ordinary release aliases. A stage is
+never named `latest`. Named stages require `--tag` to match the final tag's
+release prefix; a missing or mismatched prefix is refused. Image suffixes are
+empty or start with `-`, so `dev` with image suffix `-go` cannot collide with
+another stage named `dev-go` (which is invalid).
+`--stage-repo <registry>[/<namespace>]` puts a
 named stage elsewhere, the image's path kept beneath it. The release stage
 stays in the build repository, which the ledger, provenance and release
 notes name, and refuses `--stage-repo` and the stage registry credential
@@ -403,14 +409,21 @@ workflow may set them once for its named-stage jobs:
 | Another repository on the same registry | the image and its signatures, every blob mounted from the build repository |
 | Another registry | the image and its signatures, every blob copied once; logs in with `--stage-registry-username` and `--stage-registry-password-file` |
 
+Named stages retain each immutable final tag and its signatures/attestations
+in every destination before moving the pointer. Those tags keep previous
+manifests available on registries that discard untagged manifests. They are
+not automatically deleted; pruning requires an explicit retention policy.
+All immutable destinations are checked for conflicts before any copy. On a
+cross-repository retry, evidence copying to the retained final is replayed
+before moving the pointer, even when that final's image digest already exists.
+
 `rollback` takes the same `--stage` and `--stage-repo`. Each stage keeps its
-own promotion journal, and rollback deletes on the destination registry,
-through its own deleter. `cleanup` takes the release stage only: it deletes
-candidates once the final and moving tags serve their digest, since the
-immutable final tag then keeps the digest in the build repository. A named
-stage's tag moves on with the next release, so cleanup after it would leave
-the digest untagged, and a registry that drops untagged manifests would lose
-it before `promote --stage release`; cleanup refuses a named stage.
+own promotion journal and restores or deletes its pointers, retaining the
+immutable finals and evidence. The plain OCI deleter used for an external
+registry conservatively refuses to delete a new pointer sharing a retained
+manifest; restoration of an existing pointer does not require deletion.
+`cleanup` still takes the release stage only: it deletes candidates once the
+final and moving release tags serve their digest.
 
 ## Forge-agnostic commands worth knowing
 

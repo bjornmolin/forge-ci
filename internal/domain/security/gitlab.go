@@ -76,7 +76,7 @@ type GitLabIdentifier struct {
 	Type  string `json:"type"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
-	URL   string `json:"url"`
+	URL   string `json:"url,omitempty"`
 }
 
 // GitLabLink is one URL reference attached to a vulnerability.

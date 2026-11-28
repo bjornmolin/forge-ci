@@ -6,7 +6,6 @@ package container
 import (
 	"fmt"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -25,16 +24,12 @@ const (
 	stageRegistryPasswordEnv      = "STAGE_REGISTRY_PASSWORD"
 )
 
-// stageNamePattern admits a DNS label: the stage name is a tag and, in a
-// workflow, usually an environment name too.
-var stageNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
 func releaseImagesStageFlag() cli.Flag {
 	return &cli.StringFlag{
 		Name:    flagStage,
 		Value:   imageledger.ReleaseStageName,
 		Sources: cli.EnvVars("PROMOTE_STAGE"),
-		Usage:   "promotion stage: 'release' promotes each image to its final and moving tags; another name, a DNS label such as 'dev' or 'staging', moves <repository>:<stage> to the image's digest and has a journal of its own. sign takes 'release' only",
+		Usage:   "promotion stage: 'release' promotes each image to its final and moving tags; another ASCII alphanumeric token (at most 63 characters, no punctuation) such as 'dev' retains immutable finals and moves <repository>:stage-<stage><image-suffix>, with a journal of its own. --tag must match the release prefix. sign takes 'release' only",
 	}
 }
 
@@ -62,8 +57,12 @@ type releaseImagesStage struct {
 
 func releaseImagesStageFromCmd(cmd *cli.Command, common releaseImagesCommon) (releaseImagesStage, error) {
 	name := cmd.String(flagStage)
-	if !stageNamePattern.MatchString(name) {
-		return releaseImagesStage{}, fmt.Errorf("release images: --stage %q must be a DNS label: lower-case letters, digits and inner hyphens, at most 63: %w", name, errs.ErrUsage)
+	if name == "" {
+		return releaseImagesStage{}, fmt.Errorf("release images: --stage must be a nonempty ASCII alphanumeric token: %w", errs.ErrUsage)
+	}
+
+	if err := (imageledger.Stage{Name: name}).Validate(); err != nil {
+		return releaseImagesStage{}, err
 	}
 
 	// The release reads no stage variable; a named stage defaults to them.

@@ -1043,6 +1043,11 @@
         "required": true,
         "type": "string"
       },
+      "stage-required": {
+        "required": false,
+        "type": "boolean",
+        "default": true
+      },
       "transparency-log": {
         "required": false,
         "type": "string",

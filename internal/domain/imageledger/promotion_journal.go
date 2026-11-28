@@ -22,7 +22,8 @@ import (
 // release image ledger after a failed publish: whether the immutable final tag
 // already existed, and what digest each moving tag pointed at before the
 // release moved it. A named stage's record has Stage set, no final tag, and
-// its <base>:<stage> tag as its one moving tag.
+// its <base>:stage-<stage><image-suffix> tag as its one moving tag. Retained
+// named-stage finals are deliberately outside the rollback deletion set.
 type PromotionRecord struct {
 	Version      int        `json:"version"`
 	Stage        string     `json:"stage,omitempty"`
@@ -78,6 +79,10 @@ func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entri
 		return nil, err
 	}
 
+	if err := preflightImmutableDestinations(ctx, reg, entries, releaseTag, stage); err != nil {
+		return nil, err
+	}
+
 	records := make([]PromotionRecord, 0, len(entries))
 
 	for idx, entry := range entries {
@@ -85,7 +90,7 @@ func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entri
 			continue
 		}
 
-		record, err := planPromotionRecord(ctx, reg, entry, stage)
+		record, err := planPromotionRecord(ctx, reg, entry, releaseTag, stage)
 		if err != nil {
 			return nil, fmt.Errorf("imageledger: entry %d: %w", idx, err)
 		}
@@ -100,13 +105,13 @@ func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entri
 	return records, nil
 }
 
-func planPromotionRecord(ctx context.Context, reg DigestResolver, entry Entry, stage Stage) (PromotionRecord, error) {
+func planPromotionRecord(ctx context.Context, reg DigestResolver, entry Entry, releaseTag string, stage Stage) (PromotionRecord, error) {
 	source, err := promotionSource(ctx, reg, entry, stage.AllowDigestRefFallback)
 	if err != nil {
 		return PromotionRecord{}, err
 	}
 
-	finalTag, movingTags, err := journalDestinationTags(stage, entry)
+	finalTag, movingTags, err := journalDestinationTags(stage, entry, releaseTag)
 	if err != nil {
 		return PromotionRecord{}, err
 	}
@@ -220,7 +225,7 @@ func validatePromotionJournalEntry(record PromotionRecord, entry Entry, releaseT
 		return err
 	}
 
-	finalTag, movingTags, err := journalDestinationTags(stage, entry)
+	finalTag, movingTags, err := journalDestinationTags(stage, entry, releaseTag)
 	if err != nil {
 		return err
 	}
@@ -251,19 +256,19 @@ func journalSourceMatchesEntry(source string, entry Entry, allowDigestRefFallbac
 
 // journalDestinationTags selects the promotion's final and moving tags from
 // the stage destinations by their immutability, not slice position: the
-// immutable destination is the final tag, every mutable one a moving tag. A
-// named stage has no final tag.
-func journalDestinationTags(stage Stage, entry Entry) (string, []string, error) {
+// immutable release destination is the final tag, every mutable one a moving
+// tag. A named stage retains its immutable destination outside the journal.
+func journalDestinationTags(stage Stage, entry Entry, releaseTag string) (string, []string, error) {
 	var (
 		finalTag   string
 		movingTags []string
 	)
 
-	for _, dest := range stage.destinations(entry) {
+	for _, dest := range stage.destinations(entry, releaseTag) {
 		switch {
 		case !dest.Immutable:
 			movingTags = append(movingTags, dest.Ref)
-		case finalTag == "":
+		case stage.IsRelease() && finalTag == "":
 			finalTag = dest.Ref
 		}
 	}
@@ -512,8 +517,10 @@ func validateRecordTags(record PromotionRecord, digest, releaseTag string) error
 	}
 
 	tags := record.MovingTagRefs()
-	if len(tags) != 1 || tagName(tags[0]) != record.Stage {
-		return fmt.Errorf("imageledger: stage %q record must move only the <base>:%s tag: %q: %w", record.Stage, record.Stage, tags, errs.ErrValidation)
+
+	pointer := StageTagPrefix + record.Stage
+	if !validStageName(record.Stage) || len(tags) != 1 || (tagName(tags[0]) != pointer && !strings.HasPrefix(tagName(tags[0]), pointer+"-")) {
+		return fmt.Errorf("imageledger: stage %q record must move only the <base>:%s[-suffix] tag: %q: %w", record.Stage, pointer, tags, errs.ErrValidation)
 	}
 
 	if _, err := canonicalPromotionTarget(tags[0]); err != nil {

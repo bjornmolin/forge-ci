@@ -192,7 +192,10 @@ func (*Adapter) LeaveOutBaseLayers(ctx context.Context, directory string, base [
 		return nil, "", fmt.Errorf("write layout index: %w", err)
 	}
 
-	recompressed[before.Digest.Hex] = true
+	if before.Digest != after.Digest {
+		recompressed[before.Digest.Hex] = true
+	}
+
 	if err = removeUnreferenced(root, staged.manifest, shared, recompressed); err != nil {
 		return nil, "", err
 	}

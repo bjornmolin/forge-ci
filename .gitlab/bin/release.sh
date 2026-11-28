@@ -738,12 +738,16 @@ rc_images_build() {
 # base plans rather than flattening their canonical signer paths.
 rc_collect_release_images() {
   local images=$1 file
+  local -a evidence=()
   # Admit the complete fan-in before copying any entry.
   for file in "${images}"/*; do
     rc_require_regular_file "${file}" || return 1
+    # SARIF belongs to GitHub; retain raw scans and GitLab reports here.
+    case "${file}" in *.sarif) continue ;; esac
     rc_require_absent "${DIST_DIR:?}/${file##*/}" || return 1
+    evidence+=("${file}")
   done
-  for file in "${images}"/*; do
+  for file in "${evidence[@]}"; do
     cp -- "${file}" "${DIST_DIR}/" || return 1
   done
 }
@@ -755,12 +759,14 @@ rc_collect_release_images() {
 # the provenance statement and every signature are written by the signing
 # job, from this hand-off.
 rc_images_publish() {
-  local images="${RC_WORK}/images" auth_file="${RC_WORK}/registry-auth.json"
+  # Reports stay outside the temporary work tree so the runner can upload
+  # them even when a vulnerability gate refuses the publication handoff.
   # The pinned job image must carry Syft. Never download a scanner here.
   command -v syft >/dev/null || {
     echo 'ERROR: Images: publish requires Syft in job-image.' >&2
     return 1
   }
+  local images="${CI_PROJECT_DIR}/_release-image-scans" auth_file="${RC_WORK}/registry-auth.json"
   rc_release_checkout
   rc_read_handoff "${CI_PROJECT_DIR}/_release-build" || return
   # shellcheck source=scripts/bootstrap/install-trivy.sh

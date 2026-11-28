@@ -13,7 +13,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/name"
@@ -78,6 +80,7 @@ func imageOf(t *testing.T, layers ...v1.Layer) v1.Image {
 }
 
 type baseFixture struct {
+	mu     sync.Mutex
 	ref    string   // the base, pinned by digest, in the test registry
 	base   v1.Image // two layers, compressed at the best speed, of a type
 	layout string   // the built image: the base's layers recompressed, then its own
@@ -107,6 +110,9 @@ func newBaseFixtureOf(t *testing.T, layerType types.MediaType) *baseFixture {
 	fixture := &baseFixture{tamper: func(_ string, body []byte) []byte { return body }, app: map[string]bool{}}
 	handler := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
 	fixture.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		fixture.mu.Lock()
+		defer fixture.mu.Unlock()
+
 		fixture.requests = append(fixture.requests, request.Method+" "+request.URL.String())
 
 		// The in-process registry does not mount; this one does, from the
@@ -263,6 +269,43 @@ func TestLeaveOutBaseLayersSwapsInTheBaseDescriptors(t *testing.T) {
 	}
 }
 
+func TestLeaveOutBaseLayersKeepsAnUnchangedManifest(t *testing.T) {
+	fixture := newBaseFixture(t)
+	layers, err := fixture.base.Layers()
+	require.NoError(t, err)
+
+	built := imageOf(t, append(layers, gzipLayer(t, "app/own", gzip.BestCompression))...)
+	directory := writeLayout(t, built)
+	original, err := built.Digest()
+	require.NoError(t, err)
+
+	adapter := &Adapter{}
+	base, err := adapter.BaseLayers(t.Context(), fixture.ref, "linux/amd64")
+	require.NoError(t, err)
+
+	// Kaniko can retain the base's compressed bytes. Repeating omission on
+	// that layout must likewise keep the manifest named by its index.
+	for range 2 {
+		shared, digest, err := adapter.LeaveOutBaseLayers(t.Context(), directory, base)
+		require.NoError(t, err)
+		require.Equal(t, base, shared)
+		require.Equal(t, original.String(), digest)
+		require.True(t, blobExists(directory, original), "the indexed manifest was removed")
+
+		manifest := layoutManifest(t, directory)
+		for _, layer := range manifest.Layers[:2] {
+			require.False(t, blobExists(directory, layer.Digest))
+		}
+	}
+
+	_, fetched, err := adapter.FetchBaseLayers(t.Context(), directory, fixture.ref, "linux/amd64")
+	require.NoError(t, err)
+	require.Equal(t, 2, fetched)
+	inspected, err := adapter.InspectLayout(t.Context(), directory)
+	require.NoError(t, err)
+	require.Equal(t, original.String(), inspected.Digest)
+}
+
 // From a base index, BaseLayers reads the image of the platform asked for.
 func TestBaseLayersSelectsThePlatformOfAnIndex(t *testing.T) {
 	fixture := newBaseFixture(t)
@@ -343,7 +386,9 @@ func TestFetchBaseLayersRefusesWhatTheBaseDoesNotName(t *testing.T) {
 			_, _, err := (&Adapter{}).LeaveOutBaseLayers(t.Context(), fixture.layout, base)
 			require.NoError(t, err)
 
+			fixture.mu.Lock()
 			fixture.tamper = func(_ string, body []byte) []byte { return append(body, 0) }
+			fixture.mu.Unlock()
 		},
 		"a layer not in the base manifest": func(t *testing.T, fixture *baseFixture, base []domaincontainer.BaseLayer) {
 			t.Helper()
@@ -434,7 +479,10 @@ func TestVerifyBaseLayerChecksDigestAndSize(t *testing.T) {
 func TestPushLayoutMountingMountsTheBaseLayers(t *testing.T) {
 	for _, refuse := range []bool{false, true} {
 		fixture := newBaseFixture(t)
+		fixture.mu.Lock()
 		fixture.refuseMounts = refuse
+		fixture.mu.Unlock()
+
 		adapter := &Adapter{}
 
 		base, err := adapter.BaseLayers(t.Context(), fixture.ref, "linux/amd64")
@@ -444,7 +492,9 @@ func TestPushLayoutMountingMountsTheBaseLayers(t *testing.T) {
 		digests, _, err := adapter.FetchBaseLayers(t.Context(), fixture.layout, fixture.ref, "linux/amd64")
 		require.NoError(t, err)
 
+		fixture.mu.Lock()
 		fixture.requests = nil
+		fixture.mu.Unlock()
 		app := strings.TrimPrefix(fixture.server.URL, "http://") + "/org/app:staging"
 		pushed, report, err := adapter.PushLayoutMounting(t.Context(), fixture.layout, app, fixture.ref, digests)
 		require.NoError(t, err)
@@ -461,7 +511,11 @@ func TestPushLayoutMountingMountsTheBaseLayers(t *testing.T) {
 
 		uploads, mounts := 0, 0
 
-		for _, request := range fixture.requests {
+		fixture.mu.Lock()
+		requests := slices.Clone(fixture.requests)
+		fixture.mu.Unlock()
+
+		for _, request := range requests {
 			switch {
 			case strings.HasPrefix(request, http.MethodPut+" /v2/org/app/blobs/"):
 				uploads++
@@ -477,10 +531,10 @@ func TestPushLayoutMountingMountsTheBaseLayers(t *testing.T) {
 			want += len(shared)
 		}
 
-		require.Equal(t, want, uploads, "refused mounts: %v; requests: %q", refuse, fixture.requests)
+		require.Equal(t, want, uploads, "refused mounts: %v; requests: %q", refuse, requests)
 
 		if !refuse {
-			require.Equal(t, len(shared), mounts, "requests: %q", fixture.requests)
+			require.Equal(t, len(shared), mounts, "requests: %q", requests)
 		}
 
 		parsed, err := name.ParseReference(app, name.Insecure)

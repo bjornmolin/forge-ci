@@ -1111,14 +1111,6 @@ jobs:
           path: scan-policy/trivy-results.sarif
           retention-days: "5"
           if-no-files-found: ignore
-      - name: Save GitLab container-scanning report
-        if: ${{ always() && hashFiles('scan-policy/gl-container-scanning-report.json') != '' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: gitlab-container-scanning-report-${{ inputs.name || 'container' }}-${{ steps.arch.outputs.suffix }}
-          path: scan-policy/gl-container-scanning-report.json
-          retention-days: "5"
-          if-no-files-found: ignore
       - name: Upload container scan results to Code Scanning
         if: ${{ always() && inputs['push-image'] && hashFiles('scan-policy/trivy-results.sarif') != '' }}
         working-directory: scan-policy

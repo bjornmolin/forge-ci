@@ -97,7 +97,9 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 			}
 
 			scanned = true
-		case "Save container scan SARIF artifact", "Save GitLab container-scanning report", "Upload container scan results to Code Scanning":
+		case "Save GitLab container-scanning report":
+			t.Fatal("GitHub must not upload GitLab-only reports")
+		case "Save container scan SARIF artifact", "Upload container scan results to Code Scanning":
 			if !strings.Contains(step.If, "always()") || strings.Contains(step.If, "enable-scan") {
 				t.Fatalf("blocking findings lose reports at %s: %s", step.Name, step.If)
 			}
@@ -106,7 +108,7 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 		}
 	}
 
-	if !scanned || reports != 3 {
+	if !scanned || reports != 2 {
 		t.Fatalf("the layout scan job was not checked: scanned=%v reports=%d", scanned, reports)
 	}
 }

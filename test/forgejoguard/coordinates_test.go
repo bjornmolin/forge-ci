@@ -537,6 +537,7 @@ func runPreflightWithStderr(t *testing.T, script, repository, signer string, env
 
 	command := exec.CommandContext(t.Context(), "bash", "-c", script)
 	command.Env = []string{
+		"STAGE_REQUIRED=true",
 		"PATH=" + os.Getenv("PATH"),
 		"HELPERS_REPOSITORY_INPUT=" + repository,
 		"SERVER_URL=" + exampleServer,

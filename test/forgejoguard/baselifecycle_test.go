@@ -4,9 +4,14 @@
 package forgejoguard
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml/ast"
 )
 
 const baseLifecycleWorkflow = ".forgejo/workflows/base-image-lifecycle.yml"
@@ -39,7 +44,7 @@ func TestBaseLifecycleKeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
 		}
 
 		if len(needs) > 0 {
-			want := strings.Replace(needsGate(needs), "${{ ", "${{ !cancelled() && ", 1)
+			want := strings.Replace(needsGate(needs), "${{ ", "${{ inputs['stage-required'] && !cancelled() && ", 1)
 			if scalarString(mappingValue(job.node, "if")) != want {
 				t.Errorf("%s must require success of every dependency and reject cancellation", name)
 			}
@@ -110,6 +115,99 @@ func TestBaseLifecycleKeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
 	for name, output := range map[string]string{"ledger-json": "ledger_json", "parent-bases-json": "parent_bases_json"} {
 		if scalarString(mappingValue(mappingValue(outputs, name), "value")) != "${{ jobs.authenticate.outputs."+output+" }}" {
 			t.Errorf("%s must be exposed only through authentication", name)
+		}
+	}
+}
+
+// Caller-job conditions are deliberately not consulted: Forgejo expanded an
+// absent reusable call in a cold consumer run. Every executable boundary must
+// carry admission itself, including the composite builder action and cleanup.
+func TestBaseLifecycleAdmissionReachesEveryExecutableBoundary(t *testing.T) {
+	t.Parallel()
+
+	doc := loadDocument(t, baseLifecycleWorkflow)
+
+	input := mappingValue(mappingValue(mappingValue(mappingValue(doc, "on"), "workflow_call"), "inputs"), "stage-required")
+	if scalarString(mappingValue(input, "type")) != "boolean" || scalarString(mappingValue(input, "default")) != "true" {
+		t.Fatal("stage-required must default to true and be a boolean")
+	}
+
+	if scalarString(mappingValue(mappingValue(doc, "env"), "STAGE_REQUIRED")) != "${{ inputs['stage-required'] }}" {
+		t.Fatal("shell admission must receive the workflow input unchanged")
+	}
+
+	lifecycle := loadWorkflow(t, baseLifecycleWorkflow)
+
+	for name, job := range lifecycle.jobs {
+		if mappingValue(job.node, "uses") != nil || !strings.HasPrefix(scalarString(mappingValue(job.node, "if")), "${{ inputs['stage-required'] && !cancelled()") {
+			t.Fatalf("%s: admission must guard a direct executable job, not a reusable wrapper", name)
+		}
+
+		if mappingValue(mappingValue(job.node, "env"), "STAGE_REQUIRED") != nil {
+			t.Fatalf("%s overrides workflow admission", name)
+		}
+
+		for _, step := range job.steps() {
+			stepName := scalarString(mappingValue(step, "name"))
+			want := "${{ inputs['stage-required'] }}"
+
+			switch stepName {
+			case "Fetch the parent by digest":
+				want = "${{ inputs['stage-required'] && inputs['parent-base-json'] != '' }}"
+			case "Cleanup signer workspace":
+				want = "${{ always() && inputs['stage-required'] }}"
+			}
+
+			if scalarString(mappingValue(step, "if")) != want || mappingValue(mappingValue(step, "env"), "STAGE_REQUIRED") != nil {
+				t.Errorf("%s/%s: missing executable admission or overridden input", name, stepName)
+			}
+		}
+	}
+}
+
+func TestAbsentBaseLifecycleShellStepsDoNothingEvenIfScheduled(t *testing.T) {
+	t.Parallel()
+
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lifecycle := loadWorkflow(t, baseLifecycleWorkflow)
+
+	for name, job := range lifecycle.jobs {
+		for _, step := range job.steps() {
+			body, ok := mappingValue(step, "run").(*ast.LiteralNode)
+			if !ok {
+				if scalarString(mappingValue(step, "uses")) != "./forge-ci-layer/.forgejo/actions/setup-image-builder" {
+					t.Fatal("unexamined lifecycle executable boundary")
+				}
+
+				continue // The builder action's step admission is checked above.
+			}
+
+			t.Run(name+"/"+scalarString(mappingValue(step, "name")), func(t *testing.T) {
+				t.Parallel()
+
+				for _, required := range []string{"false", "", "invalid"} {
+					dir := t.TempDir()
+					command := exec.CommandContext(t.Context(), bash, "--noprofile", "--norc", "-c", body.Value.Value)
+					command.Dir = dir
+					// No helpers, tools, plans or credentials: even validation and
+					// cleanup must be unreachable for an absent stage.
+					command.Env = []string{"PATH=" + dir, "STAGE_REQUIRED=" + required, "FORGEJO_OUTPUT=" + filepath.Join(dir, "outputs")}
+
+					output, runErr := command.CombinedOutput()
+					if (runErr == nil) != (required == "false") || (required == "false" && len(output) != 0) {
+						t.Fatalf("required=%q: err=%v output=%s", required, runErr, output)
+					}
+
+					entries, err := os.ReadDir(dir)
+					if err != nil || len(entries) != 0 {
+						t.Fatalf("required=%q produced side effects: %v %v", required, entries, err)
+					}
+				}
+			})
 		}
 	}
 }

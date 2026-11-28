@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	appsecurity "github.com/diggsweden/forge-ci/internal/app/security"
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -227,6 +228,10 @@ func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, imag
 		Trivy: in.Trivy, Syft: in.Syft, Stderr: out,
 		TrivyOutputTemplate: filepath.Join(in.OutputDir, "trivy-results-"+image.Name+"-{arch}.json"),
 		Gate: func(ctx context.Context, layout, platform string) error {
+			if err := releaseImageScanReports(in.OutputDir, image, platform); err != nil {
+				return err
+			}
+
 			return in.Gate(ctx, layout, platform, image.ScanSeverity)
 		},
 	}
@@ -259,6 +264,27 @@ func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, imag
 		RetryAttempts:   in.RetryAttempts,
 		Evidence:        evidence,
 	}, nil
+}
+
+// Reports use the recorded scan, before its gate can refuse publication.
+// Each forge selects its report for upload; conversion never scans again.
+func releaseImageScanReports(directory string, image pipeline.ReleaseImage, platform string) error {
+	arch := strings.TrimPrefix(platform, "linux/")
+	stem := image.Name + "-" + arch
+
+	in := appsecurity.TransformInput{
+		InputPath:  filepath.Join(directory, "trivy-results-"+stem+".json"),
+		OutputPath: filepath.Join(directory, "trivy-results-"+stem+".sarif"),
+		ImageRef:   image.ImageRepository + ":" + image.CandidateTag + "-" + arch,
+	}
+	if err := appsecurity.TrivyToSARIF(in); err != nil {
+		return err
+	}
+
+	in.OutputPath = filepath.Join(directory, "gl-container-scanning-"+stem+".json")
+	_, err := appsecurity.TrivyToGitLabContainer(in)
+
+	return err
 }
 
 func releaseImageSBOMFile(in PublishReleaseImagesInput, image pipeline.ReleaseImage) (string, error) {

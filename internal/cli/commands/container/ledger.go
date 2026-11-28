@@ -151,7 +151,7 @@ func stageFlag() cli.Flag {
 		Name:    flagStage,
 		Value:   imageledger.ReleaseStageName,
 		Sources: cli.EnvVars("PROMOTE_STAGE"),
-		Usage:   "promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only.",
+		Usage:   "promotion stage: an ASCII alphanumeric token (at most 63 characters, no punctuation); adds <base>:stage-<stage><image-suffix> on the same digest. --tag must match the release prefix. Named stages retain immutable final tags in each destination; 'release' enforces the release scope.",
 	}
 }
 

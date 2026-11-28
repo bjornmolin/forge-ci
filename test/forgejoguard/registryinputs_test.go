@@ -202,7 +202,13 @@ func checkBaseParentPull(t *testing.T, file string) {
 			fetch = stepIndex
 
 			env := mappingValue(step, "env")
-			if scalarString(mappingValue(step, "if")) != "${{ inputs['parent-base-json'] != '' }}" ||
+
+			wantGate := "${{ inputs['parent-base-json'] != '' }}"
+			if file == baseLifecycleWorkflow {
+				wantGate = "${{ inputs['stage-required'] && inputs['parent-base-json'] != '' }}"
+			}
+
+			if scalarString(mappingValue(step, "if")) != wantGate ||
 				scalarString(mappingValue(env, "PARENT_REGISTRY_READ_TOKEN")) != "${{ secrets.PARENT_REGISTRY_READ_TOKEN }}" ||
 				!strings.Contains(run, "unset PARENT_REGISTRY_READ_TOKEN") ||
 				!strings.Contains(run, `.engine/bin/lib-parent-pull.sh"`) ||

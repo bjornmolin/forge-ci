@@ -33,6 +33,36 @@ func TestNativeImageEvidenceWiredBeforeDigest(t *testing.T) {
 	require.Less(t, strings.Index(publish, "rc_bundle_release_image_sboms"), strings.Index(publish, "release dist-digest"))
 }
 
+func TestImageHandoffRetainsEvidenceWithoutSARIF(t *testing.T) {
+	dir := t.TempDir()
+	images, dist := filepath.Join(dir, "images"), filepath.Join(dir, "dist")
+	require.NoError(t, os.Mkdir(images, 0o750))
+	require.NoError(t, os.Mkdir(dist, 0o750))
+
+	names := []string{"release-images.json", "index-app.json", "trivy-results-app-amd64.json", "gl-container-scanning-app-amd64.json", "app-analyzed-container-index-sbom.cyclonedx.json", "app-analyzed-container-amd64-sbom.cyclonedx.json"}
+	for _, name := range append(append([]string{}, names...), "trivy-results-app-amd64.sarif") {
+		require.NoError(t, os.WriteFile(filepath.Join(images, name), []byte(name), 0o600))
+	}
+
+	command := exec.CommandContext(t.Context(), "bash", "-c", `set -euo pipefail
+source "$1"
+DIST_DIR=$3 rc_collect_release_images "$2"`, "collect", filepath.Join(reporoot.Path(t), ".gitlab/bin/release.sh"), images, dist)
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+	entries, err := os.ReadDir(dist)
+	require.NoError(t, err)
+	require.Len(t, entries, len(names))
+
+	for _, name := range names {
+		body, err := os.ReadFile(filepath.Join(dist, name))
+		require.NoError(t, err)
+		require.Equal(t, name, string(body))
+	}
+
+	require.NoFileExists(t, filepath.Join(dist, "trivy-results-app-amd64.sarif"))
+	require.FileExists(t, filepath.Join(images, "trivy-results-app-amd64.sarif"))
+}
+
 // The SBOM bundle is made final before anything that covers it exists. The
 // job that completes it holds no key and writes neither the provenance
 // statement nor a signature; the signing job, which writes them, never

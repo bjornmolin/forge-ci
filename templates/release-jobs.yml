@@ -1017,8 +1017,14 @@ stages: [check, prepare, build, images, sign, publish]
   script:
     - rc_images_publish
   artifacts:
+    when: always
     expire_in: 1 day
-    paths: [_release-images/]
+    paths:
+      - _release-images/
+      - _release-image-scans/trivy-results-*.json
+      - _release-image-scans/gl-container-scanning-*.json
+    reports:
+      container_scanning: _release-image-scans/gl-container-scanning-*.json
 # Signing reads one hand-off, chosen by the policy: the build's, or with
 # release images the publishing job's, which carries the build's dist with the
 # ledger joined to it and is digested again.

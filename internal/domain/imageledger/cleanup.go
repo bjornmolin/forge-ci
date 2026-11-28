@@ -76,7 +76,7 @@ func Cleanup(ctx context.Context, reg CleanupRegistry, entries []Entry, releaseT
 			continue
 		}
 
-		removed, err := cleanupEntry(ctx, reg, entry, stage.destinations(entry))
+		removed, err := cleanupEntry(ctx, reg, entry, stage.destinations(entry, releaseTag))
 		if removed {
 			result.Deleted++
 		}

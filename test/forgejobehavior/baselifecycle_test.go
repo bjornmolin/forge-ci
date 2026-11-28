@@ -80,7 +80,7 @@ esac
 
 			out := filepath.Join(box.root, "output")
 			box.write("output", "", 0o600)
-			got := box.run(run, "HELPERS_DIR="+box.root, "SIGNER_WORKSPACE="+filepath.Join(box.root, "private"),
+			got := box.run(run, "STAGE_REQUIRED=true", "HELPERS_DIR="+box.root, "SIGNER_WORKSPACE="+filepath.Join(box.root, "private"),
 				"CONSUMER_WORKSPACE="+filepath.Join(box.root, "consumer"), "MODE="+mode, "FORGEJO_OUTPUT="+out,
 				"TRUSTED_KEY_INPUT=fixture-key", "TRUSTED_KEY_SHA256_INPUT=fixture-digest", "PROMOTED_JSON="+promoted, "LEDGER_JSON="+ledger,
 				`BASE_INPUTS_JSON=[{"flavor":"go","base_input_id":"go-id"},{"flavor":"java","base_input_id":"java-id"}]`,

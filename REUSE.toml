@@ -4,6 +4,13 @@
 
 version = 1
 
+# Unmodified upstream GitLab security-report schema, pinned for offline tests.
+[[annotations]]
+path = "internal/app/security/testdata/gitlab-15.2.1/*.json"
+precedence = "override"
+SPDX-FileCopyrightText = "2017-present GitLab B.V."
+SPDX-License-Identifier = "MIT"
+
 # No default: a new file without a header fails `reuse lint` until it is
 # annotated here or given a header. Code files carry their own headers.
 

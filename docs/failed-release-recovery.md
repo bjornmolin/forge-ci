@@ -100,8 +100,14 @@ new patch version. Registry-specific deletion is not a normal rollback path.
 Use the promotion journal as the authority. `container release-images
 rollback` restores each moving pointer, aliases included, to the digest that
 journal recorded for it; do not infer a previous
-digest from tag names or logs. Immutable version tags remain evidence and are
-not deleted as part of pointer rollback.
+digest from tag names or logs. Release rollback deletes a final image tag only
+when that journal records it as newly created by the failed promotion; an
+already-existing final is preserved. Named-stage rollback retains the immutable
+version tags and signatures/attestations copied into each destination. No
+automatic deletion of this retained rollback material is performed; pruning
+requires an explicit retention policy. Keep previous releases' immutable tags
+and evidence: Forgejo can discard a manifest when its last ordinary tag moves,
+and a journal's digest alone cannot recover a discarded manifest.
 
 A journal of version 1, from an engine before alias lists, is refused as one
 from an older engine. Roll back with the engine that wrote it, or restore each
@@ -137,10 +143,24 @@ A promotion to a named stage (`release-images promote --stage dev`) has a
 journal of its own, `image-promotions-<stage>.jsonl` in the state directory.
 Roll it back with the same `--stage`, and the same `--stage-repo` when the
 stage is in another repository; rollback refuses a journal another stage
-wrote. It restores or deletes the stage's `<repository>:<stage>` tag only.
+wrote. It restores or deletes each image's
+`<repository>:stage-<stage><image-suffix>` pointer only (for example,
+`stage-dev-go` for `v1.2.3-go`). The `stage-` namespace is reserved and cannot
+be used for release aliases. Stage names are ASCII alphanumeric tokens of at
+most 63 characters; hyphens and other punctuation are refused, keeping the
+image-suffix boundary unambiguous. Promotion requires an explicit matching
+release prefix in `--tag`, including for a single suffixed image.
+Older unprefixed or punctuated-stage journals must be recovered
+with the engine that wrote them; the new pointers do not migrate old aliases.
 When `--stage-repo` is on another registry, pass that registry's user and
 token file with `--stage-registry-username` and
 `--stage-registry-password-file`; its tags are deleted there.
+
+The external plain OCI deleter refuses deletion when a new pointer shares a
+retained immutable manifest. This leaves both tags intact; use the registry's
+tag-scoped package API for that pointer, never delete the shared digest.
+Restoring a previously existing pointer uses a tag copy and does not hit this
+deletion restriction.
 
 `--registry-username` and the file of `--registry-password-file` are the
 release's registry user and `RELEASE_REGISTRY_TOKEN`. The file of

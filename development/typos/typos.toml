@@ -86,4 +86,10 @@ repositorys = "repositorys"
 [files]
 # Workflows of other repositories, copied as they were so the consumer-trial
 # planner is tested on what real consumers write. Their wording is theirs.
-extend-exclude = ["test/live/internal/livetest/testdata/consumer/"]
+# The pinned GitLab schema is also an unmodified upstream contract (source and
+# SHA-256 in its adjacent README). Its SPDX license identifiers include ND;
+# replacing those tokens with English words would corrupt the schema enum.
+extend-exclude = [
+  "test/live/internal/livetest/testdata/consumer/",
+  "internal/app/security/testdata/gitlab-15.2.1/container-scanning-report-format.json",
+]
