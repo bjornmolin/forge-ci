@@ -37,13 +37,17 @@ type ReleaseImagesInput struct {
 
 // ReleaseImageBuild is one native architecture build of one container.
 type ReleaseImageBuild struct {
-	Name              string            `json:"name"`
-	Arch              string            `json:"arch"`
-	Platform          string            `json:"platform"`
-	ContainerFile     string            `json:"container-file"`
-	Context           string            `json:"context"`
-	Target            string            `json:"target"`
-	BuildArgs         string            `json:"build-args"`                    // newline-separated KEY=VALUE, sorted
+	Name          string `json:"name"`
+	Arch          string `json:"arch"`
+	Platform      string `json:"platform"`
+	ContainerFile string `json:"container-file"`
+	Context       string `json:"context"`
+	Target        string `json:"target"`
+	BuildArgs     string `json:"build-args"` // newline-separated KEY=VALUE, sorted
+	// BuildSecrets are the names of the opt-in build secrets, never their
+	// values: the build job resolves each from the forge's secret store and
+	// mounts it for the build alone.
+	BuildSecrets      []string          `json:"build-secrets,omitempty"`
 	RegistryInputs    map[string]string `json:"registry-inputs,omitempty"`     // build argument -> pinned parent fetched in a separate credential-isolated job
 	Labels            string            `json:"labels,omitempty"`              // per-image public labels, before workflow-wide labels
 	BuilderMaterialID string            `json:"builder-material-id,omitempty"` // optional opaque identity captured on this native runner
@@ -117,7 +121,7 @@ type ReleaseImagesPlan struct {
 
 // PlanReleaseImages turns the declared containers into the release-images
 // matrices. It refuses, before any runner starts, what the workflow does not
-// do: build secrets, binary extraction, an unknown scan threshold,
+// do: binary extraction, an unknown scan threshold,
 // platforms other than linux/amd64 and linux/arm64, and two containers that
 // would publish the same tag.
 func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (ReleaseImagesPlan, error) {
@@ -227,6 +231,7 @@ func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (Releas
 			Context:         container.Context,
 			Target:          container.Target,
 			BuildArgs:       strings.Join(buildArgs, "\n"),
+			BuildSecrets:    slices.Clone(container.BuildSecrets),
 			ImageRepository: repository,
 			CandidateTag:    image.CandidateTag,
 			FinalTagName:    image.FinalTagName,
@@ -257,8 +262,6 @@ func supportedByReleaseImages(container PlannedContainer) error {
 	switch {
 	case container.ImageName != "":
 		return fmt.Errorf("container %q declares image-name: a release signs one image repository, the run's image-repository; tell its images apart with tag-suffix: %w", container.Name, errs.ErrInvalidConfig)
-	case len(container.BuildSecrets) > 0:
-		return fmt.Errorf("container %q declares build-secrets, which release images do not pass to the build: %w", container.Name, errs.ErrInvalidConfig)
 	case container.ExtractBinaryTarget != "" || len(container.ExtractBinaryPaths) > 0:
 		return fmt.Errorf("container %q declares extract, which release images do not carry out: %w", container.Name, errs.ErrInvalidConfig)
 	// The build job places the checkout beside the layer's own files, so a

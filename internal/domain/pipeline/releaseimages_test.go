@@ -4,8 +4,10 @@
 package pipeline_test
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,6 +172,67 @@ func TestPlanReleaseImages_RefusesAnUnknownScanThreshold(t *testing.T) {
 	}
 }
 
+// Opt-in build secrets travel in the plan as names alone, on every build of
+// the container that declares them, and never as values or build arguments;
+// a container without them plans as before.
+func TestPlanReleaseImages_CarriesBuildSecretNamesOnly(t *testing.T) {
+	t.Parallel()
+
+	containers := plannedContainers(t, `  - name: app
+    platforms: linux/amd64,linux/arm64
+    build-secrets: [PRIVATE_REGISTRY_TOKEN, API_KEY]
+  - name: plain
+    tag-suffix: -plain
+`)
+
+	plan, err := pipeline.PlanReleaseImages(containers, releaseImagesInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, build := range plan.Builds {
+		want := []string(nil)
+		if build.Name == "app" {
+			want = []string{"PRIVATE_REGISTRY_TOKEN", "API_KEY"}
+		}
+
+		if !slices.Equal(build.BuildSecrets, want) || strings.Contains(build.BuildArgs, "PRIVATE_REGISTRY_TOKEN") {
+			t.Errorf("%s/%s: build-secrets = %v, build-args = %q, want names %v and no build argument", build.Name, build.Arch, build.BuildSecrets, build.BuildArgs, want)
+		}
+	}
+
+	body, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := strings.Count(string(body), `"build-secrets":["PRIVATE_REGISTRY_TOKEN","API_KEY"]`); got != 2 {
+		t.Errorf("plan names the secrets on %d builds, want the two of app: %s", got, body)
+	}
+
+	// A resolved plan is held to the names artifacts.yml admits.
+	for name, secrets := range map[string][]string{
+		"lowercase": {"token"}, "repeated": {"TOKEN", "TOKEN"}, "reserved": {"RELEASE_GPG_PRIVATE_KEY"},
+	} {
+		resolved := plan
+		resolved.Builds = slices.Clone(plan.Builds)
+		resolved.Builds[0].BuildSecrets = secrets
+
+		body, err := json.Marshal(resolved)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3"); !errors.Is(err, errs.ErrInvalidConfig) {
+			t.Errorf("%s: err = %v, want the resolved plan refused", name, err)
+		}
+	}
+
+	if _, err := pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3"); err != nil {
+		t.Errorf("the planned names are refused when read back: %v", err)
+	}
+}
+
 func TestPlanReleaseImages_RefusesWhatItDoesNotCarryOut(t *testing.T) {
 	t.Parallel()
 
@@ -182,7 +245,6 @@ func TestPlanReleaseImages_RefusesWhatItDoesNotCarryOut(t *testing.T) {
 		"same final tag":   {containers: "  - name: app\n  - name: other\n", want: "would both publish ghcr.io/acme/app:v1.2.3"},
 		"arch tag":         {containers: "  - name: app\n  - name: other\n    tag-suffix: -amd64\n", want: "would both publish ghcr.io/acme/app:staging-v1.2.3-amd64"},
 		"image-name":       {containers: "  - name: app\n    image-name: acme/other\n", want: "tag-suffix"},
-		"build secrets":    {containers: "  - name: app\n    build-secrets: [PRIVATE_REGISTRY_CREDENTIAL]\n", want: "build-secrets"},
 		"extraction":       {containers: "  - name: app\n    extract: {binary: {paths: [/app]}}\n", want: "extract"},
 		"foreign platform": {containers: "  - name: app\n    platforms: linux/s390x\n", want: "linux/amd64 and linux/arm64"},
 		"undeclared":       {containers: "  - name: app\n", platforms: "linux/arm64", want: "not declared"},

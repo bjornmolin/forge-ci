@@ -15,9 +15,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/adapters/ghaoutput"
+	"github.com/stretchr/testify/require"
 
+	"github.com/diggsweden/forge-ci/internal/adapters/ghaoutput"
+	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
@@ -564,4 +567,102 @@ func TestMaterializeBuildSecrets_RefusesARepeatedName(t *testing.T) {
 	if entries, readErr := os.ReadDir(parent); readErr != nil || len(entries) != 0 || len(sink.Keys()) != 0 {
 		t.Errorf("parent = %v (err %v), outputs = %v; want nothing created or emitted", entries, readErr, sink.Keys())
 	}
+}
+
+// secretReadingTool reads each secret mount while the build runs, as buildah
+// does, and records what it saw.
+type secretReadingTool struct {
+	stagingSignerTool
+
+	seen map[string]string
+}
+
+func (tool *secretReadingTool) BuildSignerImage(ctx context.Context, req domaincontainer.SignerImageBuildToolRequest, out io.Writer) error {
+	tool.seen = map[string]string{}
+
+	for _, mount := range req.Secrets {
+		id, src, _ := strings.Cut(strings.TrimPrefix(mount, "id="), ",src=")
+
+		body, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+
+		tool.seen[id] = string(body)
+	}
+
+	return tool.stagingSignerTool.BuildSignerImage(ctx, req, out)
+}
+
+// A release build's declared secrets are mounted for its build alone: read
+// from a private file outside the staged directory while the build runs, never
+// a build argument or label, absent from the layout, the metadata and the log,
+// and removed once the build has ended.
+func TestMountBuildSecrets_ReachTheBuildAloneAndNeverTheLayout(t *testing.T) {
+	const secret = "fake-secret-7f3a9c"
+
+	t.Chdir(t.TempDir()) // signer metadata is workspace-relative.
+
+	parent := t.TempDir()
+	mounts, remove, err := appcontainer.MountBuildSecrets(parent, []string{"PRIVATE_TOKEN"}, `{"PRIVATE_TOKEN":"`+secret+`","OTHER":"x"}`)
+	require.NoError(t, err)
+	require.Len(t, mounts, 1)
+	require.True(t, strings.HasPrefix(mounts[0], "id=private_token,src="+parent+string(filepath.Separator)), mounts[0])
+
+	tool := &secretReadingTool{}
+	tool.t = t
+
+	var log bytes.Buffer
+
+	_, err = appcontainer.StageSignerImageArch(t.Context(), tool, ociregistry.NewAnonymous(), &log, appcontainer.SignerImageBuildArchInput{
+		Arch: "amd64", HostArch: "amd64", SourceSHA: strings.Repeat("b", 40), ServerURL: "https://registry.example", Repository: "org/image",
+		BuildArgs: []string{"A=1"}, Secrets: mounts,
+	})
+	require.NoError(t, err)
+	remove()
+
+	require.Equal(t, map[string]string{"private_token": secret}, tool.seen)
+	request := tool.buildReqs[0]
+	require.Equal(t, mounts, request.Secrets)
+	require.NotContains(t, strings.Join(slices.Concat(request.BuildArgs, request.Labels), "\n"), secret)
+	require.NotContains(t, log.String(), secret)
+
+	entries, err := os.ReadDir(parent)
+	require.NoError(t, err)
+	require.Empty(t, entries, "the secret files outlive the build")
+
+	require.NoError(t, filepath.WalkDir(".", func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
+			return walkErr
+		}
+
+		body, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		require.NotContains(t, string(body), secret, "%s holds the secret", path)
+
+		return nil
+	}))
+	require.FileExists(t, "image-arch-amd64/layout/index.json")
+
+	// A build that declares none mounts nothing and writes nothing.
+	mounts, remove, err = appcontainer.MountBuildSecrets(parent, nil, "")
+	require.NoError(t, err)
+	require.Empty(t, mounts)
+	remove()
+}
+
+// Each line of a declared value is masked, escaped so no value can end its
+// command or start another; an undeclared value is not printed.
+func TestMaskBuildSecrets_MasksEachLineOfTheDeclaredValues(t *testing.T) {
+	t.Parallel()
+
+	var out bytes.Buffer
+
+	require.NoError(t, appcontainer.MaskBuildSecrets(&out, []string{"KEY"}, `{"KEY":"line-1\n\n50%\r\n","OTHER":"undeclared"}`))
+	require.Equal(t, "::add-mask::line-1\n::add-mask::50%25\n", out.String())
+
+	out.Reset()
+	require.NoError(t, appcontainer.MaskBuildSecrets(&out, nil, ""))
+	require.Empty(t, out.String())
+	require.ErrorIs(t, appcontainer.MaskBuildSecrets(&out, []string{"KEY"}, `{}`), errs.ErrInvalidConfig)
 }

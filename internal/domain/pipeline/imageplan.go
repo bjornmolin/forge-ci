@@ -245,6 +245,12 @@ func (index *imagePlanIndex) claimBuild(build ReleaseImageBuild, repository stri
 		return fmt.Errorf("image build paths must remain inside the consumer checkout: %w", errs.ErrInvalidConfig)
 	}
 
+	// The names artifacts.yml would admit: env-var shaped, named once and
+	// none of forge-ci's own secrets.
+	if err := config.Validate(&config.Config{Containers: []config.Container{{Name: build.Name, BuildSecrets: build.BuildSecrets}}}); err != nil {
+		return err
+	}
+
 	if build.BuilderMaterialID != "" && !domaincontainer.ValidSHA256Hex(build.BuilderMaterialID) {
 		return fmt.Errorf("expected builder material ID must be a SHA-256 value: %w", errs.ErrInvalidConfig)
 	}

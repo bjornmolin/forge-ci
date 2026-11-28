@@ -17,4 +17,5 @@ type SignerImageBuildToolRequest struct {
 	Target        string   // multi-stage target stage; empty builds the final stage
 	BuildArgs     []string // KEY=VALUE build arguments
 	Labels        []string // key=value labels beside the source, revision and title
+	Secrets       []string // id=NAME,src=PATH secret mounts for the build's RUN steps alone
 }

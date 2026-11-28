@@ -1069,30 +1069,52 @@ containers:
 #### `build-secrets`
 
 - **Type:** array of strings (each matches `^[A-Z_][A-Z0-9_]*$`)
-- **Description:** Names of GitHub Actions secrets to forward into the Containerfile
-  build as `RUN --mount=type=secret` mounts. Use this for secrets needed at build
-  time (private registry tokens, build-time API keys). `build-args` values surface
-  in image/build records and are unsuitable for secrets. Secret mounts keep values
-  out of forge-ci's mount-spec outputs and build arguments; consuming `RUN`
-  commands must still avoid printing values or copying them into image files. See
-  the [trusted build-code boundary](threat-model.md#what-forge-ci-does-not-defend-against).
-- **How it works:** Each name listed here must appear as a key in
-  the `FORGE_CI_BUILD_SECRETS_JSON` envelope secret (see the
-  recipe below). At build time, `forge-ci container
-  materialize-build-secrets` unpacks the envelope into mode-0600
-  files in a unique mode-0700 `forge-ci-build-secrets-*` directory
-  under the selected temporary root (`$RUNNER_TEMP` in this workflow), and emits
-  `id=<lowercased-name>,src=PATH` mount specs as a compact JSON array. The scalar-safe
-  encoding crosses GitHub/Forgejo output files and GitLab dotenv reports
-  without multiline ambiguity; `forge-ci container build` decodes it and
-  passes each entry to buildah's `--secret`. An `if: always()` step removes
-  the private files after their final build consumer, including on
-  self-hosted runners; a failed materialization removes its partial files
-  immediately.
+- **Description:** Names of opt-in build secrets mounted into the Containerfile
+  build as `RUN --mount=type=secret` mounts, on every forge. Use this for secrets
+  needed at build time (private registry tokens, build-time API keys). `build-args`
+  values surface in image/build records and are unsuitable for secrets. A secret
+  mount is never a build argument, a label, an image layer or a file of the
+  staged layout, and the signing and publishing jobs never receive it. The
+  consumer's build code can read every value: consuming `RUN` commands must
+  avoid printing values or copying them into image files. See the
+  [trusted build-code boundary](threat-model.md#what-forge-ci-does-not-defend-against).
+- **How it works:** Each name listed here must appear as a key in the
+  `FORGE_CI_BUILD_SECRETS_JSON` envelope, the JSON object
+  `{"NAME":"value",...}` the forge holds as a secret. Plans carry the names
+  only. In the build alone, the engine writes each declared value to a mode-0600
+  file in a unique mode-0700 `forge-ci-build-secrets-*` directory under the
+  run's temporary root, outside the build context and the layout, mounts it as
+  buildah `--secret id=<lowercased-name>,src=PATH`, and removes the directory
+  when the build ends. A missing or empty value stops the job before the first
+  build, without printing the envelope. The kaniko builder is refused for a
+  job that holds build secrets, also for its builds that declare none: its
+  `RUN` steps share the job's filesystem.
+  No forge masks the individual values of the envelope by itself. On Forgejo
+  and GitHub runners the engine registers an `::add-mask::` for each line of
+  each declared value before the first build; GitLab masks none of them.
+  On a shell or host executor whose jobs share one uid, the 0700 directory
+  does not separate concurrent jobs, and a SIGKILL can leave the files behind.
   Reserved names, those forge-ci already uses for its own
   publish flows (`RELEASE_GPG_PRIVATE_KEY`, `MAVEN_CENTRAL_PASSWORD`,
   etc.), are rejected at config-parse time to prevent accidental
   shadowing.
+- **Release images, per forge:** opt-in; without the envelope nothing changes.
+  - **Forgejo** (`release-images.yml`): the caller passes the secret beside
+    its registry token, `FORGE_CI_BUILD_SECRETS_JSON: ${{ secrets.FORGE_CI_BUILD_SECRETS_JSON }}`.
+    Only the build step reads it, and only in the job of a build whose plan
+    row declares `build-secrets`; it hands it to
+    `container release-images build --build-secrets-file -` on stdin.
+  - **GitLab** (`release-images: true`): a CI/CD variable
+    `FORGE_CI_BUILD_SECRETS_JSON` of type **File**, protected and scoped to the
+    `release/parent-pull` environment. GitLab gives it to that environment's
+    jobs, the `Images: build` jobs and a child base's `Base: build` job, which
+    deletes it before building; every other release job refuses to run with
+    it. GitLab cannot scope it to one build, so an `Images: build` job opens
+    it for the build call's stdin and deletes the file before the fetch and
+    any build, and refuses kaniko for all of its builds.
+  - **GitHub**: the publish workflow below materializes the envelope with
+    `container materialize-build-secrets` until its release moves onto the
+    shared route.
 - **artifacts.yml:**
 
   ```yaml
@@ -1115,7 +1137,7 @@ containers:
            https://internal.example/private/dep.tar.gz -o /tmp/dep.tar.gz
   ```
 
-- **Caller workflow:** the adopter's top-level caller forwards the envelope as the `FORGE_CI_BUILD_SECRETS_JSON` secret. The value must stay inside the `secrets:` context end-to-end. Step outputs, job outputs, and `with:` inputs are **not** secret-scoped (their values are queryable through the workflow-run API even when GHA masks them in log text). Two correct shapes, picked by how much scoping you want:
+- **GitHub caller workflow:** the adopter's top-level caller forwards the envelope as the `FORGE_CI_BUILD_SECRETS_JSON` secret. The value must stay inside the `secrets:` context end-to-end. Step outputs, job outputs, and `with:` inputs are **not** secret-scoped (their values are queryable through the workflow-run API even when GHA masks them in log text). Two correct shapes, picked by how much scoping you want:
 
   **Option A, a single pre-packed org secret (recommended).** Create one GitHub secret named `FORGE_CI_BUILD_SECRETS_JSON` at the repo or org level. Its value is the compact JSON object you'd otherwise build at runtime:
 

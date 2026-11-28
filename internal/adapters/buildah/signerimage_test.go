@@ -141,12 +141,13 @@ func TestBuildSignerImage_PassesTargetBuildArgsAndLabels(t *testing.T) {
 		AuthFile: "/tmp/auth.json", Platform: "linux/arm64", SourceURL: "https://forge.example/org/repo", Revision: "abc123",
 		LocalImage: "localhost/image:arm64", Containerfile: "Containerfile", Context: ".",
 		Target: "runtime-core", BuildArgs: []string{"FLAVOR=core"}, Labels: []string{"org.example.flavor=core"},
+		Secrets: []string{"id=token,src=/run/forge-ci-build-secrets-1/token"},
 	}, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{"--target runtime-core", "--build-arg FLAVOR=core", "--label org.example.flavor=core", "--label org.opencontainers.image.revision=abc123"} {
+	for _, want := range []string{"--target runtime-core", "--build-arg FLAVOR=core", "--label org.example.flavor=core", "--label org.opencontainers.image.revision=abc123", "--secret id=token,src=/run/forge-ci-build-secrets-1/token"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("argv missing %q:\n%s", want, stderr.String())
 		}

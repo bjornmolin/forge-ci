@@ -300,7 +300,7 @@ the caller passes them by name. Never use `secrets: inherit`.
 | `base-image-lifecycle.yml` | Executes one cold flavor through native build, scan/staging publication, signing, promotion and exact-reference authentication as direct jobs. The consumer owns reuse and graph ordering; authentication removes the staging candidate. | Pull-only token in parent fetch; registry token in publication/signing/promotion/authentication; Cosign key in signing only |
 | `verify-base-container-images.yml` | Verifies existing base images against the trusted key; optional explicit registry authentication supports private bases. Only missing images (or anonymous access refusal) are cache misses. With the token, `parent-bases-json` names every found base as a parent. With `expected-ref` it authenticates exactly one published base as a parent instead, and a missing base is a failure. | optional `RELEASE_REGISTRY_TOKEN`, `registry-user` for external registries; required with `expected-ref` |
 | `promote-base-container-images.yml` | Verifies base-image signatures, then moves the final tags. | `RELEASE_REGISTRY_TOKEN` |
-| `release-images.yml` | Builds the release images `artifacts.yml` declares, one native build job per container and architecture, with the organization's image builder, then one publish job that scans every image, publishes each under its staging tag and records them for the signer. See [Release images](#release-images). | `RELEASE_REGISTRY_TOKEN`, in the fetch-inputs and publish jobs only |
+| `release-images.yml` | Builds the release images `artifacts.yml` declares, one native build job per container and architecture, with the organization's image builder, then one publish job that scans every image, publishes each under its staging tag and records them for the signer. See [Release images](#release-images). | `RELEASE_REGISTRY_TOKEN`, in the fetch-inputs and publish jobs only; the optional `FORGE_CI_BUILD_SECRETS_JSON` in the build step only |
 | `snapshot-images.yml` | Builds and publishes the unsigned snapshot images of a branch. See [Snapshots](#snapshots). | `SNAPSHOT_REGISTRY_PASSWORD` |
 | `package-retention.yml` | Previews which old GHCR package versions a retention rule would delete, and deletes them only with `dry-run: false`. See [GHCR package retention](#ghcr-package-retention). | `RELEASE_REGISTRY_TOKEN` |
 | `runtime-images.yml` | Publishes the runtime images from a fork. See [Forgejo runtime publication](runtime-images.md#forgejo-runtime-publication). | `RELEASE_REGISTRY_TOKEN`, Cosign, optional `CI_RUNNER_LENDER_TOKEN` |
@@ -403,7 +403,8 @@ lists each role's input on all three forges.
 [Set up release signing secrets](quickstart-setup-secrets.md) says how to
 create the keys.
 
-Every secret the layer reads is named `RELEASE_<what>`. The caller passes each
+Every secret the layer reads is named `RELEASE_<what>`, but for the opt-in
+build secrets, which keep the name they have on every forge. The caller passes each
 one by name; the workflows hand it to the CLI under the CLI's own variable
 names, which are not these.
 
@@ -414,6 +415,7 @@ names, which are not these.
 | `RELEASE_GPG_PRIVATE_KEY`, `RELEASE_GPG_PASSPHRASE` | OpenPGP signing key and its passphrase | `.sig` sidecars of `.deb`, `.rpm` and `.apk` packages, when `sign-distro-packages` is on, and `.asc` sidecars of the checksums and release files, when `artifacts.yml` says `sign.method: gpg`. | same names |
 | `RELEASE_GPG_FINGERPRINT` | Fingerprint the OpenPGP key must have | The same package and release file signatures: a key with another fingerprint is refused. | no such secret |
 | `RELEASE_COSIGN_PRIVATE_KEY`, `RELEASE_COSIGN_PASSPHRASE` | Cosign private key and its passphrase | Provenance, evidence and image signatures and attestations, and checksum and SBOM signatures unless `artifacts.yml` says `sign.method: gpg`. | same names, for `sign.key: env://COSIGN_KEY` |
+| `FORGE_CI_BUILD_SECRETS_JSON` | JSON envelope `{"NAME":"value"}` of the `containers[].build-secrets` | Mounted into the release image builds that declare them, in `release-images.yml`'s build step alone; the consumer's build code can read them. See [`build-secrets`](artifacts-reference.md#build-secrets). Optional. | same name |
 | `RELEASE_REGISTRY_TOKEN` | Token that may write packages of the owner, or, for images on another registry, a token for that registry | Signing, promoting and cleaning up container images, and, in the signer-image workflow, pushing the signer image and uploading the layer's binary; and publishing `.deb`, `.rpm` and `.apk` packages to the owner's registries, when `artifacts.yml` declares `distro-packages`. A release with neither an image ledger nor that block does not need it. Removing staging tags, which the release and `base-image-lifecycle.yml` do once the final tag exists, takes delete permission too (`delete:packages` on GHCR). A token without it leaves the tags in place, reported. | no such secret |
 
 Every release needs `RELEASE_SSH_SIGNING_KEY`, `RELEASE_TOKEN`,
@@ -959,6 +961,8 @@ in `.forge-ci/artifacts.yml` for more images, other platforms or tag variants.
       image-repository: ghcr.io/OWNER/APP
     secrets:
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
+      # Only with containers[].build-secrets.
+      FORGE_CI_BUILD_SECRETS_JSON: ${{ secrets.FORGE_CI_BUILD_SECRETS_JSON }}
 ```
 
 When supplying `context-artifact`, also supply `context-digest`. Compute it in
@@ -977,7 +981,7 @@ container runners where an installation names them. Kaniko builds use the
 admitted builder job image on the ordinary runner pool instead.
 
 - **plan** reads the declaration and stops the run before any build on what
-  the workflow does not do: `build-secrets`, `extract`, a `scan-severity`
+  the workflow does not do: `extract`, a `scan-severity`
   the scan cannot read, a platform other than `linux/amd64` and
   `linux/arm64`, two containers publishing the same tag, and a build
   of a platform whose `build-runs-on-linux-<arch>` input is empty. It hands
@@ -992,8 +996,13 @@ admitted builder job image on the ordinary runner pool instead.
   tag) and created (the release commit's time), then the labels admitted by
   the plan. Custom labels cannot replace those provenance labels. The engine
   checks the builder against the plan's builder identity first. It writes
-  nothing to a registry and receives no secret, so the Containerfile never
-  runs beside a token. Its pulls are anonymous, whatever login the runner
+  nothing to a registry and receives no registry token, so the Containerfile
+  never runs beside one. A container that declares
+  [`build-secrets`](artifacts-reference.md#build-secrets) gets them as secret
+  mounts: only the build step of that container's own jobs reads
+  `FORGE_CI_BUILD_SECRETS_JSON` and hands it to the engine on stdin, which
+  masks each value in the log and refuses the kaniko builder for such a
+  build. Its pulls are anonymous, whatever login the runner
   keeps; a private parent a resolved plan names is fetched beforehand by
   `fetch-inputs`, one job per architecture that runs no consumer code. The
   build hands its layout to publish as run artifacts through the namespace's blob store, below.

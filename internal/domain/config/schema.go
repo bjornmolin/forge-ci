@@ -209,21 +209,19 @@ type Container struct {
 	// (CRITICAL). The scan reports down to HIGH whatever the threshold.
 	ScanSeverity string            `yaml:"scan-severity,omitempty"`
 	BuildArgs    map[string]string `yaml:"build-args,omitempty"`
-	// BuildSecrets lists the GHA secret names that should be forwarded
-	// to BuildKit as `--mount=type=secret,id=<lowercased-name>` mounts.
-	// Unlike BuildArgs (which BuildKit records verbatim in `mode=max`
-	// provenance attestations and therefore makes globally readable),
-	// BuildKit secret mounts are tmpfs-bound to the RUN step and are
-	// never recorded in provenance. Use this field for any secret the
-	// Containerfile needs at build time (private package registry tokens,
-	// API keys consumed during `RUN`, etc.); use BuildArgs only for
-	// public build parameters (toolchain versions, feature flags).
+	// BuildSecrets lists the opt-in build secrets by name, mounted into
+	// the build's RUN steps as `--mount=type=secret,id=<lowercased-name>`.
+	// Unlike BuildArgs, which an image's history and build records keep,
+	// a secret mount is bound to the RUN step and never lands in a layer,
+	// a label or the layout. Use it for what the Containerfile needs at
+	// build time (private package registry tokens, API keys consumed
+	// during `RUN`); use BuildArgs only for public build parameters. The
+	// consumer's build code can read each value.
 	//
 	// Each entry must be a valid env-var identifier ([A-Z_][A-Z0-9_]*).
-	// The caller workflow packs all listed secrets into the
-	// FORGE_CI_BUILD_SECRETS_JSON envelope; publish-container.yml
-	// unpacks at build time. See docs/artifacts-reference.md for the
-	// full caller-side recipe.
+	// Plans carry the names only; the build job alone reads the values
+	// from the forge's FORGE_CI_BUILD_SECRETS_JSON envelope. See
+	// docs/artifacts-reference.md for each forge's recipe.
 	BuildSecrets []string          `yaml:"build-secrets,omitempty"`
 	Extract      *ContainerExtract `yaml:"extract,omitempty"`
 

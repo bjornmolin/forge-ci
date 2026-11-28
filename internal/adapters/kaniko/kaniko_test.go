@@ -180,6 +180,9 @@ func TestAdapter_RefusesWhatNeedsALocalStoreOrSecrets(t *testing.T) {
 		"build secrets": func() error {
 			return adapter.BuildToLayout(t.Context(), container.BuildRequest{Context: ".", Mode: container.BuildModeOCI, OutputDir: t.TempDir(), Secrets: []string{"id=npm,src=/tmp/npmrc"}}, t.TempDir(), &strings.Builder{})
 		},
+		"build-arch secrets": func() error {
+			return adapter.BuildSignerImage(t.Context(), container.SignerImageBuildToolRequest{LocalImage: "localhost/app:amd64", Secrets: []string{"id=npm,src=/tmp/npmrc"}}, &strings.Builder{})
+		},
 		"export without a staged build": func() error {
 			return adapter.ExportLocalImageToLayout(t.Context(), "localhost/nothing:amd64", t.TempDir(), &strings.Builder{})
 		},

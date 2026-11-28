@@ -40,6 +40,10 @@ func (a *Adapter) BuildSignerImage(ctx context.Context, req container.SignerImag
 		args = append(args, "--build-arg", buildArg)
 	}
 
+	for _, secret := range req.Secrets {
+		args = append(args, "--secret", secret)
+	}
+
 	if req.Target != "" {
 		args = append(args, "--target", req.Target)
 	}

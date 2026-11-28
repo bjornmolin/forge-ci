@@ -82,11 +82,15 @@ type SignerImageBuildArchInput struct {
 	Target           string   // multi-stage target stage; empty builds the final stage
 	BuildArgs        []string // KEY=VALUE build arguments
 	Labels           []string // key=value labels beside the source, revision and title
-	CacheTag         string
-	CacheLabels      []string
-	MetadataDir      string
-	RetryAttempts    int
-	RetryDelay       time.Duration
+	// Secrets are id=NAME,src=PATH secret mounts, as MountBuildSecrets
+	// returns them: readable by the build's RUN steps, never a build
+	// argument, label or layout file.
+	Secrets       []string
+	CacheTag      string
+	CacheLabels   []string
+	MetadataDir   string
+	RetryAttempts int
+	RetryDelay    time.Duration
 	// BuilderMaterialID, when supplied, must match the executable actually used,
 	// including when a prepared or registry cache would avoid the build.
 	BuilderMaterialID string
@@ -305,6 +309,7 @@ func buildSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 		Target:        in.Target,
 		BuildArgs:     in.BuildArgs,
 		Labels:        in.Labels,
+		Secrets:       in.Secrets,
 	}, out); err != nil {
 		return nil, err
 	}

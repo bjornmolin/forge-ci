@@ -74,6 +74,10 @@ const (
 	ExecutionNotice = "kaniko replaces this container's root filesystem with the image's and deletes it after the build; mounts, the layout, the context and /kaniko are kept."
 )
 
+// ErrSecrets refuses build secrets: kaniko runs RUN steps in the job's own
+// filesystem, so a later step could still read a mounted secret.
+var ErrSecrets = fmt.Errorf("build secrets are not supported with the kaniko builder: kaniko keeps a secret recoverable by later RUN steps of the build; select --image-builder buildah: %w", errs.ErrUsage)
+
 // flagIgnorePath keeps a path through kaniko's replacement of the root
 // filesystem.
 const flagIgnorePath = "--ignore-path"
@@ -138,7 +142,7 @@ func (a *Adapter) BuildToLayout(ctx context.Context, req container.BuildRequest,
 	}
 
 	if len(req.Secrets) > 0 {
-		return fmt.Errorf("build secrets are not supported with the kaniko builder: kaniko keeps a secret recoverable by later RUN steps of the build; select --image-builder buildah: %w", errs.ErrUsage)
+		return ErrSecrets
 	}
 
 	return a.run(ctx, build{
@@ -161,6 +165,10 @@ func (a *Adapter) BuildToLayout(ctx context.Context, req container.BuildRequest,
 func (a *Adapter) BuildSignerImage(_ context.Context, req container.SignerImageBuildToolRequest, out io.Writer) error {
 	if req.LocalImage == "" {
 		return fmt.Errorf("kaniko build-arch needs the local tag as the handle of its staged build: %w", errs.ErrUsage)
+	}
+
+	if len(req.Secrets) > 0 {
+		return ErrSecrets
 	}
 
 	if err := a.preflight(); err != nil {

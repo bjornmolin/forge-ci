@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,15 +16,18 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/diggsweden/forge-ci/internal/adapters/kaniko"
 	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
 	"github.com/diggsweden/forge-ci/internal/adapters/syft"
 	"github.com/diggsweden/forge-ci/internal/adapters/trivy"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
+	"github.com/diggsweden/forge-ci/internal/cli/regflags"
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
+	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
 // The release-images job verbs every forge runs, from the plan file
@@ -36,6 +40,9 @@ const (
 	flagLayoutsDir = "layouts-dir"
 	flagSourceDir  = "source-dir"
 	flagCreated    = "created"
+	// flagBuildSecretsFile names the JSON envelope of the opt-in build
+	// secrets, {"NAME":"value"}: a file, or "-" for stdin.
+	flagBuildSecretsFile = "build-secrets-file"
 )
 
 func releaseImagesBuildCmd() *cli.Command {
@@ -56,6 +63,14 @@ version labels, the url, documentation, ref.name (the final tag) and created
 labels, then the labels the plan declares. An architecture the plan does not
 build is no error: the job has nothing to do.
 
+A build whose plan names build-secrets reads their values from the
+--build-secrets-file envelope, {"NAME":"value"}, and gets each as a buildah
+secret mount, id=<lowercased name>, for its RUN steps alone: never a build
+argument, a label or a file of the layout, and removed after the build. The
+consumer's build code can read them. On a GitHub or Forgejo runner each
+declared value is masked in the log first. kaniko is refused for a job that
+holds build secrets.
+
 EXAMPLE:
    forge-ci container release-images build --plan plan.json --arch amd64 --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --created 2026-01-02T03:04:05Z --source-dir consumer --metadata-dir staged`,
 		Flags: append(append(releaseImagesJobFlags(),
@@ -65,6 +80,7 @@ EXAMPLE:
 			&cli.StringFlag{Name: flagMetadataDir, Required: true, Usage: "directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context"},
 			&cli.StringFlag{Name: flagInputsDir, Usage: "secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared"},
 			&cli.StringFlag{Name: flagImage, Usage: "build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused"},
+			&cli.StringFlag{Name: flagBuildSecretsFile, Usage: "file holding the build-secrets envelope, a JSON object {\"NAME\":\"value\"} with every name the plan's builds declare (\"-\" reads stdin); the values never reach argv, a log or the layout"},
 		), imageBuilderFlags()...),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			plan, err := readPlan(cmd)
@@ -90,30 +106,18 @@ EXAMPLE:
 			if root := cmd.String(flagInputsDir); root != "" && !filepath.IsLocal(root) {
 				return fmt.Errorf("inputs-dir must be a safe relative directory: %w", errs.ErrUsage)
 			}
-			// Check the whole native share before the first build.
-			for _, build := range builds {
-				if err := validateReleaseImageBuilder(builder, build, cmd.String(flagInputsDir) != ""); err != nil {
-					return err
-				}
+
+			envelope, err := regflags.FileOrEnv(cmd.String(flagBuildSecretsFile))
+			if err != nil {
+				return fmt.Errorf("read --%s: %w", flagBuildSecretsFile, err)
+			}
+
+			if err := admitReleaseImageBuilds(cmd, builder, builds, envelope); err != nil {
+				return err
 			}
 
 			for _, build := range builds {
-				if cmd.String(flagInputsDir) != "" && len(build.RegistryInputs) > 0 {
-					if err := stagePreparedReleaseImageBuild(ctx, cmd, builder, build, filepath.Join(cmd.String(flagInputsDir), build.Name+"-arch-"+build.Arch)); err != nil {
-						return fmt.Errorf("release image %s (%s): %w", build.Name, build.Arch, err)
-					}
-
-					continue
-				}
-
-				// A build that pulls its base itself, without a credential,
-				// leaves the base's layers out of its layout: publish fetches
-				// them. A fetched parent's build keeps them, as publish holds
-				// no credential for it.
-				input := releaseImageBuildInput(cmd, build)
-				input.BaseRef, input.Base = releaseImageBaseRef(plan, build.Name), ociregistry.NewAnonymous()
-
-				if _, err := appcontainer.StageSignerImageArch(ctx, signerImageTool{builder}, ociregistry.NewAnonymous(), os.Stderr, input); err != nil {
+				if err := stageReleaseImageBuild(ctx, cmd, builder, build, releaseImageBaseRef(plan, build.Name), envelope); err != nil {
 					return fmt.Errorf("release image %s (%s): %w", build.Name, build.Arch, err)
 				}
 			}
@@ -135,6 +139,106 @@ func releaseImageBaseRef(plan pipeline.ReleaseImagesPlan, name string) string {
 	}
 
 	return ""
+}
+
+// admitReleaseImageBuilds checks the whole native share before the first
+// build, then masks the declared secret values on a runner that reads masks.
+func admitReleaseImageBuilds(cmd *cli.Command, builder imageBuilder, builds []pipeline.ReleaseImageBuild, envelope string) error {
+	if err := admitBuildSecretsJob(builder, builds, envelope); err != nil {
+		return err
+	}
+
+	for _, build := range builds {
+		if err := validateReleaseImageBuilder(builder, build, cmd.String(flagInputsDir) != ""); err != nil {
+			return err
+		}
+
+		if err := checkReleaseImageSecrets(build, envelope); err != nil {
+			return err
+		}
+	}
+
+	if !runcontext.GitHubActionsCompatible(os.Getenv) {
+		return nil
+	}
+
+	return appcontainer.MaskBuildSecrets(cmp.Or[io.Writer](cmd.Root().Writer, os.Stdout), declaredBuildSecrets(builds), envelope)
+}
+
+// admitBuildSecretsJob refuses kaniko for a job that holds build secrets at
+// all, also for its builds that declare none: kaniko runs every RUN step in
+// the job's own filesystem, where the secrets of the job are.
+func admitBuildSecretsJob(builder imageBuilder, builds []pipeline.ReleaseImageBuild, envelope string) error {
+	if _, isKaniko := builder.(*kaniko.Adapter); !isKaniko {
+		return nil
+	}
+
+	if envelope != "" || len(declaredBuildSecrets(builds)) > 0 {
+		return fmt.Errorf("the job holds build secrets: %w", kaniko.ErrSecrets)
+	}
+
+	return nil
+}
+
+// declaredBuildSecrets is every secret name the builds declare, once each.
+func declaredBuildSecrets(builds []pipeline.ReleaseImageBuild) []string {
+	var names []string
+
+	for _, build := range builds {
+		for _, name := range build.BuildSecrets {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+
+	return names
+}
+
+// checkReleaseImageSecrets refuses, before any build, a build whose declared
+// secrets the envelope does not hold.
+func checkReleaseImageSecrets(build pipeline.ReleaseImageBuild, envelope string) error {
+	if len(build.BuildSecrets) == 0 {
+		return nil
+	}
+
+	if envelope == "" {
+		return fmt.Errorf("release image %s declares build-secrets %v: pass their envelope with --%s: %w", build.Name, build.BuildSecrets, flagBuildSecretsFile, errs.ErrMissingInput)
+	}
+
+	if err := appcontainer.CheckBuildSecrets(build.BuildSecrets, envelope); err != nil {
+		return fmt.Errorf("release image %s: %w", build.Name, err)
+	}
+
+	return nil
+}
+
+// stageReleaseImageBuild stages one planned build, from its prepared inputs
+// when it has registry inputs, with its declared secrets mounted for the
+// build alone, in a private directory outside the context and the layout that
+// is removed when the build ends. A build that pulls its base, baseRef,
+// itself, without a credential, leaves the base's layers out of its layout:
+// publish fetches them. A fetched parent's build keeps them, as publish holds
+// no credential for it.
+func stageReleaseImageBuild(ctx context.Context, cmd *cli.Command, builder imageBuilder, build pipeline.ReleaseImageBuild, baseRef, envelope string) error {
+	mounts, removeSecrets, err := appcontainer.MountBuildSecrets(runcontext.TempRoot(os.Getenv), build.BuildSecrets, envelope)
+	if err != nil {
+		return err
+	}
+	defer removeSecrets()
+
+	input := releaseImageBuildInput(cmd, build)
+	input.Secrets = mounts
+
+	if cmd.String(flagInputsDir) != "" && len(build.RegistryInputs) > 0 {
+		return stagePreparedReleaseImageBuild(ctx, builder, build, input, filepath.Join(cmd.String(flagInputsDir), build.Name+"-arch-"+build.Arch))
+	}
+
+	input.BaseRef, input.Base = baseRef, ociregistry.NewAnonymous()
+
+	_, err = appcontainer.StageSignerImageArch(ctx, signerImageTool{builder}, ociregistry.NewAnonymous(), os.Stderr, input)
+
+	return err
 }
 
 // releaseImageBuildsOf is the planned builds of arch, in plan order: the work

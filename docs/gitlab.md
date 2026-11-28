@@ -667,8 +667,21 @@ labels: |
 `Check: release request` refuses a label that names one of the standard
 eight, which describe where the image came from, a key that is not a
 lowercase dotted name, a key named twice, and `labels` without
-`release-images`. The image jobs take no build secrets; a binary extraction
-is the export jobs' work.
+`release-images`. A binary extraction is the export jobs' work.
+
+A container that declares [`build-secrets`](artifacts-reference.md#build-secrets)
+gets them as secret mounts in its `Images: build` job, the one job that reads
+them. Set `FORGE_CI_BUILD_SECRETS_JSON` as a protected CI/CD variable of type
+**File**, scoped to `release/parent-pull`, holding the envelope
+`{"NAME":"value"}`. GitLab cannot scope it to one build: the build job
+opens it as the stdin of `container release-images build
+--build-secrets-file -` alone and deletes the file before the fetch and any
+build; a variable not of type File stops the job without printing it. GitLab
+masks none of the values. It also gives the variable to a child base's
+`Base: build` job of that environment, which deletes it before building;
+every other release job, signing and publishing among them, refuses to run
+with it. The consumer's build code can read the values, and
+`image-builder: kaniko` is refused for every build of a job that holds them.
 
 ##### A resolved image plan
 
@@ -928,7 +941,7 @@ and publish.
 | `Base: …` | see [Base images](#base-images) | One set per stage of `base-stages`: plans, builds, signs and promotes the project's base images before the release's files are built. |
 | `Build: export amd64`, `Build: export arm64` | builder | With `export-files: true`, run the `export` commands per architecture. See [Files exported from a Containerfile](#files-exported-from-a-containerfile). |
 | `Build: release files` | job | On `build-runner-tags-linux-amd64`, checks out the final tag, lays the family and export files together and runs `build` to declare them; hands `dist/` on with its digest. |
-| `Images: plan`, `Images: build amd64`, `Images: build arm64`, `Images: publish` | job; builder for the builds | With `release-images: true`, plan, build and push the release's candidate images; `Images: plan` runs `image-plan` when set, and the builds hold the optional pull-only token of `release/parent-pull`. See [Release images](#release-images). |
+| `Images: plan`, `Images: build amd64`, `Images: build arm64`, `Images: publish` | job; builder for the builds | With `release-images: true`, plan, build and push the release's candidate images; `Images: plan` runs `image-plan` when set, and the builds hold the optional pull-only token and build secrets of `release/parent-pull`. See [Release images](#release-images). |
 | `Sign: files and images` | signer | Imports images into the publication project, signs files, packages, provenance and images. |
 | `Publish: images` | signer | Moves final image tags, with a journal. |
 | `Publish: release` | signer | Creates the GitLab release with notes and assets. |

@@ -741,6 +741,13 @@ func ForgejoRunner(env func(string) string) bool {
 		env("FORGEJO_OUTPUT") != ""
 }
 
+// GitHubActionsCompatible reports a runner that acts on `::command::` lines
+// of the job log: GitHub's, and Forgejo's act_runner, which sets the same
+// marker.
+func GitHubActionsCompatible(env func(string) string) bool {
+	return env("GITHUB_ACTIONS") == valueTrue
+}
+
 // ProvenanceEnv exposes only the active runner's namespace. Target overrides
 // and neutral orchestration variables are not evidence of where a build ran.
 func ProvenanceEnv(env func(string) string) func(string) string {

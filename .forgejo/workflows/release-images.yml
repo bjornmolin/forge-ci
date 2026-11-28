@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: CC0-1.0
 
-# workflow-call-secrets-contract: RELEASE_REGISTRY_TOKEN
+# workflow-call-secrets-contract: RELEASE_REGISTRY_TOKEN FORGE_CI_BUILD_SECRETS_JSON
 # (The platform rejects declared workflow_call.secrets, and test/forgejoguard
 #  holds this file to that. This comment is the authoritative,
 #  machine-readable owner instead; test/forgejoguard holds the isolation
@@ -23,7 +23,11 @@
 #            of their own that runs no consumer code.
 #   build    one job per container and architecture, native to it. It builds
 #            to an OCI layout, uploads nothing to a registry and holds no
-#            secret, so the caller's Containerfile never runs beside a token.
+#            registry token, so the caller's Containerfile never runs beside
+#            one. Its build step alone holds the opt-in build secrets, the
+#            caller's FORGE_CI_BUILD_SECRETS_JSON, which the engine mounts
+#            for the builds that declare them; the caller's build code can
+#            read them.
 #   publish  one job for the release. It scans every staged layout, refuses
 #            publication on a finding the gate blocks, pushes only after all
 #            of them passed, and writes the ledger, scans, inventories and
@@ -570,6 +574,9 @@ jobs:
       # registry inputs has and labels the image. No registry write: the
       # layout waits for publish. The metadata directory is relative to the
       # workspace and outside the checkout, so it never enters a build context.
+      # The opt-in build secrets reach the engine on stdin, as the registry
+      # token reaches a login, and only in the job of a build that declares
+      # them; without them nothing changes. The engine masks each value.
       - name: Build ${{ matrix.arch }} layout
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
@@ -578,8 +585,11 @@ jobs:
           IMAGE_REPOSITORY: ${{ needs.plan.outputs['image-repository'] }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
           RELEASE_SHA: ${{ inputs['release-sha'] }}
+          FORGE_CI_BUILD_SECRETS_JSON: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['build-secrets'] && secrets.FORGE_CI_BUILD_SECRETS_JSON || '' }}
         run: |
           set -euo pipefail
+          build_secrets="${FORGE_CI_BUILD_SECRETS_JSON-}"
+          unset FORGE_CI_BUILD_SECRETS_JSON
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           cd "${GITHUB_WORKSPACE:?}"
@@ -587,7 +597,9 @@ jobs:
           # The created label is the release commit's time, so it names the
           # source, not the build.
           created=$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
-          run_forge_ci container release-images build \
+          secret_flags=()
+          if [ -n "${build_secrets}" ]; then secret_flags=(--build-secrets-file -); fi
+          printf '%s' "${build_secrets}" | run_forge_ci container release-images build \
             --plan plan/plan.json \
             --arch "${IMAGE_ARCH:?}" \
             --image "${IMAGE_NAME:?}" \
@@ -599,7 +611,9 @@ jobs:
             --created "${created}" \
             --source-dir source \
             --metadata-dir staged \
-            --inputs-dir registry-inputs
+            --inputs-dir registry-inputs \
+            "${secret_flags[@]}"
+          unset build_secrets
 
       - name: Upload ${{ matrix.arch }} layout
         env:

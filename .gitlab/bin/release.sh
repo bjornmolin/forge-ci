@@ -52,9 +52,12 @@ rc_new_handoff() {
 # A role not listed may hold no release secret.
 rc_release_context() {
   local name allowed role=${rc_job_role:?}
+  # base-child-build may hold FORGE_CI_BUILD_SECRETS_JSON only because GitLab
+  # injects every variable of release/parent-pull into it; rc_base_build
+  # deletes it before any build.
   for name in RELEASE_SSH_SIGNING_KEY RELEASE_COSIGN_PRIVATE_KEY RELEASE_COSIGN_PASSPHRASE \
     RELEASE_GPG_PRIVATE_KEY RELEASE_GPG_PASSPHRASE RELEASE_TOKEN RELEASE_REGISTRY_TOKEN \
-    RELEASE_PACKAGE_TOKEN PARENT_REGISTRY_READ_TOKEN \
+    RELEASE_PACKAGE_TOKEN PARENT_REGISTRY_READ_TOKEN FORGE_CI_BUILD_SECRETS_JSON \
     SSH_SIGNING_KEY COSIGN_KEY COSIGN_PASSWORD GPG_SIGNING_KEY GPG_SIGNING_PASSWORD GITLAB_TOKEN; do
     allowed=false
     case "${role}:${name}" in
@@ -67,7 +70,8 @@ rc_release_context() {
       signing-preflight:RELEASE_REGISTRY_TOKEN | sign:RELEASE_REGISTRY_TOKEN | \
       promote:RELEASE_REGISTRY_TOKEN | cleanup:RELEASE_REGISTRY_TOKEN | \
       packages:RELEASE_PACKAGE_TOKEN | base-child-build:PARENT_REGISTRY_READ_TOKEN | \
-      image-build:PARENT_REGISTRY_READ_TOKEN | \
+      image-build:PARENT_REGISTRY_READ_TOKEN | image-build:FORGE_CI_BUILD_SECRETS_JSON | \
+      base-child-build:FORGE_CI_BUILD_SECRETS_JSON | \
       base-parent:RELEASE_REGISTRY_TOKEN | base-publish:RELEASE_REGISTRY_TOKEN | \
       base-promote:RELEASE_REGISTRY_TOKEN | base-promote:RELEASE_COSIGN_PRIVATE_KEY | \
       base-promote:RELEASE_COSIGN_PASSPHRASE | base-promote:RELEASE_GPG_PRIVATE_KEY | \
@@ -649,11 +653,31 @@ rc_check_release_images() {
 # alone, from the bases repository of the publication project, as a child
 # base stage does; a parent elsewhere is not supported. The build then reads
 # them from registry-inputs.
+#
+# The opt-in build secrets are FORGE_CI_BUILD_SECRETS_JSON of
+# release/parent-pull, a CI/CD variable of type File holding the envelope
+# {"NAME":"value"}. GitLab cannot scope it to one build, so it is opened for
+# the build call's stdin and its file deleted before the fetch and any build;
+# the engine mounts each declared secret for the builds that name it, and
+# refuses kaniko for the whole job.
 rc_images_build() {
   local arch=$1 context="${CI_PROJECT_DIR}/_release-build/image-context" created
   local handoff="${CI_PROJECT_DIR}/_release-images-${arch}"
-  local pull_token="${PARENT_REGISTRY_READ_TOKEN:-}"
-  unset PARENT_REGISTRY_READ_TOKEN
+  local pull_token="${PARENT_REGISTRY_READ_TOKEN:-}" build_secrets="${FORGE_CI_BUILD_SECRETS_JSON:-}"
+  local -a secrets=()
+  local rc_build_secrets_fd=''
+  unset PARENT_REGISTRY_READ_TOKEN FORGE_CI_BUILD_SECRETS_JSON
+  if [ -n "${build_secrets}" ]; then
+    if [ ! -f "${build_secrets}" ]; then
+      echo 'ERROR: FORGE_CI_BUILD_SECRETS_JSON must be a CI/CD variable of type File.' >&2
+      return 1
+    fi
+    # The envelope lives on as the build's stdin alone.
+    exec {rc_build_secrets_fd}<"${build_secrets}" || return
+    rm -f -- "${build_secrets}"
+    secrets=(--build-secrets-file -)
+  fi
+  unset build_secrets
   export CI_IMAGE_BUILDER=$2 CI_IMAGE_BUILDER_JOB_IMAGE=$3
   rc_image_builder || return
   # The engine refuses a planned build of another architecture than the
@@ -694,8 +718,10 @@ rc_images_build() {
     # (docs/gitlab.md).
     unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
     rc_engine container release-images build "${plan[@]}" --arch "${arch}" --inputs-dir registry-inputs \
-      --created "${created}" --source-dir consumer --metadata-dir staged --image-builder "${CI_IMAGE_BUILDER}"
+      --created "${created}" --source-dir consumer --metadata-dir staged --image-builder "${CI_IMAGE_BUILDER}" \
+      "${secrets[@]}" <&"${rc_build_secrets_fd:-0}"
   ) || return
+  if [ -n "${rc_build_secrets_fd}" ]; then exec {rc_build_secrets_fd}<&-; fi
   # kaniko deletes the root filesystem after its builds; take the tools from
   # /kaniko, which it keeps.
   if [ "${CI_IMAGE_BUILDER}" = kaniko ]; then export PATH="/kaniko/tools:/kaniko:${PATH}"; fi
@@ -1173,6 +1199,10 @@ rc_base_build() {
   local stage=$1 parent=$2 handoff="${CI_PROJECT_DIR}/_release-base-build" created
   local pull_token="${PARENT_REGISTRY_READ_TOKEN:-}"
   unset PARENT_REGISTRY_READ_TOKEN
+  # Base builds take no build secrets: release/parent-pull injects them
+  # anyway, so their file goes before any Containerfile runs.
+  if [ -f "${FORGE_CI_BUILD_SECRETS_JSON:-}" ]; then rm -f -- "${FORGE_CI_BUILD_SECRETS_JSON}"; fi
+  unset FORGE_CI_BUILD_SECRETS_JSON
   rc_base_stage "${stage}" "${parent}" || return
   if [ -n "${parent}" ]; then
     rc_base_projection "${CI_PROJECT_DIR}/_release-base-parent/parent-base.json" || return

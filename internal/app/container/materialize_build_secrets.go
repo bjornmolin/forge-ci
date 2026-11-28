@@ -15,6 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/listval"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
@@ -57,8 +58,6 @@ type MaterializeBuildSecretsInput struct {
 // A failed invocation removes every file it wrote. The workflow removes the
 // dedicated directory under an always-run step after the final build consumer,
 // including on persistent self-hosted runners.
-//
-//nolint:cyclop // sequential fail-fast guards (empty names, empty envelope, malformed JSON, mkdir, per-name presence + write); each branch is a distinct contract violation.
 func MaterializeBuildSecrets(
 	ctx context.Context,
 	sink ci.OutputSink,
@@ -82,16 +81,7 @@ func MaterializeBuildSecrets(
 		return nil
 	}
 
-	if strings.TrimSpace(in.EnvelopeJSON) == "" {
-		return fmt.Errorf("FORGE_CI_BUILD_SECRETS_JSON is empty but build-secrets declared %v: %w", names, errs.ErrMissingInput)
-	}
-
-	envelope := map[string]string{}
-	if err := json.Unmarshal([]byte(in.EnvelopeJSON), &envelope); err != nil {
-		return fmt.Errorf("parse FORGE_CI_BUILD_SECRETS_JSON (expected object of {name: value}): %w: %w", err, errs.ErrInvalidConfig)
-	}
-
-	values, err := declaredSecretValues(names, envelope)
+	values, err := buildSecretValues(names, in.EnvelopeJSON)
 	if err != nil {
 		return err
 	}
@@ -108,68 +98,27 @@ func MaterializeBuildSecrets(
 		parent = os.TempDir()
 	}
 
-	parentRoot, err := pathsafe.OpenRoot(parent)
+	// Emit the unpredictable path before writing files. If any later operation
+	// fails, the app removes it and the workflow's always-run cleanup repeats
+	// that exact-path removal rather than guessing a shared directory name.
+	dir, mounts, err := writeBuildSecrets(parent, names, values, func(dir string) error {
+		if setErr := sink.Set(ctx, "secret-dir", dir); setErr != nil {
+			return fmt.Errorf("emit secret-dir: %w", setErr)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("open build-secret temp directory %s: %w", parent, err)
-	}
-
-	_ = parentRoot.Close()
-
-	dir, err := os.MkdirTemp(parent, "forge-ci-build-secrets-")
-	if err != nil {
-		return fmt.Errorf("create private build-secret directory in %s: %w", parent, err)
-	}
-
-	root, err := pathsafe.OpenRoot(dir)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-
-		return fmt.Errorf("open private build-secret directory %s: %w", dir, err)
+		return err
 	}
 
 	keep := false
 
 	defer func() {
-		_ = root.Close()
-
 		if !keep {
 			_ = os.RemoveAll(dir)
 		}
 	}()
-
-	// Emit the unpredictable path before writing files. If any later operation
-	// fails, the app removes it and the workflow's always-run cleanup repeats
-	// that exact-path removal rather than guessing a shared directory name.
-	if setErr := sink.Set(ctx, "secret-dir", dir); setErr != nil {
-		return fmt.Errorf("emit secret-dir: %w", setErr)
-	}
-
-	mounts := make([]string, 0, len(names))
-	for index, name := range names {
-		// Lowercase the secret id so the Containerfile's
-		// `--mount=type=secret,id=db_password` matches consistently.
-		// Adopters who prefer the UPPER form on the mount line can
-		// continue to use it — id is just a string lookup.
-		secretID := strings.ToLower(name)
-		path := filepath.Join(dir, secretID)
-
-		file, openErr := root.OpenFile(secretID, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if openErr != nil {
-			return fmt.Errorf("write %s: %w", path, openErr)
-		}
-
-		if _, writeErr := file.WriteString(values[index]); writeErr != nil {
-			_ = file.Close()
-
-			return fmt.Errorf("write %s: %w", path, writeErr)
-		}
-
-		if closeErr := file.Close(); closeErr != nil {
-			return fmt.Errorf("close %s: %w", path, closeErr)
-		}
-
-		mounts = append(mounts, fmt.Sprintf("id=%s,src=%s", secretID, path))
-	}
 
 	encoded, err := json.Marshal(mounts)
 	if err != nil {
@@ -184,6 +133,149 @@ func MaterializeBuildSecrets(
 	_, _ = fmt.Fprintf(out, "Materialized %d build-secret(s) to %s\n", len(names), dir)
 
 	return nil
+}
+
+// CheckBuildSecrets admits the envelope for the declared names before any
+// build starts: every name has a nonempty value. No file is written.
+func CheckBuildSecrets(names []string, envelopeJSON string) error {
+	_, err := buildSecretValues(names, envelopeJSON)
+
+	return err
+}
+
+// MountBuildSecrets writes the declared names' values from the envelope to a
+// unique private directory under parent and returns their buildah --secret
+// mount specs, id=<lowercased name>,src=<file>, and the removal of that
+// directory, which the caller runs once the build has ended. The values reach
+// the build as secret mounts only: never a build argument, a label or a file
+// of the layout. No name declares nothing to write.
+func MountBuildSecrets(parent string, names []string, envelopeJSON string) ([]string, func(), error) {
+	if len(names) == 0 {
+		return nil, func() {}, nil
+	}
+
+	values, err := buildSecretValues(names, envelopeJSON)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	dir, mounts, err := writeBuildSecrets(parent, names, values, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return mounts, func() { _ = os.RemoveAll(dir) }, nil
+}
+
+// MaskBuildSecrets asks a GitHub-Actions-compatible runner (GitHub, Forgejo)
+// to mask each declared value in the job log, before any build can print one:
+// one ::add-mask:: command per line of a value, as the runner masks line by
+// line. The values reach out alone, never argv or a trace.
+func MaskBuildSecrets(out io.Writer, names []string, envelopeJSON string) error {
+	if len(names) == 0 {
+		return nil
+	}
+
+	values, err := buildSecretValues(names, envelopeJSON)
+	if err != nil {
+		return err
+	}
+
+	for _, value := range values {
+		for line := range strings.Lines(value) {
+			if line = strings.TrimRight(line, "\r\n"); strings.TrimSpace(line) != "" {
+				if _, err := fmt.Fprintf(out, "::add-mask::%s\n", output.EscapeWorkflowCommandData(line)); err != nil {
+					return fmt.Errorf("mask build secrets: %w", err)
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// buildSecretValues parses the envelope and returns each declared name's
+// value, in declaration order.
+func buildSecretValues(names []string, envelopeJSON string) ([]string, error) {
+	if strings.TrimSpace(envelopeJSON) == "" {
+		return nil, fmt.Errorf("FORGE_CI_BUILD_SECRETS_JSON is empty but build-secrets declared %v: %w", names, errs.ErrMissingInput)
+	}
+
+	envelope := map[string]string{}
+	if err := json.Unmarshal([]byte(envelopeJSON), &envelope); err != nil {
+		// The decoder's error quotes no value of the envelope.
+		return nil, fmt.Errorf("parse FORGE_CI_BUILD_SECRETS_JSON (expected object of {name: value}): %w: %w", err, errs.ErrInvalidConfig)
+	}
+
+	return declaredSecretValues(names, envelope)
+}
+
+// writeBuildSecrets writes each value to a mode-0600 file named by its
+// lowercased name in a fresh mode-0700 directory under parent, and returns the
+// directory and the mount specs. created, when set, sees the directory before
+// the first file is written. On failure nothing it wrote remains.
+func writeBuildSecrets(parent string, names, values []string, created func(dir string) error) (string, []string, error) {
+	parentRoot, err := pathsafe.OpenRoot(parent)
+	if err != nil {
+		return "", nil, fmt.Errorf("open build-secret temp directory %s: %w", parent, err)
+	}
+
+	_ = parentRoot.Close()
+
+	dir, err := os.MkdirTemp(parent, "forge-ci-build-secrets-")
+	if err != nil {
+		return "", nil, fmt.Errorf("create private build-secret directory in %s: %w", parent, err)
+	}
+
+	mounts, err := writeBuildSecretFiles(dir, names, values, created)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+
+		return "", nil, err
+	}
+
+	return dir, mounts, nil
+}
+
+func writeBuildSecretFiles(dir string, names, values []string, created func(dir string) error) ([]string, error) {
+	root, err := pathsafe.OpenRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("open private build-secret directory %s: %w", dir, err)
+	}
+	defer func() { _ = root.Close() }()
+
+	if created != nil {
+		if err := created(dir); err != nil {
+			return nil, err
+		}
+	}
+
+	mounts := make([]string, 0, len(names))
+	for index, name := range names {
+		// Lowercase the secret id so the Containerfile's
+		// `--mount=type=secret,id=db_password` matches consistently.
+		secretID := strings.ToLower(name)
+		path := filepath.Join(dir, secretID)
+
+		file, openErr := root.OpenFile(secretID, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if openErr != nil {
+			return nil, fmt.Errorf("write %s: %w", path, openErr)
+		}
+
+		if _, writeErr := file.WriteString(values[index]); writeErr != nil {
+			_ = file.Close()
+
+			return nil, fmt.Errorf("write %s: %w", path, writeErr)
+		}
+
+		if closeErr := file.Close(); closeErr != nil {
+			return nil, fmt.Errorf("close %s: %w", path, closeErr)
+		}
+
+		mounts = append(mounts, fmt.Sprintf("id=%s,src=%s", secretID, path))
+	}
+
+	return mounts, nil
 }
 
 // declaredSecretValues returns each declared name's value from the envelope,

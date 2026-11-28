@@ -63,8 +63,8 @@ func TestPrivateRegistryFetchIsSeparatedFromConsumerBuild(t *testing.T) {
 		}
 
 		build := workflow.jobs["build"]
-		if anyString(build.node, secretsWord.MatchString) {
-			t.Fatalf("%s: consumer build must remain secret-free", tc.file)
+		if anyString(build.node, mentionsOtherSecrets) {
+			t.Fatalf("%s: consumer build must hold no secret but the opt-in build secrets", tc.file)
 		}
 
 		fetchCommand := false

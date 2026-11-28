@@ -6,6 +6,7 @@ package container
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -315,7 +316,7 @@ func TestStagePreparedReleaseImageBuild_DiscardsTheParentsOfAFailedBuild(t *test
 
 	builder := &loadedBuilder{}
 
-	err := stagePreparedReleaseImageBuild(t.Context(), &cli.Command{}, builder, pipeline.ReleaseImageBuild{Name: "app", Arch: "amd64"}, t.TempDir())
+	err := stagePreparedReleaseImageBuild(t.Context(), builder, pipeline.ReleaseImageBuild{Name: "app", Arch: "amd64"}, appcontainer.SignerImageBuildArchInput{}, t.TempDir())
 	require.Error(t, err)
 	require.True(t, builder.discarded, "the failed build's parents outlive it")
 }
@@ -332,4 +333,85 @@ func TestScopedParentPullRequiresExactlyOneParent(t *testing.T) {
 	}
 
 	require.NoError(t, validateParentPullScope(pipeline.ReleaseImageBuild{RegistryInputs: map[string]string{"A": ref}}, repository, "reader", "token", ""))
+}
+
+// A job whose plan names build secrets for one of its builds stops before
+// the first of them, also one without secrets, when the builder is kaniko or
+// the envelope lacks a value, without quoting any value of the envelope.
+func TestReleaseImagesBuild_RefusesUnsatisfiedBuildSecretsBeforeBuilding(t *testing.T) {
+	writeReleaseJobsArtifacts(t)
+	require.NoError(t, os.WriteFile(".forge-ci/artifacts.yml", []byte(releaseJobsArtifacts+
+		"    tag-suffix: -plain\n  - name: secret\n    container-file: Containerfile\n    context: .\n    build-secrets: [PRIVATE_TOKEN]\n"), 0o600))
+	require.NoError(t, releaseImagesPlanCmd().Run(t.Context(), releaseJobsPlanArgs("--output", "plan.json")))
+	require.NoError(t, os.WriteFile("wrong.json", []byte(`{"OTHER":"fake-secret-value"}`), 0o600))
+
+	executable := filepath.Join(t.TempDir(), "executor")
+	require.NoError(t, os.WriteFile(executable, []byte("#!/bin/sh\nexit 99\n"), 0o700))
+
+	for name, tc := range map[string]struct {
+		extra []string
+		want  error
+	}{
+		"kaniko":         {extra: []string{"--image-builder", "kaniko", "--kaniko-executor", executable, "--build-secrets-file", "wrong.json"}, want: kaniko.ErrSecrets},
+		"no envelope":    {want: errs.ErrMissingInput},
+		"missing secret": {extra: []string{"--build-secrets-file", "wrong.json"}, want: errs.ErrInvalidConfig},
+	} {
+		err := releaseImagesBuildCmd().Run(t.Context(), append([]string{
+			"build", "--plan", "plan.json", "--arch", runtime.GOARCH,
+			"--image-repository", "registry.example/group/app", "--release-tag", "v1.2.3",
+			"--release-sha", strings.Repeat("b", 40), "--server-url", "https://gitlab.example",
+			"--repository", "group/app", "--created", "2026-01-02T03:04:05Z", "--metadata-dir", "never-staged",
+		}, tc.extra...))
+		require.ErrorIs(t, err, tc.want, name)
+		require.NotContains(t, err.Error(), "fake-secret-value", name)
+		require.NoDirExists(t, "never-staged", name)
+	}
+}
+
+// A job that holds the envelope refuses kaniko even when none of its builds
+// declares a secret: kaniko's RUN steps share the job's filesystem.
+func TestReleaseImagesBuild_RefusesKanikoForAJobHoldingSecrets(t *testing.T) {
+	writeReleaseJobsArtifacts(t)
+	require.NoError(t, releaseImagesPlanCmd().Run(t.Context(), releaseJobsPlanArgs("--output", "plan.json")))
+	require.NoError(t, os.WriteFile("envelope.json", []byte(`{"OTHER":"fake-secret-value"}`), 0o600))
+
+	executable := filepath.Join(t.TempDir(), "executor")
+	require.NoError(t, os.WriteFile(executable, []byte("#!/bin/sh\nexit 99\n"), 0o700))
+
+	for name, extra := range map[string][]string{"with the envelope": {"--build-secrets-file", "envelope.json"}, "without": nil} {
+		err := releaseImagesBuildCmd().Run(t.Context(), append([]string{
+			"build", "--plan", "plan.json", "--arch", runtime.GOARCH,
+			"--image-repository", "registry.example/group/app", "--release-tag", "v1.2.3",
+			"--release-sha", strings.Repeat("b", 40), "--server-url", "https://gitlab.example",
+			"--repository", "group/app", "--created", "2026-01-02T03:04:05Z", "--metadata-dir", "never-staged",
+			"--image-builder", "kaniko", "--kaniko-executor", executable,
+		}, extra...))
+		require.Equal(t, extra != nil, errors.Is(err, kaniko.ErrSecrets), "%s: %v", name, err)
+	}
+}
+
+// On a runner that reads workflow commands, every declared value is masked
+// before the first build runs, and an undeclared one is not printed at all.
+func TestReleaseImagesBuild_MasksTheDeclaredSecretsBeforeBuilding(t *testing.T) {
+	writeReleaseJobsArtifacts(t)
+	require.NoError(t, os.WriteFile(".forge-ci/artifacts.yml", []byte(releaseJobsArtifacts+"    build-secrets: [PRIVATE_TOKEN]\n"), 0o600))
+	require.NoError(t, releaseImagesPlanCmd().Run(t.Context(), releaseJobsPlanArgs("--output", "plan.json")))
+	require.NoError(t, os.WriteFile("envelope.json", []byte(`{"PRIVATE_TOKEN":"fake-secret-value","OTHER":"undeclared-value"}`), 0o600))
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("PATH", t.TempDir()) // no buildah: the build fails after the masks.
+
+	var log strings.Builder
+
+	build := releaseImagesBuildCmd()
+	build.Writer = &log
+
+	err := build.Run(t.Context(), []string{
+		"build", "--plan", "plan.json", "--arch", runtime.GOARCH,
+		"--image-repository", "registry.example/group/app", "--release-tag", "v1.2.3",
+		"--release-sha", strings.Repeat("b", 40), "--server-url", "https://gitlab.example",
+		"--repository", "group/app", "--created", "2026-01-02T03:04:05Z", "--metadata-dir", "staged",
+		"--build-secrets-file", "envelope.json",
+	})
+	require.Error(t, err)
+	require.Equal(t, "::add-mask::fake-secret-value\n", log.String())
 }

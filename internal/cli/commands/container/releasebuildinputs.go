@@ -231,12 +231,12 @@ func validateReleaseImageBuilder(builder imageBuilder, build pipeline.ReleaseIma
 	return nil
 }
 
-func stagePreparedReleaseImageBuild(ctx context.Context, cmd *cli.Command, builder imageBuilder, build pipeline.ReleaseImageBuild, directory string) error {
+func stagePreparedReleaseImageBuild(ctx context.Context, builder imageBuilder, build pipeline.ReleaseImageBuild, input appcontainer.SignerImageBuildArchInput, directory string) error {
 	// The parents loaded for this build are its own, also when it fails
 	// before it runs.
 	defer builder.DiscardRegistryInputs()
 
-	_, err := appcontainer.StageReleaseBuildWithInputs(ctx, signerImageTool{builder}, builder, ociregistry.NewAnonymous(), os.Stderr, releaseImageBuildInput(cmd, build), build.RegistryInputs, directory)
+	_, err := appcontainer.StageReleaseBuildWithInputs(ctx, signerImageTool{builder}, builder, ociregistry.NewAnonymous(), os.Stderr, input, build.RegistryInputs, directory)
 
 	return err
 }

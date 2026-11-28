@@ -76,6 +76,17 @@ var (
 	signerPin          = regexp.MustCompile(`@sha256:[0-9a-f]{64}`)
 )
 
+// buildSecretsReference is the one secret a release image build may read:
+// the opt-in build secrets, which test/workflowguard holds to the build step.
+const buildSecretsReference = "${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['build-secrets'] && secrets.FORGE_CI_BUILD_SECRETS_JSON || '' }}"
+
+// mentionsOtherSecrets is secretsWord for a builder job, which may read the
+// opt-in build secrets and hand them to the engine's --build-secrets-file,
+// and nothing else.
+func mentionsOtherSecrets(value string) bool {
+	return value != buildSecretsReference && secretsWord.MatchString(strings.ReplaceAll(value, "--build-secrets-file", ""))
+}
+
 func workflowInput(root ast.Node, name string) ast.Node {
 	return mappingValue(mappingValue(mappingValue(mappingValue(root, "on"), "workflow_call"), "inputs"), name)
 }
@@ -351,7 +362,7 @@ func assertCoordinateConsumerJob(t *testing.T, relative string, contract coordin
 			t.Errorf("%s: job %s runs container %q, want the validated %q", relative, name, image, builderJobImage)
 		}
 
-		if relative != baseImagesWorkflow && relative != ".forgejo/workflows/base-image-lifecycle.yml" && anyString(target.node, secretsWord.MatchString) {
+		if relative != baseImagesWorkflow && relative != ".forgejo/workflows/base-image-lifecycle.yml" && anyString(target.node, mentionsOtherSecrets) {
 			t.Errorf("%s: builder job %s mentions secrets", relative, name)
 		}
 
