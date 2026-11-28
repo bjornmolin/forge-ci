@@ -264,9 +264,9 @@ func TestCanonicalConsumerWorkflowGraph(t *testing.T) {
 		require.NotNil(t, gate, "%s %s", file, job)
 		require.NotNil(t, consume, "%s %s", file, job)
 		require.Equal(t, "${{ inputs['forge-ci-source'] }}", gate.Env["FORGE_CI_SOURCE"])
-		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image || "$FORGE_CI_SOURCE" == build ]]`+"\n")
-		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image ]] || [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]]`+"\n")
-		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image ]] || [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]]`+"\n")
+		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image || "$FORGE_CI_SOURCE" == build ]] || fail "`)
+		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image ]] || [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]] || fail "`)
+		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image ]] || [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]] || fail "`)
 		require.Contains(t, gate.Run, `[[ "$FORGE_CI_SOURCE" == image ]] || [[ "$PRODUCER_ARTIFACT_ID" =~`)
 		require.Equal(t, "${{ env.FORGE_CI_SOURCE }}", consume.With["source"])
 	}
@@ -406,6 +406,9 @@ func TestCanonicalConsumerContextRefusesBeforeInertEffect(t *testing.T) {
 						require.FileExists(t, filepath.Join(dir, "effect"))
 					} else {
 						require.Error(t, err)
+						// A refusal says what it expected and what to do next.
+						require.Contains(t, string(out), "ERROR: expected ")
+						require.Contains(t, string(out), "; ")
 						require.NoFileExists(t, filepath.Join(dir, "effect"))
 						require.NoFileExists(t, filepath.Join(dir, "environment"))
 					}

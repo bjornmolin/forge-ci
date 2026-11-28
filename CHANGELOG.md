@@ -5,6 +5,69 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- [Reading a release run](docs/reading-a-release-run.md): the job names,
+  their order on each forge, and where to look when a job fails.
+  [Verification](docs/verification.md#three-kinds-of-signing) has one table
+  of the three kinds of signing: the release request, the bot's release
+  commit and tag, and the release's files and images.
+
+### Changed
+
+- GitHub release and snapshot jobs are named `Stage: what (name, arch)`,
+  with the stages Check, Prepare, Build, Images, Sign, Publish, Promote and
+  Summary. Renamed:
+  - `Setup: check pinned inputs` in a release, snapshot, build, publish or
+    SBOM workflow: `Check: <workflow> pins`, such as `Check: release pins`,
+    `Check: Go build pins` and `Check: production promotion pins`.
+  - `Build: <artifact> (Go)` and its Maven, npm, Gradle, Cargo, Android and
+    Xcode siblings: `Build: Go`, `Build: Maven` and so on. `Build:
+    <artifact> SBOM`: `Build: Go SBOM`, `Build: Cargo SBOM`.
+  - `Publish: <artifact> to GitHub Packages`, `to Maven Central`, `to the
+    App Store`, `to Google Play`, `to Central snapshots`: `Publish: GitHub
+    Packages`, `Publish: Maven Central`, `Publish: App Store`, `Publish:
+    Google Play`, `Publish: Maven Central snapshots`.
+  - `Build and publish all release image candidates`: `Images: build and
+    publish`. The unnamed `plan`, `fetch-inputs`, `build`, `public-sbom`,
+    `publish` and `validate-only` jobs of `release-images-build.yml`:
+    `Images: plan`, `Images: fetch registry inputs`, `Images: build`,
+    `Images: public SBOM`, `Images: publish`, `Images: check without
+    publishing`.
+  - `Sign: images after verified release checkpoint`: `Sign: images`; its
+    `checkpoint` and `sign` jobs: `Sign: verify release checkpoint` and
+    `Sign: image (<image>)`. `Sign: release files (GPG)`: `Sign: release
+    files with GPG`.
+  - `Publish: immutable image release and moving aliases`: `Promote:
+    immutable release`. `Publish: images to dev`, `to staging`, `to
+    release`: `Promote: dev`, `Promote: staging`, `Promote: production`.
+    The `gate` and `promote` jobs of `release-images-promote.yml`: `Check:
+    <stage> promotion event`, `Promote: images to <stage>`.
+  - `validate-test-selections` of the build stage: `Check: test
+    selections`.
+  - Forgejo examples: `Build: release images` is `Images: build`.
+
+  Migration: only display names changed. Job IDs, `needs:`, stage names
+  (`release` stays the reserved immutable stage), artifact names and the
+  pull request orchestrator's job names are unchanged. Update any ruleset,
+  script or dashboard that matches a release job by its old name; a copied
+  Forgejo release workflow may keep its old name. The full table is in
+  [GitHub release job names](docs/github.md#release-job-names).
+- A refused release check says what it expected, what it got and what to
+  do next: the canonical engine identity gates, the pin checks, the
+  release-commit checks of the image workflows, a non-Cosign
+  `sign.method` for images and an immutable image tag that already serves
+  another digest. Each refuses exactly what it refused before.
+
+### Fixed
+
+- `docs/flows.md` listed `:release` as the last image promotion rung. The
+  reserved `release` stage writes the final tags first; the named stages
+  `dev`, `staging` and `production` follow and move `stage-<stage>`
+  pointers.
+
 ## [0.94.5] - 2026-11-24
 
 ### Added

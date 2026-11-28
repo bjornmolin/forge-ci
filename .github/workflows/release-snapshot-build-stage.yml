@@ -122,6 +122,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
+      job-name: "Check: snapshot build stage pins"
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       images: |
         runtime-image=${{ inputs['runtime-image'] }}
@@ -150,7 +151,7 @@ jobs:
             --enforce-signer-runs-on-darwin-arm64="$SIGNER_RUNS_ON_ALLOWED"
   maven:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} (Maven)"
+    name: "Build: Maven"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.maven.runs }}
     strategy:
       matrix:
@@ -176,7 +177,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image-java'] }}
   npm:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} (npm)"
+    name: "Build: npm"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.npm.runs }}
     strategy:
       matrix:
@@ -201,7 +202,7 @@ jobs:
       node-version: ${{ matrix.artifact.npm.node_version || '' }}
   gradle:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} (Gradle)"
+    name: "Build: Gradle"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.gradle.runs }}
     strategy:
       matrix:
@@ -227,7 +228,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image-java'] }}
   go:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} (Go)"
+    name: "Build: Go"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.go.runs }}
     strategy:
       matrix:
@@ -255,7 +256,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image-go'] }}
   gradle-android:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} (Android)"
+    name: "Build: Android"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.gradle_android.runs }}
     strategy:
       matrix:
@@ -289,7 +290,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image-android'] }}
   xcode-ios:
     needs: [resolve-bootstrap, admit-signer-runner]
-    name: "Build: ${{ matrix.artifact.name }} (Xcode)"
+    name: "Build: Xcode"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.xcode_ios.runs }}
     strategy:
       matrix:
@@ -322,7 +323,7 @@ jobs:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
   cargo:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} (Cargo)"
+    name: "Build: Cargo"
     if: ${{ fromJson(inputs['snapshot-build-stage-plan-json']).targets.cargo.runs }}
     strategy:
       matrix:

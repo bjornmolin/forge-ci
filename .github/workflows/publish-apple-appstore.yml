@@ -92,6 +92,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
+      job-name: "Check: App Store pins"
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
   publish:
     needs: [resolve-bootstrap]

@@ -97,11 +97,13 @@ jobs:
   resolve-bootstrap:
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
+      job-name: "Check: image build pins"
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       images: |
         runtime-image=${{ inputs['runtime-image'] }}
         runtime-image-full=${{ inputs['runtime-image-full'] }}
   plan:
+    name: "Images: plan"
     needs: resolve-bootstrap
     runs-on: ubuntu-26.04
     permissions:
@@ -131,13 +133,14 @@ jobs:
           PRODUCER_ENGINE_COMMIT: ${{ fromJSON(inputs['canonical-delivery-json'])['engine-commit'] }}
           CANONICAL_PRODUCER_RESULT: ${{ fromJSON(inputs['canonical-delivery-json']).result }}
         run: |
-          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
-          [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]]
-          [[ "$ENGINE_REPOSITORY" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$ && "$ENGINE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]]
-          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$PRODUCER_ARTIFACT_NAME" == "forge-ci-canonical-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ENGINE_COMMIT" ]]
-          [[ "$RUNTIME_IMAGE" =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$ ]]
-          [[ "$GITHUB_SERVER_URL" =~ ^https://[^/?#@[:space:]]+$ && "$ENGINE_ORIGIN" == "$GITHUB_SERVER_URL/$ENGINE_REPOSITORY" ]]
+          fail() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || fail "expected GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT to be positive integers, got $GITHUB_RUN_ID and $GITHUB_RUN_ATTEMPT; run this job on GitHub Actions"
+          [[ "$CANONICAL_PRODUCER_RESULT" == success && "$PRODUCER_RUN_ID" == "$GITHUB_RUN_ID" && "$PRODUCER_RUN_ATTEMPT" == "$GITHUB_RUN_ATTEMPT" ]] || fail "expected a successful canonical CLI build from run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT, got result $CANONICAL_PRODUCER_RESULT from run $PRODUCER_RUN_ID attempt $PRODUCER_RUN_ATTEMPT; fix the Setup: build Forge CI job, or see docs/failed-release-recovery.md before a re-run"
+          [[ "$ENGINE_REPOSITORY" =~ ^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$ && "$ENGINE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || fail "expected the engine as owner/name at a 40-hex commit, got $ENGINE_REPOSITORY at $ENGINE_COMMIT; set forge-ci-sha to the full commit your workflow ref names"
+          [[ "$PRODUCER_ENGINE_REPOSITORY" == "$ENGINE_REPOSITORY" && "$PRODUCER_ENGINE_COMMIT" == "$ENGINE_COMMIT" ]] || fail "expected the canonical CLI built from $ENGINE_REPOSITORY at $ENGINE_COMMIT, got $PRODUCER_ENGINE_REPOSITORY at $PRODUCER_ENGINE_COMMIT; pin forge-ci-sha and the workflow ref to the same commit"
+          [[ "$PRODUCER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$PRODUCER_ARTIFACT_NAME" == "forge-ci-canonical-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ENGINE_COMMIT" ]] || fail "expected canonical CLI artifact forge-ci-canonical-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ENGINE_COMMIT with a positive id, got $PRODUCER_ARTIFACT_NAME with id $PRODUCER_ARTIFACT_ID; do not edit the delivery outputs, see docs/failed-release-recovery.md before a re-run"
+          [[ "$RUNTIME_IMAGE" =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$ ]] || fail "expected the runtime image pinned as image@sha256:<64 hex>, got $RUNTIME_IMAGE; pin it by digest in the calling workflow"
+          [[ "$GITHUB_SERVER_URL" =~ ^https://[^/?#@[:space:]]+$ && "$ENGINE_ORIGIN" == "$GITHUB_SERVER_URL/$ENGINE_REPOSITORY" ]] || fail "expected the engine served from $GITHUB_SERVER_URL/$ENGINE_REPOSITORY, got $ENGINE_ORIGIN; set FORGE_CI_REPOSITORY to the repository on this server that serves forge-ci"
           for variable in ENGINE_REPOSITORY ENGINE_COMMIT ENGINE_ORIGIN RUNTIME_IMAGE PRODUCER_ARTIFACT_ID PRODUCER_ARTIFACT_NAME PRODUCER_RUN_ID PRODUCER_RUN_ATTEMPT PRODUCER_ENGINE_REPOSITORY PRODUCER_ENGINE_COMMIT CANONICAL_PRODUCER_RESULT; do
             printf '%s=%s\n' "$variable" "${!variable}" >>"$GITHUB_ENV"
           done
@@ -166,7 +169,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs['release-sha'] }}
         run: |
-          [[ "$SOURCE_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
+          [[ "$SOURCE_SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { printf 'ERROR: expected release-sha as a full lowercase commit, got %q; pass the release commit the prepare stage reports\n' "$SOURCE_SHA" >&2; exit 1; }
           forge-ci platform checkout --ref "$SOURCE_SHA" --path source
       - name: Plan every image and native architecture
         id: plan
@@ -202,6 +205,7 @@ jobs:
           if-no-files-found: error
           retention-days: '5'
   fetch-inputs:
+    name: "Images: fetch registry inputs"
     needs: [resolve-bootstrap, plan]
     if: ${{ needs.plan.outputs.fetch-required == 'true' }}
     runs-on: ubuntu-26.04
@@ -253,6 +257,8 @@ jobs:
           blob-store: ${{ inputs['artifact-name'] }}-blob
           retention-days: '5'
   public-sbom:
+    # No row value in the name: GitHub appends the row's name and arch.
+    name: "Images: public SBOM"
     needs: [resolve-bootstrap, plan, publish]
     if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && needs.publish.result == 'success' && inputs['push-image'] }}
     runs-on: ubuntu-26.04
@@ -327,6 +333,8 @@ jobs:
           if-no-files-found: error
           retention-days: '5'
   build:
+    # No row value in the name: GitHub appends the row's name and arch.
+    name: "Images: build"
     needs: [resolve-bootstrap, plan, fetch-inputs]
     if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && ((needs.plan.outputs.fetch-required == 'true' && needs.fetch-inputs.result == 'success') || (needs.plan.outputs.fetch-required == 'false' && needs.fetch-inputs.result == 'skipped')) }}
     runs-on: ${{ fromJSON(inputs[format('build-runs-on-linux-{0}', matrix.arch)]) }}
@@ -449,6 +457,7 @@ jobs:
           if-no-files-found: error
           retention-days: '5'
   publish:
+    name: "Images: publish"
     needs: [resolve-bootstrap, plan, build]
     # The build admits an intentionally skipped fetch-inputs ancestor. Avoid
     # implicit success() while requiring every direct producer to succeed.
@@ -540,6 +549,7 @@ jobs:
           if-no-files-found: error
           retention-days: '5'
   validate-only:
+    name: "Images: check without publishing"
     needs: [resolve-bootstrap, plan, build]
     if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' && !inputs['push-image'] }}
     runs-on: ubuntu-26.04

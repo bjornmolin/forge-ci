@@ -192,6 +192,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
+      job-name: "Check: publish stage pins"
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       images: |
         runtime-image=${{ inputs['runtime-image'] }}
@@ -199,7 +200,7 @@ jobs:
   # Platform-specific store publishing still checks the relevant build-stage result.
   forge-packages:
     needs: [resolve-bootstrap]
-    name: "Publish: ${{ matrix.artifact.name }} to GitHub Packages"
+    name: "Publish: GitHub Packages"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.forge_packages.runs && fromJson(inputs['build-result-json']).result == 'success' }}
     strategy:
       matrix:
@@ -231,7 +232,7 @@ jobs:
       attach-pattern: ${{ matrix.artifact.maven.attach_pattern || matrix.artifact.npm.attach_pattern }}
   maven-central:
     needs: [resolve-bootstrap]
-    name: "Publish: ${{ matrix.artifact.name }} to Maven Central"
+    name: "Publish: Maven Central"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.maven_central.runs && fromJson(inputs['build-result-json']).result == 'success' }}
     strategy:
       matrix:
@@ -264,7 +265,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image-java'] }}
   xcode-ios:
     needs: [resolve-bootstrap]
-    name: "Publish: ${{ matrix.artifact.name }} to the App Store"
+    name: "Publish: App Store"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.xcode_ios.runs && fromJson(inputs['build-result-json']).targets.xcode_ios == 'success' }}
     strategy:
       matrix:
@@ -287,7 +288,7 @@ jobs:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
   google-play:
     needs: [resolve-bootstrap]
-    name: "Publish: ${{ matrix.artifact.name }} to Google Play"
+    name: "Publish: Google Play"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.google_play.runs && fromJson(inputs['build-result-json']).targets.gradle_android == 'success' }}
     strategy:
       matrix:
@@ -316,7 +317,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image'] }}
   containers:
     needs: [resolve-bootstrap]
-    name: "Build and publish all release image candidates"
+    name: "Images: build and publish"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.containers.runs && (fromJson(inputs['build-result-json']).result == 'success' || fromJson(inputs['build-result-json']).result == 'skipped') }}
     permissions:
       contents: read
@@ -346,7 +347,7 @@ jobs:
   # artefact-first artefacts. Mirrors the go-container-first job below.
   cargo-container-first:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} SBOM"
+    name: "Build: Cargo SBOM"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.cargo_container_first.runs }}
     strategy:
       matrix:
@@ -371,7 +372,7 @@ jobs:
       runtime-image: ${{ inputs['runtime-image-rust'] }}
   go-container-first:
     needs: [resolve-bootstrap]
-    name: "Build: ${{ matrix.artifact.name }} SBOM"
+    name: "Build: Go SBOM"
     if: ${{ fromJson(inputs['publish-stage-plan-json']).targets.go_container_first.runs }}
     strategy:
       matrix:

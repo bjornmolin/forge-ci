@@ -170,7 +170,7 @@ func validateSignLedgerImagesInput(signer ledgerImageSigner, sbom ImageEvidenceS
 
 func validateLedgerSignEntries(in SignLedgerImagesInput, constraints ledgerSignConstraints) error {
 	if in.Method != domainrelease.SignMethodSigstore && in.Method != domainrelease.SignMethodKMS {
-		return fmt.Errorf("ledger signing requires sigstore or kms: %w", errs.ErrInvalidConfig)
+		return fmt.Errorf("ledger signing requires sign.method sigstore or kms, got %q; set sign.method in artifacts.yml (gpg signs release files, not images): %w", in.Method, errs.ErrInvalidConfig)
 	}
 
 	seenSBOMs := make(map[string]bool, len(in.Entries))

@@ -212,8 +212,11 @@ not acceptance evidence.
 #### Stage ladder and registry routing
 
 The [image promotion ladder](workflows.md#image-promotion-ladder) moves one
-recorded digest through `:dev`, `:staging` and `:release`, without rebuilding
-or re-signing. With `--stage-repo <prefix>`, the destination keeps the full
+recorded digest without rebuilding or re-signing it. The reserved `release`
+stage comes first: it writes the immutable final tag and its moving tags in
+the build repository. The named stages `dev`, `staging` and `production`
+follow in that order, each moving its `stage-<stage><suffix>` pointer, such
+as `:stage-production` or `:stage-production-go`. With `--stage-repo <prefix>`, the destination keeps the full
 source path below the registry host, so `ghcr.io/owner/api` becomes
 `<prefix>/owner/api`. A copy to another repository or registry carries the
 signatures and attestations with the image, and is refused when it cannot.

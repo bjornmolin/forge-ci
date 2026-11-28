@@ -251,7 +251,7 @@ func immutableFinalAlreadyServesDigest(ctx context.Context, reg DigestResolver, 
 }
 
 func immutableFinalMismatch(ref, got, want string) error {
-	return fmt.Errorf("immutable final image tag already exists with a different digest: %s existing %s candidate %s: %w", ref, got, want, errs.ErrValidation)
+	return fmt.Errorf("immutable final image tag already exists with a different digest: %s existing %s candidate %s; this version is already published, so release a new version or see docs/failed-release-recovery.md: %w", ref, got, want, errs.ErrValidation)
 }
 
 // copyToDest routes a single promotion copy: a same-repository move uses

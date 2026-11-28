@@ -148,6 +148,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
+      job-name: "Check: Xcode build pins"
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
   build-variants:
     needs: [resolve-bootstrap]

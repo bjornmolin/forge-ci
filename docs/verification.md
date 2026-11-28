@@ -386,6 +386,23 @@ separate checks. Neither a signature nor an attestation automatically establishe
 that an official or approved build produced the artifact; that conclusion needs
 the expected identity, source and builder constraints as well as valid evidence.
 
+## Three kinds of signing
+
+A release involves three signatures, made by different people or jobs with
+different keys. Configure and rotate them separately:
+
+| | Release request signing | Bot git signing | Artifact signing |
+| --- | --- | --- | --- |
+| What is signed | The `release-request/vX.Y.Z` tag that asks for the release | The release commit and the final `vX.Y.Z` tag the release creates | Checksums, release files, SBOMs, provenance and container images |
+| Who signs | A maintainer, on their own machine | The release, in the prepare stage | The release, in the sign stage |
+| Key | The maintainer's own GPG or SSH key; Forge CI never holds it | `RELEASE_GPG_PRIVATE_KEY`, or `RELEASE_SSH_SIGNING_KEY` with `git-signing.method: ssh` | Per `sign.method` and `sign.files-method`: `RELEASE_GPG_PRIVATE_KEY`, Sigstore keyless, or a Cosign or KMS key such as `RELEASE_COSIGN_PRIVATE_KEY` |
+| Configured by | `.forge-ci/allowed_signers`, `.forge-ci/allowed_gpg_keys.asc`, `release-require-allowlisted-signer` and `require-authorization` | `git-signing` in `artifacts.yml`, `bot-name` and `bot-email` | `sign` in `artifacts.yml` |
+| Checked by | **Check: release request**, before anything is written | **Prepare: check the release tag** on GitHub, and anyone running `git verify-tag` | Anyone verifying a download or an image, as this page describes |
+| Read more | [Release Authorisation](#release-authorisation) | [Signing the release commit & tag](#signing-the-release-commit--tag-git-objects) | [Signing Methods for Release Artifacts](#signing-methods-for-release-artifacts) |
+
+A valid request signature from a key not in the allowlist still stops the
+release when authorisation is required.
+
 ## Signing Methods for Release Artifacts
 
 `forge-ci release sign` supports three signing backends. Pick one per repo via `--method` (or `sign.method` in `.forge-ci/artifacts.yml`). All three produce verification material the consumer reads via `forge-ci validate artifact-signature`, which auto-detects the method from the sidecar layout (`.asc` vs `.bundle`).

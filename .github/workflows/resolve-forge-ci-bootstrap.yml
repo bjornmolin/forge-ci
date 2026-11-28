@@ -59,7 +59,7 @@ jobs:
             exit 1
           fi
           if [[ ! "$REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || "/${REPOSITORY}/" == *'/./'* || "/${REPOSITORY}/" == *'/../'* ]]; then
-            printf 'ERROR: FORGE_CI_REPOSITORY must be owner/name, got %q\n' "$REPOSITORY" >&2
+            printf 'ERROR: FORGE_CI_REPOSITORY must be owner/name, got %q; set the variable to the repository that serves forge-ci\n' "$REPOSITORY" >&2
             exit 1
           fi
           printf 'repository=%s\nserving=%s\n' "$REPOSITORY" "${SERVING_REPOSITORY:-}" >>"$GITHUB_OUTPUT"
@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! "$ENGINE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            printf 'ERROR: forge-ci-sha must be the full engine commit (40 hex) the workflow ref names, got %q\n' "$ENGINE_COMMIT" >&2
+            printf 'ERROR: forge-ci-sha must be the full engine commit (40 hex) the workflow ref names, got %q; set it to the commit after @ in your uses: line\n' "$ENGINE_COMMIT" >&2
             exit 1
           fi
           # The digest form canonical delivery's receivers admit.
@@ -80,7 +80,7 @@ jobs:
           while IFS= read -r line; do
             [[ -n "$line" ]] || continue
             if [[ ! "$line" =~ ^([a-z][a-z0-9-]*)(\??)=(.*)$ ]]; then
-              printf 'ERROR: images line %q is not input=reference\n' "$line" >&2
+              printf 'ERROR: images line %q is not input=reference; write one input=image@sha256:<64 hex> per line\n' "$line" >&2
               exit 1
             fi
             input=${BASH_REMATCH[1]} optional=${BASH_REMATCH[2]} reference=${BASH_REMATCH[3]}
@@ -88,7 +88,7 @@ jobs:
               continue
             fi
             if [[ ! "$reference" =~ $pinned ]]; then
-              printf 'ERROR: %s must be a runtime image pinned by digest (image@sha256:<64 hex>), got %q\n' "$input" "$reference" >&2
+              printf 'ERROR: %s must be a runtime image pinned by digest (image@sha256:<64 hex>), got %q; pin it by digest in the calling workflow\n' "$input" "$reference" >&2
               refused=1
             fi
           done <<<"$IMAGES"

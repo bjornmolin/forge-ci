@@ -64,7 +64,7 @@ jobs:
           PUBLISH_RESULT: ${{ needs.sign-and-publish.result }}
         run: |
           forge-ci report release --job "Prepare: release=${PREPARE_RESULT}" --job "Test: release=${TEST_RESULT}" --job "Build: export=${EXPORT_RESULT}" --job "Build: release files=${BUILD_RESULT}" \
-            --job "Build: release images=${IMAGES_RESULT}" --job "Build: release hand-off=${HANDOFF_RESULT}" --job "Sign and publish: release=${PUBLISH_RESULT}"
+            --job "Images: build=${IMAGES_RESULT}" --job "Build: release hand-off=${HANDOFF_RESULT}" --job "Sign and publish: release=${PUBLISH_RESULT}"
   test:
     name: 'Test: release'
     needs: prepare
@@ -243,7 +243,7 @@ jobs:
           artifact-name: release-files
           path: dist/
   release-images:
-    name: 'Build: release images'
+    name: 'Images: build'
     needs: [prepare, export-plan, test, export]
     uses: itiquette/forge-ci/.forgejo/workflows/release-images.yml@c08b59fe61f4b926d80875ce850f6bdc695b1d9a
     with:

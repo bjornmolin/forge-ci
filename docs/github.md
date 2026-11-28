@@ -467,7 +467,9 @@ release orchestrator runs it (see [Release isolation](#release-isolation)).
 
 Every job that only prepares the run starts with **Setup:**, so the list
 reads as setup, **Select checks**, the checks themselves, then **PR check
-results**. The setup labels also appear in release and snapshot runs. For PRs,
+results**. The **Setup:** labels of the engine build also appear in release
+and snapshot runs; their pin checks are named after what they check, as
+[Release job names](#release-job-names) lists. For PRs,
 the old `Check` grouping becomes **Run selected checks**. Compare full check
 names on a test PR before changing branch protection.
 
@@ -552,7 +554,39 @@ build metadata remains unsupported. See
 [Workflow Architecture](workflows.md#image-promotion-ladder) describes the ladder,
 [Publishing](publishing.md) each target. When a release fails partway, follow
 [Failed Release Recovery](failed-release-recovery.md): never delete or move a
-published tag.
+published tag. [Reading a release run](reading-a-release-run.md) explains the
+job names and where to look first when a job fails.
+
+### Release job names
+
+Release and snapshot jobs are named `Stage: what (name, arch)`. The pull
+request orchestrator's job names did not change; a pull request workflow of
+your own that calls `build-gradle-android.yml` or another build workflow
+directly sees only its pin check renamed. If a ruleset, a script or a dashboard
+matches a release job by name, match the new name:
+
+| Old job label | New job label |
+| --- | --- |
+| `Setup: check pinned inputs`, in a release or snapshot workflow, or in a direct call of a build, publish or SBOM workflow | `Check: <workflow> pins`, for example **Check: release pins**, **Check: Go build pins**, **Check: production promotion pins** |
+| `Build: <artifact> (Go)`, and the same for Maven, npm, Gradle, Cargo, Android and Xcode | **Build: Go**, **Build: Maven**, ... |
+| `Build: <artifact> SBOM` | **Build: Go SBOM**, **Build: Cargo SBOM** |
+| `Publish: <artifact> to GitHub Packages`, `to Maven Central`, `to the App Store`, `to Google Play` | **Publish: GitHub Packages**, **Publish: Maven Central**, **Publish: App Store**, **Publish: Google Play** |
+| `Publish: <artifact> to Central snapshots` | **Publish: Maven Central snapshots** |
+| `Build and publish all release image candidates` | **Images: build and publish** |
+| `plan`, `fetch-inputs`, `build`, `public-sbom`, `publish`, `validate-only` in `release-images-build.yml` | **Images: plan**, **Images: fetch registry inputs**, **Images: build**, **Images: public SBOM**, **Images: publish**, **Images: check without publishing** |
+| `Sign: images after verified release checkpoint` | **Sign: images** |
+| `checkpoint`, `sign` in `release-images-sign.yml` | **Sign: verify release checkpoint**, **Sign: image (name)** |
+| `Sign: release files (GPG)` | **Sign: release files with GPG** |
+| `Publish: immutable image release and moving aliases` | **Promote: immutable release** |
+| `Publish: images to dev`, `to staging`, `to release` | **Promote: dev**, **Promote: staging**, **Promote: production** |
+| `gate`, `promote` in `release-images-promote.yml` | **Check: (stage) promotion event**, **Promote: images to (stage)** |
+| `validate-test-selections` in the build stage | **Check: test selections** |
+
+Only names changed: job IDs, `needs:`, stage names (`release` stays the
+reserved immutable stage) and artifact names are as before. **Build: Go**
+and the other build and publish jobs no longer read a matrix value in their
+name, so a target the plan skips shows its name instead of an unexpanded
+`${{ matrix.artifact.name }}`.
 
 ### Version preparation and signing
 

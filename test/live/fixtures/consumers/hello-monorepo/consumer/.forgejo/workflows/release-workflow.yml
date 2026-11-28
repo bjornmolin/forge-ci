@@ -326,7 +326,7 @@ jobs:
   # containers are those of .forge-ci/artifacts.yml, the default declaration.
   # ===========================================================================
   release-images:
-    name: "Build: release images"
+    name: "Images: build"
     needs: [prepare, build]
     uses: itiquette/forge-ci/.forgejo/workflows/release-images.yml@2f4e845cee96973d1082bf00a5a18689c1482148
     with:
@@ -480,7 +480,7 @@ jobs:
             --job "Build: backend=${BACKEND_RESULT}" \
             --job "Build: frontend=${FRONTEND_RESULT}" \
             --job "Build: release files=${BUILD_RESULT}" \
-            --job "Build: release images=${IMAGES_RESULT}" \
+            --job "Images: build=${IMAGES_RESULT}" \
             --job "Build: release hand-off=${HANDOFF_RESULT}" \
             --job "Sign and publish: release=${PUBLISH_RESULT}" \
             --job "Publish: package=${PACKAGE_RESULT}"

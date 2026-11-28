@@ -42,6 +42,7 @@ Solve a specific task.
 - [GitLab](gitlab.md) - The GitLab components: Catalog and checksum-bound components, the native release policy, signing, SAST reports, forks, troubleshooting and limits.
 - [Forgejo](forgejo.md) - The Forgejo delivery layer: calling it, the signer image and engine binary, the signing boundary, using it from a fork, limits; and the CLI on a Forgejo runner.
 - [Runners and runner lending](runners.md) - What each job kind needs from its runner, the runner variables, and borrowing an ephemeral runner for container builds when the pool denies user namespaces.
+- [Reading a release run](reading-a-release-run.md) - The job names of a release run, their order, and where to look when one fails.
 - [Failed Release Recovery](failed-release-recovery.md) - Safe reruns, immutable-tag rules, cleanup, and rollback.
 
 ## Reference
