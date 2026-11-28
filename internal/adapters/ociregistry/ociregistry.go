@@ -213,7 +213,7 @@ func classifyRegistryError(err error) error {
 // the manifest and mounts/uploads the referenced blobs — the same outcome as
 // `docker buildx imagetools create --tag dest source`, without a daemon.
 func (a *Adapter) CopyTag(ctx context.Context, source, dest string) error {
-	if err := crane.Copy(source, dest, a.craneOpts(ctx, source, dest)...); err != nil {
+	if err := a.copyTag(ctx, source, dest); err != nil {
 		return fmt.Errorf("retag %s -> %s: %w: %w", source, dest, err, classifyRegistryError(err))
 	}
 
@@ -650,6 +650,39 @@ func (w *uploadWatch) Compressed() (io.ReadCloser, error) {
 	w.uploaded.Unlock()
 
 	return w.Layer.Compressed()
+}
+
+func (a *Adapter) copyTag(ctx context.Context, source, dest string) error {
+	opts := a.craneOpts(ctx, source, dest)
+	resolved := crane.GetOptions(opts...)
+
+	src, err := name.ParseReference(source, resolved.Name...)
+	if err != nil {
+		return err
+	}
+
+	dst, err := name.ParseReference(dest, resolved.Name...)
+	if err != nil {
+		return err
+	}
+
+	_, pinned := src.(name.Digest)
+	_, tagged := dst.(name.Tag)
+
+	if !pinned || !tagged || src.Context() != dst.Context() {
+		return crane.Copy(source, dest, opts...)
+	}
+
+	// The pinned manifest and its dependencies already live in this repository.
+	// Write the exact manifest under the new tag rather than letting crane.Copy
+	// skip the write on a matching but potentially stale destination HEAD.
+	// The promotion caller still verifies the destination digest after the write.
+	manifest, err := remote.Get(src, resolved.Remote...)
+	if err != nil {
+		return err
+	}
+
+	return remote.Put(dst, manifest, resolved.Remote...)
 }
 
 func (a *Adapter) pushLayout(ctx context.Context, layoutDir, imageRef string, byDigest bool) (string, error) {

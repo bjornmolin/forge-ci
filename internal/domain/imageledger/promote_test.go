@@ -442,6 +442,29 @@ func TestPromote_RefusesWrongImageLanded(t *testing.T) {
 	}
 }
 
+func TestPromoteToStage_RefusesMissingDestinationAfterAcknowledgedCopy(t *testing.T) {
+	t.Parallel()
+
+	entry := candidateEntry()
+	dest := "forge.example/examplescope/myapp:stage-staging"
+	reg := &fakeRegistry{
+		digests:    map[string]string{entry.CandidateTag: goodDigest},
+		resolveErr: map[string]error{dest: errs.ErrMissingInput},
+	}
+
+	_, err := imageledger.PromoteToStage(t.Context(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "staging"})
+	if !errors.Is(err, errs.ErrMissingInput) || !strings.Contains(err.Error(), "after promote, "+dest) {
+		t.Fatalf("successful copy with missing destination must fail at readback, got %v", err)
+	}
+
+	source := entry.CandidateTag + "@" + goodDigest
+	wantCopies := []string{source + "->" + entry.FinalTag, source + "->" + dest}
+
+	if !slices.Equal(reg.copies, wantCopies) {
+		t.Fatalf("expected one write per destination, got %v, want %v", reg.copies, wantCopies)
+	}
+}
+
 func TestPromote_RefusesCandidateDigestMismatchBeforeCopy(t *testing.T) {
 	t.Parallel()
 

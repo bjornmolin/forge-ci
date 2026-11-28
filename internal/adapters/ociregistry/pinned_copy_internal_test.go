@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/authn"
-	"github.com/google/go-containerregistry/pkg/crane"
+	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
@@ -29,6 +29,8 @@ func TestCopyTag_TaggedDigestIgnoresAMovedTag(t *testing.T) {
 	var (
 		mu       sync.Mutex
 		requests []string
+		pinned   string
+		written  bool
 	)
 
 	handler := registry.New()
@@ -40,6 +42,15 @@ func TestCopyTag_TaggedDigestIgnoresAMovedTag(t *testing.T) {
 		mu.Lock()
 
 		requests = append(requests, req.Method+" "+req.URL.Path)
+
+		const destinationPath = "/v2/nested/team/app/manifests/v1.2.3"
+
+		stale := req.URL.Path == destinationPath && req.Method == http.MethodHead && !written && pinned != ""
+		if req.URL.Path == destinationPath && req.Method == http.MethodPut {
+			written = true
+		}
+
+		digest := pinned
 		mu.Unlock()
 
 		if req.Body != nil {
@@ -49,6 +60,11 @@ func TestCopyTag_TaggedDigestIgnoresAMovedTag(t *testing.T) {
 		recorder := httptest.NewRecorder()
 
 		serverRequest := req.Clone(req.Context())
+		if stale {
+			// Report an equal digest before the destination has actually been written.
+			serverRequest.URL.Path = "/v2/nested/team/app/manifests/" + digest
+		}
+
 		if serverRequest.Body == nil {
 			serverRequest.Body = http.NoBody // net/http servers always provide a non-nil body.
 		}
@@ -60,18 +76,22 @@ func TestCopyTag_TaggedDigestIgnoresAMovedTag(t *testing.T) {
 		return response, nil
 	})
 
-	first := empty.Image
-	moved, err := mutate.ConfigFile(first, &v1.ConfigFile{Config: v1.Config{Labels: map[string]string{"fixture": "moved"}}})
+	first := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: empty.Image})
+	movedImage, err := mutate.ConfigFile(empty.Image, &v1.ConfigFile{Config: v1.Config{Labels: map[string]string{"fixture": "moved"}}})
 	require.NoError(t, err)
+
+	moved := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: movedImage})
 	firstDigest, err := first.Digest()
 	require.NoError(t, err)
 	movedDigest, err := moved.Digest()
 	require.NoError(t, err)
 	require.NotEqual(t, firstDigest, movedDigest)
 
-	options := []crane.Option{crane.WithContext(t.Context()), crane.WithAuth(authn.Anonymous)}
-	require.NoError(t, crane.Push(first, candidate, options...))
-	require.NoError(t, crane.Push(moved, candidate, options...))
+	ref, err := name.NewTag(candidate)
+	require.NoError(t, err)
+	options := []remote.Option{remote.WithContext(t.Context()), remote.WithAuth(authn.Anonymous)}
+	require.NoError(t, remote.WriteIndex(ref, first, options...))
+	require.NoError(t, remote.WriteIndex(ref, moved, options...))
 
 	adapter := NewAnonymous()
 	got, err := adapter.ResolveDigest(t.Context(), candidate)
@@ -80,6 +100,7 @@ func TestCopyTag_TaggedDigestIgnoresAMovedTag(t *testing.T) {
 
 	mu.Lock()
 	requests = nil
+	pinned = firstDigest.String()
 	mu.Unlock()
 
 	require.NoError(t, adapter.CopyTag(t.Context(), candidate+"@"+firstDigest.String(), dest))
