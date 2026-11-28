@@ -117,7 +117,7 @@ func TestSeedTestingEvidenceKeepsTheLatestRunOfEachFlow(t *testing.T) {
 	live := t.TempDir()
 	verdict := func(run, started, result, consumer, settings string) {
 		writeFile(t, filepath.Join(live, run, "verdict.json"), `{"verdict":"`+result+`","run":{"provider":"gitlab","started_at":"`+started+
-			`","scenario":"^TestGitLabRelease_ConsumerTrial$","inputs":{"forge_ci_live_consumer":"`+consumer+`","forge_ci_live_consumer_settings":"`+settings+`"}}}`)
+			`","scenario":"^TestGitLabRelease_ConsumerTrial$","inputs":{"forge_ci_live_consumer":"`+consumer+`","forge_ci_live_consumer_settings":"`+settings+`"}},"tests":[{"name":"TestGitLabRelease_ConsumerTrial/public","result":"pass"},{"name":"TestGitLabRelease_ConsumerTrial/private","result":"pass"}]}`)
 	}
 	verdict("b-older", "2026-11-01T10:00:00Z", "failed", "/c/demos/hello-maven/consumer", "")
 	verdict("a-newer", "2026-11-02T10:00:00+01:00", "passed", "/c/demos/hello-maven/consumer", "")
@@ -387,7 +387,7 @@ func TestSeedTestingEvidenceQualifiesLifecycleRuns(t *testing.T) {
 	verdict := func(run, settings, extra string) {
 		writeFile(t, filepath.Join(live, run, "verdict.json"), `{"verdict":"passed","run":{"provider":"forgejo","started_at":"2026-11-08T10:00:00Z",`+
 			`"scenario":"^TestForgejoLayer_ConsumerLifecycle$","inputs":{"forge_ci_live_consumer":"/c/demos/hello-maven-service/consumer",`+
-			`"forge_ci_live_consumer_event":"lifecycle","forge_ci_live_consumer_settings":"`+settings+`"`+extra+`}}}`)
+			`"forge_ci_live_consumer_event":"lifecycle","forge_ci_live_consumer_settings":"`+settings+`"`+extra+`}},"tests":[{"name":"TestForgejoLayer_ConsumerLifecycle/public","result":"pass"},{"name":"TestForgejoLayer_ConsumerLifecycle/private","result":"pass"}]}`)
 	}
 	verdict("a", `CI_IMAGE_BUILDER=kaniko`, `,"forge_ci_live_consumer_visibility":"private","forge_ci_live_admin_lint":"false"`)
 	verdict("b", `CI_JOB_IMAGE=x`, ``)
@@ -462,7 +462,7 @@ func TestSeedTestingEvidenceReadsSnapshotRunsAsDevelopment(t *testing.T) {
 	live := t.TempDir()
 	for provider, scenario := range map[string]string{forgeForgejo: "TestForgejoLayer_Snapshot", forgeGitLab: "TestGitLabLayer_Snapshot"} {
 		writeFile(t, filepath.Join(live, provider, "verdict.json"), `{"verdict":"passed","run":{"provider":"`+provider+`","started_at":"2026-11-09T10:00:00Z",`+
-			`"scenario":"^`+scenario+`$","inputs":{"forge_ci_live_consumer":"/c/demos/hello-cargo-workspace/consumer","forge_ci_live_consumer_event":"snapshot"}}}`)
+			`"scenario":"^`+scenario+`$","inputs":{"forge_ci_live_consumer":"/c/demos/hello-cargo-workspace/consumer","forge_ci_live_consumer_event":"snapshot"}},"tests":[{"name":"`+scenario+`/public","result":"pass"},{"name":"`+scenario+`/private","result":"pass"}]}`)
 	}
 
 	seed, err := SeedTestingEvidence(live)

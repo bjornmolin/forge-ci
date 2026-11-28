@@ -2181,6 +2181,23 @@ report on this one.
   publish job(s) ran`). Private trials still rebuild, because the anonymous
   base check cannot see private bases.
 
+  **Required warm reuse.** A successful trial alone does not prove that
+  bases were reused. To require it, set `FORGE_CI_LIVE_REQUIRE_WARM_REUSE`
+  to an operator-owned JSON contract with `repository`, `source`,
+  `workflow`, the expected `inputs` (each `flavor` and `base_input_id`),
+  the pinned `parents` (`ref` and `input_id` per flavor), the exact
+  `discovery_jobs`, and the five `mutation_jobs`: `Build: base`,
+  `Publish: unsigned base candidate`, `Sign base container images`,
+  `Promote base container images` and `Verify and clean base container
+  images`. Only the ordinary Forgejo consumer release trial accepts it, and
+  it conflicts with `FORGE_CI_LIVE_COLD_BASE`. Derive the contract from the
+  planned source, never from the run being judged, and preseed bases that
+  verify against the lab key before dispatch. The consumer must keep a
+  `warm-reuse` artifact holding only `parent-bases.json`; every declared
+  mutation job must be skipped or absent, and every discovery job must
+  succeed. The harness keeps the contract bytes and their hash with the
+  evidence; the contract must hold no secrets.
+
 **Release-file retention** has a separate, short live scenario that needs no
 container-building workflow:
 
@@ -2957,6 +2974,139 @@ URLs.
 
 How the [GitLab layer](gitlab.md)'s components are accepted on a real
 instance.
+
+### Phase-3 private parents, report ingestion and named stages
+
+The consumer acceptance oracles independently check
+moving aliases, every requested visibility and opt-in required warm reuse.
+Required warm reuse is Forgejo-only; leave its input unset for these GitLab
+cells. Its saved contract bytes and hash are evidence, not a request to rerun or
+modify an already frozen warm candidate.
+
+These are separate acceptance cells. Run them serially after the lab owner
+hands over the mutation lane; preparation and runner/contract changes remain
+Forge Lab operations. Use a fresh dedicated GitLab contract, the frozen engine
+checkout and native matching image archives. An old `prepared.env`, a signer
+registry digest without its archive, or a cross-compiled arm64 binary is not
+that preparation. No cell here supplies native arm64 hardware.
+
+**Private base graph.** The private `base-graph/hello-base-images` release now
+creates its publication project explicitly private, independently of source
+visibility. The harness creates a 24-hour publication-project deploy token
+with `read_registry` alone. It installs the token masked, raw and protected,
+and the username and verified GitLab auth origin protected, in exactly
+`release/parent-pull`. It verifies the provider's returned scopes and variable
+settings, and registers exact-ID revocation and readback before creating the
+token. Partial setup failure still revokes an acknowledged token; an uncertain
+create is not retried and scratch-project cleanup remains responsible for it.
+The lab controller credential is never supplied as a parent-pull credential.
+
+The existing release oracle requires successful native base-build jobs and
+verifies promoted signatures and attestations. The added registry oracle
+requires anonymous and invalid-credential denial, exact digest access with the
+dedicated token, and denial on a different private scratch project's existing
+image. The public row retains anonymous parent builds. The second release
+continues to check verified reuse. These checks apply to the base-graph route;
+they do not claim a separately declared `image-plan` consumer was exercised.
+Private base graphs in retained demo mode are refused: these credentials belong
+to disposable acceptance projects. Do not pass a token as a literal build setting
+or try the Forgejo-only `secret-file=` setting on GitLab.
+
+```bash
+export FORGE_CI_LIVE_PROVIDER=gitlab
+export LAB_TARGETS_FILE=/absolute/dedicated-gitlab-targets.json
+export FORGE_CI_LIVE_CONSUMER_VISIBILITY=private
+# PREP is prepared at the accepted harness/engine commit for base-graph-gitlab.
+PATTERN='^TestGitLabRelease_ConsumerTrial$/^base-graph$/^hello-base-images$/^release$/^buildah$/^private$'
+FORGE_CI_LIVE_PREFLIGHT=1 just test-live-prepared "$PREP" gitlab "$PATTERN"
+FORGE_CI_LIVE_EVIDENCE_ROOT=/absolute/evidence/gitlab-private-parent \
+  just test-live-prepared "$PREP" gitlab "$PATTERN"
+```
+
+Prepare the Go runtime/check and build archives, Go lint archive if its gate
+lints, signer archive and Buildah job archive. A separate `kaniko` row requires
+its own matching builder archive. This is ordinary private registry access, not
+an external-registry/PAT workaround. Consumer release preflight now stops before
+image publication after source, archives and runner admission; provider support
+for project deploy tokens and masked variables is judged in the real run.
+
+**Native security ingestion.**
+`TestGitLabReports_ContainerScanningIngestion` converts a deterministic Trivy
+JSON fixture using the candidate binary in a real GitLab job. It deliberately
+omits OS metadata and identifier URLs, exercising the report-schema corrections.
+Its artifact declaration is taken from this checkout's `Images: publish` job,
+including `when: always` and the native `container_scanning` report path. Two
+pipelines cover successful production and failure after conversion; the latter
+must suppress a downstream job and still retain raw and converted reports.
+
+The test requires GitLab's job metadata to name a native `container_scanning`
+artifact, downloads the exact raw and converted files, then polls the documented
+[`vulnerability_findings` API](https://docs.gitlab.com/api/vulnerability_findings/)
+with the **exact pipeline ID**, `report_type=container_scanning` and `scope=all`.
+It matches project, CVE, scanner, severity, image digest, package/version and OS
+against the server's finding, following pagination. An artifact alone never
+passes. This Ultimate-tier REST API is deprecated but remains documented;
+403/404/410 means explicit **not-covered** (edition/license/permission/version),
+not successful ingestion. Other errors fail. A supported API that never ingests
+the finding times out and fails. There is no fallback to artifact presence.
+Both successful-production and blocking-failure ingestion cells are mandatory:
+an unsupported cell marks the whole scenario not covered, even when the other
+cell passed. Genuine assertion failures remain failures. Receipts retain the
+matched server finding UUID and bounded observed scanner/image/package fields,
+plus the project and exact pipeline request filter; arbitrary API bodies and
+finding descriptions are not retained.
+
+This fixture proves conversion/upload/ingestion and failure retention, not a
+real vulnerability scan, advisory-database correctness or actual release severity
+enforcement: its input is synthetic and its post-conversion failure is explicit.
+Retain the raw/native receipts and job logs before scratch cleanup. The scenario
+needs no prepared language or signer archives; it uses the ordinary probe job
+image and the launcher's candidate binary.
+
+**Named-stage promotion.**
+`TestGitLabPromotion_NamedStageMultiImageRollback` signs two distinct images
+(`-go`, `-rust`) for each of two releases, then promotes to `qa` in a different
+scratch project's registry repository. It requires independent `stage-qa-go`
+and `stage-qa-rust` pointers, rejects a wrong release identity before movement,
+retries with the admitted identity, fails a real native job after both registry
+writes, proves downstream jobs stayed skipped, then retries that exact job and
+rolls back with the first failed attempt's retained journal. The native publisher
+alone gets the lab target's publication credential as a masked protected variable
+scoped to `acceptance/stage-promotion` on the protected scratch main branch;
+no builder or parent-fetch job receives it. Both old
+pointers must be restored; both generations' immutable finals and independently
+verified Cosign signatures/CycloneDX/SLSA attestations must survive in the
+destination. The independent journal reader refuses merged pointers, wrong
+previous digests, wrong stage/version or retained finals in the deletion set.
+
+This cell uses separate repositories on one GitLab registry and an ordinary
+probe runner for the failing/retried job. It does not claim a second registry,
+a fault halfway through pointer writes, or the plain OCI new-pointer deletion
+case. Run the existing
+`TestGitLabRelease_PromotionRetryAfterRegistryWrite` separately for the real
+post-write failed-job/downstream-suppression/retry receipt. Its fixture is public
+even when selected from a private lane. Cross-registry coverage still requires
+both provider endpoints and its own authorized lane.
+
+```bash
+export FORGE_CI_LIVE_PROVIDER=gitlab
+export LAB_TARGETS_FILE=/absolute/dedicated-gitlab-targets.json
+PATTERN='^(TestGitLabReports_ContainerScanningIngestion|TestGitLabPromotion_NamedStageMultiImageRollback)$'
+FORGE_CI_LIVE_EVIDENCE_ROOT=/absolute/evidence/gitlab-phase3-preflight \
+  just test-live-preflight "$PATTERN"
+# Only after admitted preflight and the owner's live handoff:
+FORGE_CI_LIVE_EVIDENCE_ROOT=/absolute/evidence/gitlab-phase3 \
+  just test-live "$PATTERN"
+FORGE_CI_LIVE_EVIDENCE_ROOT=/absolute/evidence/gitlab-promotion-retry \
+  just test-live '^TestGitLabRelease_PromotionRetryAfterRegistryWrite$'
+```
+
+The two new scenarios also form `phase3-acceptance-gitlab` in `PreparedLanes`;
+they require no image keys from the prepared directory. The launcher configures
+the external job-evidence directory; direct test invocation must not replace it.
+Inspect each `verdict.json`, native IDs and cleanup receipt. License-blocked
+ingestion, absent native arm64 capacity and archives prepared for another commit
+remain genuine prerequisites, never inferred passes.
 
 ### Live verification
 

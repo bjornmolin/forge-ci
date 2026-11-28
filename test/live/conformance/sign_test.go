@@ -127,9 +127,15 @@ const (
 func releaseImagesSign(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, imageRepository, sbom, privateKey string) livetest.Run {
 	t.Helper()
 
+	return releaseImagesSignVersion(t, target, repo, opts, imageRepository, sbom, privateKey, signReleaseTag)
+}
+
+func releaseImagesSignVersion(t *testing.T, target livetest.Target, repo string, opts livetest.RunOptions, imageRepository, sbom, privateKey, tag string) livetest.Run {
+	t.Helper()
+
 	args := append([]string{
-		"container", "release-images", "sign", "--tag", signReleaseTag,
-		"--provenance-envelope", writeProvenanceEnvelope(t, opts.Dir),
+		"container", "release-images", "sign", "--tag", tag,
+		"--provenance-envelope", writeProvenanceEnvelopeForRelease(t, opts.Dir, tag),
 		"--sbom-path-pattern", "^" + regexp.QuoteMeta(sbom) + "$",
 		"--method", "kms", "--key", privateKey,
 	}, releaseImagesFlags(t, target, repo, imageRepository)...)
@@ -142,11 +148,17 @@ func releaseImagesSign(t *testing.T, target livetest.Target, repo string, opts l
 func writeProvenanceEnvelope(t *testing.T, dir string) string {
 	t.Helper()
 
+	return writeProvenanceEnvelopeForRelease(t, dir, signReleaseTag)
+}
+
+func writeProvenanceEnvelopeForRelease(t *testing.T, dir, tag string) string {
+	t.Helper()
+
 	name := "slsa-provenance.intoto.json"
-	source := provenance.SourceDependency(signReleaseSource, signReleaseTag, signReleaseCommit)
+	source := provenance.SourceDependency(signReleaseSource, tag, signReleaseCommit)
 	body := `{"_type":"https://in-toto.io/Statement/v1","subject":[],"predicateType":"https://slsa.dev/provenance/v1",` +
 		`"predicate":{"buildDefinition":{"buildType":"https://example.invalid/livetest","externalParameters":{"workflow":` +
-		`{"ref":"` + signReleaseTag + `","repository":"` + signReleaseSource + `","path":"` + signReleaseWorkflow + `"}},` +
+		`{"ref":"` + tag + `","repository":"` + signReleaseSource + `","path":"` + signReleaseWorkflow + `"}},` +
 		`"resolvedDependencies":[{"uri":"` + source.URI + `","digest":{"gitCommit":"` + source.Digest + `"}}]},` +
 		`"runDetails":{"builder":{"id":"https://example.invalid/livetest"}}}}`
 

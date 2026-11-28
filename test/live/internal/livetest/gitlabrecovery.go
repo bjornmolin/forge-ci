@@ -75,7 +75,7 @@ func checkRecoveryJob(job *gitlabapi.Job) error {
 		return fmt.Errorf("consumer failed before the interruption checkpoint: %s: %w", job.Name, errRecovery)
 	}
 
-	if (strings.HasPrefix(job.Name, "Sign:") || strings.HasPrefix(job.Name, "Publish:")) && job.Status != "created" && job.Status != "skipped" {
+	if (strings.HasPrefix(job.Name, "Sign:") || strings.HasPrefix(job.Name, "Publish:")) && job.Status != "created" && job.Status != verdictSkipped {
 		return fmt.Errorf("downstream job %s advanced before checkpoint cancellation: %s: %w", job.Name, job.Status, errRecovery)
 	}
 

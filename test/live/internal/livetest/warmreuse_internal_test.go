@@ -1,0 +1,145 @@
+// SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+// SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
+
+package livetest
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/diggsweden/forge-ci/internal/app/baseimages"
+	"github.com/diggsweden/forge-ci/internal/domain/container"
+)
+
+type warmEvidence struct {
+	contract WarmReuseContract
+	failure  error
+	checks   int
+}
+
+func TestRequiredWarmReuseMustBeSupportedByScenario(t *testing.T) {
+	t.Setenv(RequireWarmReuseEnv, "/inert/contract.json")
+	t.Setenv(ColdBaseEnv, "")
+	t.Setenv(livePreflightEnv, "")
+
+	unsupported := &namedTB{}
+	RegisterLiveScenario(unsupported, BuildsBases)
+
+	if !strings.Contains(unsupported.fatal, RequireWarmReuseEnv) {
+		t.Fatalf("reuse-allowed scenario silently ignored required reuse: %q", unsupported.fatal)
+	}
+
+	supported := &namedTB{}
+	RegisterLiveScenario(supported, BuildsBases, WarmReuseAcceptance)
+
+	if supported.fatal != "" {
+		t.Fatal(supported.fatal)
+	}
+}
+
+func (v *warmEvidence) VerifyImage(_ context.Context, in container.ImageVerifyRequest, _ io.Writer) error {
+	v.checks++
+	if in.ImageRef != v.contract.Parents["base"].Ref || in.KeyRef != "key.pem" {
+		return errors.New("wrong signature subject/key")
+	}
+
+	return v.failure
+}
+func (v *warmEvidence) VerifyAttestation(_ context.Context, in container.AttestationVerifyRequest, _ io.Writer) error {
+	v.checks++
+	if in.ImageRef != v.contract.Parents["base"].Ref || in.KeyRef != "key.pem" || in.PredicateType != container.PredicateTypeCycloneDX {
+		return errors.New("wrong SBOM identity")
+	}
+
+	return v.failure
+}
+func (v *warmEvidence) VerifyAttestationOutput(_ context.Context, in container.AttestationVerifyRequest, out, _ io.Writer) error {
+	v.checks++
+	if in.ImageRef != v.contract.Parents["base"].Ref || in.KeyRef != "key.pem" || in.PredicateType != container.PredicateTypeSLSAProvenance1 {
+		return errors.New("wrong lineage identity")
+	}
+
+	body, err := json.Marshal(map[string]any{"predicateType": "https://slsa.dev/provenance/v1", "predicate": map[string]any{"buildDefinition": map[string]any{"externalParameters": map[string]string{
+		"source": v.contract.Source, "workflow": v.contract.Workflow, "flavor": "base", "base_input_id": v.contract.Inputs[0].BaseInputID,
+	}}}})
+	if err != nil {
+		return err
+	}
+
+	if err := json.NewEncoder(out).Encode(map[string]string{"payload": base64.StdEncoding.EncodeToString(body)}); err != nil {
+		return err
+	}
+
+	return v.failure
+}
+
+func TestRequiredWarmReuseNeedsAuthenticatedDiscoveryAndNoMutation(t *testing.T) {
+	for _, mode := range []string{"reused", "no parents", "no discovery", "skipped discovery", "rebuilt", "published", "undeclared standard publish", "no verification", "wrong inputs", "missing base", "wrong digest"} {
+		t.Run(mode, func(t *testing.T) {
+			id, digest := strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+			contract := WarmReuseContract{Repository: "registry.invalid/owner/base", Source: "https://forge.invalid/owner/consumer", Workflow: "release.yml",
+				Inputs:        []baseimages.BaseInput{{Flavor: "base", BaseInputID: id}},
+				Parents:       map[string]baseimages.BaseImageParent{"base": {Ref: "registry.invalid/owner/base@" + digest, InputID: id}},
+				DiscoveryJobs: []string{"Discover bases"}, MutationJobs: []string{"Build bases", "Publish bases"},
+			}
+			verifier := &warmEvidence{contract: contract}
+			jobs := []RunJob{{Name: "Discover bases", Status: "success"}, {Name: "Build bases", Status: "skipped"}}
+			parents := contract.Parents
+
+			switch mode {
+			case "no parents":
+				parents = nil
+				jobs = jobs[:1]
+			case "no discovery":
+				jobs = make([]RunJob, 0, 2)
+			case "skipped discovery":
+				jobs[0].Status = "skipped"
+			case "rebuilt":
+				jobs[1].Status = "success"
+			case "published":
+				jobs = append(jobs, RunJob{Name: "Publish bases / push", Status: "success"})
+			case "undeclared standard publish":
+				jobs = append(jobs, RunJob{Name: basePublishJob, Status: "success"})
+			case "no verification":
+				verifier.failure = errors.New("unverified signature")
+			case "wrong inputs":
+				contract.Inputs = []baseimages.BaseInput{{Flavor: "base", BaseInputID: strings.Repeat("c", 64)}}
+			}
+
+			reads := 0
+			resolve := func(_ context.Context, ref string) (string, error) {
+				reads++
+
+				if ref != contract.Repository+":"+contract.Inputs[0].BaseInputID+"-base" {
+					t.Fatalf("wrong input-addressed lookup %s", ref)
+				}
+
+				if mode == "missing base" {
+					return "", errors.New("missing")
+				}
+
+				if mode == "wrong digest" {
+					return "sha256:" + strings.Repeat("c", 64), nil
+				}
+
+				return digest, nil
+			}
+			err := AuthenticateWarmReuse(t.Context(), contract, "key.pem", resolve, verifier)
+			findings := WarmReuseFindings(contract, jobs, parents)
+
+			passed := err == nil && len(findings) == 0
+			if passed != (mode == "reused") {
+				t.Fatalf("%s: auth=%v findings=%v", mode, err, findings)
+			}
+
+			if mode == "reused" && (reads != 1 || verifier.checks != 3) {
+				t.Fatalf("incomplete authentication: reads=%d checks=%d", reads, verifier.checks)
+			}
+		})
+	}
+}

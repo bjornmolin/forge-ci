@@ -54,13 +54,17 @@ func VerifyReleaseImageOutputs(ctx context.Context, in ReleaseImageOutputs, reso
 			return err
 		}
 
-		digest, err := resolve(ctx, entry.FinalTag)
-		if err != nil {
-			return fmt.Errorf("read planned release image %s: %w", entry.FinalTag, err)
-		}
+		// Admission bound these aliases to the independent plan. A journal is
+		// only a claim of publication; read every pointer back from the registry.
+		for _, tag := range append([]string{entry.FinalTag}, entry.MovingTags...) {
+			digest, err := resolve(ctx, tag)
+			if err != nil {
+				return fmt.Errorf("read planned release image %s: %w", tag, err)
+			}
 
-		if digest != entry.Digest {
-			return fmt.Errorf("planned final image %s does not serve receipt digest: %w", entry.FinalTag, errs.ErrValidation)
+			if digest != entry.Digest {
+				return fmt.Errorf("planned image tag %s does not serve receipt digest: %w", tag, errs.ErrValidation)
+			}
 		}
 
 		result, err := appcontainer.VerifyExistingReleaseImage(ctx, verifier, nil, out, appcontainer.ReleaseImageVerifyExistingInput{

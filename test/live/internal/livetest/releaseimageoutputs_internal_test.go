@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,9 +177,6 @@ func TestReleaseImageOutputsReadback(t *testing.T) {
 			reads := 0
 			resolve := func(_ context.Context, tag string) (string, error) {
 				reads++
-				if tag != entries[reads-1].FinalTag {
-					t.Fatalf("unexpected registry read %s", tag)
-				}
 
 				if name == "missing final tag" {
 					return "", failure
@@ -188,12 +186,25 @@ func TestReleaseImageOutputsReadback(t *testing.T) {
 					return "sha256:" + strings.Repeat("d", 64), nil
 				}
 
-				return entries[reads-1].Digest, nil
+				for _, entry := range entries {
+					if tag == entry.FinalTag || slices.Contains(entry.MovingTags, tag) {
+						return entry.Digest, nil
+					}
+				}
+
+				t.Fatalf("unexpected registry read %s", tag)
+
+				return "", failure
 			}
 
 			err := VerifyReleaseImageOutputs(t.Context(), in, resolve, verifier, io.Discard)
 			if name == "matching" {
-				if err != nil || reads != 2 || len(verifier.requests) != 2 || len(verifier.attestations) != 4 {
+				wantReads := len(entries)
+				for _, entry := range entries {
+					wantReads += len(entry.MovingTags)
+				}
+
+				if err != nil || reads != wantReads || len(verifier.requests) != 2 || len(verifier.attestations) != 4 {
 					t.Fatalf("readback incomplete: reads=%d evidence=%v err=%v", reads, verifier.requests, err)
 				}
 

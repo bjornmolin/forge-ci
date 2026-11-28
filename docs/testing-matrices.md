@@ -253,6 +253,8 @@ Kept scenario lines, by lane:
 
 | Lane | Scenario | State |
 |---|---|---|
+| phase3-acceptance-gitlab | `TestGitLabReports_ContainerScanningIngestion` | 📝 |
+| phase3-acceptance-gitlab | `TestGitLabPromotion_NamedStageMultiImageRollback` | 📝 |
 | build-capability-gitlab | `TestGitLabRelease_BuildImageCapability` | ✅ (2026-11-13, V 20261113T195248Z-1081137) |
 | harness-inputs-gitlab | `TestGitLabRelease_ConsumerBranchProtection` | ✅ (2026-11-13, V 20261113T195248Z-1081137) |
 | harness-inputs-gitlab | `TestGitLabRelease_RejectsPreseededProvenance` | ✅ (2026-11-13, V 20261113T195248Z-1081137) |

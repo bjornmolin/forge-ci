@@ -119,6 +119,7 @@ var LiveRunInputs = []string{
 	"FORGE_CI_LIVE_SET", "FORGE_CI_LIVE_AFTER", "FORGE_CI_LIVE_PREPARED_ENV_SHA256",
 	"FORGE_CI_LIVE_TEST_TIMEOUT",
 	"FORGE_CI_LIVE_SELF_BUILD_IMAGE",
+	RequireWarmReuseEnv,
 }
 
 // LiveRunHeaderFrom reads the run's header from the environment the run

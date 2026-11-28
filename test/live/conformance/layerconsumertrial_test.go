@@ -53,7 +53,7 @@ const (
 // consumer asked, offers at least one Cosign bundle and each verifies against
 // the trial's public key. Job names and asset counts are the consumer's.
 func TestForgejoLayer_ConsumerTrial(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t, livetest.BuildsBases)
+	livetest.RegisterAdmittedScenario(t, livetest.BuildsBases, livetest.WarmReuseAcceptance)
 
 	forEachConsumerCheckout(t, provider.ForgeForgejo, "just test-live-consumer forgejo <checkout> <pull-request|release>", func(t *testing.T, root string) {
 		t.Helper()
@@ -107,6 +107,16 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 	}
 
 	requireForgejoReleaseCase(t, releaseCase, settings)
+
+	if os.Getenv(livetest.RequireWarmReuseEnv) != "" && (settings.Event != livetest.TrialRelease || releaseCase != forgejoConsumerRelease || settings.InterruptAfter != "") {
+		t.Fatal("required warm reuse needs an uninterrupted ordinary release trial")
+	}
+
+	if os.Getenv(livetest.RequireWarmReuseEnv) != "" {
+		if cold, err := livetest.ColdBase(os.Getenv); err != nil || cold {
+			t.Fatal("required warm reuse conflicts with cold bases: ", err)
+		}
+	}
 
 	trialBuilder, err := livetest.ForgejoConsumerImageBuilder(settings.Variables, os.Getenv(livetest.ForgejoImageBuilderEnv))
 	if err != nil {
@@ -414,6 +424,7 @@ func requestRelease(t *testing.T, scenario layerScenario, requester livetest.Req
 	requestTag, finalTag := "release-request/v"+settings.Version, "v"+settings.Version
 	packages := awaitedPackages(t, target, repo, settings)
 	distro := awaitedDistroPackages(t, target, repo, settings)
+	warmReadback := prepareRequiredWarmReuse(t, target, repo, keys)
 	requester.PushTag(t, target, repo, requestTag, layerMain, "Request release "+finalTag)
 
 	var run livetest.WorkflowRun
@@ -446,7 +457,10 @@ func requestRelease(t *testing.T, scenario layerScenario, requester livetest.Req
 		livetest.RequireDirectParentPull(t, target, repo, run.ID, artifacts, expected)
 	}
 
-	return run, requireReleased(t, scenario, keys, settings, external, request, run, packages, distro)
+	released := requireReleased(t, scenario, keys, settings, external, request, run, packages, distro)
+	warmReadback(run.ID)
+
+	return run, released
 }
 
 // requireReleased judges a release run that is over: it succeeded, main

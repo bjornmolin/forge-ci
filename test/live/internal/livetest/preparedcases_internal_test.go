@@ -415,6 +415,10 @@ func TestPreparedScenarioEnvironment_GivesALanesScenarioItsImagesAndSettings(t *
 				}
 			case lane.Name == laneBuildCapabilityGitLab:
 				want = map[string]string{consumerVisibilityEnv: visibilityPrivate, GitLabImageBuilderEnv: ImageBuilderBuildah, gitLabBuildArchiveEnv: "/c/buildah.tar"}
+			case scenario == "TestGitLabReports_ContainerScanningIngestion" || scenario == "TestGitLabPromotion_NamedStageMultiImageRollback":
+				// The former uses the launcher's binary in ProbeImage; the latter
+				// uses host CLI/cosign and synthetic images. Neither reads archives.
+				want = map[string]string{}
 			case !takesCase && lane.Name != laneInterruptionManualGitLab && scenario != forgejoNativeSummaryTest:
 				t.Errorf("%s: %s takes neither a lane's environment nor a case from the prepared directory", lane.Name, scenario)
 			}

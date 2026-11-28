@@ -37,6 +37,23 @@ func snapshotEvidenceRoot() string {
 	return os.Getenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE")
 }
 
+// RetainAcceptanceEvidence retains a scenario-owned, non-secret receipt before
+// scratch cleanup. Callers must never pass credentials or raw provider errors.
+func RetainAcceptanceEvidence(tb TB, name string, body []byte) {
+	tb.Helper()
+
+	root := snapshotEvidenceRoot()
+	if root == "" {
+		tb.Errorf("acceptance receipt requires FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR")
+
+		return
+	}
+
+	if err := writeSnapshotEvidence(root, name, body); err != nil {
+		tb.Errorf("could not retain non-secret acceptance receipt")
+	}
+}
+
 // Publish one plain evidence file atomically through a confined descriptor.
 // Replacing an existing link never opens its target (including hard links).
 func writeSnapshotEvidence(root, name string, body []byte) error {
@@ -158,7 +175,7 @@ func retainGitLabJobLog(ctx context.Context, tb TB, client *gitlabapi.Client, ta
 ) {
 	tb.Helper()
 
-	if job.Status == "skipped" || job.Status == "manual" || job.Status == "created" {
+	if job.Status == verdictSkipped || job.Status == "manual" || job.Status == "created" {
 		return
 	}
 

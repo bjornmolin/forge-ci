@@ -47,7 +47,7 @@ func TestGitLabRelease_MinimalSignedArtifacts(t *testing.T) {
 }
 
 func TestGitLabRelease_ConsumerTrial(t *testing.T) {
-	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
+	livetest.RegisterAdmittedScenario(t, livetest.BuildsBases)
 
 	// A full run keeps its coverage requirement: only a focused one may skip.
 	if os.Getenv(consumerCheckoutEnv) == "" && os.Getenv(livetest.PreparedEnv) == "" {
@@ -461,6 +461,31 @@ func runGitLabReleaseScenario(t *testing.T, consumerRoot string, scenario gitlab
 	requireGitLabDemoScenario(t, consumerRoot)
 
 	target := livetest.Accept(t, provider.ForgeGitLab)
+	// Finish runner/source admission before publishing any archive or creating
+	// the publication project that will own a private-parent credential.
+	if bases && livetest.DemoName() != "" && slices.ContainsFunc(visibilities, func(v livetest.ConsumerVisibility) bool { return v.Private }) {
+		t.Fatal("private-parent acceptance requires disposable scratch projects, not a retained demo")
+	}
+
+	if profile.releaseImages || len(profile.export) != 0 || bases {
+		livetest.ChooseImageBuilder(t, target)
+	}
+
+	if livetest.PrivilegedRunnerLabel(t, target) == "" {
+		livetest.NotCoveredf(t, "GitLab release requires the contract's tagged build pool")
+	}
+
+	if (profile.releaseImages || len(profile.export) != 0) && settings.Variables["RELEASE_PLATFORMS"] != "linux/amd64" {
+		livetest.NotCoveredf(t, "native arm64 GitLab release runner admission remains unavailable")
+	}
+
+	if consumerRoot != "" {
+		_ = livetest.OpenConsumer(t, target, consumerRoot)
+	}
+
+	gitlabBaseRoute(t, target, bases)
+	livetest.Admitted(t)
+
 	pushed := livetest.JobImages{}
 	row := gitlabReleaseRow{
 		consumerRoot: consumerRoot, scenario: scenario, settings: settings, profile: profile,
@@ -514,7 +539,14 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	images := row.images
 	images.kaniko = pushGitLabKanikoJobImage(t, target, row.archives, layer)
 	jobImage := images.job
-	publication := gitlabReleaseRepo(t, target, "release-publication", "")
+
+	var publication string
+	if bases && livetest.DemoName() == "" {
+		publication = livetest.NewBareScratchRepo(t, target, "release-publication", "sha1", private)
+	} else {
+		publication = gitlabReleaseRepo(t, target, "release-publication", "")
+	}
+
 	policyRepo := gitlabReleaseRepo(t, target, "release-owned-policy", "")
 
 	objectFormat := "sha1"
@@ -535,9 +567,10 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	defer cancel()
 
 	keys := newReleaseKeys(t, target)
-	livetest.RetainGitLabJobLogsAfter(t, target, repo, map[string]string{
+	evidenceSecrets := map[string]string{
 		"ssh": keys.sshPrivate, "cosign": keys.cosignPrivate, "passphrase": keys.passphrase,
-	})
+	}
+	livetest.RetainGitLabJobLogsAfter(t, target, repo, evidenceSecrets)
 	requestKeyDir := t.TempDir()
 	_, requestPublic := livetest.SSHKey(t, requestKeyDir)
 
@@ -561,6 +594,12 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	}
 
 	keys.gpgFingerprint = configureGitLabReleaseVariables(t, target, client, project, keys, consumer != nil)
+
+	var parentSecrets map[string]string
+	if bases && private {
+		parentSecrets = livetest.GitLabPrivateParent(t, target, repo, publication)
+		maps.Copy(evidenceSecrets, parentSecrets)
+	}
 
 	registry, err := livetest.RegistryHost(target)
 	if err != nil {
@@ -771,6 +810,17 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	var promotedBases []string
 	if bases {
 		_, _, promotedBases = requireGitLabBases(t, ctx, client, target, project, publication, child, keys, profile.baseStages)
+		if private {
+			for _, projection := range promotedBases {
+				digest, _, _ := strings.Cut(projection, " ")
+				livetest.RequireGitLabPrivateParentAccess(t, target, registry+"/"+livetest.RepoSlug(target, publication)+"/bases@"+digest, parentSecrets)
+			}
+
+			other := livetest.NewBareScratchRepo(t, target, "parent-scope-denial", "sha1", true)
+			outside := livetest.PushImage(t, target, other, "scope-probe")
+			livetest.RequireGitLabParentScopeDenial(t, target, outside.Ref+"@"+outside.Digest, parentSecrets)
+			t.Logf("private base graph: publication registry denies anonymous/invalid reads; dedicated project read_registry credential resolves %d exact promoted digests", len(promotedBases))
+		}
 	}
 
 	if settings.NextVersion != "" {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -264,7 +265,9 @@ func seedLiveRuns(liveRuns string, latest map[string]map[string]seededRun) ([]st
 
 		run := seededRun{at: recorded.at, verdict: verdict.Verdict, commit: verdict.Run.SourceCommit, delta: recorded.after() != ""}
 
-		keepLatest(latest, row, consumerCase, run)
+		consumerRun := run
+		consumerRun.verdict = consumerEvidenceResult(verdict)
+		keepLatest(latest, row, consumerCase, consumerRun)
 
 		for row, cases := range rows {
 			for key, result := range cases {
@@ -275,6 +278,64 @@ func seedLiveRuns(liveRuns string, latest map[string]map[string]seededRun) ([]st
 	}
 
 	return leftOut, nil
+}
+
+// consumerEvidenceResult requires observed passing leaves for every requested
+// visibility. A focused run may deliberately pass with a skipped sibling;
+// that process verdict alone cannot establish both-visibility coverage.
+func consumerEvidenceResult(verdict LiveRunVerdict) string {
+	if verdict.Verdict != verdictPassed {
+		return verdict.Verdict
+	}
+
+	requested := cmp.Or(verdict.Run.Inputs[strings.ToLower(consumerVisibilityEnv)], visibilityBoth)
+
+	wanted := []string{requested}
+	if requested == visibilityBoth {
+		wanted = []string{visibilityPublic, visibilityPrivate}
+	}
+
+	results := map[string]string{}
+
+	scenario, err := regexp.Compile(verdict.Run.Scenario)
+	if err != nil || verdict.Run.Scenario == "" {
+		return verdictNotCovered
+	}
+
+	for _, test := range verdict.Tests {
+		parts := strings.Split(test.Name, "/")
+		if !scenario.MatchString(parts[0]) {
+			continue
+		}
+
+		for _, visibility := range wanted {
+			if len(parts) < 2 || parts[1] != visibility {
+				continue
+			}
+
+			result := verdictNotCovered
+
+			switch test.Result {
+			case leafResultPass:
+				result = verdictPassed
+			case leafResultFail:
+				result = liveVerdictFailed
+			}
+
+			if previous, seen := results[visibility]; seen {
+				result = worseResult(previous, result)
+			}
+
+			results[visibility] = result
+		}
+	}
+
+	result := verdictPassed
+	for _, visibility := range wanted {
+		result = worseResult(result, cmp.Or(results[visibility], verdictNotCovered))
+	}
+
+	return result
 }
 
 // preparedCaseEvidence reads a run of the prepared cases (PreparedCases) from

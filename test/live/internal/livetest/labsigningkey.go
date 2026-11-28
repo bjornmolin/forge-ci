@@ -219,9 +219,21 @@ type ScenarioOption int
 // scenario cannot silently ignore it.
 const BuildsBases ScenarioOption = iota + 1
 
+// WarmReuseAcceptance marks a scenario that implements the opt-in required
+// warm-reuse contract, rather than merely allowing discovery to reuse bases.
+const WarmReuseAcceptance ScenarioOption = 2
+
 // refuseColdBaseUnlessBuilt fails a scenario registered without BuildsBases
 // when the run asks for a cold base route, or names an invalid one.
 func refuseColdBaseUnlessBuilt(t any, options []ScenarioOption) {
+	if os.Getenv(RequireWarmReuseEnv) != "" && !slices.Contains(options, WarmReuseAcceptance) {
+		if tb, ok := t.(interface {
+			Fatalf(format string, args ...any)
+		}); ok {
+			tb.Fatalf("livetest: %s is not supported by this scenario", RequireWarmReuseEnv)
+		}
+	}
+
 	if slices.Contains(options, BuildsBases) {
 		return
 	}

@@ -36,6 +36,10 @@ type PreparedLane struct {
 // job image. interruption-manual-gitlab takes the operator's hand and runs
 // through `just test-live-gitlab-interrupted-job`.
 var PreparedLanes = []PreparedLane{
+	{Name: "phase3-acceptance-gitlab", Forge: forgeGitLab, Scenarios: []string{
+		"TestGitLabReports_ContainerScanningIngestion",
+		"TestGitLabPromotion_NamedStageMultiImageRollback",
+	}},
 	{Name: "base-graph-forgejo", Forge: forgeForgejo, Lane: LaneBaseGraph},
 	{Name: "base-graph-gitlab", Forge: forgeGitLab, Lane: LaneBaseGraph},
 	{Name: "distro-packages-forgejo", Forge: forgeForgejo, Lane: LaneDistroPackages},
