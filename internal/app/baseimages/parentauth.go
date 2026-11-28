@@ -7,44 +7,56 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-// BaseParentAuthentication names the one published base a child may build on:
-// its exact digest-pinned ref and the authenticated verification of its final
-// tag against the pinned trust key, source, workflow, flavor and input ID.
-type BaseParentAuthentication struct {
-	Verify      BaseImageVerifyExistingInput
-	ExpectedRef string
-}
-
-// AuthenticateBaseParent is the only legitimate source of a child's
-// ExpectedParent. It returns the parent projection solely after an
-// authenticated, successful signature, SBOM and SLSA verification of exactly
-// one final tag that resolves to ExpectedRef. A child's own parent_base, when
-// given in Verify.BaseInputs, is required in the same verified statement.
-func AuthenticateBaseParent(ctx context.Context, registry baseImageRegistry, verifier imageEvidenceVerifier, in BaseParentAuthentication) (BaseImageParent, error) {
-	var empty BaseImageParent
-
-	verify := in.Verify
-	if !verify.Authenticated || len(verify.Flavors) != 1 || len(verify.BaseInputs) != 1 || verify.BaseInputID != "" ||
-		verify.BaseInputs[0].Flavor != verify.Flavors[0] || !domaincontainer.ValidDigestPinnedRef(in.ExpectedRef) {
-		return empty, fmt.Errorf("base parent authentication requires one authenticated flavor, its input ID and the exact ref: %w", errs.ErrUsage)
+// AuthenticatePromotedBases is the only legitimate source of a child's
+// parent. It authenticates every base of one stage: promoted maps each flavor
+// to the exact digest-pinned ref its promotion returned, and
+// Verify.BaseInputs holds the caller's independent expectation of each, no
+// more and no fewer. It returns each flavor's parent projection solely after
+// every final tag resolved to its ref and verified; a missing base is a
+// refusal, never a build request. A child's own parent_base, when given in
+// Verify.BaseInputs, is required in the same verified statement.
+// Verify.Flavors is taken from promoted.
+func AuthenticatePromotedBases(ctx context.Context, registry baseImageRegistry, verifier imageEvidenceVerifier, promoted map[string]string, verify BaseImageVerifyExistingInput) (map[string]BaseImageParent, error) {
+	if !verify.Authenticated || verify.BaseInputID != "" || len(promoted) == 0 || len(verify.BaseInputs) != len(promoted) {
+		return nil, fmt.Errorf("base authentication requires explicit credentials and one input ID for each promoted flavor: %w", errs.ErrUsage)
 	}
+
+	for _, input := range verify.BaseInputs {
+		if !domaincontainer.ValidDigestPinnedRef(promoted[input.Flavor]) {
+			return nil, fmt.Errorf("base authentication requires the exact digest-pinned ref of flavor %q: %w", input.Flavor, errs.ErrUsage)
+		}
+	}
+
+	verify.Flavors = slices.Sorted(maps.Keys(promoted))
 
 	verified, _, err := verifyExistingBaseImages(ctx, registry, verifier, io.Discard, verify)
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
 
 	// The verifier reports the expectation's own flavor and input ID; only the
-	// resolved final tag's digest is new, and it must be the exact parent ref.
-	// A missing tag leaves no image, and is refused here too.
-	if len(verified) != 1 || verified[0].Ref != in.ExpectedRef {
-		return empty, fmt.Errorf("published base differs from exactly one verified parent: %w", errs.ErrValidation)
+	// resolved final tag's digest is new, and it must be the promoted ref. A
+	// missing tag leaves no image, and is refused here too.
+	if len(verified) != len(promoted) {
+		return nil, fmt.Errorf("a promoted base has no final tag: %w", errs.ErrValidation)
 	}
 
-	return BaseImageParent{Ref: verified[0].Ref, InputID: verified[0].BaseInputID}, nil
+	parents := make(map[string]BaseImageParent, len(verified))
+
+	for _, image := range verified {
+		if image.Ref != promoted[image.Flavor] {
+			return nil, fmt.Errorf("published base %s differs from the promoted ref: %w", image.Flavor, errs.ErrValidation)
+		}
+
+		parents[image.Flavor] = BaseImageParent{Ref: image.Ref, InputID: image.BaseInputID}
+	}
+
+	return parents, nil
 }

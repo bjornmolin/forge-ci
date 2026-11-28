@@ -8,10 +8,11 @@
 #  machine-readable owner instead; test/forgejoguard holds the isolation
 #  check's signer list to it.)
 #
-# One cold flavor, executed as direct separately privileged jobs. The consumer
-# owns discovery, warm reuse, graph ordering and independent expected inputs;
-# the authenticate job removes the staging candidate this workflow pushed once
-# the final tag is authenticated. No nested reusable workflow calls.
+# One cold stage, a root or the siblings of one parent, executed as direct
+# separately privileged jobs. The consumer owns discovery, warm reuse, graph
+# ordering and independent expected inputs; the authenticate job removes the
+# staging candidates this workflow pushed once every final tag is
+# authenticated. No nested reusable workflow calls.
 name: Base image lifecycle (reusable)
 
 on:
@@ -58,12 +59,12 @@ on:
         default: ''
       image-plan-json:
         description: >-
-          The frozen plan of exactly one flavor in the builds/images plan shape: image-kind base only, with no base-ref or moving tag. A root has no parent. Every native build of a child has exactly one registry input, the parent's digest-pinned ref, and its provenance-json names the same parent_base.
+          The frozen plan of exactly the stage's flavors in the builds/images plan shape: image-kind base only, with no base-ref or moving tag. A root has no parent. Every native build of a child has exactly one registry input, the parent's digest-pinned ref, and its provenance-json names the same parent_base.
         type: string
         required: true
       parent-base-json:
         description: >-
-          Empty for a root. For a child stage, the one immediate parent of every image in it, as {"ref":"<digest-pinned ref>","input_id":"<ID>"}: the parent-base-json output of verify-base-container-images.yml called with expected-ref, never a value read from a build.
+          Empty for a root. For a child stage, the one immediate parent of every sibling in it, as {"ref":"<digest-pinned ref>","input_id":"<ID>"}: the parent-base-json output of verify-base-container-images.yml called with expected-ref, or the flavor's entry of this workflow's parent-bases-json, never a value read from a build.
         type: string
         required: false
         default: ''
@@ -124,8 +125,9 @@ on:
           Consumer workflow file that produced the signed base images, for example container-bases.yml. Must be a relative path with no `..` step and no control character.
         type: string
         required: true
-      flavor:
-        description: The single flavor owned by this call; must match the admitted plan.
+      flavors:
+        description: >-
+          The stage's flavors, separated by commas: one root flavor, or the siblings of the one parent parent-base-json names. A gate finding in one sibling stops its stage. Must match the admitted plan.
         type: string
         required: true
       expected-inputs-json:
@@ -134,11 +136,12 @@ on:
         required: true
     outputs:
       ledger-json:
-        description: Original candidate ledger, exposed only after successful authentication, for the consumer's completion in a job without a secret. Its staging candidate is already removed.
+        description: Original candidate ledger, exposed only after successful authentication, for the consumer's completion in a job without a secret. Its staging candidates are already removed.
         value: ${{ jobs.authenticate.outputs.ledger_json }}
-      parent-base-json:
-        description: Authenticated final digest and input identity for the next consumer-owned graph node.
-        value: ${{ jobs.authenticate.outputs.parent_base_json }}
+      parent-bases-json:
+        description: >-
+          A JSON object that maps each promoted flavor to its authenticated {"ref","input_id"}, the shape of verify-base-container-images.yml's parent-bases-json; pass toJSON(fromJSON(<this output>)['<flavor>']) as a child stage's parent-base-json.
+        value: ${{ jobs.authenticate.outputs.parent_bases_json }}
 
 env:
   FORGEJO_SERVER: ${{ forgejo.server_url }}
@@ -171,12 +174,12 @@ jobs:
           BUILDER_JOB_IMAGE_INPUT: ${{ vars.CI_IMAGE_BUILDER_JOB_IMAGE }}
           SIGNER_IMAGE_INPUT: ${{ inputs['signer-image'] }}
           TRANSPARENCY_LOG_INPUT: ${{ inputs['transparency-log'] }}
-          FLAVOR_INPUT: ${{ inputs.flavor }}
+          FLAVORS_INPUT: ${{ inputs.flavors }}
           ARTIFACT_NAME_INPUT: ${{ inputs['artifact-name'] }}
         run: |
           set -euo pipefail
-          if [[ ! "${FLAVOR_INPUT}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-            echo 'ERROR: flavor must name exactly one base flavor' >&2
+          if [[ ! "${FLAVORS_INPUT}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]]; then
+            echo 'ERROR: flavors must name the stage base flavors, separated by commas' >&2
             exit 1
           fi
           artifact_name=${ARTIFACT_NAME_INPUT-base-images}
@@ -275,7 +278,7 @@ jobs:
       builds-by-name: ${{ steps.plan.outputs.builds-by-name }}
       layouts: ${{ steps.plan.outputs.layouts }}
     env:
-      STAGE_FLAVOR: ${{ inputs.flavor }}
+      STAGE_FLAVORS: ${{ inputs.flavors }}
       FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
     steps:
       - name: Checkout layer helpers
@@ -338,7 +341,7 @@ jobs:
           printf '%s' "${IMAGE_PLAN_JSON:?}" >base-plan.json
           # Bases are content-addressed: the plan names their tags, so the
           # release tag the image verbs require names no part of them.
-          stage_args=(--stage-flavors "${STAGE_FLAVOR:?}" --plan "${GITHUB_WORKSPACE}/base-plan.json" --image-repository "${IMAGE_REPOSITORY:?}"
+          stage_args=(--stage-flavors "${STAGE_FLAVORS:?}" --plan "${GITHUB_WORKSPACE}/base-plan.json" --image-repository "${IMAGE_REPOSITORY:?}"
             --release-tag v0.0.0 --release-sha "${RELEASE_SHA:?}"
             --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}")
           # An architecture builds on its own input's runner or not at all:
@@ -376,7 +379,7 @@ jobs:
       run:
         shell: bash
     env:
-      STAGE_FLAVOR: ${{ inputs.flavor }}
+      STAGE_FLAVORS: ${{ inputs.flavors }}
       FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
       CI_IMAGE_BUILDER: ${{ needs.coordinates.outputs.builder }}
       CI_IMAGE_BUILDER_JOB_IMAGE: ${{ needs.coordinates.outputs.builder_job_image }}
@@ -488,13 +491,13 @@ jobs:
           printf '%s' "${IMAGE_PLAN_JSON:?}" >base-plan.json
           # Bases are content-addressed: the plan names their tags, so the
           # release tag the image verbs require names no part of them.
-          stage_args=(--stage-flavors "${STAGE_FLAVOR:?}" --plan "${GITHUB_WORKSPACE}/base-plan.json" --image-repository "${IMAGE_REPOSITORY:?}"
+          stage_args=(--stage-flavors "${STAGE_FLAVORS:?}" --plan "${GITHUB_WORKSPACE}/base-plan.json" --image-repository "${IMAGE_REPOSITORY:?}"
             --release-tag v0.0.0 --release-sha "${RELEASE_SHA:?}"
             --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}")
           # The created time is the commit's, so it names the source, not
           # the build.
           created=$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
-          # Each matrix job builds this flavor on its selected native architecture.
+          # Each matrix job builds one image of the stage on its native architecture.
           build=(--arch "${IMAGE_ARCH:?}" --image "${IMAGE_NAME:?}" --created "${created}" --source-dir source --metadata-dir staged)
           if [ -z "${PARENT_BASE_JSON}" ]; then
             run_forge_ci container base-images root-base build "${stage_args[@]}" "${build[@]}"
@@ -529,7 +532,7 @@ jobs:
       run:
         shell: bash
     env:
-      STAGE_FLAVOR: ${{ inputs.flavor }}
+      STAGE_FLAVORS: ${{ inputs.flavors }}
       FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
     steps:
       - name: Checkout layer helpers
@@ -603,12 +606,13 @@ jobs:
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           # One <name>-<arch> per planned build, on one line with a space
           # between them, as the plan step printed them. read splits the
-          # line into words and expands nothing.
+          # line into words and expands nothing. Each architecture's layouts
+          # land in a root of their own, as release-images.yml downloads them.
           read -r -a layouts <<<"${IMAGE_LAYOUTS:?}"
           for layout in "${layouts[@]}"; do
             run_forge_ci artifact download \
               --name "${BASE_ARTIFACT_NAMESPACE:?}-layout-${layout:?}" \
-              --dir "${GITHUB_WORKSPACE:?}/layouts"
+              --dir "${GITHUB_WORKSPACE:?}/layouts-${layout##*-}"
           done
 
       # The scanners are the layer's, pinned by version and checksum in their
@@ -653,7 +657,7 @@ jobs:
           printf '%s' "${IMAGE_PLAN_JSON:?}" >base-plan.json
           # Bases are content-addressed: the plan names their tags, so the
           # release tag the image verbs require names no part of them.
-          stage_args=(--stage-flavors "${STAGE_FLAVOR:?}" --plan "${GITHUB_WORKSPACE}/base-plan.json" --image-repository "${IMAGE_REPOSITORY:?}"
+          stage_args=(--stage-flavors "${STAGE_FLAVORS:?}" --plan "${GITHUB_WORKSPACE}/base-plan.json" --image-repository "${IMAGE_REPOSITORY:?}"
             --release-tag v0.0.0 --release-sha "${RELEASE_SHA:?}"
             --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}")
           auth_file=$(mktemp "${RUNNER_TEMP:?}/registry-auth.XXXXXX")
@@ -666,7 +670,8 @@ jobs:
           # Every image is scanned; the administrator policy in the engine
           # decides whether findings block, as for release images.
           publish=(--enforce-vulnerabilities="${BASE_IMAGES_ADMIN_VULNERABILITIES:?}"
-            --layouts-dir "${GITHUB_WORKSPACE}/layouts" --output-dir "${payload}" --auth-file "${auth_file}")
+            --layout-source "amd64=${GITHUB_WORKSPACE}/layouts-amd64" --layout-source "arm64=${GITHUB_WORKSPACE}/layouts-arm64"
+            --output-dir "${payload}" --auth-file "${auth_file}")
           cd source
           if [ -z "${PARENT_BASE_JSON}" ]; then
             run_forge_ci container base-images root-base publish "${stage_args[@]}" "${publish[@]}"
@@ -1028,7 +1033,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       ledger_json: ${{ steps.verify.outputs.ledger_json }}
-      parent_base_json: ${{ steps.verify.outputs.parent_base_json }}
+      parent_bases_json: ${{ steps.verify.outputs.parent_bases_json }}
     steps:
       - name: Checkout layer helpers
         env:
@@ -1110,16 +1115,16 @@ jobs:
             FORGE_CI_PROVIDER=forgejo \
             run_forge_ci platform checkout --ref "${CHECKOUT_REF}"
 
-      - name: Authenticate promoted base
+      - name: Authenticate promoted bases
         id: verify
         env:
-          # Authenticate the promoted digest in the same explicit repository
+          # Authenticate every promoted digest in the same explicit repository
           # used for publication, against the consumer's independent expectations.
           LEDGER_JSON: ${{ needs.publish.outputs.ledger_json }}
           EXPECTED_REPOSITORY: ${{ inputs['image-repository'] }}
           REPOSITORY_SUFFIX: ${{ inputs.repository-suffix }}
           BASE_INPUTS_JSON: ${{ inputs['expected-inputs-json'] }}
-          EXPECTED_REF: ${{ fromJSON(needs.promote.outputs.base_images_json || '[{}]')[0].ref }}
+          PROMOTED_JSON: ${{ needs.promote.outputs.base_images_json }}
           EXPECTED_WORKFLOW: ${{ inputs.caller-workflow }}
           TRUSTED_KEY_INPUT: ${{ inputs['cosign-public-key'] }}
           TRUSTED_KEY_SHA256_INPUT: ${{ inputs['cosign-public-key-sha256'] }}
@@ -1146,7 +1151,7 @@ jobs:
           export COSIGN_PUBLIC_KEY_PATH COSIGN_PUBLIC_KEY_SHA256
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          : "${EXPECTED_REF:?promotion must return an exact digest reference}"
+          : "${PROMOTED_JSON:?promotion must return its exact digest references}"
           : "${LEDGER_JSON:?publication must return its original ledger}"
           registry_token=${REGISTRY_TOKEN:?authentication requires RELEASE_REGISTRY_TOKEN}
           export -n registry_token
@@ -1156,14 +1161,15 @@ jobs:
             --registry "${EXPECTED_REPOSITORY}" --server-url "${FORGEJO_SERVER}" --repository "${FORGEJO_REPO}" \
             --registry-username "${REGISTRY_USER:-}" --registry-password-file - --auth-file "${auth_file}"
           unset REGISTRY_USER
-          # Authentication of one exact base, never discovery.
-          parent=$(FORGE_CI_PROVIDER=forgejo run_forge_ci container base-images authenticate-parent --auth-file "${auth_file}" \
-            --expected-ref "${EXPECTED_REF}" --base-inputs-json "${BASE_INPUTS_JSON}")
+          # Authentication of every exact promoted base, never discovery: a
+          # missing or different one fails the stage.
+          parents=$(FORGE_CI_PROVIDER=forgejo run_forge_ci container base-images authenticate-promoted --auth-file "${auth_file}" \
+            --promoted-json "${PROMOTED_JSON}" --base-inputs-json "${BASE_INPUTS_JSON}")
           printf 'ledger_json=%s\n' "${LEDGER_JSON}" >>"${FORGEJO_OUTPUT:?}"
-          printf 'parent_base_json=%s\n' "${parent}" >>"${FORGEJO_OUTPUT:?}"
-          # This workflow pushed the staging candidate, so it removes it,
-          # now that the final tag is authenticated, with the token that
-          # pushed it: the caller holds no registry token for it.
+          printf 'parent_bases_json=%s\n' "${parents}" >>"${FORGEJO_OUTPUT:?}"
+          # This workflow pushed the staging candidates, so it removes them,
+          # now that every final tag is authenticated, with the token that
+          # pushed them: the caller holds no registry token for them.
           ledger_file="${SIGNER_WORKSPACE:?}/base-images.ledger.json"
           printf '%s' "${LEDGER_JSON}" >"${ledger_file}"
           FORGEJO_TOKEN="${registry_token}" FORGE_CI_PROVIDER=forgejo run_forge_ci container base-images cleanup \

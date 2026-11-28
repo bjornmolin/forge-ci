@@ -325,9 +325,16 @@ fi`, captured, captured+".sbom", captured))
 	if child {
 		require.NoError(t, os.Mkdir("inputs", 0o700))
 
-		// One call fetches the parent of every build of the stage, into the
-		// directories the build reads; the per-build verb fetches the same.
-		run(append([]string{"container", "base-images", stage, "fetch-inputs", "--plan", "plan.json", "--inputs-dir", "stage-inputs", "--auth-file", "auth.json"}, job...)...)
+		// One call fetches the parent of every build of the stage on one
+		// architecture, into the directories the build reads; the per-build
+		// verb fetches the same. An architecture the stage does not build
+		// fetches nothing.
+		stageFetch := func(arch string) []string {
+			return append([]string{"container", "base-images", stage, "fetch-inputs", "--plan", "plan.json", "--inputs-dir", "stage-inputs", "--auth-file", "auth.json", "--arch", arch}, job...)
+		}
+		run(stageFetch("arm64")...)
+		require.NoDirExists(t, "stage-inputs")
+		run(stageFetch("amd64")...)
 		require.DirExists(t, "stage-inputs/root-arch-amd64/PARENT_IMAGE")
 
 		buildJSON, encodeErr := json.Marshal(plan.Builds[0])
@@ -417,7 +424,16 @@ fi`, captured, captured+".sbom", captured))
 
 	run(buildArgs...)
 	require.Empty(t, bins.Invocations("syft"))
-	run(append([]string{"container", "base-images", stage, "publish", "--plan", "plan.json", "--layouts-dir", "layouts", "--output-dir", "payload", "--auth-file", "auth.json"}, job...)...)
+	// Each native job's root is its own layout source, as release-images
+	// publish takes them; without one the publication is refused.
+	layouts := []string{"--layout-source", "amd64=layouts", "--layout-source", "arm64=absent-arm64-layouts"}
+
+	none := append([]string{"forge-ci", "--provider", "forgejo", "container", "base-images", stage, "publish", "--plan", "plan.json",
+		"--output-dir", "never-payload", "--auth-file", "auth.json"}, job...)
+	require.ErrorIs(t, rootcli.New(rootcli.BuildInfo{Version: "dev"}).Run(t.Context(), none), errs.ErrUsage)
+	require.NoDirExists(t, "never-payload")
+
+	run(append(append([]string{"container", "base-images", stage, "publish", "--plan", "plan.json", "--output-dir", "payload", "--auth-file", "auth.json"}, layouts...), job...)...)
 
 	digest := strings.TrimSpace(run("release", "dist-digest", "--canonical-payload", "--dist-dir", "payload"))
 	write("digest", []byte(digest))

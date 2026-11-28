@@ -74,6 +74,7 @@ func ParseBaseStages(input string) ([]BaseStage, error) {
 }
 
 // The base stage's jobs. A stage's jobs carry its name; the gate is one job.
+// The build is one job per architecture, "Base: build <arch> <stage>".
 const (
 	jobBasePlan    = "Base: plan "
 	jobBaseParent  = "Base: parent "
@@ -91,7 +92,20 @@ func baseStageJobNames(stage BaseStage) []string {
 		names = append(names, jobBaseParent+stage.Name())
 	}
 
-	return append(names, jobBaseBuild+stage.Name(), jobBasePublish+stage.Name(), jobBasePromote+stage.Name())
+	for _, arch := range baseBuildArchs {
+		names = append(names, baseBuildJobName(arch, stage))
+	}
+
+	return append(names, jobBasePublish+stage.Name(), jobBasePromote+stage.Name())
+}
+
+// baseBuildArchs are the architectures of a stage's native build jobs, the
+// image stage's: the arm64 job exists only with an arm64 runner, and a job
+// of an architecture the plan does not build has nothing to do.
+var baseBuildArchs = []string{"amd64", "arm64"}
+
+func baseBuildJobName(arch string, stage BaseStage) string {
+	return jobBaseBuild + arch + " " + stage.Name()
 }
 
 // baseJobNames are the generated base jobs: each stage's, then the gate.
@@ -113,12 +127,19 @@ func need(job string, artifacts bool) map[string]any {
 	return map[string]any{"job": job, "artifacts": artifacts}
 }
 
+// optionalNeed is a need on a job its rules may leave out.
+func optionalNeed(job string) map[string]any {
+	return map[string]any{"job": job, "artifacts": true, "optional": true}
+}
+
 // addBaseJobs renders the stages' jobs. Each extends its hidden job of
 // templates/release-jobs.yml, which holds its role, image, runner and
 // secrets, and adds what only the graph knows: its needs, and one script
 // line with the stage and its parent as literals. A child's plan needs the
-// promotion of the stage that built its parent, and its build the parent
+// promotion of the stage that built its parent, and its builds the parent
 // job, so no child builds before its parent is promoted and verified. The
+// publication needs both architectures' builds, the arm64 one optionally,
+// as "Images: publish" needs the image builds. The
 // gate needs every promotion and hands their projections on; Build: release
 // files waits for it.
 func addBaseJobs(jobs map[string]any, stages []BaseStage) {
@@ -132,7 +153,7 @@ func addBaseJobs(jobs map[string]any, stages []BaseStage) {
 
 		planNeeds := []any{need(jobPrepare, false)}
 		buildNeeds := []any{plan}
-		publishNeeds := []any{plan, need(jobBaseBuild+name, true)}
+		publishNeeds := []any{plan, need(baseBuildJobName("amd64", stage), true), optionalNeed(baseBuildJobName("arm64", stage))}
 
 		if stage.Parent != "" {
 			promoted := need(jobBasePromote+builtBy[stage.Parent], true)
@@ -147,12 +168,17 @@ func addBaseJobs(jobs map[string]any, stages []BaseStage) {
 
 		jobs[jobBasePlan+name] = map[string]any{keyExtends: ".forge-ci-release-base-plan", keyNeeds: planNeeds, keyScript: []string{"rc_base_plan" + arguments}}
 
-		build := map[string]any{keyExtends: ".forge-ci-release-base-build", keyNeeds: buildNeeds, keyScript: []string{"rc_base_build" + arguments}}
-		if stage.Parent != "" {
-			build[keyExtends] = ".forge-ci-release-base-child-build"
+		for _, arch := range baseBuildArchs {
+			extends := []any{".forge-ci-release-base-build-" + arch}
+			if stage.Parent != "" {
+				extends = append(extends, ".forge-ci-release-base-child-build")
+			}
+
+			jobs[baseBuildJobName(arch, stage)] = map[string]any{
+				keyExtends: extends, keyNeeds: buildNeeds, keyScript: []string{"rc_base_build" + arguments + " " + arch},
+			}
 		}
 
-		jobs[jobBaseBuild+name] = build
 		jobs[jobBasePublish+name] = map[string]any{keyExtends: ".forge-ci-release-base-publish", keyNeeds: publishNeeds, keyScript: []string{"rc_base_publish" + arguments}}
 		jobs[jobBasePromote+name] = map[string]any{
 			keyExtends: ".forge-ci-release-base-promote", keyNeeds: []any{plan, need(jobBasePublish+name, true)},

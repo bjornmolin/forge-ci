@@ -546,12 +546,13 @@ jobs:
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           # One <name>-<arch> per planned build, on one line with a space
           # between them, as the plan step printed them. read splits the
-          # line into words and expands nothing.
+          # line into words and expands nothing. Each architecture's layouts
+          # land in a root of their own, as release-images.yml downloads them.
           read -r -a layouts <<<"${IMAGE_LAYOUTS:?}"
           for layout in "${layouts[@]}"; do
             run_forge_ci artifact download \
               --name "${BASE_ARTIFACT_NAMESPACE:?}-layout-${layout:?}" \
-              --dir "${GITHUB_WORKSPACE:?}/layouts"
+              --dir "${GITHUB_WORKSPACE:?}/layouts-${layout##*-}"
           done
 
       # The scanners are the layer's, pinned by version and checksum in their
@@ -609,7 +610,8 @@ jobs:
           # Every image is scanned; the administrator policy in the engine
           # decides whether findings block, as for release images.
           publish=(--enforce-vulnerabilities="${BASE_IMAGES_ADMIN_VULNERABILITIES:?}"
-            --layouts-dir "${GITHUB_WORKSPACE}/layouts" --output-dir "${payload}" --auth-file "${auth_file}")
+            --layout-source "amd64=${GITHUB_WORKSPACE}/layouts-amd64" --layout-source "arm64=${GITHUB_WORKSPACE}/layouts-arm64"
+            --output-dir "${payload}" --auth-file "${auth_file}")
           cd source
           if [ -z "${PARENT_BASE_JSON}" ]; then
             run_forge_ci container base-images root-base publish "${stage_args[@]}" "${publish[@]}"

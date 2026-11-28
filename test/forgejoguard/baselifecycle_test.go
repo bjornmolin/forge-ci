@@ -82,8 +82,8 @@ func TestBaseLifecycleKeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
 	}
 
 	for _, name := range []string{"plan", "build", "publish"} {
-		if !mentions(lifecycle.jobs[name].node, `--stage-flavors "${STAGE_FLAVOR:?}"`) {
-			t.Errorf("%s must admit exactly the caller's flavor", name)
+		if !mentions(lifecycle.jobs[name].node, `--stage-flavors "${STAGE_FLAVORS:?}"`) {
+			t.Errorf("%s must admit exactly the caller's flavors", name)
 		}
 	}
 
@@ -107,21 +107,29 @@ func TestBaseLifecycleKeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
 	}
 
 	outputs := mappingValue(mappingValue(mappingValue(loadDocument(t, baseLifecycleWorkflow), "on"), "workflow_call"), "outputs")
-	for name, output := range map[string]string{"ledger-json": "ledger_json", "parent-base-json": "parent_base_json"} {
+	for name, output := range map[string]string{"ledger-json": "ledger_json", "parent-bases-json": "parent_bases_json"} {
 		if scalarString(mappingValue(mappingValue(outputs, name), "value")) != "${{ jobs.authenticate.outputs."+output+" }}" {
 			t.Errorf("%s must be exposed only through authentication", name)
 		}
 	}
 }
 
-func TestBaseLifecycleCoordinatesAdmitOneFlavorAndBothBuilders(t *testing.T) {
+// The coordinates admit a list of flavors; which of them may share a stage,
+// one root or siblings of one parent, the engine's plan decides.
+func TestBaseLifecycleCoordinatesAdmitStageFlavorsAndBothBuilders(t *testing.T) {
 	t.Parallel()
 
 	script := preflightScript(t, baseLifecycleWorkflow)
-	for _, flavor := range []string{"", "a,b", "a b", "../base", "base\nchild"} {
-		ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, exampleSigner, "FLAVOR_INPUT="+flavor)
+	for _, flavor := range []string{"", "a,", ",a", "a,,b", "a b", "a, b", "../base", "base\nchild"} {
+		ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, exampleSigner, "FLAVORS_INPUT="+flavor)
 		if ok || output != "" {
-			t.Errorf("invalid flavor %q was admitted", flavor)
+			t.Errorf("invalid flavors %q were admitted", flavor)
+		}
+	}
+
+	for _, flavors := range []string{"base", "go,java,rust"} {
+		if ok, _, stderr := runPreflightWithStderr(t, script, exampleRepository, exampleSigner, "FLAVORS_INPUT="+flavors); !ok {
+			t.Errorf("flavors %q refused: %s", flavors, stderr)
 		}
 	}
 

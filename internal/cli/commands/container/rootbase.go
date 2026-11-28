@@ -17,6 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/adapters/syft"
 	"github.com/diggsweden/forge-ci/internal/adapters/trivy"
 	appbaseimages "github.com/diggsweden/forge-ci/internal/app/baseimages"
+	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	appsnapshot "github.com/diggsweden/forge-ci/internal/app/snapshotimage"
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
@@ -198,7 +199,9 @@ func rootBasePublishCmd() *cli.Command {
 		Name:        subCmdPublish,
 		Usage:       "scan/gate all root layouts, publish unsigned candidates and write a canonical payload",
 		Description: "Output is a new workspace containing dist/base-images.json and premade-sboms/. Transport and verify the entire workspace with release dist-digest/validate-dist --canonical-payload before trusted base-images sign/promote. No final tags or signatures are produced here.",
-		Flags:       baseStagePublishFlags(),
+		// --layout-source takes arch=PATH, and a path may hold a comma.
+		DisableSliceFlagSeparator: true,
+		Flags:                     baseStagePublishFlags(),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			plan, err := readRootBasePlanFile(cmd)
 			if err != nil {
@@ -218,7 +221,7 @@ func rootBasePublishCmd() *cli.Command {
 func baseStagePublishFlags() []cli.Flag {
 	return append(releaseImagesJobFlags(),
 		ledgerAuthFileFlag("staging registry auth file; never signing/publication credentials"),
-		&cli.StringFlag{Name: flagLayoutsDir, Required: true, Usage: "complete admitted native layout set"},
+		&cli.StringSliceFlag{Name: flagLayoutSource, Usage: "native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable), as release-images publish takes them; admitted and read without copying"},
 		&cli.StringFlag{Name: flagOutputDir, Required: true, Usage: "new canonical payload directory with an existing parent"},
 	)
 }
@@ -228,11 +231,20 @@ func baseStagePublicationInput(cmd *cli.Command, plan pipeline.ReleaseImagesPlan
 		return appbaseimages.PublishRootBaseInput{}, fmt.Errorf("base stage publication requires --auth-file: %w", errs.ErrUsage)
 	}
 
+	sources, err := appcontainer.ParseReleaseImageLayoutSources(cmd.StringSlice(flagLayoutSource))
+	if err != nil {
+		return appbaseimages.PublishRootBaseInput{}, err
+	}
+
+	if len(sources) == 0 {
+		return appbaseimages.PublishRootBaseInput{}, fmt.Errorf("base stage publication takes a --%s for each built architecture: %w", flagLayoutSource, errs.ErrUsage)
+	}
+
 	scanner := trivy.New()
 
 	return appbaseimages.PublishRootBaseInput{
 		Plan: plan, ExpectedRepository: cmd.String(flagImageRepository),
-		LayoutsDir: cmd.String(flagLayoutsDir), OutputDir: cmd.String(flagOutputDir), AuthFile: cmd.String(flagAuthFile),
+		LayoutSources: sources, OutputDir: cmd.String(flagOutputDir), AuthFile: cmd.String(flagAuthFile),
 		SourceSHA: cmd.String(flagReleaseSHA), ServerURL: cmd.String(flagServerURL), Repository: cmd.String(flagRepository),
 		RetryAttempts: cmd.Int(flagRetryAttempts), Trivy: scanner, Syft: syft.New(), Gate: thresholdGate(scanner, deps.Annotator(cmd)),
 	}, nil

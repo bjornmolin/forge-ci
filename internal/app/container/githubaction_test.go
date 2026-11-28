@@ -147,7 +147,7 @@ func TestGitHubKanikoEntrypointPreservesGatesAndExitStatus(t *testing.T) {
 					"REGISTRY_PASSWORD=fixture-password", "REGISTRY_TOKEN=unrelated-registry-token", "REGISTRY_USER=fixture", "CONTAINER_REGISTRY=registry.invalid",
 					"GITHUB_TOKEN=unrelated-token", "ACTIONS_RUNTIME_TOKEN=runtime-token", "ACTIONS_RESULTS_URL=https://runtime.invalid",
 					"ADMIN_VULNERABILITIES=false", "IMAGE_NAME=service", "IMAGE_ARCH=amd64",
-					"STAGE_FLAVOR=go", "IMAGE_REPOSITORY=registry.invalid/base", "RELEASE_SHA=approved-source", "IMAGE_CREATED=2026-01-02T03:04:05Z",
+					"STAGE_FLAVORS=go", "IMAGE_REPOSITORY=registry.invalid/base", "RELEASE_SHA=approved-source", "IMAGE_CREATED=2026-01-02T03:04:05Z",
 					"FIXTURE_ARGS=" + argsFile, fmt.Sprintf("FIXTURE_STATUS=%d", status),
 				}
 				if operation == "snapshot" || actionOperation == "base" {

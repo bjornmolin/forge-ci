@@ -88,11 +88,13 @@ func readChildBasePlanFile(cmd *cli.Command) (pipeline.ReleaseImagesPlan, error)
 func childBaseFetchCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "fetch-inputs",
-		Usage: "fetch the pinned parent of every build of the stage, without running consumer code",
-		Description: `Admits the plan against --parent-base-json, then fetches each build's
-registry inputs into <inputs-dir>/<name>-arch-<arch>, the directory child-base
-build --inputs-dir reads. --inputs-dir must not hold a build's directory yet.`,
+		Usage: "fetch the pinned parent of every build of the stage on one architecture, without running consumer code",
+		Description: `Admits the plan against --parent-base-json, then fetches the registry
+inputs of each build of --arch into <inputs-dir>/<name>-arch-<arch>, the
+directory child-base build --inputs-dir reads. --inputs-dir must not hold a
+build's directory yet. A stage with no build of --arch fetches nothing.`,
 		Flags: append(append(releaseImagesJobFlags(), registryPullFlags()...), parentBaseFlag(),
+			&cli.StringFlag{Name: flagArch, Required: true, Usage: "architecture whose builds are fetched, the native build job's own: amd64 or arm64"},
 			&cli.StringFlag{Name: flagInputsDir, Required: true, Usage: "relative run-scoped directory the builds' inputs are fetched under"}),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			if !filepath.IsLocal(cmd.String(flagInputsDir)) {
@@ -104,12 +106,17 @@ build --inputs-dir reads. --inputs-dir must not hold a build's directory yet.`,
 				return err
 			}
 
-			registry, err := registryForInputPull(cmd, plan.Builds)
+			builds := releaseImageBuildsOf(plan, cmd.String(flagArch))
+			if len(builds) == 0 {
+				return nil
+			}
+
+			registry, err := registryForInputPull(cmd, builds)
 			if err != nil {
 				return err
 			}
 
-			for _, build := range plan.Builds {
+			for _, build := range builds {
 				input := releaseImageBuildInput(cmd, build)
 				input.AuthFile = cmd.String(flagAuthFile)
 
@@ -128,7 +135,9 @@ func childBasePublishCmd() *cli.Command {
 	return &cli.Command{
 		Name:  subCmdPublish,
 		Usage: "scan/gate every child layout of the stage and publish unsigned canonical evidence retaining parent lineage",
-		Flags: append(baseStagePublishFlags(), parentBaseFlag()),
+		// --layout-source takes arch=PATH, and a path may hold a comma.
+		DisableSliceFlagSeparator: true,
+		Flags:                     append(baseStagePublishFlags(), parentBaseFlag()),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			plan, err := readChildBasePlanFile(cmd)
 			if err != nil {

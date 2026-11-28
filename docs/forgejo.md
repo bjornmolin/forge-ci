@@ -297,7 +297,7 @@ the caller passes them by name. Never use `secrets: inherit`.
 | `sign-and-publish-release.yml` | Five separately privileged jobs after a secret-free preflight: `sign` (checksums, SBOMs, provenance, images, distro packages), `promote` (final image tags), `publish` (the Forgejo release), `packages` (distro packages to the owner's registries; it starts only when they are declared), `cleanup` (the images' link to the repository, candidate tags). | Cosign, GPG, `RELEASE_TOKEN`, `RELEASE_REGISTRY_TOKEN`, each only in the job that needs it |
 | `base-images.yml` | Builds one stage of the caller's graph: a root or children of one authenticated parent. Native jobs build layouts; a separate job scans and publishes unsigned candidates. See [Base images](#base-images). | `PARENT_REGISTRY_READ_TOKEN` in the parent-fetch step only; `RELEASE_REGISTRY_TOKEN` in publication only |
 | `sign-container-images.yml` | Signs and attests a base-image ledger in one engine call. | Cosign, `RELEASE_REGISTRY_TOKEN` |
-| `base-image-lifecycle.yml` | Executes one cold flavor through native build, scan/staging publication, signing, promotion and exact-reference authentication as direct jobs. The consumer owns reuse and graph ordering; authentication removes the staging candidate. | Pull-only token in parent fetch; registry token in publication/signing/promotion/authentication; Cosign key in signing only |
+| `base-image-lifecycle.yml` | Executes one cold stage, a root or siblings of one parent, through native build, scan/staging publication, signing, promotion and exact-reference authentication of every promoted flavor as direct jobs. The consumer owns reuse and graph ordering; authentication removes the staging candidates. | Pull-only token in parent fetch; registry token in publication/signing/promotion/authentication; Cosign key in signing only |
 | `verify-base-container-images.yml` | Verifies existing base images against the trusted key; optional explicit registry authentication supports private bases. Only missing images (or anonymous access refusal) are cache misses. With the token, `parent-bases-json` names every found base as a parent. With `expected-ref` it authenticates exactly one published base as a parent instead, and a missing base is a failure. | optional `RELEASE_REGISTRY_TOKEN`, `registry-user` for external registries; required with `expected-ref` |
 | `promote-base-container-images.yml` | Verifies base-image signatures, then moves the final tags. | `RELEASE_REGISTRY_TOKEN` |
 | `release-images.yml` | Builds the release images `artifacts.yml` declares, one native build job per container and architecture, with the organization's image builder, then one publish job that scans every image, publishes each under its staging tag and records them for the signer. See [Release images](#release-images). | `RELEASE_REGISTRY_TOKEN`, in the fetch-inputs and publish jobs only; the optional `FORGE_CI_BUILD_SECRETS_JSON` in the build step only |
@@ -1127,18 +1127,24 @@ from its base-image cache.
 
 ### Base images
 
-#### Single-flavor cold lifecycle
+#### Cold stage lifecycle
 
 `base-image-lifecycle.yml` combines the four leaf calls below into one reusable
 call with direct jobs: `coordinates → plan → build → publish → sign → promote
 → authenticate`. It does not call another reusable workflow. The standalone
 leaves remain available for callers that compose other stage shapes.
 
-Pass the consumer's `image-plan-json`, one `flavor`, `parent-base-json` (empty
-for a root), native runner selections, distinct `artifact-name`, and the usual
-helper, signer and public-key coordinates. `expected-inputs-json` must come
-from the consumer's independent planner, never from the build's declared inputs.
-The single flavor is enforced again at planning, building and publication.
+Pass the consumer's `image-plan-json`, the stage's `flavors` separated by
+commas, `parent-base-json` (empty for a root), native runner selections,
+distinct `artifact-name`, and the usual helper, signer and public-key
+coordinates. A stage is one root flavor, or siblings of the one parent
+`parent-base-json` names, as a `base-stages` stage on GitLab: the engine refuses
+a root of several flavors and a root mixed with children. The flavors are
+enforced again at planning, building and publication. `expected-inputs-json`,
+one entry per flavor, must come from the consumer's independent planner, never
+from the build's declared inputs. Publication scans every image of the stage
+before it pushes any candidate, so a gate finding in one sibling stops its
+stage.
 
 For example, the consumer's cold call can be wired as follows. Replace
 `PIN_FORGE_CI_SHA` with the published immutable commit that contains the lifecycle;
@@ -1156,12 +1162,12 @@ run-base-lifecycle:
     signer-runs-on: ${{ vars.CI_SIGNER_RUNNER_LABEL }}
     build-runs-on-linux-amd64: ${{ vars.CI_NATIVE_AMD64_RUNNER_LABEL }}
     build-runs-on-linux-arm64: ${{ vars.CI_NATIVE_ARM64_RUNNER_LABEL }}
-    flavor: tools
+    flavors: tools,debug
     release-sha: ${{ needs.plan.outputs.release-sha }}
     image-plan-json: ${{ needs.plan.outputs.image-plan-json }}
     expected-inputs-json: ${{ needs.plan.outputs.expected-inputs-json }}
     parent-base-json: ${{ needs.plan.outputs.parent-base-json }}
-    artifact-name: bases-tools
+    artifact-name: bases-flavors
     image-repository: ${{ vars.BASE_IMAGE_REPOSITORY }}
     registry-user: ${{ vars.RELEASE_REGISTRY_USER }}
     caller-workflow: container-bases.yml
@@ -1181,12 +1187,16 @@ require the `parent-registry-repository`, `parent-registry-user` and optional
 `parent-registry-auth-origin` inputs plus `PARENT_REGISTRY_READ_TOKEN` mapped
 explicitly in `secrets`. Never substitute the publication token.
 
-The workflow exposes `ledger-json` and `parent-base-json` only through the final
-successful authentication job, which then removes the staging candidate tag
-the lifecycle pushed, with the registry token it already holds. Consumer
-completion must require lifecycle success and both outputs and match the
-expected flavor/input identity/digest; it runs in a job without a secret and
-deletes nothing. Warm reuse skips the lifecycle
+The workflow exposes `ledger-json` and `parent-bases-json` only through the
+final successful authentication job, which authenticates every promoted flavor
+at the digest its promotion returned and then removes the staging candidate
+tags the lifecycle pushed, with the registry token it already holds.
+`parent-bases-json` maps each flavor to its `{"ref","input_id"}`, the shape of
+`verify-base-container-images.yml`'s output; a child stage takes
+`${{ toJSON(fromJSON(needs.<call>.outputs.parent-bases-json)['<flavor>']) }}` as its
+`parent-base-json`. Consumer completion must require lifecycle success and both
+outputs and match the expected flavor/input identity/digest; it runs in a job
+without a secret and deletes nothing. Warm reuse skips the lifecycle
 and returns the separately authenticated discovery result. Graph edges, flavor
 selection and completeness remain consumer policy.
 
@@ -1199,8 +1209,8 @@ prerequisites and rejects cancellation.
 For a downstream retry, retain the original run's ledger, SBOMs and layout
 artifacts and independent expectations. Retry the failed job and its dependants,
 not release preparation. Artifact expiry or missing evidence must fail closed.
-The lifecycle removes the candidate only after it has authenticated the final
-tag. Native cold/warm/mixed and downstream-retry live acceptance is required
+The lifecycle removes the candidates only after it has authenticated every
+final tag. Native cold/warm/mixed and downstream-retry live acceptance is required
 before a consumer adopts a published pin containing this workflow.
 
 #### Standalone stages
@@ -1242,7 +1252,7 @@ verified on that digest against your key, source, workflow, flavor and input
 ID. One call covers every reused parent of the graph:
 
 ```yaml
-parent-base-json: ${{ toJSON(fromJSON(needs.existing.outputs.parent-bases-json).base) }}
+parent-base-json: ${{ toJSON(fromJSON(needs.existing.outputs.parent-bases-json)['base']) }}
 ```
 
 A flavor that is missing has no entry, and without the token the map is

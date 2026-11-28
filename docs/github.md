@@ -34,10 +34,15 @@ describes how.
 
 ## Consumer-owned base images
 
-`base-image-lifecycle.yml` executes one cold flavor through `plan → build →
-publish → sign → promote → authenticate`, after bootstrap admission. The consumer
-owns discovery, graph ordering and warm reuse. Use its independently calculated
-`expected-inputs-json`; never derive approval from the candidate ledger itself.
+`base-image-lifecycle.yml` executes one cold stage through `plan → build →
+publish → sign → promote → authenticate`, after bootstrap admission. A stage is
+one root, or siblings of one parent: `flavors` names them, separated by commas,
+and the engine refuses a root of several flavors or a root mixed with children.
+The stage is gated as a whole, as on GitLab: a scan finding in one sibling stops
+its stage before any candidate is pushed. The consumer owns discovery, graph
+ordering and warm reuse. Use its independently calculated
+`expected-inputs-json`, one entry per flavor; never derive approval from the
+candidate ledger itself.
 
 This lifecycle supports native **Buildah and Kaniko**. Select `image-builder`
 or `CI_IMAGE_BUILDER` (default: Buildah). Kaniko also requires a reviewed
@@ -54,7 +59,7 @@ A cold call receives the same canonical CLI outputs as the existing image
 publisher. For example, after the consumer's `plan` and `canonical-cli` jobs:
 
 ```yaml
-base-go:
+base-languages:
   needs: [plan, canonical-cli]
   if: ${{ !cancelled() && needs.plan.result == 'success' && needs.canonical-cli.result == 'success' && needs.plan.outputs.build-required == 'true' }}
   uses: OWNER/forge-ci/.github/workflows/base-image-lifecycle.yml@PIN_FORGE_CI_SHA
@@ -74,13 +79,13 @@ base-go:
     canonical-producer-engine-commit: ${{ needs.canonical-cli.outputs.engine-commit }}
     canonical-producer-result: ${{ needs.canonical-cli.result }}
     release-sha: ${{ needs.plan.outputs.release-sha }}
-    flavor: go
+    flavors: go,java,rust
     image-plan-json: ${{ needs.plan.outputs.image-plan-json }}
     expected-inputs-json: ${{ needs.plan.outputs.expected-inputs-json }}
     parent-base-json: ${{ needs.plan.outputs.parent-base-json }}
     image-repository: ghcr.io/OWNER/APP-base
     registry-user: ${{ vars.BASE_REGISTRY_USER }}
-    artifact-name: base-go
+    artifact-name: base-languages
     caller-workflow: release.yml
     cosign-public-key: ${{ vars.COSIGN_PUBLIC_KEY }}
     cosign-public-key-sha256: REVIEWED_PUBLIC_KEY_SHA256
@@ -96,9 +101,12 @@ omit it for a root. Public parents are pulled anonymously. Private parents need
 `parent-registry-auth-origin`, plus a separate repository-scoped pull-only
 `PARENT_REGISTRY_READ_TOKEN`. Never map the publication token to that secret.
 
-Only successful authentication exposes `parent-base-json` and the original
-`ledger-json`. Consumer completion checks both against its independent flavor,
-input identity and digest before returning a parent or cleaning candidate tags.
+Only successful authentication of every promoted flavor exposes
+`parent-bases-json`, a JSON object that maps each flavor to its
+`{"ref","input_id"}`, and the original `ledger-json`. A child stage takes its
+parent as `${{ toJSON(fromJSON(needs.<call>.outputs.parent-bases-json)['<flavor>']) }}`.
+Consumer completion checks both against its independent flavors, input
+identities and digests before returning a parent or cleaning candidate tags.
 Warm reuse returns the separately authenticated discovery result. Retain the
 original run's layout/evidence artifacts for downstream signing or promotion
 retries; their two-day retention bounds recovery. Retrying a build also requires

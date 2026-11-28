@@ -54,7 +54,7 @@ func TestGitHubBaseLifecycleKeepsAuthoritiesAndAuthenticatedOutputs(t *testing.T
 	}
 
 	outputs := mappingChild(mappingChild(mappingChild(root, "on"), "workflow_call"), "outputs")
-	for _, name := range []string{"ledger-json", "parent-base-json"} {
+	for _, name := range []string{"ledger-json", "parent-bases-json"} {
 		require.Equal(t, "${{ jobs.authenticate.outputs."+name+" }}", scalarChild(mappingChild(outputs, name), "value"))
 	}
 
@@ -80,27 +80,29 @@ func TestGitHubBaseAuthenticationFailsWithoutEvidence(t *testing.T) {
 	var script string
 
 	for _, step := range workflow.Jobs["authenticate"].Steps {
-		if step.Name == "Authenticate exact promoted parent" {
+		if step.Name == "Authenticate exact promoted bases" {
 			script = step.Run
 		}
 	}
 
 	require.NotEmpty(t, script)
 
-	for _, mode := range []string{"success", "missing-token", "missing-ref", "missing-ledger", "login-failure", "verification-failure"} {
+	for _, mode := range []string{"success", "missing-token", "missing-promoted", "missing-ledger", "login-failure", "verification-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			output := filepath.Join(dir, "output")
 			require.NoError(t, os.WriteFile(output, nil, 0o600))
 
-			ref, ledger, token := "registry.invalid/base@sha256:"+strings.Repeat("a", 64), "[]", "fixture-token"
+			promoted := `[{"flavor":"go","ref":"registry.invalid/base@sha256:` + strings.Repeat("a", 64) +
+				`"},{"flavor":"java","ref":"registry.invalid/base@sha256:` + strings.Repeat("b", 64) + `"}]`
+			ledger, token := "[]", "fixture-token"
 
 			switch mode {
 			case "missing-token":
 				token = ""
-			case "missing-ref":
-				ref = ""
+			case "missing-promoted":
+				promoted = ""
 			case "missing-ledger":
 				ledger = ""
 			}
@@ -113,10 +115,11 @@ func TestGitHubBaseAuthenticationFailsWithoutEvidence(t *testing.T) {
       test "$MODE" != login-failure || return 92
       ;;
     'container base-images')
-      test "$3" = authenticate-parent || return 93
-      test "$9" = '[{"flavor":"go","base_input_id":"independent"}]' || return 94
+      test "$3" = authenticate-promoted || return 93
+      test "$6" = --promoted-json && test "$7" = "$PROMOTED_JSON" || return 94
+      test "$8" = --base-inputs-json && test "$9" = "$BASE_INPUTS_JSON" || return 94
       test "$MODE" != verification-failure || return 95
-      printf '%s\n' '{"ref":"verified","input_id":"independent"}'
+      printf '%s\n' '{"go":{"ref":"verified-go","input_id":"go-id"},"java":{"ref":"verified-java","input_id":"java-id"}}'
       ;;
     *) return 96 ;;
   esac
@@ -128,8 +131,8 @@ func TestGitHubBaseAuthenticationFailsWithoutEvidence(t *testing.T) {
 				"GITHUB_OUTPUT=" + output, "GITHUB_SERVER_URL=https://github.com", "GITHUB_REPOSITORY=owner/app",
 				"REGISTRY_TOKEN=" + token, "REGISTRY_USER=owner", "EXPECTED_REPOSITORY=registry.invalid/base",
 				"EXPECTED_WORKFLOW=release.yml", "TRUSTED_KEY=public-key", "TRUSTED_KEY_SHA256=key-digest",
-				"EXPECTED_REF=" + ref, "LEDGER_JSON=" + ledger,
-				`BASE_INPUTS_JSON=[{"flavor":"go","base_input_id":"independent"}]`}
+				"PROMOTED_JSON=" + promoted, "LEDGER_JSON=" + ledger,
+				`BASE_INPUTS_JSON=[{"flavor":"go","base_input_id":"go-id"},{"flavor":"java","base_input_id":"java-id"}]`}
 			log, err := command.CombinedOutput()
 			body, readErr := os.ReadFile(output)
 			require.NoError(t, readErr)
@@ -137,7 +140,8 @@ func TestGitHubBaseAuthenticationFailsWithoutEvidence(t *testing.T) {
 
 			if mode == "success" {
 				require.NoError(t, err, "%s", log)
-				require.Equal(t, "ledger-json=[]\nparent-base-json={\"ref\":\"verified\",\"input_id\":\"independent\"}\n", string(body))
+				require.Equal(t, "ledger-json=[]\nparent-bases-json="+
+					`{"go":{"ref":"verified-go","input_id":"go-id"},"java":{"ref":"verified-java","input_id":"java-id"}}`+"\n", string(body))
 			} else {
 				require.Error(t, err)
 				require.Empty(t, body)
@@ -165,8 +169,10 @@ func TestGitHubBasePlanSelectsOneStageAndNativeBuilder(t *testing.T) {
 	}{
 		{"root", "go", "buildah", "", "root-base", ""},
 		{"child", "java", "buildah", `{"ref":"verified","input_id":"independent"}`, "child-base", ""},
-		{"several flavors", "go,java", "buildah", "", "", ""},
+		{"siblings", "go,java", "buildah", `{"ref":"verified","input_id":"independent"}`, "child-base", ""},
 		{"missing flavor", "", "buildah", "", "", ""},
+		{"spaced flavors", "go, java", "buildah", "", "", ""},
+		{"empty flavor", "go,,java", "buildah", "", "", ""},
 		{"unsupported builder", "go", "other", "", "", ""},
 		{"missing Kaniko image", "go", "kaniko", "", "", ""},
 		{"mutable Kaniko image", "go", "kaniko", "", "", "registry.invalid/kaniko:latest"},
@@ -182,7 +188,7 @@ func TestGitHubBasePlanSelectsOneStageAndNativeBuilder(t *testing.T) {
 			command.Dir = dir
 			command.Env = []string{"PATH=" + os.Getenv("PATH"), "CALLS=" + calls, "RUNNER_TEMP=" + dir,
 				"GITHUB_OUTPUT=" + filepath.Join(dir, "outputs"), "BUILDER_JOB_IMAGE=" + tc.image,
-				"STAGE_FLAVOR=" + tc.flavor, "BUILDER=" + tc.builder, "PARENT_BASE_JSON=" + tc.parent,
+				"STAGE_FLAVORS=" + tc.flavor, "BUILDER=" + tc.builder, "PARENT_BASE_JSON=" + tc.parent,
 				`IMAGE_PLAN_JSON={}`, "IMAGE_REPOSITORY=registry.invalid/base", "RELEASE_SHA=approved-source",
 				"GITHUB_SERVER_URL=https://github.com", "GITHUB_REPOSITORY=owner/app",
 				`RUNS_ON=["ordinary"]`, `BUILD_RUNS_ON_LINUX_AMD64=["amd64"]`, `BUILD_RUNS_ON_LINUX_ARM64=["arm64"]`}

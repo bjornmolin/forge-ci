@@ -53,7 +53,7 @@ func checkBaseStagePlanning(t *testing.T, file string) {
 
 			box := newSandbox(t, "base-plan")
 			got := box.run(run, "HELPERS_DIR="+box.root, "GITHUB_WORKSPACE="+box.root, "RUNNER_TEMP="+box.root,
-				"STAGE_FLAVOR=base", "IMAGE_PLAN_JSON={\"builds\":[]}", "PARENT_BASE_JSON="+tc.parent, "IMAGE_REPOSITORY=registry.example/owner/base",
+				"STAGE_FLAVORS=base", "IMAGE_PLAN_JSON={\"builds\":[]}", "PARENT_BASE_JSON="+tc.parent, "IMAGE_REPOSITORY=registry.example/owner/base",
 				"RELEASE_SHA=cccc", "FORGEJO_SERVER=https://forge.example", "FORGEJO_REPO=owner/app",
 				`RUNS_ON=["ordinary"]`, "BUILD_RUNS_ON_LINUX_AMD64="+tc.amd64, "BUILD_RUNS_ON_LINUX_ARM64="+tc.arm64)
 			argv := box.argv()
@@ -152,7 +152,7 @@ esac
 			}
 
 			env := []string{
-				"STAGE_FLAVOR=base",
+				"STAGE_FLAVORS=base",
 				"HELPERS_DIR=" + box.root, "GITHUB_WORKSPACE=" + box.root, "RUNNER_TEMP=" + box.root,
 				"IMAGE_PLAN_JSON={}", "PARENT_BASE_JSON=" + parent, "IMAGE_REPOSITORY=registry.example/owner/base", "RELEASE_SHA=cccc",
 				"REGISTRY_TOKEN=fixture-token", "REGISTRY_USER=", "FORGEJO_SERVER=https://forge.example", "FORGEJO_REPO=owner/app",
@@ -196,7 +196,7 @@ login)
 base-images)
   printf '%s\0' "$@" >"${FAKE_ARGV_LOG:?}"
   test "$MODE" != refused || exit 65
-  printf '%s\n' "$PARENT"
+  printf '{"root":%s}\n' "$PARENT"
   ;;
 *) exit 99 ;;
 esac
@@ -237,11 +237,12 @@ esac
 				t.Fatalf("status=%d outputs=%q stderr=%s", got.status, output, got.stderr)
 			}
 
-			if len(argv) < 3 || argv[2] != "authenticate-parent" || !slices.Contains(argv, "--auth-file") {
+			if len(argv) < 3 || argv[2] != "authenticate-promoted" || !slices.Contains(argv, "--auth-file") {
 				t.Fatalf("argv=%v", argv)
 			}
 
-			for flag, want := range map[string]string{"--expected-ref": baseStageRef, "--base-inputs-json": inputs} {
+			promoted := `[{"flavor":"root","ref":"` + baseStageRef + `"}]`
+			for flag, want := range map[string]string{"--promoted-json": promoted, "--base-inputs-json": inputs} {
 				if at := slices.Index(argv, flag); at < 0 || argv[at+1] != want {
 					t.Fatalf("%s: argv=%v", flag, argv)
 				}

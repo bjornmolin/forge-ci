@@ -86,7 +86,7 @@ func TestReviewRootBaseCoherentReplacementAfterGate(t *testing.T) {
 			fixture.in.Gate = func(ctx context.Context, _, platform, _ string) error {
 				fixture.gated = append(fixture.gated, platform)
 				if platform == "linux/arm64" {
-					before, after = replaceStagedPublicationLayout(t, ctx, fixture.in.LayoutsDir, fixture.in.Plan.Images[0], arch)
+					before, after = replaceStagedPublicationLayout(t, ctx, fixture.in.LayoutSources[arch], fixture.in.Plan.Images[0], arch)
 				}
 
 				return nil
@@ -118,14 +118,14 @@ func TestStagedPublicationPinsEveryPlatformBeforePolicyCallbacks(t *testing.T) {
 			image := fixture.in.Plan.Images[0]
 
 			meta, err := appcontainer.PublishAndAssembleSignerImage(t.Context(), fixture.registry, nil, nil, io.Discard, appcontainer.SignerImageAssembleInput{
-				LayoutsDir: fixture.in.LayoutsDir, AuthFile: fixture.in.AuthFile, SourceSHA: fixture.in.SourceSHA,
+				LayoutRoots: fixture.in.LayoutSources, AuthFile: fixture.in.AuthFile, SourceSHA: fixture.in.SourceSHA,
 				ServerURL: fixture.in.ServerURL, Repository: fixture.in.Repository, ImageRepository: image.ImageRepository,
 				TagName: image.CandidateTag, Name: image.Name, Archs: strings.Fields(image.Archs), MetadataDir: "assembly", RetryAttempts: 1,
 				RequiredLabels: []string{image.RequiredLabels},
 				Evidence: &appcontainer.StagedLayoutEvidence{CheckLayout: func(ctx context.Context, _, platform string) error {
 					fixture.gated = append(fixture.gated, platform)
 					if platform == "linux/arm64" && target != "unchanged" {
-						_, _ = replaceStagedPublicationLayout(t, ctx, fixture.in.LayoutsDir, image, target)
+						_, _ = replaceStagedPublicationLayout(t, ctx, fixture.in.LayoutSources[target], image, target)
 					}
 
 					return nil

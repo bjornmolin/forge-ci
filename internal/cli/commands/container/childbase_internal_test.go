@@ -86,7 +86,7 @@ func TestChildBaseVerbsRefuseUnadmittedParentBeforeTools(t *testing.T) {
 				case "build":
 					args = append(args, "--arch", "amd64", "--metadata-dir", "never-layouts", "--created", "2026-01-02T03:04:05Z")
 				case "publish":
-					args = append(args, "--layouts-dir", "missing-layouts", "--output-dir", "never-payload", "--auth-file", "missing-auth")
+					args = append(args, "--layout-source", "amd64=missing-layouts", "--output-dir", "never-payload", "--auth-file", "missing-auth")
 				}
 
 				require.Error(t, childBaseGroup().Run(t.Context(), args), verb)

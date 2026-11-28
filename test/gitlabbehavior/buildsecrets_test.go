@@ -116,7 +116,7 @@ func TestBaseBuildDeletesTheInjectedBuildSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output, calls, _, err := runBaseJob(t, "rc_base_build 'tools+debug' 'base'",
+	output, calls, _, err := runBaseJob(t, "rc_base_build 'tools+debug' 'base' amd64",
 		map[string]string{"_release-base-parent/parent-base.json": baseProjection}, "FORGE_CI_BUILD_SECRETS_JSON="+envelope)
 	if err != nil {
 		t.Fatalf("%v\n%s\n%s", err, output, calls)

@@ -205,7 +205,7 @@ func newRootBaseFixture(t *testing.T) *rootBaseFixture {
 	fixture := &rootBaseFixture{syft: &rootBaseSyft{}}
 	fixture.in = appbaseimages.PublishRootBaseInput{
 		Plan:               pipeline.ReleaseImagesPlan{Images: []pipeline.ReleaseImage{image}},
-		ExpectedRepository: repository, LayoutsDir: "layouts", OutputDir: "payload", AuthFile: "auth.json",
+		ExpectedRepository: repository, LayoutSources: map[string]string{"amd64": "layouts-amd64", "arm64": "layouts-arm64"}, OutputDir: "payload", AuthFile: "auth.json",
 		SourceSHA: strings.Repeat("b", 40), ServerURL: "https://source.example", Repository: "org/app", RetryAttempts: 1,
 		Trivy: &fakeImageEvidenceTrivy{}, Syft: fixture.syft,
 		Gate: func(_ context.Context, _, platform, severity string) error {
@@ -241,7 +241,7 @@ func (f *rootBaseFixture) stage(t *testing.T, image pipeline.ReleaseImage) {
 
 	for arch := range strings.FieldsSeq(image.Archs) {
 		tag := repository + ":" + image.CandidateTag + "-" + arch
-		dir := filepath.Join(f.in.LayoutsDir, image.Name+"-arch-"+arch)
+		dir := filepath.Join(f.in.LayoutSources[arch], image.Name+"-arch-"+arch)
 		_, staged := stagedLayout(t, t.Context(), filepath.Join(dir, "layout"), tag, arch)
 		digest, err := staged.Digest()
 		require.NoError(t, err)
@@ -326,7 +326,7 @@ func TestRootBasePublicationSelectedPlatformsAndContentRevision(t *testing.T) {
 			if selection == "arm64" {
 				fixture.in.Plan.Builds = fixture.in.Plan.Builds[1:]
 
-				require.NoError(t, os.Rename("layouts/root-arch-amd64", "unselected"))
+				require.NoError(t, os.Rename("layouts-amd64/root-arch-amd64", "unselected"))
 			}
 
 			require.NoError(t, fixture.publish(t.Context()))
@@ -366,21 +366,21 @@ func TestRootBasePublicationRefusesIncompleteOrUnsupportedInputs(t *testing.T) {
 		},
 		"missing layout": func(t *testing.T, _ *rootBaseFixture) {
 			t.Helper()
-			require.NoError(t, os.Rename("layouts/root-arch-arm64", "saved"))
+			require.NoError(t, os.Rename("layouts-arm64/root-arch-arm64", "saved"))
 		},
 		"extra entry": func(t *testing.T, _ *rootBaseFixture) {
 			t.Helper()
-			require.NoError(t, os.WriteFile("layouts/unplanned", nil, 0o600))
+			require.NoError(t, os.WriteFile("layouts-arm64/unplanned", nil, 0o600))
 		},
 		"linked metadata": func(t *testing.T, _ *rootBaseFixture) {
 			t.Helper()
-			require.NoError(t, os.Rename("layouts/root-arch-arm64/root-arm64.json", "saved.json"))
-			require.NoError(t, os.Symlink("../../saved.json", "layouts/root-arch-arm64/root-arm64.json"))
+			require.NoError(t, os.Rename("layouts-arm64/root-arch-arm64/root-arm64.json", "saved.json"))
+			require.NoError(t, os.Symlink("../../saved.json", "layouts-arm64/root-arch-arm64/root-arm64.json"))
 		},
-		"output inside layouts": func(_ *testing.T, f *rootBaseFixture) { f.in.OutputDir = "layouts/output" },
+		"output inside layouts": func(_ *testing.T, f *rootBaseFixture) { f.in.OutputDir = "layouts-amd64/output" },
 		"linked output parent inside layouts": func(t *testing.T, f *rootBaseFixture) {
 			t.Helper()
-			require.NoError(t, os.Symlink("layouts", "alias"))
+			require.NoError(t, os.Symlink("layouts-amd64", "alias"))
 
 			f.in.OutputDir = "alias/output"
 		},
@@ -391,14 +391,14 @@ func TestRootBasePublicationRefusesIncompleteOrUnsupportedInputs(t *testing.T) {
 		},
 		"broken layout": func(t *testing.T, _ *rootBaseFixture) {
 			t.Helper()
-			require.NoError(t, os.WriteFile("layouts/root-arch-arm64/layout/oci-layout", []byte("broken"), 0o600))
+			require.NoError(t, os.WriteFile("layouts-arm64/root-arch-arm64/layout/oci-layout", []byte("broken"), 0o600))
 		},
 		"bad inventory":   func(_ *testing.T, f *rootBaseFixture) { f.syft.bad = true },
 		"bad scan report": func(_ *testing.T, f *rootBaseFixture) { f.in.Trivy = &fakeImageEvidenceTrivy{jsonBody: `not JSON`} },
 		"layout changed after gates": func(_ *testing.T, f *rootBaseFixture) {
 			f.in.Gate = func(_ context.Context, _, platform, _ string) error {
 				if platform == "linux/arm64" {
-					return os.WriteFile("layouts/root-arch-amd64/layout/oci-layout", []byte("changed"), 0o600)
+					return os.WriteFile("layouts-amd64/root-arch-amd64/layout/oci-layout", []byte("changed"), 0o600)
 				}
 
 				return nil

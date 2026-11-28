@@ -33,6 +33,7 @@ func TestBaseStageJobsHoldOnlyTheSecretsOfTheirRole(t *testing.T) {
 	const (
 		jobImage, builderImage, signerImage = "$[[ inputs.job-image ]]", "$[[ inputs.builder-job-image ]]", "$[[ inputs.signer-image ]]"
 		ordinary, build, signer             = "$[[ inputs.runner-tags ]]", "$[[ inputs.build-runner-tags-linux-amd64 ]]", "$[[ inputs.signer-runner-tags ]]"
+		buildARM64                          = "$[[ inputs.build-runner-tags-linux-arm64 ]]"
 		registryToken                       = "RELEASE_REGISTRY_TOKEN"
 	)
 
@@ -45,8 +46,10 @@ func TestBaseStageJobsHoldOnlyTheSecretsOfTheirRole(t *testing.T) {
 	}{
 		{"Base: plan tools+debug", jobImage, ordinary, "", nil},
 		{"Base: parent tools+debug", signerImage, signer, "release/registry/promote", []string{registryToken}},
-		{"Base: build base", builderImage, build, "", nil},
-		{"Base: build tools+debug", builderImage, build, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
+		{"Base: build amd64 base", builderImage, build, "", nil},
+		{"Base: build arm64 base", builderImage, buildARM64, "", nil},
+		{"Base: build amd64 tools+debug", builderImage, build, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
+		{"Base: build arm64 tools+debug", builderImage, buildARM64, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
 		{"Base: publish tools+debug", jobImage, signer, "release/registry/promote", []string{registryToken}},
 		{"Base: sign and promote tools+debug", signerImage, signer, "release/registry/signing", []string{
 			registryToken, "RELEASE_COSIGN_PRIVATE_KEY", "RELEASE_COSIGN_PASSPHRASE", "RELEASE_GPG_PRIVATE_KEY", "RELEASE_GPG_PASSPHRASE",
@@ -93,7 +96,7 @@ func TestBaseStageJobsHoldOnlyTheSecretsOfTheirRole(t *testing.T) {
 const baseJobStubs = `rc_release_checkout() {
   export RELEASE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   mkdir -p "${RC_WORK}/consumer" && cd "${RC_WORK}/consumer"
-  printf 'echo "planner: $* token=${CI_JOB_TOKEN-unset}" >>"${ENGINE_LOG}"; echo "{}"\n' >planner.sh
+  printf 'echo "planner: $* token=${CI_JOB_TOKEN-unset} platforms=${RELEASE_PLATFORMS-unset}" >>"${ENGINE_LOG}"; echo "{}"\n' >planner.sh
 }
 rc_public_key() { :; }; rc_image_builder() { :; }
 syft() { :; }; install_trivy() { :; }; git() { echo 2026-01-01T00:00:00Z; }
@@ -112,7 +115,8 @@ rc_engine() {
     esac
     ;;
   *'base-images declared-inputs '*) echo '[]' ;;
-  *'base-images authenticate-parent '*) cat -- "${CI_PROJECT_DIR}/_release-base-promote/base.json" ;;
+  *'base-images authenticate-promoted '*) printf '{"base":%s}\n' "$(cat -- "${CI_PROJECT_DIR}/_release-base-promote/base.json")" ;;
+  *'base-images select-parent '*'parent-verified.json'*) cat -- "${CI_PROJECT_DIR}/_release-base-promote/base.json" ;;
   *'base-images select-parent '*) cat parent-bases.json ;;
   *'release validate-dist '*) mkdir -p verified-payload/dist && : >verified-payload/dist/base-images.json ;;
   *'child-base fetch-inputs '*)
@@ -123,7 +127,11 @@ rc_engine() {
     mkdir registry-inputs
     ;;
   *' publish '*) mkdir "${RC_WORK}/base-payload" ;;
-  *' build '*) mkdir -p "${RC_WORK}/staged/tools-arch-amd64" ;;
+  *' build '*)
+    # The layout of the architecture the build was asked for, and no other.
+    [[ "$*" =~ --arch\ ([a-z0-9]+) ]] || return 1
+    mkdir -p "${RC_WORK}/staged/tools-arch-${BASH_REMATCH[1]}"
+    ;;
   esac
 }
 `
@@ -131,7 +139,7 @@ rc_engine() {
 func TestChildBasePullUsesOnlyReadCredential(t *testing.T) {
 	t.Parallel()
 
-	output, calls, _, err := runBaseJob(t, "rc_base_build 'tools+debug' 'base'",
+	output, calls, _, err := runBaseJob(t, "rc_base_build 'tools+debug' 'base' amd64",
 		map[string]string{"_release-base-parent/parent-base.json": baseProjection},
 		"PARENT_REGISTRY_READ_TOKEN=read-only-fixture", "PARENT_REGISTRY_USER=reader", "PARENT_REGISTRY_AUTH_ORIGIN=https://gitlab.invalid")
 	if err != nil || !strings.Contains(calls, "scoped pull received credential on stdin") ||
@@ -186,7 +194,7 @@ func runBaseJob(t *testing.T, call string, given map[string]string, env ...strin
 
 	output, err := runReleaseFunction(t, dir, baseJobStubs+call, append([]string{
 		"RC_WORK=" + filepath.Join(dir, "work"), "CI_PROJECT_DIR=" + project, "ENGINE_LOG=" + log, "CI_OUTPUT=" + filepath.Join(dir, "outputs.env"),
-		"RC_HELPERS_DIR=" + filepath.Join(dir, "helpers"), "RC_BASE_STAGES=base tools+debug:base", "RC_BASE_PLAN=bash planner.sh",
+		"RC_HELPERS_DIR=" + filepath.Join(dir, "helpers"), "RC_BASE_STAGES=base tools+debug:base", "RC_BASE_PLAN=bash planner.sh", "RC_RELEASE_PLATFORMS=linux/amd64,linux/arm64",
 		`RC_BUILD_RUNNER_TAGS_LINUX_AMD64=["build-amd64"]`, `RC_BUILD_RUNNER_TAGS_LINUX_ARM64=["build-arm64"]`,
 		"RC_IMAGE_BUILDER=buildah", "RC_BUILDER_JOB_IMAGE=registry.invalid/team/builder@sha256:" + strings.Repeat("1", 64),
 		"RC_PUBLICATION_PROJECT=owner/publication", "RC_PUBLICATION_IMAGE_REPOSITORY=registry.invalid/owner/publication",
@@ -209,7 +217,7 @@ func requireExpectedSource(t *testing.T, calls string) {
 	verified := 0
 
 	for call := range strings.SplitSeq(calls, "\n") {
-		for _, verb := range []string{"authenticate-parent", "validate", "promote"} {
+		for _, verb := range []string{"authenticate-promoted", "validate", "promote"} {
 			if !strings.HasPrefix(call, "container base-images "+verb+" ") {
 				continue
 			}
@@ -234,7 +242,9 @@ func requireExpectedSource(t *testing.T, calls string) {
 func TestBaseChildIsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
 	t.Parallel()
 
-	const amd64BaseRunner = ` --runner-input build-runner-tags-linux-amd64=["build-amd64"]`
+	// Each architecture's build runner input reaches admission, as the
+	// release images' do: an arm64 base is refused without an arm64 runner.
+	const baseRunners = ` --runner-input build-runner-tags-linux-amd64=["build-amd64"] --runner-input build-runner-tags-linux-arm64=["build-arm64"]`
 
 	for name, tc := range map[string]struct {
 		call    string
@@ -256,17 +266,21 @@ func TestBaseChildIsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
 		"plan on the promoted parent": {
 			call: "rc_base_plan 'tools+debug' 'base'", given: map[string]string{"_release-base-promote/base.json": baseProjection},
 			calls: []string{
-				"planner: tools,debug " + baseRepository + " " + baseRepository + "@sha256:" + strings.Repeat("c", 64) + " " + strings.Repeat("d", 64) + " token=unset",
+				"planner: tools,debug " + baseRepository + " " + baseRepository + "@sha256:" + strings.Repeat("c", 64) + " " + strings.Repeat("d", 64) + " token=unset platforms=linux/amd64,linux/arm64",
 				"container base-images child-base plan --parent-base-json " + baseProjection + " --plan ",
-				" --stage-flavors tools,debug ", amd64BaseRunner,
+				" --stage-flavors tools,debug ", baseRunners,
 			},
 		},
-		"plan of the root":                    {call: "rc_base_plan 'base' ''", calls: []string{"planner: base " + baseRepository + " token=unset", "container base-images root-base plan --plan ", " --stage-flavors base ", amd64BaseRunner}},
-		"build before the parent is verified": {call: "rc_base_build 'tools+debug' 'base'", refused: "must be a regular file"},
+		"plan of the root":                    {call: "rc_base_plan 'base' ''", calls: []string{"planner: base " + baseRepository + " token=unset platforms=linux/amd64,linux/arm64", "container base-images root-base plan --plan ", " --stage-flavors base ", baseRunners}},
+		"build before the parent is verified": {call: "rc_base_build 'tools+debug' 'base' amd64", refused: "must be a regular file"},
 		"build pulls on the verified projection alone": {
-			call:  "rc_base_build 'tools+debug' 'base'",
+			call:  "rc_base_build 'tools+debug' 'base' arm64",
 			given: map[string]string{"_release-base-parent/parent-base.json": baseProjection},
-			calls: []string{"container base-images child-base fetch-inputs --plan ", " --parent-base-json " + baseProjection + " --inputs-dir registry-inputs", "container base-images child-base build --parent-base-json " + baseProjection + " --inputs-dir registry-inputs --plan ", " --stage-flavors tools,debug "},
+			calls: []string{
+				"container base-images child-base fetch-inputs --plan ", " --parent-base-json " + baseProjection + " --arch arm64 --inputs-dir registry-inputs",
+				"container base-images child-base build --parent-base-json " + baseProjection + " --inputs-dir registry-inputs --plan ", " --stage-flavors tools,debug ",
+				" --arch arm64 --created ",
+			},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -276,7 +290,7 @@ func TestBaseChildIsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
 				tc.given = map[string]string{}
 			}
 
-			output, calls, _, err := runBaseJob(t, tc.call, tc.given)
+			output, calls, project, err := runBaseJob(t, tc.call, tc.given)
 			if tc.refused != "" {
 				if err == nil || !strings.Contains(output, tc.refused) || strings.Contains(calls, "planner:") || strings.Contains(calls, "base-images") {
 					t.Fatalf("want a refusal with %q before any planner or engine call: %v\n%s\n%s", tc.refused, err, output, calls)
@@ -295,10 +309,17 @@ func TestBaseChildIsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
 				}
 			}
 
-			// The one base build job is amd64's: no other architecture's
-			// runner input reaches admission, so its base is refused.
-			if strings.Contains(calls, "linux-arm64") || strings.Contains(calls, "--runner-archs") {
-				t.Errorf("a base plan names another build runner than amd64's:\n%s", calls)
+			// A build job hands on what it staged under its own
+			// architecture's hand-off alone.
+			if strings.HasPrefix(tc.call, "rc_base_build ") {
+				handed, readErr := os.ReadDir(filepath.Join(project, "_release-base-build-arm64"))
+				if readErr != nil || len(handed) != 1 || handed[0].Name() != "tools-arch-arm64" {
+					t.Errorf("the arm64 build handed on %v (%v), want its own tools-arch-arm64 alone", handed, readErr)
+				}
+
+				if _, statErr := os.Stat(filepath.Join(project, "_release-base-build-amd64")); statErr == nil {
+					t.Error("the arm64 build wrote the amd64 hand-off")
+				}
 			}
 		})
 	}
@@ -322,7 +343,7 @@ func TestBaseStageReachesTheRegistryWithTheReleaseCredentialAlone(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			output, calls, _, err := runBaseJob(t, tc.call, tc.given, "RELEASE_REGISTRY_TOKEN=release-credential-canary")
+			output, calls, project, err := runBaseJob(t, tc.call, tc.given, "RELEASE_REGISTRY_TOKEN=release-credential-canary")
 			if err != nil {
 				t.Fatalf("%v\n%s", err, output)
 			}
@@ -339,9 +360,10 @@ func TestBaseStageReachesTheRegistryWithTheReleaseCredentialAlone(t *testing.T) 
 			}
 
 			// A publication applies the administrator's vulnerability setting,
-			// as the release images' does.
-			if strings.HasPrefix(name, "publish") && !strings.Contains(calls, "-base publish --enforce-vulnerabilities=true ") {
-				t.Errorf("the base publication does not pass the vulnerability setting:\n%s", calls)
+			// and reads each native build job's root, as the release images' does.
+			roots := " --layout-source amd64=" + project + "/_release-base-build-amd64 --layout-source arm64=" + project + "/_release-base-build-arm64 "
+			if strings.HasPrefix(name, "publish") && (!strings.Contains(calls, "-base publish --enforce-vulnerabilities=true ") || !strings.Contains(calls, roots)) {
+				t.Errorf("the base publication does not pass the vulnerability setting and both build roots:\n%s", calls)
 			}
 
 			_, calls, _, err = runBaseJob(t, tc.call, tc.given)

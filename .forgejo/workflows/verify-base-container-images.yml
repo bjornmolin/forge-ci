@@ -105,7 +105,7 @@ on:
         value: ${{ jobs.verify-base-container-images.outputs.parent_base_json }}
       parent-bases-json:
         description: >-
-          Without expected-ref and with the registry token, a JSON object that maps every found flavor to its authenticated {"ref","input_id"}: the digest its final tag resolved to, on which its signature, SBOM and lineage verified. A base found this way is a parent on the same terms as one authenticated with expected-ref; pass toJSON(fromJSON(<this output>).<flavor>) as the parent-base-json input of base-images.yml. A missing flavor has no entry, and without the token the object is empty, so a child planned from either is refused.
+          Without expected-ref and with the registry token, a JSON object that maps every found flavor to its authenticated {"ref","input_id"}: the digest its final tag resolved to, on which its signature, SBOM and lineage verified. A base found this way is a parent on the same terms as one authenticated with expected-ref; pass toJSON(fromJSON(<this output>)['<flavor>']) as the parent-base-json input of base-images.yml. A missing flavor has no entry, and without the token the object is empty, so a child planned from either is refused.
         value: ${{ jobs.verify-base-container-images.outputs.parent_bases_json }}
 
 env:
@@ -352,8 +352,13 @@ jobs:
               echo 'ERROR: expected-ref requires RELEASE_REGISTRY_TOKEN' >&2
               exit 1
             fi
-            parent=$(FORGE_CI_PROVIDER=forgejo run_forge_ci container base-images authenticate-parent "${auth[@]}" \
-              --expected-ref "${EXPECTED_REF}" --base-inputs-json "${BASE_INPUTS_JSON}")
+            # The one flavor base-inputs-json names, at the expected ref; the
+            # engine refuses any other count of expectations.
+            flavor=$(jq -er '.[0].flavor' <<<"${BASE_INPUTS_JSON}")
+            promoted=$(jq -cn --arg flavor "${flavor}" --arg ref "${EXPECTED_REF}" '[{flavor: $flavor, ref: $ref}]')
+            parents=$(FORGE_CI_PROVIDER=forgejo run_forge_ci container base-images authenticate-promoted "${auth[@]}" \
+              --promoted-json "${promoted}" --base-inputs-json "${BASE_INPUTS_JSON}")
+            parent=$(jq -ce --arg flavor "${flavor}" '.[$flavor]' <<<"${parents}")
             printf 'parent_base_json=%s\n' "${parent}" >>"${FORGEJO_OUTPUT:?}"
             exit 0
           fi

@@ -1323,15 +1323,15 @@ func gitLabReleaseRunnerRoles(buildTags, runnerTags []string, images, exports bo
 		expected["Build: export amd64"] = build
 	}
 
-	// A base stage's builds run on the build pool; its other jobs, which run
-	// no Containerfile, do not.
+	// A base stage's amd64 build runs on the build pool, as the amd64 image
+	// build does; its other jobs, which run no Containerfile, do not.
 	stages, err := gitlabpipeline.ParseBaseStages(baseStages)
 	if err != nil {
 		return nil, err
 	}
 
 	for _, stage := range stages {
-		expected["Base: build "+stage.Name()] = build
+		expected["Base: build amd64 "+stage.Name()] = build
 	}
 
 	return expected, nil

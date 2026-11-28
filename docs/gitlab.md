@@ -1057,8 +1057,8 @@ Each stage is these jobs, named after it, in the `build` stage:
 |---|---|---|---|
 | `Base: plan <stage>` | job image, `runner-tags` | no release secret | Runs `base-plan` at the release commit and admits what it prints as one stage. A child's plan takes its parent from the hand-off of the parent's promotion. |
 | `Base: parent <stage>` (child only) | signer | `RELEASE_REGISTRY_TOKEN` | Verifies the promoted parent digest again against the pinned Cosign key. Hands off only the verified digest and input ID. |
-| `Base: build <stage>` | `builder-job-image`, `build-runner-tags-linux-amd64` | optional pull-only token, child only | Pulls the verified parent by digest before building, then produces OCI output layouts. |
-| `Base: publish <stage>` | job image, `signer-runner-tags` | `RELEASE_REGISTRY_TOKEN` | Scans the layouts and pushes unsigned `staging-` candidates. Runs nothing of the project's. The job image must carry Syft. |
+| `Base: build amd64 <stage>`, `Base: build arm64 <stage>` | `builder-job-image`, `build-runner-tags-linux-amd64` or `build-runner-tags-linux-arm64` | optional pull-only token, child only | One native job per architecture, as `Images: build`: pulls the verified parent of its architecture by digest before building, then produces OCI output layouts and hands on its own architecture's alone. The arm64 job exists only when `build-runner-tags-linux-arm64` is not `[]`. |
+| `Base: publish <stage>` | job image, `signer-runner-tags` | `RELEASE_REGISTRY_TOKEN` | Admits each build job's layouts apart, scans them and pushes each flavor's multi-arch index as an unsigned `staging-` candidate, as `Images: publish` does. Runs nothing of the project's. The job image must carry Syft. |
 | `Base: sign and promote <stage>` | signer | the Cosign key, `RELEASE_REGISTRY_TOKEN` | Signs the candidates and their SBOM and provenance, verifies each against the pinned key and the declared inputs, then moves the final tags. Hands each flavor's `{"ref":...,"input_id":...}` on. |
 
 `Base: all promoted` gathers those hand-offs, and `Build: release files`
@@ -1120,7 +1120,14 @@ existing tags are another digest, or whose candidates carry no signature
 that verifies, is refused with nothing moved: its flavors changed apart, so
 give a flavor that changes on its own a stage of its own.
 
-**Limits.** A stage builds for `linux/amd64` alone.
+**Architectures.** The planner runs with `RELEASE_PLATFORMS` set to the
+policy's `release-platforms`, the platforms the release images build, and
+its plan names the architectures of each flavor, `amd64`, `arm64` or both;
+the example's planner builds `linux/amd64` when it is empty. Each is built
+natively on its own runner, never emulated: `Base: plan` refuses an arm64
+build when `build-runner-tags-linux-arm64` is `[]`, as `Images: plan` does.
+`Base: publish` assembles each flavor's index from the layouts of every
+architecture the plan names.
 
 ### Package publication
 

@@ -689,18 +689,21 @@ candidate images to immutable final base tags. Checkout and pinned-binary
 bootstrap remain owned by the caller.
 ```
 
-#### `forge-ci container base-images authenticate-parent`
+#### `forge-ci container base-images authenticate-promoted`
 
-authenticate one exact published base and print its {ref,input_id} parent projection
+authenticate exact published bases and print their {ref,input_id} parent projections by flavor
 
 ```
-Requires explicit registry auth and exactly one independently approved
-base-inputs-json entry: flavor, base_input_id and optional immediate parent_base.
-Verifies the final tag's signature, CycloneDX and SLSA evidence with the pinned
-public key and expected source/workflow, and requires its digest to equal
-expected-ref. A missing base is a refusal, never a build request. Prints one
-JSON {ref,input_id} only on success. The output is comparison data, not a portable
-authority token or approval of a child plan. Does not build, sign or promote.
+Takes --promoted-json, each flavor with its exact digest-pinned ref, such as
+the base_images_json output of base-images promote or one parent's ref, and
+base-inputs-json, the caller's independent expectation of exactly those
+flavors. Requires explicit registry auth. Verifies each final tag's signature,
+CycloneDX and SLSA evidence with the pinned public key and expected
+source/workflow, and requires its digest to equal its ref. A missing base is a
+refusal, never a build request. Prints one JSON object that maps each flavor
+to its {ref,input_id}, the shape of validate's parent_bases_json, only on
+success. The output is comparison data, not a portable authority token or
+approval of a child plan. Does not build, sign or promote.
 ```
 
 | Flag | Description | Type | Default | Env vars |
@@ -715,8 +718,8 @@ authority token or approval of a child plan. Does not build, sign or promote.
 | `--cosign-public-key-path` | relative path to the trusted Cosign public key in the consumer checkout | string | `""` | `$COSIGN_PUBLIC_KEY_PATH` |
 | `--cosign-public-key-sha256` | expected sha256 digest of the trusted Cosign public key | string | `""` | `$COSIGN_PUBLIC_KEY_SHA256` |
 | `--auth-file` | required explicit registry auth file; bounded private snapshot used for all reads | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--expected-ref` | exact independently approved digest-pinned parent reference (required) | string | `""` | n/a |
-| `--base-inputs-json` | one expected flavor/base_input_id and optional immediate parent_base {ref,input_id}; not producer-declared authority (required) | string | `""` | n/a |
+| `--promoted-json` | JSON array of each flavor with its exact digest-pinned ref, such as the base_images_json output of base-images promote (required) | string | `""` | n/a |
+| `--base-inputs-json` | each flavor's expected base_input_id and optional immediate parent_base {ref,input_id}; not producer-declared authority (required) | string | `""` | n/a |
 
 #### `forge-ci container base-images child-base`
 
@@ -757,12 +760,13 @@ Requires --inputs-dir from the existing release-images fetch-inputs boundary. No
 
 ##### `forge-ci container base-images child-base fetch-inputs`
 
-fetch the pinned parent of every build of the stage, without running consumer code
+fetch the pinned parent of every build of the stage on one architecture, without running consumer code
 
 ```
-Admits the plan against --parent-base-json, then fetches each build's
-registry inputs into <inputs-dir>/<name>-arch-<arch>, the directory child-base
-build --inputs-dir reads. --inputs-dir must not hold a build's directory yet.
+Admits the plan against --parent-base-json, then fetches the registry
+inputs of each build of --arch into <inputs-dir>/<name>-arch-<arch>, the
+directory child-base build --inputs-dir reads. --inputs-dir must not hold a
+build's directory yet. A stage with no build of --arch fetches nothing.
 ```
 
 | Flag | Description | Type | Default | Env vars |
@@ -780,6 +784,7 @@ build --inputs-dir reads. --inputs-dir must not hold a build's directory yet.
 | `--parent-registry-user` | username for the pull-only credential | string | `""` | n/a |
 | `--parent-registry-password-file` | pull-only credential file; - reads stdin | string | `""` | n/a |
 | `--parent-base-json` | explicit caller-verified immediate parent as {ref: digest-pinned-ref, input_id: opaque-sha256-ID}; not producer authentication (required) | string | `""` | n/a |
+| `--arch` | architecture whose builds are fetched, the native build job's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--inputs-dir` | relative run-scoped directory the builds' inputs are fetched under (required) | string | `""` | n/a |
 | `--stage-flavors` | the stage's flavors, separated by commas; a plan with another set of flavors is refused | string | `""` | n/a |
 
@@ -822,7 +827,7 @@ scan/gate every child layout of the stage and publish unsigned canonical evidenc
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
 | `--auth-file` | staging registry auth file; never signing/publication credentials | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--layouts-dir` | complete admitted native layout set (required) | string | `""` | n/a |
+| `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable), as release-images publish takes them; admitted and read without copying | string | `""` | n/a |
 | `--output-dir` | new canonical payload directory with an existing parent (required) | string | `""` | n/a |
 | `--parent-base-json` | explicit caller-verified immediate parent as {ref: digest-pinned-ref, input_id: opaque-sha256-ID}; not producer authentication (required) | string | `""` | n/a |
 | `--stage-flavors` | the stage's flavors, separated by commas; a plan with another set of flavors is refused | string | `""` | n/a |
@@ -1052,7 +1057,7 @@ Output is a new workspace containing dist/base-images.json and premade-sboms/. T
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
 | `--auth-file` | staging registry auth file; never signing/publication credentials | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--layouts-dir` | complete admitted native layout set (required) | string | `""` | n/a |
+| `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable), as release-images publish takes them; admitted and read without copying | string | `""` | n/a |
 | `--output-dir` | new canonical payload directory with an existing parent (required) | string | `""` | n/a |
 | `--stage-flavors` | the stage's flavors, separated by commas; a plan with another set of flavors is refused | string | `""` | n/a |
 
@@ -1135,8 +1140,8 @@ validate existing immutable final base-image tags and report missing flavors
 Outputs all_found, all_images_json and missing_flavors_json. With
 --auth-file it also outputs parent_bases_json, an object that maps each found
 flavor to the {ref,input_id} parent projection of the digest its signature,
-SBOM and lineage verified on: the same projection authenticate-parent prints
-for one exact ref. Without --auth-file the object is empty.
+SBOM and lineage verified on: the same projection authenticate-promoted prints
+for an exact ref. Without --auth-file the object is empty.
 ```
 
 | Flag | Description | Type | Default | Env vars |

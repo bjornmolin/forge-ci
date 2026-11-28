@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
 
-# One cold base flavor. Discovery, graph ordering, warm reuse and cleanup belong
-# to the consumer. Only authenticated outputs may become a child's parent.
+# One cold base stage: a root, or the siblings of one parent. Discovery, graph
+# ordering, warm reuse and cleanup belong to the consumer. Only authenticated
+# outputs may become a child's parent.
 name: Base image lifecycle
 on:
   workflow_call:
@@ -21,7 +22,11 @@ on:
       build-runs-on-linux-amd64: {type: string, default: '["ubuntu-26.04"]'}
       build-runs-on-linux-arm64: {type: string, default: '["ubuntu-26.04-arm"]'}
       release-sha: {type: string, required: true}
-      flavor: {type: string, required: true}
+      flavors:
+        description: >-
+          The stage's flavors, separated by commas: one root flavor, or the siblings of the one parent parent-base-json names. A gate finding in one sibling stops its stage. Must match the admitted plan.
+        type: string
+        required: true
       image-builder:
         description: Native buildah or kaniko; empty uses CI_IMAGE_BUILDER, then buildah.
         type: string
@@ -42,7 +47,7 @@ on:
       parent-registry-user: {type: string, default: ''}
       parent-registry-auth-origin: {type: string, default: ''}
       artifact-name:
-        description: Unique artifact namespace for this flavor within the run.
+        description: Unique artifact namespace for this stage within the run.
         type: string
         required: true
       caller-workflow: {type: string, required: true}
@@ -63,9 +68,10 @@ on:
       ledger-json:
         description: Original candidate ledger, released only after authentication, for completion and cleanup.
         value: ${{ jobs.authenticate.outputs.ledger-json }}
-      parent-base-json:
-        description: Authenticated final digest and input identity.
-        value: ${{ jobs.authenticate.outputs.parent-base-json }}
+      parent-bases-json:
+        description: >-
+          A JSON object that maps each promoted flavor to its authenticated {"ref","input_id"}; pass toJSON(fromJSON(<this output>)['<flavor>']) as a child stage's parent-base-json.
+        value: ${{ jobs.authenticate.outputs.parent-bases-json }}
 permissions:
   contents: read
 env:
@@ -111,7 +117,7 @@ jobs:
         env:
           BUILDER: ${{ inputs['image-builder'] || vars.CI_IMAGE_BUILDER || 'buildah' }}
           BUILDER_JOB_IMAGE: ${{ inputs['image-builder-job-image'] || vars.CI_IMAGE_BUILDER_JOB_IMAGE }}
-          STAGE_FLAVOR: ${{ inputs.flavor }}
+          STAGE_FLAVORS: ${{ inputs.flavors }}
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
           PARENT_BASE_JSON: ${{ inputs['parent-base-json'] }}
           IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
@@ -132,7 +138,7 @@ jobs:
             *) echo 'ERROR: image-builder must be buildah or kaniko' >&2; exit 1 ;;
           esac
           printf 'builder=%s\nbuilder-job-image=%s\n' "$BUILDER" "$BUILDER_JOB_IMAGE" >>"$GITHUB_OUTPUT"
-          [[ "$STAGE_FLAVOR" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
+          [[ "$STAGE_FLAVORS" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]]
           printf '%s' "${IMAGE_PLAN_JSON:?}" >base-plan.json
           stage=root-base
           parent=()
@@ -141,7 +147,7 @@ jobs:
             parent=(--parent-base-json "$PARENT_BASE_JSON")
           fi
           plan_args=(--plan base-plan.json \
-            --stage-flavors "${STAGE_FLAVOR:?}" --image-repository "${IMAGE_REPOSITORY:?}" \
+            --stage-flavors "${STAGE_FLAVORS:?}" --image-repository "${IMAGE_REPOSITORY:?}" \
             --release-sha "${RELEASE_SHA:?}" --release-tag v0.0.0 \
             --server-url "$GITHUB_SERVER_URL" --repository "$GITHUB_REPOSITORY" \
             --runner-input "runs-on=$RUNS_ON" \
@@ -232,7 +238,7 @@ jobs:
       - name: Build native layout
         if: ${{ needs.plan.outputs.builder == 'buildah' }}
         env:
-          STAGE_FLAVOR: ${{ inputs.flavor }}
+          STAGE_FLAVORS: ${{ inputs.flavors }}
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
           PARENT_BASE_JSON: ${{ inputs['parent-base-json'] }}
           IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
@@ -251,7 +257,7 @@ jobs:
           fi
           created=$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
           build_args=(--plan base-plan.json \
-            --stage-flavors "${STAGE_FLAVOR:?}" --image-repository "${IMAGE_REPOSITORY:?}" \
+            --stage-flavors "${STAGE_FLAVORS:?}" --image-repository "${IMAGE_REPOSITORY:?}" \
             --release-sha "${RELEASE_SHA:?}" --release-tag v0.0.0 \
             --server-url "$GITHUB_SERVER_URL" --repository "$GITHUB_REPOSITORY" \
             --image "$IMAGE_NAME" --arch "$IMAGE_ARCH" --created "$created" \
@@ -268,7 +274,7 @@ jobs:
           JOB_IMAGE: ${{ needs.plan.outputs.builder-job-image }}
           ENGINE_REPOSITORY: ${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}
           IMAGE_ARCH: ${{ matrix.arch }}
-          STAGE_FLAVOR: ${{ inputs.flavor }}
+          STAGE_FLAVORS: ${{ inputs.flavors }}
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
           IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
           PARENT_BASE_JSON: ${{ inputs['parent-base-json'] }}
@@ -278,7 +284,7 @@ jobs:
             --require-label 'org.opencontainers.image.title=forge-ci kaniko job image'
           printf '%s' "${IMAGE_PLAN_JSON:?}" >base-plan.json
           forge-ci container prepare-kaniko-action --base --job-image "$JOB_IMAGE" --plan base-plan.json \
-            --stage-flavors "$STAGE_FLAVOR" --image-repository "$IMAGE_REPOSITORY" \
+            --stage-flavors "$STAGE_FLAVORS" --image-repository "$IMAGE_REPOSITORY" \
             --parent-base-json "$PARENT_BASE_JSON"
           printf 'created=%s\n' "$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)" >>"$GITHUB_OUTPUT"
       - name: Build native base with Kaniko
@@ -287,7 +293,7 @@ jobs:
         with:
           operation: base
         env:
-          STAGE_FLAVOR: ${{ inputs.flavor }}
+          STAGE_FLAVORS: ${{ inputs.flavors }}
           IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
           PARENT_BASE_JSON: ${{ inputs['parent-base-json'] }}
           RELEASE_SHA: ${{ inputs['release-sha'] }}
@@ -343,14 +349,15 @@ jobs:
           IMAGE_LAYOUTS: ${{ needs.plan.outputs.layouts }}
         run: |
           set -euo pipefail
+          # Each architecture's layouts land in a root of their own.
           read -r -a layouts <<<"${IMAGE_LAYOUTS:?}"
           for layout in "${layouts[@]}"; do
-            forge-ci artifact download --name "${ARTIFACT_NAME:?}-layout-$layout" --dir layouts
+            forge-ci artifact download --name "${ARTIFACT_NAME:?}-layout-$layout" --dir "layouts-${layout##*-}"
           done
       - name: Scan and publish candidate
         id: publish
         env:
-          STAGE_FLAVOR: ${{ inputs.flavor }}
+          STAGE_FLAVORS: ${{ inputs.flavors }}
           IMAGE_PLAN_JSON: ${{ inputs['image-plan-json'] }}
           PARENT_BASE_JSON: ${{ inputs['parent-base-json'] }}
           IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
@@ -376,10 +383,11 @@ jobs:
           fi
           cd source
           publish_args=(--plan "$GITHUB_WORKSPACE/base-plan.json" \
-            --stage-flavors "${STAGE_FLAVOR:?}" --image-repository "${IMAGE_REPOSITORY:?}" \
+            --stage-flavors "${STAGE_FLAVORS:?}" --image-repository "${IMAGE_REPOSITORY:?}" \
             --release-sha "${RELEASE_SHA:?}" --release-tag v0.0.0 \
             --server-url "$GITHUB_SERVER_URL" --repository "$GITHUB_REPOSITORY" \
-            --layouts-dir "$GITHUB_WORKSPACE/layouts" --output-dir "$GITHUB_WORKSPACE/payload" \
+            --layout-source "amd64=$GITHUB_WORKSPACE/layouts-amd64" --layout-source "arm64=$GITHUB_WORKSPACE/layouts-arm64" \
+            --output-dir "$GITHUB_WORKSPACE/payload" \
             --enforce-vulnerabilities="$ADMIN_VULNERABILITIES" --auth-file "$auth_file" "${parent[@]}")
           if [[ "$stage" == child-base ]]; then
             forge-ci container base-images child-base publish "${publish_args[@]}"
@@ -491,15 +499,15 @@ jobs:
       packages: read
     outputs:
       ledger-json: ${{ steps.verify.outputs.ledger-json }}
-      parent-base-json: ${{ steps.verify.outputs.parent-base-json }}
+      parent-bases-json: ${{ steps.verify.outputs.parent-bases-json }}
     steps:
       - name: Refuse PR-context trigger
         run: forge-ci validate event-context
-      - name: Authenticate exact promoted parent
+      - name: Authenticate exact promoted bases
         id: verify
         env:
           LEDGER_JSON: ${{ needs.publish.outputs.ledger-json }}
-          EXPECTED_REF: ${{ fromJSON(needs.promote.outputs.base-images-json || '[{}]')[0].ref }}
+          PROMOTED_JSON: ${{ needs.promote.outputs.base-images-json }}
           BASE_INPUTS_JSON: ${{ inputs['expected-inputs-json'] }}
           EXPECTED_REPOSITORY: ${{ inputs['image-repository'] }}
           EXPECTED_WORKFLOW: ${{ inputs['caller-workflow'] }}
@@ -518,10 +526,10 @@ jobs:
           printf '%s' "$token" | forge-ci container login --registry "$EXPECTED_REPOSITORY" \
             --registry-username "$REGISTRY_USER" --registry-password-file - --auth-file "$auth_file"
           unset token
-          parent=$(forge-ci container base-images authenticate-parent --auth-file "$auth_file" \
-            --expected-ref "${EXPECTED_REF:?}" --base-inputs-json "$BASE_INPUTS_JSON" \
+          parents=$(forge-ci container base-images authenticate-promoted --auth-file "$auth_file" \
+            --promoted-json "${PROMOTED_JSON:?}" --base-inputs-json "$BASE_INPUTS_JSON" \
             --server-url "$GITHUB_SERVER_URL" --repository "$GITHUB_REPOSITORY" \
             --expected-repository "$EXPECTED_REPOSITORY" --expected-workflow "$EXPECTED_WORKFLOW" \
             --cosign-public-key-path cosign.pub --cosign-public-key-sha256 "$TRUSTED_KEY_SHA256")
           printf 'ledger-json=%s\n' "${LEDGER_JSON:?}" >>"$GITHUB_OUTPUT"
-          printf 'parent-base-json=%s\n' "$parent" >>"$GITHUB_OUTPUT"
+          printf 'parent-bases-json=%s\n' "$parents" >>"$GITHUB_OUTPUT"

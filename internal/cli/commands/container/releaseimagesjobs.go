@@ -35,11 +35,11 @@ import (
 // or per image and architecture (Forgejo, with --image) stages layouts, and
 // one job publishes them all.
 const (
-	flagReleaseSHA = "release-sha"
-	flagReleaseTag = "release-tag"
-	flagLayoutsDir = "layouts-dir"
-	flagSourceDir  = "source-dir"
-	flagCreated    = "created"
+	flagReleaseSHA   = "release-sha"
+	flagReleaseTag   = "release-tag"
+	flagLayoutSource = "layout-source"
+	flagSourceDir    = "source-dir"
+	flagCreated      = "created"
 	// flagBuildSecretsFile names the JSON envelope of the opt-in build
 	// secrets, {"NAME":"value"}: a file, or "-" for stdin.
 	flagBuildSecretsFile = "build-secrets-file"
@@ -314,7 +314,7 @@ EXAMPLE:
    forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json`,
 		Flags: append(releaseImagesJobFlags(),
 			ledgerAuthFileFlag("registry auth file that may push to --image-repository"),
-			&cli.StringSliceFlag{Name: "layout-source", Usage: "native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read in place, not copied"},
+			&cli.StringSliceFlag{Name: flagLayoutSource, Usage: "native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read in place, not copied"},
 			&cli.StringFlag{Name: flagOutputDir, Required: true, Usage: "directory for release-images.json and the scan evidence; must not exist yet"},
 			&cli.BoolFlag{Name: "prepublication-sboms", Usage: "retain release-image platform inventories and pin signer-ready index SBOM bytes"},
 		),
@@ -328,7 +328,7 @@ EXAMPLE:
 				return fmt.Errorf("release-images publish pushes images: pass --auth-file: %w", errs.ErrUsage)
 			}
 
-			sources, err := appcontainer.ParseReleaseImageLayoutSources(cmd.StringSlice("layout-source"))
+			sources, err := appcontainer.ParseReleaseImageLayoutSources(cmd.StringSlice(flagLayoutSource))
 			if err != nil {
 				return err
 			}

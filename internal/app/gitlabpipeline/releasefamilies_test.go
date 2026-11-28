@@ -144,8 +144,10 @@ func TestPlanReleaseFamilies_RefusesWhatNoJobCanRun(t *testing.T) {
 }
 
 // The base graph is the policy's: a child's plan waits for the promotion of
-// the stage that built its parent, its build for the parent job, and the gate
-// for every promotion. Each job carries its stage and parent as literals.
+// the stage that built its parent, its builds for the parent job, and the gate
+// for every promotion. Each job carries its stage and parent as literals. A
+// stage builds in one native job per architecture, as the release images do,
+// and its publication needs both, the arm64 one optionally.
 func TestBaseStages_OrderChildrenAfterTheirParentsPromotion(t *testing.T) {
 	t.Parallel()
 
@@ -159,12 +161,13 @@ func TestBaseStages_OrderChildrenAfterTheirParentsPromotion(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{
-		"Base: plan base", "Base: build base", "Base: publish base", "Base: sign and promote base",
-		"Base: plan tools+debug", "Base: parent tools+debug", "Base: build tools+debug", "Base: publish tools+debug", "Base: sign and promote tools+debug",
-		"Base: plan extra", "Base: parent extra", "Base: build extra", "Base: publish extra", "Base: sign and promote extra",
+		"Base: plan base", "Base: build amd64 base", "Base: build arm64 base", "Base: publish base", "Base: sign and promote base",
+		"Base: plan tools+debug", "Base: parent tools+debug", "Base: build amd64 tools+debug", "Base: build arm64 tools+debug",
+		"Base: publish tools+debug", "Base: sign and promote tools+debug",
+		"Base: plan extra", "Base: parent extra", "Base: build amd64 extra", "Base: build arm64 extra", "Base: publish extra", "Base: sign and promote extra",
 		"Base: all promoted",
 	}, families.JobNames())
-	assert.Len(t, jobs, 15)
+	assert.Len(t, jobs, 18)
 	assert.Equal(t, map[string]any{
 		"extends": ".forge-ci-release-base-plan", "script": []string{"rc_base_plan 'base' ''"},
 		"needs": []any{need("Prepare: release commit and tag", false)},
@@ -177,10 +180,22 @@ func TestBaseStages_OrderChildrenAfterTheirParentsPromotion(t *testing.T) {
 		"extends": ".forge-ci-release-base-parent", "script": []string{"rc_base_parent 'extra' 'debug'"},
 		"needs": []any{need("Base: plan extra", true), need("Base: sign and promote tools+debug", true)},
 	}, jobs["Base: parent extra"])
-	assert.Equal(t, []any{need("Base: plan extra", true), need("Base: parent extra", true)}, jobs["Base: build extra"].(map[string]any)["needs"])
-	assert.Equal(t, ".forge-ci-release-base-child-build", jobs["Base: build extra"].(map[string]any)["extends"])
-	assert.Equal(t, []any{need("Base: plan base", true)}, jobs["Base: build base"].(map[string]any)["needs"])
-	assert.Equal(t, []any{need("Base: plan extra", true), need("Base: build extra", true), need("Base: parent extra", true)}, jobs["Base: publish extra"].(map[string]any)["needs"])
+
+	for _, arch := range []string{"amd64", "arm64"} {
+		assert.Equal(t, map[string]any{
+			"extends": []any{".forge-ci-release-base-build-" + arch, ".forge-ci-release-base-child-build"}, "script": []string{"rc_base_build 'extra' 'debug' " + arch},
+			"needs": []any{need("Base: plan extra", true), need("Base: parent extra", true)},
+		}, jobs["Base: build "+arch+" extra"])
+		assert.Equal(t, map[string]any{
+			"extends": []any{".forge-ci-release-base-build-" + arch}, "script": []string{"rc_base_build 'base' '' " + arch},
+			"needs": []any{need("Base: plan base", true)},
+		}, jobs["Base: build "+arch+" base"])
+	}
+
+	assert.Equal(t, []any{
+		need("Base: plan extra", true), need("Base: build amd64 extra", true),
+		map[string]any{"job": "Base: build arm64 extra", "artifacts": true, "optional": true}, need("Base: parent extra", true),
+	}, jobs["Base: publish extra"].(map[string]any)["needs"])
 	assert.Equal(t, []any{need("Base: plan base", true), need("Base: publish base", true)}, jobs["Base: sign and promote base"].(map[string]any)["needs"])
 	assert.Equal(t, map[string]any{"extends": ".forge-ci-release-base-gate", "needs": []any{
 		need("Base: sign and promote base", true), need("Base: sign and promote tools+debug", true), need("Base: sign and promote extra", true),

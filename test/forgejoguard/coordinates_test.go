@@ -543,7 +543,7 @@ func runPreflightWithStderr(t *testing.T, script, repository, signer string, env
 		"SIGNER_IMAGE_INPUT=" + signer,
 		"FORGEJO_OUTPUT=" + output,
 		"TRANSPARENCY_LOG_INPUT=none",
-		"FLAVOR_INPUT=base",
+		"FLAVORS_INPUT=base",
 		"GO_BUILD_IMAGE_INPUT=" + exampleSigner,
 		"PUBLIC_KEY_SHA256=" + strings.Repeat("a", 64),
 		"RUNTIME_ENGINE_SHA=" + strings.Repeat("b", 40),

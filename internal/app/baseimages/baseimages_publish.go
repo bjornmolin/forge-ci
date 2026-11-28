@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,15 +28,18 @@ import (
 type PublishRootBaseInput struct {
 	Plan               pipeline.ReleaseImagesPlan
 	ExpectedRepository string
-	LayoutsDir         string
-	OutputDir          string
-	AuthFile           string
-	SourceSHA          string
-	ServerURL          string
-	Repository         string
-	RetryAttempts      int
-	Trivy              appcontainer.ImageEvidenceTrivy
-	Syft               appcontainer.ImageEvidenceSyft
+	// LayoutSources binds each native job's own root to its architecture,
+	// as release-images publish takes them: each holds that architecture's
+	// layouts alone and is only read.
+	LayoutSources map[string]string
+	OutputDir     string
+	AuthFile      string
+	SourceSHA     string
+	ServerURL     string
+	Repository    string
+	RetryAttempts int
+	Trivy         appcontainer.ImageEvidenceTrivy
+	Syft          appcontainer.ImageEvidenceSyft
 	// Gate judges each scanned layout before any upload, at the threshold
 	// the plan image declares (empty is the default), as release images are.
 	Gate func(ctx context.Context, layout, platform, severity string) error
@@ -74,7 +78,7 @@ func publishBaseStage(ctx context.Context, registry appcontainer.StagedSignerReg
 		return fmt.Errorf("native base publication has %d ledger entries for %d images: %w", len(entries), len(images), errs.ErrValidation)
 	}
 
-	if err := appcontainer.AdmitReleaseImageLayouts(in.LayoutsDir, images); err != nil {
+	if err := appcontainer.AdmitReleaseImageLayoutSources(in.LayoutSources, images); err != nil {
 		return err
 	}
 
@@ -158,7 +162,7 @@ func rootBaseAssembleInput(in PublishRootBaseInput, image pipeline.ReleaseImage,
 	}
 
 	return appcontainer.SignerImageAssembleInput{
-		LayoutsDir: in.LayoutsDir, AuthFile: in.AuthFile, SourceSHA: revision,
+		LayoutRoots: in.LayoutSources, AuthFile: in.AuthFile, SourceSHA: revision,
 		ServerURL: in.ServerURL, Repository: in.Repository, ImageRepository: image.ImageRepository,
 		TagName: image.CandidateTag, Name: image.Name, Archs: strings.Fields(image.Archs), MetadataDir: work,
 		RequiredLabels: required,
@@ -271,16 +275,6 @@ func ValidateRootBasePlan(plan pipeline.ReleaseImagesPlan, repository string) er
 // Resolve existing directory aliases before creating anything. A publisher must
 // not write inside consumer layouts, nor contain them in its output payload.
 func createRootBaseOutput(in PublishRootBaseInput) error {
-	source, err := filepath.EvalSymlinks(in.LayoutsDir)
-	if err != nil {
-		return err
-	}
-
-	source, err = filepath.Abs(source)
-	if err != nil {
-		return err
-	}
-
 	parent, err := filepath.EvalSymlinks(filepath.Dir(in.OutputDir))
 	if err != nil {
 		return err
@@ -291,8 +285,26 @@ func createRootBaseOutput(in PublishRootBaseInput) error {
 		return err
 	}
 
-	if source == target || strings.HasPrefix(target, source+string(filepath.Separator)) || strings.HasPrefix(source, target+string(filepath.Separator)) {
-		return fmt.Errorf("root base output and layouts must be disjoint: %w", errs.ErrUsage)
+	for root := range maps.Values(in.LayoutSources) {
+		source, err := filepath.EvalSymlinks(root)
+		if os.IsNotExist(err) {
+			// A native job of an architecture the stage does not build
+			// leaves no root; admission refused a missing planned one.
+			continue
+		}
+
+		if err != nil {
+			return err
+		}
+
+		source, err = filepath.Abs(source)
+		if err != nil {
+			return err
+		}
+
+		if source == target || strings.HasPrefix(target, source+string(filepath.Separator)) || strings.HasPrefix(source, target+string(filepath.Separator)) {
+			return fmt.Errorf("root base output and layouts must be disjoint: %w", errs.ErrUsage)
+		}
 	}
 
 	if err := os.Mkdir(in.OutputDir, 0o750); err != nil {

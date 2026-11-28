@@ -234,7 +234,7 @@ func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
 			case "mixed images":
 				fixture.in.Plan.Images = append(fixture.in.Plan.Images, pipeline.ReleaseImage{Name: "other", ImageKind: "release"})
 			case "missing layout":
-				require.NoError(t, os.Rename("layouts/root-arch-arm64", "unselected"))
+				require.NoError(t, os.Rename("layouts-arm64/root-arch-arm64", "unselected"))
 			case "last scan fails":
 				fixture.in.Gate = func(_ context.Context, _, platform, _ string) error {
 					if platform == "linux/arm64" {
@@ -274,7 +274,7 @@ func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
 func replaceChildLayout(ctx context.Context, t *testing.T, fixture *rootBaseFixture) {
 	t.Helper()
 
-	directory := "layouts/root-arch-amd64/layout"
+	directory := "layouts-amd64/root-arch-amd64/layout"
 	in, image := stagedLayout(t, ctx, directory, fixture.in.ExpectedRepository+":"+fixture.in.Plan.Images[0].CandidateTag+"-amd64", "amd64")
 	config, err := image.ConfigFile()
 	require.NoError(t, err)
@@ -290,5 +290,5 @@ func replaceChildLayout(ctx context.Context, t *testing.T, fixture *rootBaseFixt
 	require.NoError(t, err)
 	body, err := json.Marshal(appcontainer.SignerImageArchMetadata{Arch: "amd64", Tag: in.ImageRef, Digest: record.Digest, Ref: fixture.in.ExpectedRepository + "@" + record.Digest})
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile("layouts/root-arch-amd64/root-amd64.json", body, 0o600))
+	require.NoError(t, os.WriteFile("layouts-amd64/root-arch-amd64/root-amd64.json", body, 0o600))
 }

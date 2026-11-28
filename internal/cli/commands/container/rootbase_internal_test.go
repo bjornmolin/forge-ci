@@ -73,7 +73,7 @@ func TestRootBaseVerbsIndependentlyRefuseUnsupportedPlans(t *testing.T) {
 				case "build":
 					args = append(args, "--arch", "amd64", "--metadata-dir", "never-layouts", "--created", baseStartedOnForRoot)
 				case "publish":
-					args = append(args, "--layouts-dir", "missing-layouts", "--output-dir", "never-payload", "--auth-file", "missing-auth")
+					args = append(args, "--layout-source", "amd64=missing-layouts", "--output-dir", "never-payload", "--auth-file", "missing-auth")
 				}
 
 				require.ErrorIs(t, rootBaseGroup().Run(t.Context(), args), errs.ErrInvalidConfig, verb)

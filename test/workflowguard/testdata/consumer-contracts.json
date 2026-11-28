@@ -976,7 +976,7 @@
         "required": true,
         "type": "string"
       },
-      "flavor": {
+      "flavors": {
         "required": true,
         "type": "string"
       },
@@ -1053,7 +1053,7 @@
     "required_secrets": [],
     "outputs": {
       "ledger-json": "${{ jobs.authenticate.outputs.ledger_json }}",
-      "parent-base-json": "${{ jobs.authenticate.outputs.parent_base_json }}"
+      "parent-bases-json": "${{ jobs.authenticate.outputs.parent_bases_json }}"
     }
   },
   ".forgejo/workflows/base-images.yml": {

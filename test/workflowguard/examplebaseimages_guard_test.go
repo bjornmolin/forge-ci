@@ -4,6 +4,7 @@
 package workflowguard_test
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -30,16 +31,25 @@ func TestBaseImagesExamplePlansAreAdmitted(t *testing.T) {
 		InputID: strings.Repeat("b", 64),
 	}
 
-	plan := func(args ...string) pipeline.ReleaseImagesPlan {
+	// The planner's plan under RELEASE_PLATFORMS platforms, and what the
+	// plan reader made of it.
+	planFor := func(platforms string, args ...string) (pipeline.ReleaseImagesPlan, error) {
 		t.Helper()
 
 		command := exec.CommandContext(t.Context(), "bash", append([]string{"base-plan.sh"}, args...)...)
 		command.Dir = filepath.Join(reporoot.Path(t), "examples", "base-images")
 
+		command.Env = append(os.Environ(), "RELEASE_PLATFORMS="+platforms)
+
 		body, err := command.Output()
 		require.NoError(t, err)
 
-		admitted, err := pipeline.ReadImageBuildPlan(string(body), repository, "")
+		return pipeline.ReadImageBuildPlan(string(body), repository, "")
+	}
+	plan := func(args ...string) pipeline.ReleaseImagesPlan {
+		t.Helper()
+
+		admitted, err := planFor("", args...)
 		require.NoError(t, err)
 
 		return admitted
@@ -47,6 +57,26 @@ func TestBaseImagesExamplePlansAreAdmitted(t *testing.T) {
 
 	root := plan("base", repository)
 	require.NoError(t, appbaseimages.ValidateRootBasePlan(root, repository))
+	require.Equal(t, "amd64", root.Images[0].Archs)
+
+	// One native build per platform of RELEASE_PLATFORMS, an arm64-only list
+	// included; the plan reader refuses a platform named twice.
+	for platforms, archs := range map[string][]string{"linux/arm64": {"arm64"}, "linux/amd64,linux/arm64": {"amd64", "arm64"}} {
+		selected, err := planFor(platforms, "base", repository)
+		require.NoError(t, err, platforms)
+		require.NoError(t, appbaseimages.ValidateRootBasePlan(selected, repository), platforms)
+		require.Equal(t, strings.Join(archs, "\n"), selected.Images[0].Archs, platforms)
+
+		built := make([]string, 0, len(selected.Builds))
+		for _, build := range selected.Builds {
+			built = append(built, build.Arch)
+		}
+
+		require.Equal(t, archs, built, platforms)
+	}
+
+	_, err := planFor("linux/amd64,linux/amd64", "base", repository)
+	require.ErrorIs(t, err, errs.ErrInvalidConfig)
 
 	child := plan("tools", repository, parent.Ref, parent.InputID)
 	require.NoError(t, appbaseimages.ValidateChildBasePlan(child, repository, parent))

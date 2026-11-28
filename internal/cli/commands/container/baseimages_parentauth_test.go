@@ -29,9 +29,9 @@ import (
 // The CLI wiring alone, against a loopback registry and a Cosign stand-in: the
 // parent projection is printed only for an authenticated, pinned-key
 // verification, from private snapshots of the auth file and the key. What a
-// statement must say is held at the app level, in TestAuthenticateBaseParent.
-func TestBaseImagesAuthenticateParentCLI(t *testing.T) {
-	for _, mode := range []string{"child", "no-auth", "multiple", "key-pin"} {
+// statement must say is held at the app level, in TestAuthenticatePromotedBases.
+func TestBaseImagesAuthenticatePromotedCLI(t *testing.T) {
+	for _, mode := range []string{"child", "no-auth", "multiple", "key-pin", "promoted twice"} {
 		t.Run(mode, func(t *testing.T) { runAuthenticateParentScenario(t, mode) })
 	}
 }
@@ -127,9 +127,15 @@ cat %q
 		pin = strings.Repeat("f", 64)
 	}
 
-	args := []string{"forge-ci", "--provider", "forgejo", "container", "base-images", "authenticate-parent",
+	promoted := fmt.Sprintf(`{"flavor":"leaf","ref":%q,"base_input_id":%q}`, ref, id)
+	if mode == "promoted twice" {
+		promoted += "," + promoted
+	}
+
+	args := []string{"forge-ci", "--provider", "forgejo", "container", "base-images", "authenticate-promoted",
 		"--expected-repository", repository, "--expected-source", "https://source.example/owner/app", "--expected-workflow", "bases.yml",
-		"--expected-ref", ref, "--base-inputs-json", string(inputs), "--cosign-public-key-path", "key.pub", "--cosign-public-key-sha256", pin}
+		"--base-inputs-json", string(inputs), "--cosign-public-key-path", "key.pub", "--cosign-public-key-sha256", pin,
+		"--promoted-json", "[" + promoted + "]"}
 
 	if mode != "no-auth" {
 		args = append(args, "--auth-file", env.Path("auth.json"))
@@ -156,9 +162,12 @@ cat %q
 		require.Zero(t, requests.Load())
 		require.Empty(t, bins.Invocations("cosign"))
 
-		if mode == "key-pin" {
+		switch mode {
+		case "key-pin":
 			require.ErrorIs(t, err, errs.ErrValidation)
-		} else {
+		case "promoted twice":
+			require.ErrorIs(t, err, errs.ErrMalformedInput)
+		default:
 			require.ErrorIs(t, err, errs.ErrUsage)
 		}
 
@@ -167,10 +176,12 @@ cat %q
 
 	require.NoError(t, err)
 
-	var got appbaseimages.BaseImageParent
+	// The projections by flavor, the shape of validate's parent_bases_json.
+	var got map[string]appbaseimages.BaseImageParent
 
 	require.NoError(t, json.Unmarshal(output.Bytes(), &got))
-	require.Equal(t, appbaseimages.BaseImageParent{Ref: ref, InputID: id}, got)
+	require.Equal(t, map[string]appbaseimages.BaseImageParent{"leaf": {Ref: ref, InputID: id}}, got)
+
 	require.Len(t, bins.Invocations("cosign"), 3)
 
 	for _, invocation := range bins.Invocations("cosign") {

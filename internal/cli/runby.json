@@ -18,7 +18,7 @@
   "config expand-sboms": [".github/workflows/release-snapshot-publish-stage.yml"],
   "config parse-artifacts": [".github/workflows/release-orchestrator.yml",".github/workflows/release-snapshot-orchestrator.yml"],
   "container attest": [".github/workflows/publish-container.yml",".github/workflows/slsa-attestor.yml"],
-  "container base-images authenticate-parent": [".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/verify-base-container-images.yml",".github/workflows/base-image-lifecycle.yml"],
+  "container base-images authenticate-promoted": [".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/verify-base-container-images.yml",".github/workflows/base-image-lifecycle.yml"],
   "container base-images child-base build": [".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/base-images.yml",".github/workflows/base-image-lifecycle.yml"],
   "container base-images child-base plan": [".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/base-images.yml",".github/workflows/base-image-lifecycle.yml"],
   "container base-images child-base publish": [".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/base-images.yml",".github/workflows/base-image-lifecycle.yml"],

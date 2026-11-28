@@ -1035,7 +1035,8 @@ rc_publication_scope() {
 # The base stage: the policy's base-stages, a root and then the children of
 # a promoted parent, one stage at a time, as Forgejo's base-images.yml and
 # the signer workflows run one. "Base: plan" runs the project's planner and
-# "Base: build" its Containerfiles; only a child build may receive a separate
+# the "Base: build" jobs, one native job per architecture as the image
+# stage's, its Containerfiles; only a child build may receive a separate
 # pull-only credential. "Base: parent", "Base: publish" and
 # "Base: sign and promote" run nothing of the
 # project's. The candidates go to the publication project's bases repository
@@ -1123,9 +1124,10 @@ rc_base_login() {
 
 # rc_base_plan runs the policy's base-plan command at the release commit, as
 #   <base-plan> <flavor>[,<flavor>...] <repository> [<parent-ref> <parent-input-id>]
-# and admits what it prints as one stage: a root, or children that each
-# build on the promoted parent and on nothing else. The parent is the one
-# its promotion verified.
+# with RELEASE_PLATFORMS set to the policy's release-platforms, the
+# platforms the release images build, and admits what it prints as one
+# stage: a root, or children that each build on the promoted parent and on
+# nothing else. The parent is the one its promotion verified.
 rc_base_plan() {
   local stage=$1 parent=$2 handoff="${CI_PROJECT_DIR}/_release-base-plan"
   local -a command parent_args=()
@@ -1148,14 +1150,16 @@ rc_base_plan() {
   # and the bases repository takes no job token.
   (
     unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
+    export RELEASE_PLATFORMS="${RC_RELEASE_PLATFORMS?}"
     "${command[@]}" "${stage//+/,}" "${rc_base_repository}" "${parent_args[@]}"
   ) >"${handoff}/plan.json" || return
   rc_base_stage_args "${stage}"
-  # The stage builds for amd64, natively, on build-runner-tags-linux-amd64:
-  # the one base build job. No arm64 input is passed, so an arm64 base is
-  # refused whatever build-runner-tags-linux-arm64 names.
+  # Each architecture the plan builds builds natively, in its own build
+  # job on its runner input, as the release images do: an arm64 base is
+  # refused when build-runner-tags-linux-arm64 is [].
   local -a admitted=(--output "${RC_WORK:?}/admitted-base-plan.json"
-    --runner-input "build-runner-tags-linux-amd64=${RC_BUILD_RUNNER_TAGS_LINUX_AMD64?}")
+    --runner-input "build-runner-tags-linux-amd64=${RC_BUILD_RUNNER_TAGS_LINUX_AMD64?}"
+    --runner-input "build-runner-tags-linux-arm64=${RC_BUILD_RUNNER_TAGS_LINUX_ARM64?}")
   if [ -n "${parent}" ]; then
     rc_engine container base-images child-base plan --parent-base-json "${rc_parent_json}" \
       "${rc_base_args[@]}" "${admitted[@]}"
@@ -1175,12 +1179,14 @@ rc_base_parent() {
   rc_release_checkout || return
   cd -- "${RC_WORK}" || return
   rc_base_login "${auth}" || return
-  verified=$(rc_engine container base-images authenticate-parent --auth-file "${auth}" \
-    --expected-ref "${rc_parent_ref}" --base-inputs-json "[{\"flavor\":\"${parent}\",\"base_input_id\":\"${rc_parent_id}\"}]" \
+  rc_engine container base-images authenticate-promoted --auth-file "${auth}" \
+    --promoted-json "[{\"flavor\":\"${parent}\",\"ref\":\"${rc_parent_ref}\"}]" \
+    --base-inputs-json "[{\"flavor\":\"${parent}\",\"base_input_id\":\"${rc_parent_id}\"}]" \
     --expected-repository "${rc_base_repository}" --server-url "${RC_SERVER_URL}" --repository "${CI_PROJECT_PATH}" \
     --expected-source "${RC_SERVER_URL}/${CI_PROJECT_PATH}" --expected-workflow gitlab/release.yml \
     --cosign-public-key-path trusted.pub \
-    --cosign-public-key-sha256 "${RC_PUBLIC_KEY_SHA256:?}") || return
+    --cosign-public-key-sha256 "${RC_PUBLIC_KEY_SHA256:?}" >parent-verified.json || return
+  verified=$(rc_engine container base-images select-parent --parent-bases-file parent-verified.json --flavor "${parent}") || return
   if [ "${verified}" != "${rc_parent_json}" ]; then
     echo "ERROR: the parent ${parent} verified as another projection than its promotion handed on." >&2
     return 1
@@ -1190,13 +1196,17 @@ rc_base_parent() {
   printf '%s\n' "${rc_parent_json}" >"${handoff}/parent-base.json"
 }
 
-# rc_base_build builds every image of the stage to an OCI layout, natively,
-# with no registry write or signing credential. The builder's environment is
-# without the job token, which a RUN step can still read from the job
-# shell's /proc environment, as in the image build jobs. A child fetches its
-# parent directly by the digest in the verified projection.
+# rc_base_build builds every image of the stage on the architecture $3 to an
+# OCI layout, natively, with no registry write or signing credential, as
+# rc_images_build does: one job per architecture, each handing on its own
+# layouts alone, and a job of an architecture the plan does not build has
+# nothing to do. The builder's environment is without the job token, which a
+# RUN step can still read from the job shell's /proc environment, as in the
+# image build jobs. A child fetches its parent directly by the digest in the
+# verified projection.
 rc_base_build() {
-  local stage=$1 parent=$2 handoff="${CI_PROJECT_DIR}/_release-base-build" created
+  local stage=$1 parent=$2 arch=$3 created
+  local handoff="${CI_PROJECT_DIR}/_release-base-build-${arch}"
   local pull_token="${PARENT_REGISTRY_READ_TOKEN:-}"
   unset PARENT_REGISTRY_READ_TOKEN
   # Base builds take no build secrets: release/parent-pull injects them
@@ -1225,7 +1235,7 @@ rc_base_build() {
       # shellcheck source=.engine/bin/lib-parent-pull.sh
       source "${RC_HELPERS_DIR:?}/.engine/bin/lib-parent-pull.sh" || exit
       forge_ci_pull_parent "${pull_token}" rc_engine container base-images child-base fetch-inputs "${rc_base_args[@]}" \
-        --parent-base-json "${rc_parent_json}" --inputs-dir registry-inputs
+        --parent-base-json "${rc_parent_json}" --arch "${arch}" --inputs-dir registry-inputs
     fi
   ) || return
   unset pull_token
@@ -1235,23 +1245,25 @@ rc_base_build() {
     unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
     if [ -n "${parent}" ]; then
       rc_engine container base-images child-base build --parent-base-json "${rc_parent_json}" \
-        --inputs-dir registry-inputs "${rc_base_args[@]}" --arch amd64 --created "${created}" \
+        --inputs-dir registry-inputs "${rc_base_args[@]}" --arch "${arch}" --created "${created}" \
         --source-dir consumer --metadata-dir staged --image-builder "${CI_IMAGE_BUILDER}"
     else
-      rc_engine container base-images root-base build "${rc_base_args[@]}" --arch amd64 --created "${created}" \
+      rc_engine container base-images root-base build "${rc_base_args[@]}" --arch "${arch}" --created "${created}" \
         --source-dir consumer --metadata-dir staged --image-builder "${CI_IMAGE_BUILDER}"
     fi
   ) || return
   if [ "${CI_IMAGE_BUILDER}" = kaniko ]; then export PATH="/kaniko/tools:/kaniko:${PATH}"; fi
   rc_new_handoff "${handoff}" || return
-  cp -R -- "${RC_WORK}/staged/." "${handoff}/" || return
+  if [ -d "${RC_WORK}/staged" ]; then cp -R -- "${RC_WORK}/staged/." "${handoff}/" || return; fi
   find "${handoff}" \( -type d -o -type f \) -exec chmod u=rwX,go=rX -- {} +
 }
 
 # rc_base_publish scans every layout of the stage and pushes the unsigned
 # staging candidates with the release's registry credential, never the job
-# token. The layouts are data, admitted against the plan before the first
-# upload. It hands on the ledger and the SBOMs it pins, digested.
+# token. The layouts are data: each native build job's root is admitted
+# against the plan with its own architecture's layouts alone, as
+# rc_images_publish admits them, before the first upload, and each index is
+# assembled from them. It hands on the ledger and the SBOMs it pins, digested.
 rc_base_publish() {
   local stage=$1 parent=$2 handoff="${CI_PROJECT_DIR}/_release-base-publish" auth="${RC_WORK:?}/registry-auth.json"
   # The pinned job image must carry Syft. Never download a scanner here.
@@ -1269,15 +1281,17 @@ rc_base_publish() {
   source "${RC_HELPERS_DIR}/scripts/bootstrap/install-trivy.sh"
   install_trivy
   rc_base_login "${auth}" || return
+  local -a layouts=(--layout-source "amd64=${CI_PROJECT_DIR}/_release-base-build-amd64"
+    --layout-source "arm64=${CI_PROJECT_DIR}/_release-base-build-arm64")
   # In the checkout's top level, where the gate reads .trivyignore.yaml.
   if [ -n "${parent}" ]; then
     rc_engine container base-images child-base publish --enforce-vulnerabilities="${RC_ADMIN_VULNERABILITIES:?}" \
       --parent-base-json "${rc_parent_json}" "${rc_base_args[@]}" \
-      --layouts-dir "${CI_PROJECT_DIR}/_release-base-build" --output-dir "${RC_WORK}/base-payload" --auth-file "${auth}" || return
+      "${layouts[@]}" --output-dir "${RC_WORK}/base-payload" --auth-file "${auth}" || return
   else
     rc_engine container base-images root-base publish --enforce-vulnerabilities="${RC_ADMIN_VULNERABILITIES:?}" \
       "${rc_base_args[@]}" \
-      --layouts-dir "${CI_PROJECT_DIR}/_release-base-build" --output-dir "${RC_WORK}/base-payload" --auth-file "${auth}" || return
+      "${layouts[@]}" --output-dir "${RC_WORK}/base-payload" --auth-file "${auth}" || return
   fi
   rm -f -- "${auth}"
   rc_new_handoff "${handoff}" || return

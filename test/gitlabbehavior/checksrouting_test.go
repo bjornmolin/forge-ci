@@ -160,16 +160,17 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 		".forge-ci-release-publish-android-maven": "$[[ inputs.signer-runner-tags ]]",
 		// A base stage builds on the build runner; its publishing job holds
 		// the registry credential in job-image.
-		".forge-ci-release-base-build":     "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		".forge-ci-release-base-publish":   "$[[ inputs.signer-runner-tags ]]",
-		"Check: consumer checks":           "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		"Build: release files":             "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		".forge-ci-release-build-family":   "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		".forge-ci-release-sbom-family":    "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		".forge-ci-release-image-builder":  "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		"Images: build arm64":              "$[[ inputs.build-runner-tags-linux-arm64 ]]",
-		".forge-ci-release-export-builder": "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		"Build: export arm64":              "$[[ inputs.build-runner-tags-linux-arm64 ]]",
+		".forge-ci-release-base-build":       "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		".forge-ci-release-base-build-arm64": "$[[ inputs.build-runner-tags-linux-arm64 ]]",
+		".forge-ci-release-base-publish":     "$[[ inputs.signer-runner-tags ]]",
+		"Check: consumer checks":             "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		"Build: release files":               "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		".forge-ci-release-build-family":     "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		".forge-ci-release-sbom-family":      "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		".forge-ci-release-image-builder":    "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		"Images: build arm64":                "$[[ inputs.build-runner-tags-linux-arm64 ]]",
+		".forge-ci-release-export-builder":   "$[[ inputs.build-runner-tags-linux-amd64 ]]",
+		"Build: export arm64":                "$[[ inputs.build-runner-tags-linux-arm64 ]]",
 	}
 	for name, job := range jobs {
 		if job.Tags != scheduled[name] {

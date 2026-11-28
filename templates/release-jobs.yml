@@ -287,6 +287,7 @@ stages: [check, prepare, build, images, sign, publish]
       RC_RELEASE_ASSET_RETENTION='$[[ inputs.release-asset-retention ]]' \
       RC_BASE_STAGES='$[[ inputs.base-stages ]]' \
       RC_BASE_PLAN='$[[ inputs.base-plan ]]' \
+      RC_RELEASE_PLATFORMS='$[[ inputs.release-platforms ]]' \
       RC_IMAGE_PLAN='$[[ inputs.image-plan ]]' \
       RC_IMAGE_BUILDER='$[[ inputs.image-builder ]]' \
       RC_BUILDER_JOB_IMAGE='$[[ inputs.builder-job-image ]]' \
@@ -735,8 +736,9 @@ stages: [check, prepare, build, images, sign, publish]
     paths: [_release-build/]
 # The base stage, the policy's base-stages: the jobs of one stage, named by
 # "Check: release plan" from these hidden jobs with the stage and its parent as
-# literals, as it names the family jobs. A root is four jobs and a child
-# five. "Base: plan" runs the project's planner and "Base: build" its
+# literals, as it names the family jobs. A root is five jobs and a child
+# six: the build is one native job per architecture, as the image stage's.
+# "Base: plan" runs the project's planner and "Base: build" its
 # Containerfiles; only a child build may read a pull-only credential. The
 # others run nothing of the project's: "Base: parent" and "Base: publish" hold the release's registry
 # credential, and "Base: sign and promote" alone the key. A child's plan
@@ -763,26 +765,40 @@ stages: [check, prepare, build, images, sign, publish]
   artifacts:
     expire_in: 1 day
     paths: [_release-base-parent/]
-# In builder-job-image on the build runner, as the image builds. GitLab
-# reads this job only when the plan names a base stage, which needs
+# In builder-job-image on the build runner of each architecture, as the
+# image builds: each job hands on its own architecture's layouts alone, and
+# the arm64 job exists only with build-runner-tags-linux-arm64. GitLab reads
+# these jobs only when the plan names a base stage, which needs
 # builder-job-image.
 .forge-ci-release-base-build:
   extends: .forge-ci-release
   stage: build
   before_script: [readonly rc_job_role=base-build, *forge-ci-release-start]
   retry: *forge-ci-release-retry
-  after_script: [rc_handoff=_release-base-build, *forge-ci-release-handoff]
   image:
     name: $[[ inputs.builder-job-image ]]
     entrypoint: [""]
   tags: $[[ inputs.build-runner-tags-linux-amd64 ]]
   variables:
     RC_JOB_USER: ''
+.forge-ci-release-base-build-amd64:
+  extends: .forge-ci-release-base-build
+  after_script: [rc_handoff=_release-base-build-amd64, *forge-ci-release-handoff]
   artifacts:
     expire_in: 1 day
-    paths: [_release-base-build/]
-.forge-ci-release-base-child-build:
+    paths: [_release-base-build-amd64/]
+.forge-ci-release-base-build-arm64:
   extends: .forge-ci-release-base-build
+  after_script: [rc_handoff=_release-base-build-arm64, *forge-ci-release-handoff]
+  tags: $[[ inputs.build-runner-tags-linux-arm64 ]]
+  rules:
+    - if: >-
+        '$[[ inputs.build-runner-tags-linux-arm64 ]]' != '[]'
+  artifacts:
+    expire_in: 1 day
+    paths: [_release-base-build-arm64/]
+# A child's build job extends its architecture's and this one.
+.forge-ci-release-base-child-build:
   before_script: [readonly rc_job_role=base-child-build, *forge-ci-release-start]
   # Deliberately outside release/registry/* (publication authority).
   environment:

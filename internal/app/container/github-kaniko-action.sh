@@ -44,7 +44,7 @@ snapshot)
   ;;
 base)
   cd "$GITHUB_WORKSPACE"
-  base_args=(--plan /kaniko/tools/plan.json --stage-flavors "${STAGE_FLAVOR:?}"
+  base_args=(--plan /kaniko/tools/plan.json --stage-flavors "${STAGE_FLAVORS:?}"
     --image-repository "${IMAGE_REPOSITORY:?}" --release-tag v0.0.0
     --release-sha "${RELEASE_SHA:?}" --server-url "$GITHUB_SERVER_URL"
     --repository "$GITHUB_REPOSITORY" --image "${IMAGE_NAME:?}" --arch "${IMAGE_ARCH:?}"
