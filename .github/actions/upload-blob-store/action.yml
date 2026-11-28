@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+# SPDX-License-Identifier: CC0-1.0
+name: Upload a layout through the run blob store
+description: Action-scoped results credentials for the existing verified Go uploader; requires consume-canonical-cli first.
+inputs:
+  name:
+    description: Unique layout artifact name in this run.
+    required: true
+  dir:
+    description: Directory to upload, relative to the workspace or absolute.
+    required: true
+  blob-store:
+    description: Shared blob artifact prefix in this run.
+    required: true
+  retention-days:
+    description: Retention for both layout and blob artifacts; zero uses the forge default.
+    default: '0'
+  token:
+    description: Job token with actions read for blob reuse/listing and readback.
+    default: ${{ github.token }}
+runs:
+  using: node24
+  main: index.cjs

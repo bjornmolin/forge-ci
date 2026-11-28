@@ -11,10 +11,53 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
+
+func TestReleaseImageBinaryPathsAdmission(t *testing.T) {
+	t.Parallel()
+	containers := plannedContainers(t, `  - name: app
+    platforms: linux/amd64,linux/arm64
+    extract: {binary: {paths: [/usr/bin/app]}}
+`)
+	plan, err := pipeline.PlanReleaseImages(containers, releaseImagesInput())
+	require.NoError(t, err)
+	require.Len(t, plan.Builds, 2)
+
+	for _, build := range plan.Builds {
+		require.Equal(t, []string{"/usr/bin/app"}, build.BinaryPaths)
+	}
+
+	body, err := json.Marshal(plan)
+	require.NoError(t, err)
+	_, err = pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3")
+	require.NoError(t, err)
+
+	for _, paths := range [][]string{{"../outside"}, {"/bin/app", "/usr/bin/app"}} {
+		containers[0].ExtractBinaryPaths = paths
+		_, err = pipeline.PlanReleaseImages(containers, releaseImagesInput())
+		require.Error(t, err)
+
+		plan.Builds[0].BinaryPaths = paths
+		body, err = json.Marshal(plan)
+		require.NoError(t, err)
+		_, err = pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3")
+		require.Error(t, err)
+	}
+
+	containers = plannedContainers(t, `  - name: app
+    extract: {binary: {paths: [/usr/bin/app]}}
+  - name: other
+    tag-suffix: -other
+    extract: {binary: {paths: [/bin/app]}}
+`)
+	_, err = pipeline.PlanReleaseImages(containers, releaseImagesInput())
+	require.ErrorContains(t, err, "both write the binary app-linux-amd64")
+}
 
 func plannedContainers(t *testing.T, containers string) []pipeline.PlannedContainer {
 	t.Helper()
@@ -37,6 +80,38 @@ func plannedContainers(t *testing.T, containers string) []pipeline.PlannedContai
 
 func releaseImagesInput() pipeline.ReleaseImagesInput {
 	return pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "Acme/App", ReleaseTag: "v1.2.3"}
+}
+
+func TestPlanReleaseImages_PreservesIndependentEvidencePreferences(t *testing.T) {
+	t.Parallel()
+
+	for _, sbom := range []bool{false, true} {
+		for _, slsa := range []bool{false, true} {
+			containers := plannedContainers(t, "  - name: app\n")
+			containers[0].EnableSLSA = slsa
+			containers[0].EnableAnalyzedContainerSBOM = sbom
+
+			plan, err := pipeline.PlanReleaseImages(containers, releaseImagesInput())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			body, err := json.Marshal(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := pipeline.ReadImageBuildPlan(string(body), "ghcr.io/acme/app", "v1.2.3")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			image := got.Images[0]
+			if !image.SigningEnabled() || image.SLSAEnabled() != slsa || image.AnalyzedSBOMEnabled() != sbom {
+				t.Fatalf("preferences lost in %s", body)
+			}
+		}
+	}
 }
 
 // Two containers share one repository as tag variants: each gets its own
@@ -65,6 +140,11 @@ func TestPlanReleaseImages_PublishesTagVariantsOfOneRepository(t *testing.T) {
 		{Name: "app", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3", FinalTagName: "v1.2.3", Archs: "arm64", Scan: true, ScanSeverity: "CRITICAL"},
 		{Name: "app-distroless", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3-distroless", FinalTagName: "v1.2.3-distroless", Archs: "arm64", Scan: true, ScanSeverity: "CRITICAL"},
 	}
+	for i := range want {
+		want[i].EnableSLSA = new(containers[i].EnableSLSA)
+		want[i].EnableAnalyzedContainerSBOM = new(containers[i].EnableAnalyzedContainerSBOM)
+	}
+
 	if !reflect.DeepEqual(plan.Images, want) {
 		t.Fatalf("images = %+v, want %+v", plan.Images, want)
 	}
@@ -245,7 +325,7 @@ func TestPlanReleaseImages_RefusesWhatItDoesNotCarryOut(t *testing.T) {
 		"same final tag":   {containers: "  - name: app\n  - name: other\n", want: "would both publish ghcr.io/acme/app:v1.2.3"},
 		"arch tag":         {containers: "  - name: app\n  - name: other\n    tag-suffix: -amd64\n", want: "would both publish ghcr.io/acme/app:staging-v1.2.3-amd64"},
 		"image-name":       {containers: "  - name: app\n    image-name: acme/other\n", want: "tag-suffix"},
-		"extraction":       {containers: "  - name: app\n    extract: {binary: {paths: [/app]}}\n", want: "extract"},
+		"extraction":       {containers: "  - name: app\n    extract: {binary: {target: export-binary}}\n", want: "extract"},
 		"foreign platform": {containers: "  - name: app\n    platforms: linux/s390x\n", want: "linux/amd64 and linux/arm64"},
 		"undeclared":       {containers: "  - name: app\n", platforms: "linux/arm64", want: "not declared"},
 		"build metadata":   {containers: "  - name: app\n", tag: "v1.2.3+build", want: "release tag"},

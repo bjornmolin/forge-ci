@@ -336,13 +336,13 @@
         "kind": "extracted_binaries",
         "name": "api-binaries-amd64",
         "path": "./release-artifacts/binaries/",
-        "required": false
+        "required": true
       },
       {
         "kind": "extracted_binaries",
         "name": "api-binaries-arm64",
         "path": "./release-artifacts/binaries/",
-        "required": false
+        "required": true
       }
     ]
   }

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -38,7 +39,9 @@ func TestDeclaredInputsAreRead(t *testing.T) {
 	for _, dir := range []string{".github/workflows", ".forgejo/workflows"} {
 		for _, path := range yamlFiles(t, dir) {
 			body := reporoot.ReadFile(t, path)
-			check(path, workflowInputNames(t, path, body), readableText(t, path, body, isWorkflowInputDeclaration), actionsInputRead)
+			names := workflowInputNames(t, path, body)
+			text := readableText(t, path, body, isWorkflowInputDeclaration)
+			check(path, names, text, actionsInputRead)
 		}
 	}
 
@@ -50,6 +53,26 @@ func TestDeclaredInputsAreRead(t *testing.T) {
 
 			path := dir + "/" + entry.Name() + "/action.yml"
 			body := reporoot.ReadFile(t, path)
+
+			var action struct {
+				Runs struct {
+					Using string `yaml:"using"`
+					Main  string `yaml:"main"`
+				} `yaml:"runs"`
+			}
+			if err := yaml.Unmarshal(body, &action); err != nil {
+				t.Fatal(err)
+			}
+
+			if action.Runs.Using == "node24" {
+				// Runner-injected INPUT_* is read in the entry point, not YAML.
+				// This supports our dependency-free env/required idiom only.
+				source := string(reporoot.ReadFile(t, filepath.Join(filepath.Dir(path), action.Runs.Main)))
+				check(path, actionInputNames(t, path, body), source, nodeInputRead)
+
+				continue
+			}
+
 			check(path, actionInputNames(t, path, body), readableText(t, path, body, isActionInputDeclaration), actionsInputRead)
 		}
 	}
@@ -71,6 +94,23 @@ func TestDeclaredInputsAreRead(t *testing.T) {
 
 	if checked == 0 {
 		t.Fatal("no declared input was found; this guard measured nothing")
+	}
+}
+
+func nodeInputRead(name string) *regexp.Regexp {
+	key := regexp.QuoteMeta(strings.ToUpper("INPUT_" + strings.ReplaceAll(name, " ", "_")))
+
+	return regexp.MustCompile(`(?m)^[^/\n]*(?:required\(env, ['"]` + key + `['"]\)|env\[['"]` + key + `['"]\])`)
+}
+
+func TestNodeInputReads(t *testing.T) {
+	t.Parallel()
+
+	body := "required(env, 'INPUT_NAME');\nenv['INPUT_RETENTION-DAYS'];\n// required(env, 'INPUT_IGNORED');\n"
+
+	got := unreadInputs("action.yml", []string{"name", "retention-days", "ignored", "missing"}, body, nodeInputRead)
+	if want := []string{"action.yml: ignored", "action.yml: missing"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 

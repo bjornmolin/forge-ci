@@ -922,21 +922,13 @@ vulnerabilities:
 
 Once `expired_at` passes, the finding blocks again.
 
-#### `image-name`
-
-- **Type:** `string`
-- **Description:** The image repository instead of the one derived from the repository and `name`, as the GitHub `publish-container.yml` input of the same name takes it: a path under the registry (`owner/app`) or a full repository (`ghcr.io/owner/app`). Lowercase, no tag or digest. The Forgejo `release-images.yml` refuses it: a release there publishes to the one repository of its `image-repository` input.
-- **Default:** empty (derived)
-- **Example:** `image-name: owner/app`
-- **Used by:** the GitHub `publish-container.yml`
-
 #### `tag-suffix`
 
 - **Type:** `string`
 - **Description:** Appended to the release tag to make this container's tag, so `v1.2.3` with `-distroless` publishes `v1.2.3-distroless`. Starts with `-`; lowercase letters, digits and `.`, `_` or `-` separators.
 - **Default:** empty (the release tag itself)
 - **Example:** `tag-suffix: -distroless`
-- **Used by:** the Forgejo `release-images.yml`; see [Release images](forgejo.md#release-images)
+- **Used by:** shared native release image planning on GitHub and Forgejo; see [Release images](forgejo.md#release-images)
 
 #### `target`
 
@@ -1056,9 +1048,13 @@ containers:
   with:
     runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base@sha256:PIN_BASE_IMAGE_DIGEST # v0.90.0 digest
     runtime-image-full: ghcr.io/diggsweden/forge-ci-runtime@sha256:PIN_FULL_IMAGE_DIGEST # v0.90.0 digest
-    branch: main
-    # plus runtime-image, runtime-image-full and the canonical-* inputs of a
-    # canonical-cli-bootstrap.yml job in the same run; see publishing.md
+    release-sha: ${{ github.sha }}
+    source-ref: ${{ github.ref_name }}
+    source-ref-type: ${{ github.ref_type }}
+    image-repository: ghcr.io/my-org/my-svc
+    # canonical-cli-bootstrap.yml runs in this same workflow; see publishing.md
+    canonical-delivery-json: >-
+      {"artifact-id":"${{ needs.canonical-cli.outputs.artifact-id }}","artifact-name":"${{ needs.canonical-cli.outputs.artifact-name }}","producer-run-id":"${{ needs.canonical-cli.outputs.producer-run-id }}","producer-run-attempt":"${{ needs.canonical-cli.outputs.producer-run-attempt }}","engine-repository":"${{ needs.canonical-cli.outputs.engine-repository }}","engine-commit":"${{ needs.canonical-cli.outputs.engine-commit }}","result":"${{ needs.canonical-cli.result }}"}
     forge-ci-sha: <full-engine-commit>
     artifact-types: cargo
     build-args: |
@@ -1112,9 +1108,10 @@ containers:
     it. GitLab cannot scope it to one build, so an `Images: build` job opens
     it for the build call's stdin and deletes the file before the fetch and
     any build, and refuses kaniko for all of its builds.
-  - **GitHub**: the publish workflow below materializes the envelope with
-    `container materialize-build-secrets` until its release moves onto the
-    shared route.
+  - **GitHub**: the shared build step passes the envelope on stdin to
+    `container release-images build --build-secrets-file -` only for a build
+    whose admitted plan declares secrets. The engine mounts private files for
+    that build and removes them when it ends. Kaniko refuses build secrets.
 - **artifacts.yml:**
 
   ```yaml
@@ -1168,7 +1165,7 @@ containers:
     FORGE_CI_BUILD_SECRETS_JSON: ${{ toJSON(secrets) }}
   ```
 
-  The materialize step ignores envelope keys it didn't declare, so unrelated org secrets riding along are decoded into memory and dropped without touching disk. The value still stays in the secrets channel. Trade-off: the envelope JSON is larger than it needs to be, and the auto-`GITHUB_TOKEN` rides along.
+  The shared build ignores envelope keys it didn't declare, so unrelated org secrets riding along are decoded into memory and dropped without touching disk. The value still stays in the secrets channel. Trade-off: the envelope JSON is larger than it needs to be, and the auto-`GITHUB_TOKEN` rides along.
 
   Avoid: packing the envelope at runtime via a `jq` step into `$GITHUB_OUTPUT`, then forwarding `needs.pack.outputs.envelope`. Step / job outputs are not a secrets channel, and the value leaves the masked path the moment you write it there.
 

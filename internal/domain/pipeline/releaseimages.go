@@ -12,9 +12,11 @@ import (
 	"strings"
 	"unicode"
 
+	domainartifact "github.com/diggsweden/forge-ci/internal/domain/artifact"
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
+	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/security"
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 	"github.com/diggsweden/forge-ci/internal/listval"
@@ -37,13 +39,14 @@ type ReleaseImagesInput struct {
 
 // ReleaseImageBuild is one native architecture build of one container.
 type ReleaseImageBuild struct {
-	Name          string `json:"name"`
-	Arch          string `json:"arch"`
-	Platform      string `json:"platform"`
-	ContainerFile string `json:"container-file"`
-	Context       string `json:"context"`
-	Target        string `json:"target"`
-	BuildArgs     string `json:"build-args"` // newline-separated KEY=VALUE, sorted
+	ContextInputs []domainartifact.ContextInput `json:"context-inputs,omitempty"`
+	Name          string                        `json:"name"`
+	Arch          string                        `json:"arch"`
+	Platform      string                        `json:"platform"`
+	ContainerFile string                        `json:"container-file"`
+	Context       string                        `json:"context"`
+	Target        string                        `json:"target"`
+	BuildArgs     string                        `json:"build-args"` // newline-separated KEY=VALUE, sorted
 	// BuildSecrets are the names of the opt-in build secrets, never their
 	// values: the build job resolves each from the forge's secret store and
 	// mounts it for the build alone.
@@ -51,6 +54,7 @@ type ReleaseImageBuild struct {
 	RegistryInputs    map[string]string `json:"registry-inputs,omitempty"`     // build argument -> pinned parent fetched in a separate credential-isolated job
 	Labels            string            `json:"labels,omitempty"`              // per-image public labels, before workflow-wide labels
 	BuilderMaterialID string            `json:"builder-material-id,omitempty"` // optional opaque identity captured on this native runner
+	BinaryPaths       []string          `json:"binary-paths,omitempty"`        // runtime executables copied as <basename>-linux-<arch>
 	Revision          string            `json:"revision,omitempty"`            // content revision for reusable bases; empty uses the release commit
 	ImageRepository   string            `json:"image-repository"`
 	CandidateTag      string            `json:"candidate-tag"`
@@ -69,18 +73,21 @@ type ReleaseImageBuild struct {
 // normalised level of the declared scan-severity; empty is the default,
 // CRITICAL.
 type ReleaseImage struct {
-	Name            string `json:"name"`
-	ImageRepository string `json:"image-repository"`
-	CandidateTag    string `json:"candidate-tag"`
-	FinalTagName    string `json:"final-tag-name"`
-	Archs           string `json:"archs"` // newline-separated, as assemble --archs takes them
-	Scan            bool   `json:"scan"`
-	ScanSeverity    string `json:"scan-severity,omitempty"`
-	ImageKind       string `json:"image-kind,omitempty"`
-	Role            string `json:"role,omitempty"`
-	Flavor          string `json:"flavor,omitempty"`
-	BaseRef         string `json:"base-ref,omitempty"`
-	BaseInputID     string `json:"base-input-id,omitempty"`
+	domaincontainer.ImageEvidenceControls
+
+	Name            string             `json:"name"`
+	ArtifactTypes   []projecttype.Type `json:"artifact-types,omitempty"`
+	ImageRepository string             `json:"image-repository"`
+	CandidateTag    string             `json:"candidate-tag"`
+	FinalTagName    string             `json:"final-tag-name"`
+	Archs           string             `json:"archs"` // newline-separated, as assemble --archs takes them
+	Scan            bool               `json:"scan"`
+	ScanSeverity    string             `json:"scan-severity,omitempty"`
+	ImageKind       string             `json:"image-kind,omitempty"`
+	Role            string             `json:"role,omitempty"`
+	Flavor          string             `json:"flavor,omitempty"`
+	BaseRef         string             `json:"base-ref,omitempty"`
+	BaseInputID     string             `json:"base-input-id,omitempty"`
 	// MovingTagName is an optional channel tag such as latest or a flavor;
 	// MovingTags adds the release's aliases to it.
 	MovingTagName  string `json:"moving-tag-name,omitempty"`
@@ -115,13 +122,14 @@ func (image ReleaseImage) ChannelTag(releaseTag string) string {
 // ReleaseImagesPlan is the build matrix (container × architecture) and the
 // publication matrix (one entry per container) of a release.
 type ReleaseImagesPlan struct {
-	Builds []ReleaseImageBuild `json:"builds"`
-	Images []ReleaseImage      `json:"images"`
+	Publication *ImagePublication   `json:"publication,omitempty"`
+	Builds      []ReleaseImageBuild `json:"builds"`
+	Images      []ReleaseImage      `json:"images"`
 }
 
 // PlanReleaseImages turns the declared containers into the release-images
 // matrices. It refuses, before any runner starts, what the workflow does not
-// do: binary extraction, an unknown scan threshold,
+// do: a second build for binaries, an unknown scan threshold,
 // platforms other than linux/amd64 and linux/arm64, and two containers that
 // would publish the same tag.
 func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (ReleaseImagesPlan, error) {
@@ -134,6 +142,10 @@ func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (Re
 		return ReleaseImagesPlan{}, fmt.Errorf("release tag %q must be vMAJOR.MINOR.PATCH with an optional -prerelease: %w", in.ReleaseTag, errs.ErrUsage)
 	}
 
+	return planImages(containers, in)
+}
+
+func planImages(containers []PlannedContainer, in ReleaseImagesInput) (ReleaseImagesPlan, error) {
 	labels, err := ReleaseImageLabels(in.Labels)
 	if err != nil {
 		return ReleaseImagesPlan{}, err
@@ -142,6 +154,7 @@ func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (Re
 	var plan ReleaseImagesPlan
 
 	published := map[string]string{}
+	binaryNames := imagePlanIndex{binaries: map[string]bool{}}
 
 	for _, container := range containers {
 		image, builds, err := planReleaseImage(container, in)
@@ -168,6 +181,9 @@ func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (Re
 
 		for index := range builds {
 			builds[index].Labels = labels
+			if err := binaryNames.claimBinaries(builds[index]); err != nil {
+				return ReleaseImagesPlan{}, err
+			}
 		}
 
 		plan.Images = append(plan.Images, image)
@@ -179,6 +195,11 @@ func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (Re
 
 func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (ReleaseImage, []ReleaseImageBuild, error) {
 	if err := supportedByReleaseImages(container); err != nil {
+		return ReleaseImage{}, nil, err
+	}
+
+	contextInputs, err := ImageContextInputs(container)
+	if err != nil {
 		return ReleaseImage{}, nil, err
 	}
 
@@ -200,12 +221,15 @@ func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (Releas
 
 	finalTagName := in.ReleaseTag + container.TagSuffix
 	image := ReleaseImage{
-		Name:            container.Name,
-		ImageRepository: repository,
-		CandidateTag:    "staging-" + finalTagName,
-		FinalTagName:    finalTagName,
-		Scan:            true,
-		ScanSeverity:    gate.Threshold(),
+		ArtifactTypes:               append([]projecttype.Type(nil), container.ArtifactTypes...),
+		EnableSLSA:                  new(container.EnableSLSA),
+		EnableAnalyzedContainerSBOM: new(container.EnableAnalyzedContainerSBOM),
+		Name:                        container.Name,
+		ImageRepository:             repository,
+		CandidateTag:                "staging-" + finalTagName,
+		FinalTagName:                finalTagName,
+		Scan:                        true,
+		ScanSeverity:                gate.Threshold(),
 	}
 
 	buildArgs := make([]string, 0, len(container.BuildArgs))
@@ -224,6 +248,7 @@ func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (Releas
 
 		archs = append(archs, arch)
 		builds = append(builds, ReleaseImageBuild{
+			ContextInputs:   slices.Clone(contextInputs),
 			Name:            container.Name,
 			Arch:            arch,
 			Platform:        platform,
@@ -235,6 +260,7 @@ func planReleaseImage(container PlannedContainer, in ReleaseImagesInput) (Releas
 			ImageRepository: repository,
 			CandidateTag:    image.CandidateTag,
 			FinalTagName:    image.FinalTagName,
+			BinaryPaths:     slices.Clone(container.ExtractBinaryPaths),
 		})
 	}
 
@@ -262,8 +288,8 @@ func supportedByReleaseImages(container PlannedContainer) error {
 	switch {
 	case container.ImageName != "":
 		return fmt.Errorf("container %q declares image-name: a release signs one image repository, the run's image-repository; tell its images apart with tag-suffix: %w", container.Name, errs.ErrInvalidConfig)
-	case container.ExtractBinaryTarget != "" || len(container.ExtractBinaryPaths) > 0:
-		return fmt.Errorf("container %q declares extract, which release images do not carry out: %w", container.Name, errs.ErrInvalidConfig)
+	case container.ExtractBinaryTarget != "":
+		return fmt.Errorf("container %q declares extract.binary.target, a second build: declare extract.binary.paths to copy from the runtime image: %w", container.Name, errs.ErrInvalidConfig)
 	// The build job places the checkout beside the layer's own files, so a
 	// path out of the repository would build from those.
 	case !filepath.IsLocal(container.ContainerFile) || !filepath.IsLocal(container.Context):

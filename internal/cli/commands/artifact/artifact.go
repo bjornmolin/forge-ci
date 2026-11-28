@@ -27,6 +27,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/cmdmeta"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
+	domainartifact "github.com/diggsweden/forge-ci/internal/domain/artifact"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
@@ -48,6 +49,7 @@ func New() *cli.Command {
 			uploadCmd(),
 			downloadCmd(),
 			digestCmd(),
+			extractNPMTarballCmd(),
 		},
 	}
 }
@@ -155,6 +157,7 @@ func downloadCmd() *cli.Command {
    forge-ci artifact download --name images-layout-app-amd64 --dir ./app-arch-amd64 \
      --blob-store images-blob`,
 		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "context-inputs-json", Usage: "exact producer mappings [{name,directory,unpack-npm}]; assemble a new image context in --dir and emit context-digest; conflicts with name, pattern and blob-store"},
 			&cli.StringFlag{Name: "name", Usage: "exact artifact name to download (omit with --pattern)"},
 			&cli.StringFlag{Name: "pattern", Usage: "glob over artifact names; downloads every match (alternative to --name)"},
 			&cli.BoolFlag{Name: "merge-multiple", Usage: "with --pattern: flatten all matches into --dir instead of --dir/<name>/"},
@@ -177,6 +180,24 @@ func downloadCmd() *cli.Command {
 					Dir:           cmd.String(flagDir),
 					RunID:         cmd.String("run-id"),
 					Repository:    cmd.String("repository"),
+				}
+
+				if body := cmd.String("context-inputs-json"); body != "" {
+					if cmd.String(flagBlobStore) != "" {
+						return fmt.Errorf("context-inputs-json conflicts with blob-store: %w", errs.ErrUsage)
+					}
+
+					inputs, err := domainartifact.ParseContextInputs(body)
+					if err != nil {
+						return err
+					}
+
+					digest, err := appartifact.DownloadContext(ctx, dl, os.Stderr, inputs, in)
+					if err != nil {
+						return err
+					}
+
+					return dep.OutputSink.Set(ctx, "context-digest", digest)
 				}
 
 				if prefix := cmd.String(flagBlobStore); prefix != "" {

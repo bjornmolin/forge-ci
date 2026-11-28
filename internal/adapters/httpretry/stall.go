@@ -127,9 +127,9 @@ func (t *Transfer) roundTrip(next http.RoundTripper, req *http.Request) (*http.R
 		watched := req.Clone(req.Context())
 		watched.Body = progressBody{Reader: t.Reader(req.Body), Closer: req.Body}
 
-		if req.GetBody != nil {
+		if getBody := req.GetBody; getBody != nil {
 			watched.GetBody = func() (io.ReadCloser, error) {
-				body, err := req.GetBody()
+				body, err := getBody()
 				if err != nil {
 					return nil, err
 				}

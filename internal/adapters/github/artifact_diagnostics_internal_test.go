@@ -143,11 +143,11 @@ func (tr *artifactDiagnosticTransport) RoundTrip(req *http.Request) (*http.Respo
 
 		return contractResponse(req, http.StatusOK, string(tr.archive)), nil
 	case strings.HasSuffix(req.URL.Path, "/CreateArtifact"):
-		return contractResponse(req, http.StatusOK, fmt.Sprintf(`{"ok":true,"signedUploadUrl":%q}`, tr.signedURL)), nil
+		return contractResponse(req, http.StatusOK, fmt.Sprintf(`{"ok":true,"signed_upload_url":%q}`, tr.signedURL)), nil
 	case strings.HasSuffix(req.URL.Path, "/FinalizeArtifact"):
 		tr.finalizations++
 
-		return contractResponse(req, http.StatusOK, `{"ok":true,"artifactId":"99"}`), nil
+		return contractResponse(req, http.StatusOK, `{"ok":true,"artifact_id":"99"}`), nil
 	case strings.HasSuffix(req.URL.Path, "/7/zip"):
 		response := contractResponse(req, http.StatusFound, "")
 		response.Header.Set("Location", tr.signedURL)

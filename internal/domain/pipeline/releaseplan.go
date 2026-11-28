@@ -344,8 +344,14 @@ func NewReleasePlan(in ReleasePlanInput) (ReleasePlan, error) {
 }
 
 func validateContainerSigning(plan ConfigPlan, policy ReleasePolicy) error {
+	// Explicitly unsigned releases emit neither signatures nor attestations.
+	// The default-on evidence preferences do not override that policy.
+	if !policy.SignArtifacts {
+		return nil
+	}
+
 	for _, container := range plan.Containers.All {
-		if container.EnableSLSA && (!policy.SignArtifacts || !plan.Sign.SignsContainers) {
+		if container.EnableSLSA && !plan.Sign.SignsContainers {
 			return fmt.Errorf(
 				"container %q enables pushed SLSA provenance but signing is not enabled with a cosign-capable method; enable release artifact signing with sign.method sigstore or kms, or set enable-slsa: false: %w",
 				container.Name, errs.ErrInvalidConfig,
@@ -637,7 +643,7 @@ func newReleaseArtifactTransferPlan(configPlan ConfigPlan, policy ReleasePolicy)
 				Kind:     ArtifactTransferExtractedBinaries,
 				Name:     fmt.Sprintf("%s-binaries-%s", transferContainerName(container.Name), suffix),
 				Path:     "./release-artifacts/binaries/",
-				Required: false,
+				Required: true,
 			})
 		}
 	}

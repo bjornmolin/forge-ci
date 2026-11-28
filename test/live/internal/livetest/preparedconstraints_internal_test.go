@@ -19,6 +19,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
+	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/sbom"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
@@ -294,7 +295,12 @@ func TestPreparedScenarioCasesAreThePrivateReleasesOfTheirDemos(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := pipeline.ReleaseImage{Name: recovery.Demo, ImageRepository: repository, CandidateTag: "staging-v" + recovery.Version, FinalTagName: "v" + recovery.Version, Archs: "amd64", Scan: true, ScanSeverity: "CRITICAL"}
+	want := pipeline.ReleaseImage{Name: recovery.Demo, ImageRepository: repository, CandidateTag: "staging-v" + recovery.Version, FinalTagName: "v" + recovery.Version, Archs: "amd64", Scan: true, ScanSeverity: "CRITICAL",
+		// Shared plans retain producer type and resolved evidence policy as well
+		// as the recovery's publication coordinates.
+		ArtifactTypes: []projecttype.Type{projecttype.Maven},
+
+		EnableSLSA: new(true), EnableAnalyzedContainerSBOM: new(true)}
 	if len(plan.Images) != 1 || !reflect.DeepEqual(plan.Images[0], want) {
 		t.Errorf("%s releases %+v, and the recovery admits one image, %+v", recovery.Demo, plan.Images, want)
 	}

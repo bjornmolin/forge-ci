@@ -208,6 +208,37 @@ func TestEmitReleaseImagesPlanRefusesIncompleteContextBeforeReadingConfig(t *tes
 	}
 }
 
+func TestImageMatrixResolvesDefaultsAndPreservesExplicitFalse(t *testing.T) {
+	t.Parallel()
+
+	for _, explicit := range []bool{false, true} {
+		plan, err := pipeline.PlanReleaseImages([]pipeline.PlannedContainer{{
+			Name: "app", ContainerFile: "Containerfile", Context: ".", Platforms: "linux/amd64",
+		}}, pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/acme/app", Repository: "acme/app", ReleaseTag: "v1.2.3"})
+		require.NoError(t, err)
+
+		image := &plan.Images[0]
+
+		image.SignImage, image.EnableSLSA, image.EnableAnalyzedContainerSBOM = nil, nil, nil
+		if explicit {
+			image.SignImage, image.EnableSLSA, image.EnableAnalyzedContainerSBOM = new(false), new(false), new(false)
+		}
+
+		sink := fakeoutputsink.New(t)
+		require.NoError(t, appconfig.EmitReleaseImagesOutputs(t.Context(), sink, plan))
+
+		var matrix struct {
+			Include []map[string]any `json:"include"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(sink.Single("image-matrix")), &matrix))
+		require.Len(t, matrix.Include, 1)
+
+		for _, key := range []string{"sign-image", "enable-slsa", "enable-analyzed-container-sbom"} {
+			require.Equal(t, !explicit, matrix.Include[0][key], key)
+		}
+	}
+}
+
 func TestEmitReleaseImagesPlan_ResolvedPolicyUsesTheSameOutputContract(t *testing.T) {
 	t.Parallel()
 

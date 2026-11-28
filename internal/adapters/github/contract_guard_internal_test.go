@@ -66,11 +66,11 @@ func TestArtifactExactName_ScansAllPagesAndRefusesDuplicates(t *testing.T) {
 func TestArtifactFinalize_RequiresConfirmedIdentity(t *testing.T) {
 	t.Parallel()
 
-	for _, body := range []string{`{}`, `{"ok":false,"artifactId":"7"}`, `{"ok":true}`, `{"ok":true,"artifactId":" "}`, `{"ok":true,"artifactId":"7"}`} {
+	for _, body := range []string{`{}`, `{"ok":false,"artifact_id":"7"}`, `{"ok":true}`, `{"ok":true,"artifact_id":" "}`, `{"ok":true,"artifact_id":"7"}`} {
 		p := &Provider{HTTPClient: &http.Client{Transport: contractTransport(func(req *http.Request) (*http.Response, error) { return contractResponse(req, 200, body), nil })}}
 
 		id, err := p.finalizeArtifact(t.Context(), uploadContext{resultsURL: "https://github.invalid", token: "synthetic"}, "artifact", zipArchive{})
-		if body == `{"ok":true,"artifactId":"7"}` {
+		if body == `{"ok":true,"artifact_id":"7"}` {
 			require.NoError(t, err)
 			require.Equal(t, "7", id)
 		} else {

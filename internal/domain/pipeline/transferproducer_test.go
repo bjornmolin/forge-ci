@@ -127,7 +127,7 @@ func TestReleaseExecution_RepeatedPlatformsStayProducerLocal(t *testing.T) {
 			for _, name := range []string{"image", "other"} {
 				for _, suffix := range testCase.suffixes {
 					analyzed = append(analyzed, pipeline.ArtifactTransfer{Kind: "analyzed_container_sbom", NameTemplate: "analyzed-container-sbom-{run_id}-" + name + "-" + suffix, Path: "./sbom-artifacts/", Required: true})
-					extracted = append(extracted, pipeline.ArtifactTransfer{Kind: "extracted_binaries", Name: name + "-binaries-" + suffix, Path: "./release-artifacts/binaries/"})
+					extracted = append(extracted, pipeline.ArtifactTransfer{Kind: "extracted_binaries", Name: name + "-binaries-" + suffix, Path: "./release-artifacts/binaries/", Required: true})
 				}
 			}
 
@@ -137,9 +137,14 @@ func TestReleaseExecution_RepeatedPlatformsStayProducerLocal(t *testing.T) {
 				require.Equal(t, pipeline.ArtifactTransferPlan{Version: 1, Items: append(analyzed, extracted...)}, release.ArtifactTransfers)
 			})
 			t.Run("snapshot", func(t *testing.T) {
+				snapshotExtracted := append([]pipeline.ArtifactTransfer(nil), extracted...)
+				for i := range snapshotExtracted {
+					snapshotExtracted[i].Required = false
+				}
+
 				snapshot, snapshotErr := pipeline.NewSnapshotReleasePlan(pipeline.SnapshotReleasePlanInput{ConfigPlan: plan, ProjectType: projecttype.Maven, SBOMs: "analyzed-artifact"})
 				require.NoError(t, snapshotErr, "same-producer repeated platforms must not become a collision")
-				require.Equal(t, pipeline.ArtifactTransferPlan{Version: 1, Items: extracted}, snapshot.ArtifactTransfers)
+				require.Equal(t, pipeline.ArtifactTransferPlan{Version: 1, Items: snapshotExtracted}, snapshot.ArtifactTransfers)
 
 				disabled, disabledErr := pipeline.NewSnapshotReleasePlan(pipeline.SnapshotReleasePlanInput{ConfigPlan: plan, ProjectType: projecttype.Maven, SBOMs: "none"})
 				require.NoError(t, disabledErr)

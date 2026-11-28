@@ -316,6 +316,14 @@ func TestNewReleasePlan_RejectsPushedSLSAWithoutCosignSigner(t *testing.T) {
 				ReleaseSBOMs:         "none",
 				ReleaseSignArtifacts: tc.signArtifacts,
 			})
+			if !tc.signArtifacts {
+				if err != nil {
+					t.Fatalf("explicit unsigned release: %v", err)
+				}
+
+				return
+			}
+
 			if !errors.Is(err, errs.ErrInvalidConfig) {
 				t.Fatalf("err = %v, want ErrInvalidConfig", err)
 			}

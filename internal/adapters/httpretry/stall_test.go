@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -119,6 +121,55 @@ func TestTransfer_ErrLeavesOtherErrorsAlone(t *testing.T) {
 
 	if transfer.Err(nil) != nil {
 		t.Fatal("Err(nil) is not nil")
+	}
+}
+
+func TestTransfer_RewindsAnUploadAfterARefusedMutation(t *testing.T) {
+	t.Parallel()
+
+	const payload = "artifact bytes to replay"
+
+	var attempts atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil || string(body) != payload {
+			t.Errorf("upload body = %q, err %v; want %q", body, err, payload)
+		}
+
+		if attempts.Add(1) < 3 {
+			w.WriteHeader(http.StatusInternalServerError)
+
+			return
+		}
+
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx, transfer := httpretry.StartTransfer(t.Context(), time.Minute)
+	defer transfer.Stop()
+
+	req, err := http.NewRequestWithContext(httpretry.ReplayRefusedMutation(ctx), http.MethodPut,
+		srv.URL, strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := httpretry.NewClient(time.Second, httpretry.NewTransport(httpretry.Config{
+		MaxAttempts:               3,
+		BaseDelay:                 time.Millisecond,
+		RetryInternalServerErrors: true,
+	}))
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusCreated || attempts.Load() != 3 {
+		t.Fatalf("upload status = %d, attempts = %d; want 201 after 3 attempts", resp.StatusCode, attempts.Load())
 	}
 }
 

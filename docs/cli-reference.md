@@ -114,6 +114,7 @@ EXAMPLES (as a workflow step):
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--context-inputs-json` | exact producer mappings [{name,directory,unpack-npm}]; assemble a new image context in --dir and emit context-digest; conflicts with name, pattern and blob-store | string | `""` | n/a |
 | `--name` | exact artifact name to download (omit with --pattern) | string | `""` | n/a |
 | `--pattern` | glob over artifact names; downloads every match (alternative to --name) | string | `""` | n/a |
 | `--merge-multiple` | with --pattern: flatten all matches into --dir instead of --dir/<name>/ | bool | `false` | n/a |
@@ -121,6 +122,16 @@ EXAMPLES (as a workflow step):
 | `--run-id` | run the artifact belongs to (default: current run) | string | `""` | `$CI_RUN_ID`, `$FORGEJO_RUN_ID`, `$GITHUB_RUN_ID` |
 | `--repository` | owner/repo the run belongs to (default: current repo) | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--blob-store` | with --name, current run only: restore the blobs the artifact was uploaded without from this blob store, each verified against its sha256 digest | string | `""` | n/a |
+
+### `forge-ci artifact extract-npm-tarball`
+
+extract a top-level \*.tgz / \*.tar.gz with --strip-components=1 then remove it; none present is an error
+
+```
+EXAMPLE:
+   # Run in the directory holding the packed tarball (takes no flags)
+   forge-ci artifact extract-npm-tarball
+```
 
 ### `forge-ci artifact upload`
 

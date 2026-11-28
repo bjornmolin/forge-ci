@@ -48,6 +48,21 @@ type ArchRow struct {
 	Arch string `json:"arch"`
 }
 
+// ArchitectureMatrix schedules one job per native architecture. Each job
+// builds all images for that architecture and retains one artifact set.
+func (plan ReleaseImagesPlan) ArchitectureMatrix() Matrix[ArchRow] {
+	rows := []ArchRow{}
+
+	for _, build := range plan.Builds {
+		row := ArchRow{Arch: build.Arch}
+		if !slices.Contains(rows, row) {
+			rows = append(rows, row)
+		}
+	}
+
+	return Matrix[ArchRow]{Include: rows}
+}
+
 // FetchMatrix is one row, in plan order, per architecture with a build that
 // has registry inputs: one fetch job prepares every such build of its
 // architecture. Checkout-only builds have no input artifact to fetch.

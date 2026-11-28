@@ -67,7 +67,7 @@ func uploadV4Server(t *testing.T, rec *uploadV4Recorder, token string) *httptest
 			_ = json.Unmarshal(body, &rec.createReq)
 			rec.mu.Unlock()
 
-			_, _ = fmt.Fprintf(response, `{"ok":true,"signedUploadUrl":%q}`, "http://"+request.Host+"/blob?sig=x")
+			_, _ = fmt.Fprintf(response, `{"ok":true,"signed_upload_url":%q}`, "http://"+request.Host+"/blob?sig=x")
 
 		case request.Method == http.MethodPut && request.URL.Path == "/blob":
 			rec.mu.Lock()
@@ -81,7 +81,7 @@ func uploadV4Server(t *testing.T, rec *uploadV4Recorder, token string) *httptest
 			_ = json.Unmarshal(body, &rec.finalizeReq)
 			rec.mu.Unlock()
 
-			_, _ = response.Write([]byte(`{"ok":true,"artifactId":"99"}`))
+			_, _ = response.Write([]byte(`{"ok":true,"artifact_id":"99"}`))
 
 		default:
 			response.WriteHeader(http.StatusNotFound)
@@ -122,9 +122,21 @@ func TestUploadRunArtifact_V4RoundTrip(t *testing.T) {
 		t.Errorf("info = %+v, want id=99 / 2 files / 10 bytes", info)
 	}
 
+	// Wire contract, independently anchored in actions/toolkit at
+	// 0c3a9c332b678ff1e776f93d728a4ad279803abe:
+	// packages/artifact/src/generated/results/api/v1/artifact.twirp-client.ts
+	// uses useProtoFieldName=true; artifact.ts defines the protobuf fields.
 	// Backend ids were taken from the token's scp claim.
-	if rec.createReq["workflowRunBackendId"] != "run-123" || rec.createReq["workflowJobRunBackendId"] != "job-456" {
+	if rec.createReq["workflow_run_backend_id"] != "run-123" || rec.createReq["workflow_job_run_backend_id"] != "job-456" {
 		t.Errorf("create backend ids = %v", rec.createReq)
+	}
+
+	if len(rec.createReq) != 4 || rec.createReq["version"] != float64(4) || rec.createReq["name"] != "dist" {
+		t.Fatalf("unexpected create wire fields: %v", rec.createReq)
+	}
+
+	if len(rec.finalizeReq) != 5 || rec.finalizeReq["workflow_run_backend_id"] != "run-123" || rec.finalizeReq["workflow_job_run_backend_id"] != "job-456" || rec.finalizeReq["name"] != "dist" {
+		t.Fatalf("unexpected finalize wire fields: %v", rec.finalizeReq)
 	}
 
 	// The uploaded blob is a real zip carrying both files.
@@ -136,8 +148,61 @@ func TestUploadRunArtifact_V4RoundTrip(t *testing.T) {
 		t.Errorf("finalize hash = %v, want %v", rec.finalizeReq["hash"], wantHash)
 	}
 
-	if int64(rec.finalizeReq["size"].(float64)) != int64(len(rec.blobBody)) {
+	if rec.finalizeReq["size"] != strconv.Itoa(len(rec.blobBody)) {
 		t.Errorf("finalize size = %v, want %d", rec.finalizeReq["size"], len(rec.blobBody))
+	}
+}
+
+func TestUploadRunArtifact_RequiresPositiveWireAcknowledgments(t *testing.T) {
+	for _, mode := range []string{"create-false", "create-missing-url", "finalize-false", "finalize-missing-id"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			mustWriteFile(t, filepath.Join(dir, "data"), "fixture")
+
+			puts, finalizes := 0, 0
+
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.HasSuffix(r.URL.Path, "CreateArtifact"):
+					body := map[string]any{"ok": mode != "create-false", "signed_upload_url": "http://" + r.Host + "/blob"}
+					if mode == "create-missing-url" {
+						delete(body, "signed_upload_url")
+					}
+
+					_ = json.NewEncoder(writer).Encode(body)
+				case r.Method == http.MethodPut:
+					puts++
+					_, _ = io.Copy(io.Discard, r.Body)
+
+					writer.WriteHeader(http.StatusCreated)
+				case strings.HasSuffix(r.URL.Path, "FinalizeArtifact"):
+					finalizes++
+
+					body := map[string]any{"ok": mode != "finalize-false", "artifact_id": "99"}
+					if mode == "finalize-missing-id" {
+						delete(body, "artifact_id")
+					}
+
+					_ = json.NewEncoder(writer).Encode(body)
+				default:
+					t.Error("unexpected request")
+				}
+			}))
+			defer server.Close()
+
+			p := &github.Provider{HTTPClient: server.Client(), Env: envFunc(map[string]string{"ACTIONS_RESULTS_URL": server.URL, "ACTIONS_RUNTIME_TOKEN": fakeRuntimeToken("run", "job")})}
+			if _, err := p.UploadRunArtifact(t.Context(), provider.RunArtifactUpload{Name: "fixture", Dir: dir}); err == nil {
+				t.Fatal("unacknowledged upload passed")
+			}
+
+			if strings.HasPrefix(mode, "create-") && (puts != 0 || finalizes != 0) {
+				t.Fatal("unacknowledged create proceeded to mutation")
+			}
+
+			if strings.HasPrefix(mode, "finalize-") && (puts != 1 || finalizes != 1) {
+				t.Fatal("wrong protocol sequence")
+			}
+		})
 	}
 }
 
@@ -180,7 +245,7 @@ func TestUploadRunArtifact_RetentionBecomesTheCreateExpiry(t *testing.T) {
 
 		after := time.Now().UTC()
 
-		raw, present := rec.createReq["expiresAt"]
+		raw, present := rec.createReq["expires_at"]
 		if tc.wantDays == 0 {
 			if present {
 				t.Errorf("retention 0 sent expiresAt %v", raw)
@@ -406,9 +471,9 @@ func (v *v4Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	switch {
 	case strings.HasSuffix(req.URL.Path, "/CreateArtifact"):
-		body = fmt.Sprintf(`{"ok":true,"signedUploadUrl":%q}`, v.signedURL)
+		body = fmt.Sprintf(`{"ok":true,"signed_upload_url":%q}`, v.signedURL)
 	case strings.HasSuffix(req.URL.Path, "/FinalizeArtifact"):
-		body = `{"ok":true,"artifactId":"99"}`
+		body = `{"ok":true,"artifact_id":"99"}`
 	case req.Method == http.MethodPut:
 		status = http.StatusCreated
 	}

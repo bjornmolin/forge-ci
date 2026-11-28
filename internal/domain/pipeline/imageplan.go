@@ -79,18 +79,23 @@ func ReadImageBuildPlan(body, expectedRepository, releaseTag string) (ReleaseIma
 }
 
 type imagePlanIndex struct {
-	images  map[string]ReleaseImage
-	pending map[string]bool
-	tags    map[string]bool
-	sboms   map[string]bool
+	binaries map[string]bool
+	images   map[string]ReleaseImage
+	pending  map[string]bool
+	tags     map[string]bool
+	sboms    map[string]bool
 }
 
 func validateImageBuildPlan(plan ReleaseImagesPlan, expectedRepository, releaseTag string) error {
+	if err := validatePublicationPlan(plan, releaseTag); err != nil {
+		return err
+	}
+
 	if !domaincontainer.ValidRepositoryName(expectedRepository) || len(plan.Images) == 0 || len(plan.Builds) == 0 {
 		return fmt.Errorf("image build plan needs one explicit repository and nonempty images/builds: %w", errs.ErrInvalidConfig)
 	}
 
-	index := imagePlanIndex{images: map[string]ReleaseImage{}, pending: map[string]bool{}, tags: map[string]bool{}, sboms: map[string]bool{}}
+	index := imagePlanIndex{images: map[string]ReleaseImage{}, pending: map[string]bool{}, tags: map[string]bool{}, sboms: map[string]bool{}, binaries: map[string]bool{}}
 	for _, image := range plan.Images {
 		if err := index.addImage(image, expectedRepository, releaseTag); err != nil {
 			return err
@@ -274,7 +279,38 @@ func (index *imagePlanIndex) claimBuild(build ReleaseImageBuild, repository stri
 		return err
 	}
 
+	if err := index.claimBinaries(build); err != nil {
+		return err
+	}
+
 	delete(index.pending, key)
+
+	return nil
+}
+
+// claimBinaries admits source paths and claims architecture-qualified assets.
+func (index *imagePlanIndex) claimBinaries(build ReleaseImageBuild) error {
+	if err := validateBuildContextInputs(build); err != nil {
+		return err
+	}
+
+	if len(build.BinaryPaths) == 0 {
+		return nil
+	}
+
+	names, err := domaincontainer.ImageFileNames(build.BinaryPaths)
+	if err != nil {
+		return fmt.Errorf("image build %q binary paths: %s: %w", build.Name, err.Error(), errs.ErrInvalidConfig)
+	}
+
+	for _, name := range names {
+		asset := name + "-linux-" + build.Arch
+		if index.binaries[asset] {
+			return fmt.Errorf("two images would both write the binary %s: %w", asset, errs.ErrInvalidConfig)
+		}
+
+		index.binaries[asset] = true
+	}
 
 	return nil
 }

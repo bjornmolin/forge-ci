@@ -342,11 +342,22 @@ func emitImageMatrices(ctx context.Context, sink ci.OutputSink, plan pipeline.Re
 	}
 
 	fetches := plan.FetchMatrix()
+	// Resolve nullable controls before crossing the YAML boundary. An absent
+	// boolean in Actions is false, whereas an omitted shared control means true.
+	images := slices.Clone(plan.Images)
+	for index := range images {
+		images[index].SignImage = new(images[index].SigningEnabled())
+		images[index].EnableSLSA = new(images[index].SLSAEnabled())
+		images[index].EnableAnalyzedContainerSBOM = new(images[index].AnalyzedSBOMEnabled())
+	}
+
 	for _, output := range []struct {
 		key   string
 		value any
 	}{
 		{"build-matrix", plan.BuildMatrix()},
+		{"architecture-matrix", plan.ArchitectureMatrix()},
+		{"image-matrix", map[string]any{"include": images}},
 		{"fetch-matrix", fetches},
 		{"fetch-required", len(fetches.Include) > 0},
 		{"builds-by-name", builds},

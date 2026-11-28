@@ -36,14 +36,15 @@ import (
 //	FinalizeArtifact(size, sha256) → the artifact id
 //
 // The two backend ids come from the ACTIONS_RUNTIME_TOKEN JWT's `scp`
-// claim (Actions.Results:<run>:<job>). Field names below are the
-// protobuf-JSON (lowerCamelCase) names of github.actions.results.api.v1;
-// keep them verbatim — they are the wire contract.
+// claim (Actions.Results:<run>:<job>). Field names below follow the official
+// client's useProtoFieldName=true JSON serialization of
+// github.actions.results.api.v1. ProtoJSON also permits camelCase requests;
+// the response decoder here handles the original protobuf field names.
 //
 // Implemented from the documented protocol (no Go client library exists
 // for v4 upload, and pulling protobuf/twirp codegen for two frozen calls
-// is not worth it); the wire shape is unit-tested against mocks here, and
-// confirmed end-to-end only on a real GitHub runner.
+// is not worth it). Schema-grounded loopback tests check the wire shape;
+// hosted acceptance remains a separate real-runner gate.
 const (
 	twirpCreateArtifact   = "twirp/github.actions.results.api.v1.ArtifactService/CreateArtifact"
 	twirpFinalizeArtifact = "twirp/github.actions.results.api.v1.ArtifactService/FinalizeArtifact"
@@ -304,13 +305,16 @@ func hashAndSize(out *zipArchive) error {
 	return nil
 }
 
+// The Results Twirp JSON transport uses protobuf field names, not the
+// generated TypeScript object's camelCase properties. Match the official
+// client's useProtoFieldName=true serialization; int64 values are JSON strings.
 type backendIDs struct {
-	WorkflowRunBackendID    string `json:"workflowRunBackendId"`
-	WorkflowJobRunBackendID string `json:"workflowJobRunBackendId"`
+	WorkflowRunBackendID    string `json:"workflow_run_backend_id"`
+	WorkflowJobRunBackendID string `json:"workflow_job_run_backend_id"`
 }
 
 // artifactExpiry turns a requested retention into the CreateArtifact
-// expiresAt timestamp, as actions/upload-artifact does: zero leaves the
+// expires_at timestamp, as actions/upload-artifact does: zero leaves the
 // repository default, and a request beyond the repository's
 // $GITHUB_RETENTION_DAYS is capped to it rather than refused.
 func (p *Provider) artifactExpiry(retentionDays int, now time.Time) string {
@@ -331,19 +335,19 @@ func (p *Provider) createArtifact(ctx context.Context, rt uploadContext, name, e
 
 		Name      string `json:"name"`
 		Version   int    `json:"version"`
-		ExpiresAt string `json:"expiresAt,omitempty"`
+		ExpiresAt string `json:"expires_at,omitempty"`
 	}{backendIDs{rt.runID, rt.jobID}, name, 4, expiresAt}
 
 	var resp struct {
 		OK              bool   `json:"ok"`
-		SignedUploadURL string `json:"signedUploadUrl"`
+		SignedUploadURL string `json:"signed_upload_url"`
 	}
 
 	if err := p.twirpPOST(ctx, rt.resultsURL, twirpCreateArtifact, rt.token, req, &resp); err != nil {
 		return "", err
 	}
 
-	if !usableSignedUploadURL(resp.SignedUploadURL, rt.resultsURL) {
+	if !resp.OK || !usableSignedUploadURL(resp.SignedUploadURL, rt.resultsURL) {
 		return "", fmt.Errorf("CreateArtifact returned no usable upload URL: %w", errs.ErrValidation)
 	}
 
@@ -377,13 +381,13 @@ func (p *Provider) finalizeArtifact(ctx context.Context, rt uploadContext, name 
 		backendIDs
 
 		Name string `json:"name"`
-		Size int64  `json:"size"`
+		Size int64  `json:"size,string"`
 		Hash string `json:"hash"`
 	}{backendIDs{rt.runID, rt.jobID}, name, archive.zipSize, "sha256:" + archive.sha256Hex}
 
 	var resp struct {
 		OK         bool   `json:"ok"`
-		ArtifactID string `json:"artifactId"`
+		ArtifactID string `json:"artifact_id"`
 	}
 
 	if err := p.twirpPOST(ctx, rt.resultsURL, twirpFinalizeArtifact, rt.token, req, &resp); err != nil {
