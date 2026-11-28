@@ -116,6 +116,8 @@ jobs:
     name: Publish the engine binary
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 30
+    outputs:
+      image-repository: ${{ steps.coordinates.outputs.image-repository }}
     defaults:
       run:
         shell: bash
@@ -180,6 +182,14 @@ jobs:
           for arch in amd64 arm64; do
             bash scripts/ci/engine-binary.sh publish "${arch}" "${RUNNER_TEMP:?}/engine-${arch}/bin/forge-ci"
           done
+      - name: Resolve signer destination
+        id: coordinates
+        env:
+          CUSTOM_IMAGE_KIND: signer
+          CUSTOM_IMAGE_REPOSITORY: ${{ env.SIGNER_IMAGE_REPOSITORY }}
+          CUSTOM_RECIPE_SHA: ${{ env.SIGNER_RECIPE_COMMIT_SHA }}
+          CUSTOM_SOURCE_REPOSITORY: OWNER/forge-ci
+        run: FORGE_CI_PROVIDER=forgejo bash scripts/ci/custom-images.sh coordinates
   # One ephemeral runner per architecture for the builds below, from the
   # lender the variables name; nothing when no lender is configured.
   # The engine binary this job runs is the one the first job published.
@@ -302,61 +312,21 @@ jobs:
         uses: ./.forgejo/actions/setup-image-builder
         with:
           extra-packages: jq skopeo
-      - name: Configure registry auth
-        uses: ./.forgejo/actions/registry-login
-        with:
-          registry: ${{ env.SIGNER_IMAGE_REPOSITORY }}
-          username: ${{ vars.SIGNER_REGISTRY_USER }}
-          token: ${{ secrets.SIGNER_REGISTRY_TOKEN }}
-          create-auth-file: "true"
-          export-env: "true"
-      # Keep image layers in the registry, not the forge's artifact storage.
-      # Architecture candidates may be uploaded independently; the final index
-      # is assembled by digest only after both native builds succeed.
-      - name: Build and publish signer architecture candidate
+      # Native consumer code has no registry publication credential. The
+      # publisher admits and scans both retained layouts before uploading.
+      - name: Build signer architecture layout
         env:
-          SIGNER_ARCH: ${{ matrix.arch }}
+          CUSTOM_ARCH: ${{ matrix.arch }}
+          CUSTOM_IMAGE_KIND: signer
+          CUSTOM_IMAGE_REPOSITORY: ${{ needs.publish-engine-binary.outputs.image-repository }}
+          CUSTOM_RECIPE_SHA: ${{ env.SIGNER_RECIPE_COMMIT_SHA }}
+          CUSTOM_SOURCE_REPOSITORY: OWNER/forge-ci
         run: |
           set -euo pipefail
-          # shellcheck source=/dev/null # the resolver of the engine checkout
-          source .engine/bin/lib-forge-ci.sh
-          # Bound the recipe prefix so SHA-256 engine commits also fit OCI tags.
-          : "${SIGNER_RECIPE_COMMIT_SHA:?}"
-          FORGE_CI_PROVIDER=forgejo run_forge_ci container multiarch-image build-arch \
-            --auth-file "${REGISTRY_AUTH_FILE:?}" \
-            --arch "${SIGNER_ARCH:?}" \
-            --source-sha "${FORGE_CI_COMMIT_SHA:?}" \
-            --server-url "${FORGEJO_SERVER:?}" \
-            --repository OWNER/forge-ci \
-            --repository-suffix -signer \
-            --image-repository "${SIGNER_IMAGE_REPOSITORY}" \
-            --tag-prefix "signer-${SIGNER_RECIPE_COMMIT_SHA:0:40}-" \
-            --name signer-image \
-            --title 'forge-ci signer' \
-            --containerfile containers/signer/Containerfile
-      - name: Upload signer architecture metadata
-        env:
-          SIGNER_ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null # the resolver of the engine checkout
-          source .engine/bin/lib-forge-ci.sh
-          FORGE_CI_PROVIDER=forgejo run_forge_ci artifact upload \
-            --name "signer-image-arch-${SIGNER_ARCH}" \
-            --dir "signer-image-arch-${SIGNER_ARCH}/" \
-            --retention-days 1 \
-            --if-no-files error \
-            --include-hidden
-      - name: Remove registry auth file
-        if: always()
-        run: |
-          set -euo pipefail
-          if [ -n "${REGISTRY_AUTH_FILE:-}" ]; then
-            rm -f "${REGISTRY_AUTH_FILE}"
-          fi
+          FORGE_CI_PROVIDER=forgejo bash scripts/ci/custom-images.sh build
   assemble-signer-image:
     name: Assemble signer image manifest
-    needs: build-signer-arch
+    needs: [publish-engine-binary, build-signer-arch]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 30
     outputs:
@@ -400,43 +370,21 @@ jobs:
       - name: Configure registry auth
         uses: ./.forgejo/actions/registry-login
         with:
-          registry: ${{ env.SIGNER_IMAGE_REPOSITORY }}
+          registry: ${{ needs.publish-engine-binary.outputs.image-repository }}
           username: ${{ vars.SIGNER_REGISTRY_USER }}
           token: ${{ secrets.SIGNER_REGISTRY_TOKEN }}
           create-auth-file: "true"
           export-env: "true"
-      - name: Download signer amd64 metadata
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null # the resolver of the engine checkout
-          source .engine/bin/lib-forge-ci.sh
-          FORGE_CI_PROVIDER=forgejo run_forge_ci artifact download \
-            --name signer-image-arch-amd64 \
-            --dir signer-image-arch-amd64/
-      - name: Download signer arm64 metadata
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null # the resolver of the engine checkout
-          source .engine/bin/lib-forge-ci.sh
-          FORGE_CI_PROVIDER=forgejo run_forge_ci artifact download \
-            --name signer-image-arch-arm64 \
-            --dir signer-image-arch-arm64/
       - name: Assemble and publish signer manifest
         id: assemble
+        env:
+          CUSTOM_IMAGE_KIND: signer
+          CUSTOM_IMAGE_REPOSITORY: ${{ needs.publish-engine-binary.outputs.image-repository }}
+          CUSTOM_RECIPE_SHA: ${{ env.SIGNER_RECIPE_COMMIT_SHA }}
+          CUSTOM_SOURCE_REPOSITORY: OWNER/forge-ci
         run: |
           set -euo pipefail
-          # shellcheck source=/dev/null # the resolver of the engine checkout
-          source .engine/bin/lib-forge-ci.sh
-          : "${SIGNER_RECIPE_COMMIT_SHA:?}"
-          FORGE_CI_PROVIDER=forgejo run_forge_ci container multiarch-image assemble \
-            --auth-file "${REGISTRY_AUTH_FILE:?}" \
-            --source-sha "${FORGE_CI_COMMIT_SHA:?}" \
-            --server-url "${FORGEJO_SERVER:?}" \
-            --repository OWNER/forge-ci \
-            --repository-suffix -signer \
-            --image-repository "${SIGNER_IMAGE_REPOSITORY}" \
-            --tag-prefix "signer-${SIGNER_RECIPE_COMMIT_SHA:0:40}-" \
-            --name signer-image
+          FORGE_CI_PROVIDER=forgejo bash scripts/ci/custom-images.sh publish
       - name: Upload signer image metadata
         run: |
           set -euo pipefail

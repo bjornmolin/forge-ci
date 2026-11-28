@@ -80,10 +80,9 @@ jobs:
       packages: write
     outputs:
       dist-digest: ${{ steps.dist.outputs.digest }}
-      base-image: ${{ steps.base-image.outputs.image }}
-      base-digest: ${{ steps.base-image.outputs.digest }}
       base-input-id: ${{ steps.base.outputs.input-id }}
-      base-ledger-json: ${{ steps.base-ledger.outputs.json }}
+      base-plan-json: ${{ steps.base.outputs.plan-json }}
+      base-inputs-json: ${{ steps.base.outputs.inputs-json }}
     steps:
       - name: Set up forge-ci
         uses: https://FORGE_HOST/OWNER/forge-ci/.forgejo/actions/setup-forge-ci@PIN_FORGE_CI_SHA
@@ -118,6 +117,33 @@ jobs:
           # shellcheck source=/dev/null
           source "${helpers}/scripts/bootstrap/install-trivy.sh"
           install_trivy
+          source "${helpers}/scripts/bootstrap/install-syft.sh"
+          install_syft
+
+      - name: Plan and build the registry smoke layout
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          SERVER_URL: ${{ forgejo.server_url }}
+          REPOSITORY: ${{ forgejo.repository }}
+        run: |
+          set -euo pipefail
+          cat >"${RUNNER_TEMP:?}/smoke-artifacts.yml" <<'YAML'
+          containers:
+            - name: smoke
+              container-file: Containerfile
+              context: .
+              platforms: RENDER_PLATFORM
+          YAML
+          forge-ci container release-images plan --file "$RUNNER_TEMP/smoke-artifacts.yml" \
+            --server-url "$SERVER_URL" --repository "$REPOSITORY" --release-tag "$RELEASE_TAG" \
+            --label org.opencontainers.image.licenses=CC0-1.0 --output "$RUNNER_TEMP/smoke-plan.json"
+          image=$(jq -er '.images[0]["image-repository"]' "$RUNNER_TEMP/smoke-plan.json")
+          platform=RENDER_PLATFORM
+          forge-ci container release-images build --plan "$RUNNER_TEMP/smoke-plan.json" \
+            --image-repository "$image" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+            --server-url "$SERVER_URL" --repository "$REPOSITORY" --arch "${platform#linux/}" \
+            --created "$(git show -s --format=%cI "$RELEASE_SHA")" --metadata-dir "$RUNNER_TEMP/smoke-layouts"
 
       - name: Login to registry
         id: registry
@@ -127,26 +153,33 @@ jobs:
           token: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
           create-auth-file: 'true'
 
-      - name: Build and push registry smoke image
+      - name: Publish registry smoke layout
         id: image
         env:
           FORGE_CI_PROVIDER: forgejo
           IMAGE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
           REGISTRY_AUTH_FILE: ${{ steps.registry.outputs.auth-file }}
           SERVER_URL: ${{ forgejo.server_url }}
           REPOSITORY: ${{ forgejo.repository }}
         run: |
           set -euo pipefail
-          forge-ci container build-push-oci-image \
-            --tag "${IMAGE_TAG:?}" --image '' --containerfile Containerfile \
-            --builds-json '[{"platform":"RENDER_PLATFORM","build-args":[]}]' \
-            --title layer-registry-signer-smoke \
-            --description 'Disposable registry and signer acceptance image' \
-            --context . --vendor '' --authors '' --documentation '' \
-            --ref-name '' --version '' --revision '' --tls-verify true \
-            --licenses CC0-1.0 --auth-file "${REGISTRY_AUTH_FILE:?}" \
-            --server-url "${SERVER_URL:?}" --repository "${REPOSITORY:?}" \
-            --scan-output-template "${RUNNER_TEMP:?}/trivy-smoke-{arch}.json"
+          image=$(jq -er '.images[0]["image-repository"]' "$RUNNER_TEMP/smoke-plan.json")
+          platform=RENDER_PLATFORM
+          forge-ci container release-images publish --plan "$RUNNER_TEMP/smoke-plan.json" \
+            --image-repository "$image" --release-tag "$IMAGE_TAG" --release-sha "$RELEASE_SHA" \
+            --layout-source "${platform#linux/}=$RUNNER_TEMP/smoke-layouts" --prepublication-sboms \
+            --auth-file "${REGISTRY_AUTH_FILE:?}" --server-url "${SERVER_URL:?}" --repository "${REPOSITORY:?}" \
+            --output-dir "$RUNNER_TEMP/smoke-publication"
+          mkdir -p dist
+          cp -- "$RUNNER_TEMP/smoke-publication/release-images.json" dist/
+          cp -- "$RUNNER_TEMP/smoke-publication/"*-sbom.cyclonedx.json dist/
+
+      - name: Retain registry smoke publication reports
+        if: always()
+        run: |
+          forge-ci artifact upload --name smoke-publication --dir "$RUNNER_TEMP/smoke-publication" \
+            --if-no-files ignore --retention-days 1
 
       - name: Assemble smoke release files
         env:
@@ -164,24 +197,11 @@ jobs:
             --numeric-owner -cf - smoke.txt | gzip -n >"dist/${asset}"
           printf '{"bomFormat":"CycloneDX","components":[],"metadata":{"component":{"name":"registry-signer-smoke","type":"container","version":"%s"}},"specVersion":"1.5","version":1}\n' \
             "${version}" >"dist/${sbom}"
-          # The image ledger takes the image's own SBOM by that name. It and
-          # release-notes.md are not public files, so they are not declared.
-          cp "dist/${sbom}" dist/image-sbom.cyclonedx.json
           printf '# Registry and signer smoke %s\n\nDisposable acceptance release.\n' \
             "${RELEASE_TAG}" >dist/release-notes.md
           forge-ci release files declare \
             --asset "dist/${asset}" \
             --sbom "dist/${sbom}"
-
-      - name: Record registry smoke image
-        uses: https://FORGE_HOST/OWNER/forge-ci/.forgejo/actions/record-release-image@PIN_FORGE_CI_SHA
-        with:
-          role: smoke
-          image: ${{ steps.image.outputs.image }}
-          digest: ${{ steps.image.outputs.digest }}
-          tag: ${{ needs.prepare.outputs.release-tag }}
-          release-tag: ${{ needs.prepare.outputs.release-tag }}
-          sbom: dist/image-sbom.cyclonedx.json
 
       - name: Upload unsigned smoke hand-off
         id: dist
@@ -190,75 +210,27 @@ jobs:
           artifact-name: build-dist
           path: dist/
 
-      # The base-image path on the smallest base there is: the same FROM
-      # scratch image, pushed straight to the final tag the base verifier
-      # looks up, <base repository>:<base input ID>-<flavor>. A consumer's
-      # base input ID addresses the content of its base. This one names the
-      # run instead, so that only the lineage signed in this run can satisfy
-      # the verification below.
-      - name: Derive registry smoke base input ID
+      # Freeze the disposable root's run identity. The existing base lifecycle
+      # builds, scans, signs and promotes it; no custom ledger authoring remains.
+      - name: Plan registry smoke root base
         id: base
         env:
           RUN_ID: ${{ forgejo.run_id }}
           RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          BASE_REPOSITORY: RENDER_BASE_REPOSITORY
         run: |
           set -euo pipefail
           base_input_id=$(printf '%s %s' "${RUN_ID:?}" "${RELEASE_SHA:?}" | sha256sum)
           printf 'input-id=%s\n' "${base_input_id%% *}" >>"${FORGEJO_OUTPUT}"
-
-      - name: Build and push registry smoke base image
-        id: base-image
-        env:
-          FORGE_CI_PROVIDER: forgejo
-          IMAGE_NAME: RENDER_BASE_REPOSITORY
-          IMAGE_TAG: ${{ steps.base.outputs.input-id }}-smoke
-          REGISTRY_AUTH_FILE: ${{ steps.registry.outputs.auth-file }}
-          SERVER_URL: ${{ forgejo.server_url }}
-          REPOSITORY: ${{ forgejo.repository }}
-        run: |
-          set -euo pipefail
-          forge-ci container build-push-oci-image \
-            --image "${IMAGE_NAME:?}" --tag "${IMAGE_TAG:?}" \
-            --containerfile Containerfile \
-            --builds-json '[{"platform":"RENDER_PLATFORM","build-args":[]}]' \
-            --title layer-registry-signer-smoke-base \
-            --description 'Disposable base-image acceptance image' \
-            --context . --vendor '' --authors '' --documentation '' \
-            --ref-name '' --version '' --revision '' --tls-verify true \
-            --licenses CC0-1.0 --auth-file "${REGISTRY_AUTH_FILE:?}" \
-            --server-url "${SERVER_URL:?}" --repository "${REPOSITORY:?}" \
-            --scan-output-template "${RUNNER_TEMP:?}/trivy-smoke-base-{arch}.json"
-
-      # The base ledger pins the SBOM the signer attests. The signer downloads
-      # the artifact into premade-sboms/, so the entry names the file there.
-      - name: Record registry smoke base image
-        id: base-ledger
-        env:
-          BASE_IMAGE: ${{ steps.base-image.outputs.image }}
-          BASE_DIGEST: ${{ steps.base-image.outputs.digest }}
-          BASE_INPUT_ID: ${{ steps.base.outputs.input-id }}
-        run: |
-          set -euo pipefail
-          mkdir -p premade-sboms
-          cp dist/image-sbom.cyclonedx.json premade-sboms/base-sbom-smoke.cyclonedx.json
-          sbom_sha256=$(sha256sum premade-sboms/base-sbom-smoke.cyclonedx.json)
-          forge-ci container ledger add \
-            --ledger base-images.ledger.json \
-            --image-kind base \
-            --role base \
-            --flavor smoke \
-            --ref "${BASE_IMAGE:?}@${BASE_DIGEST:?}" \
-            --digest "${BASE_DIGEST}" \
-            --final-tag "${BASE_IMAGE}:${BASE_INPUT_ID:?}-smoke" \
-            --base-input-id "${BASE_INPUT_ID}" \
-            --sbom premade-sboms/base-sbom-smoke.cyclonedx.json \
-            --sbom-sha256 "${sbom_sha256%% *}"
-          printf 'json=%s\n' "$(tr -d '\n' <base-images.ledger.json)" >>"${FORGEJO_OUTPUT}"
-
-      - name: Upload base SBOM for the signer
-        run: |
-          set -euo pipefail
-          forge-ci artifact upload --name base-sboms --dir premade-sboms
+          id=${base_input_id%% *}
+          plan=$(jq -cn --arg repo "$BASE_REPOSITORY" --arg id "$id" --arg sha "$RELEASE_SHA" --arg platform RENDER_PLATFORM '
+            ($id+"-smoke") as $final | ("staging-"+$final) as $candidate | ($platform|sub("^linux/";"")) as $arch |
+            {builds:[{name:"smoke",arch:$arch,platform:$platform,"container-file":"Containerfile",context:".",target:"","build-args":"",
+              revision:$sha,"image-repository":$repo,"candidate-tag":$candidate,"final-tag-name":$final}],
+             images:[{name:"smoke","image-repository":$repo,"candidate-tag":$candidate,"final-tag-name":$final,archs:$arch,scan:true,
+              "image-kind":"base",role:"base",flavor:"smoke","base-input-id":$id,revision:$sha}]}')
+          printf 'plan-json=%s\n' "$plan" >>"${FORGEJO_OUTPUT}"
+          printf 'inputs-json=%s\n' "$(jq -cn --arg id "$id" '[{flavor:"smoke",base_input_id:$id}]')" >>"${FORGEJO_OUTPUT}"
 
       - name: Cleanup build registry authentication
         if: always()
@@ -302,21 +274,24 @@ jobs:
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
 
   sign-base:
-    name: Sign registry smoke base image
+    name: Build, sign and promote registry smoke base image
     needs: [prepare, build]
-    uses: OWNER/forge-ci/.forgejo/workflows/sign-container-images.yml@PIN_FORGE_CI_SHA
+    uses: OWNER/forge-ci/.forgejo/workflows/base-image-lifecycle.yml@PIN_FORGE_CI_SHA
     with:
       runs-on: ${{ vars.CI_RUNNER_LABEL }}
+      build-runs-on-linux-amd64: ${{ vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL }}
+      build-runs-on-linux-arm64: ${{ vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL }}
       signer-runs-on: ${{ vars.CI_RUNNER_LABEL }}
       forge-ci-sha: PIN_FORGE_CI_SHA
       signer-image: RENDER_SIGNER_IMAGE
       cosign-public-key: ${{ vars.COSIGN_PUBLIC_KEY }}
       cosign-public-key-sha256: RENDER_COSIGN_PUBLIC_KEY_SHA256
-      ledger-json: ${{ needs.build.outputs.base-ledger-json }}
-      base-repository: RENDER_BASE_REPOSITORY
-      source-sha: ${{ needs.prepare.outputs.release-sha }}
+      image-plan-json: ${{ needs.build.outputs.base-plan-json }}
+      expected-inputs-json: ${{ needs.build.outputs.base-inputs-json }}
+      flavors: smoke
+      image-repository: RENDER_BASE_REPOSITORY
+      release-sha: ${{ needs.prepare.outputs.release-sha }}
       caller-workflow: layer-registry-smoke.yml
-      sbom-artifact: base-sboms
     secrets:
       RELEASE_COSIGN_PRIVATE_KEY: ${{ secrets.RELEASE_COSIGN_PRIVATE_KEY }}
       RELEASE_COSIGN_PASSPHRASE: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
@@ -344,7 +319,7 @@ jobs:
   # lineage verified.
   require-base:
     name: Require verified registry smoke base image
-    needs: [build, verify-base]
+    needs: [sign-base, verify-base]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 5
     permissions:
@@ -354,12 +329,11 @@ jobs:
         env:
           ALL_FOUND: ${{ needs.verify-base.outputs.all-found }}
           VERIFIED_IMAGES_JSON: ${{ needs.verify-base.outputs.all-images-json }}
-          BASE_IMAGE: ${{ needs.build.outputs.base-image }}
-          BASE_DIGEST: ${{ needs.build.outputs.base-digest }}
+          PROMOTED_REF: ${{ fromJSON(needs.sign-base.outputs.parent-bases-json).smoke.ref }}
         run: |
           set -euo pipefail
-          verified="\"ref\":\"${BASE_IMAGE:?}@${BASE_DIGEST:?}\""
+          verified="\"ref\":\"${PROMOTED_REF:?}\""
           if [[ "${ALL_FOUND}" != true || "${VERIFIED_IMAGES_JSON}" != *"${verified}"* ]]; then
-            echo "ERROR: the base image signed in this run did not verify: ${BASE_IMAGE}@${BASE_DIGEST}" >&2
+            echo "ERROR: the base image signed in this run did not verify: ${PROMOTED_REF}" >&2
             exit 1
           fi

@@ -7,7 +7,9 @@
 package forgejobehavior
 
 import (
-	"slices"
+	"encoding/json"
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
+	"github.com/stretchr/testify/require"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,12 +33,14 @@ func TestSignerExampleSeparatesEngineAndRecipeCommits(t *testing.T) {
 		t.Fatal("recipe must come from the running workflow and engine from the checkout pin")
 	}
 
-	for job, command := range map[string]string{"build-signer-arch": "build-arch", "assemble-signer-image": "assemble"} {
+	for job, command := range map[string]string{"build-signer-arch": "build", "assemble-signer-image": "publish"} {
 		var script string
 
 		for _, candidate := range document.Jobs[job].Steps {
-			if strings.Contains(candidate.Run, "container multiarch-image "+command) {
+			if strings.Contains(candidate.Run, "custom-images.sh "+command) {
 				script = candidate.Run
+				require.Equal(t, "${{ env.SIGNER_RECIPE_COMMIT_SHA }}", candidate.Env["CUSTOM_RECIPE_SHA"])
+				require.Equal(t, "signer", candidate.Env["CUSTOM_IMAGE_KIND"])
 			}
 		}
 
@@ -52,8 +56,11 @@ func TestSignerExampleSeparatesEngineAndRecipeCommits(t *testing.T) {
 					engine := strings.Repeat("a", engineSize)
 					recipe := strings.Repeat("b", recipeSize)
 					box := newSandbox(t, "signer-image")
+					box.write("scripts/ci/custom-images.sh", `#!/bin/sh
+printf '%s\0' "$1" "$FORGE_CI_COMMIT_SHA" "$CUSTOM_RECIPE_SHA" >"$FAKE_ARGV_LOG"
+`, 0o700)
 
-					got := box.run(script, "FORGE_CI_COMMIT_SHA="+engine, "SIGNER_RECIPE_COMMIT_SHA="+recipe,
+					got := box.run(script, "FORGE_CI_COMMIT_SHA="+engine, "SIGNER_RECIPE_COMMIT_SHA="+recipe, "CUSTOM_RECIPE_SHA="+recipe,
 						"REGISTRY_AUTH_FILE=fixture-auth", "SIGNER_ARCH=amd64", "FORGEJO_SERVER=https://forgejo.invalid",
 						"FORGEJO_REPO=policy-owner/ci-policy", "SOURCE_SHA="+recipe,
 						"SIGNER_IMAGE_REPOSITORY=registry.example/policy/signer")
@@ -62,22 +69,19 @@ func TestSignerExampleSeparatesEngineAndRecipeCommits(t *testing.T) {
 					}
 
 					args := box.argv()
-					if slices.Contains(args, "--stage") || slices.Contains(args, "--from-layouts") {
-						t.Fatal("signer bootstrap must keep image layers in the registry, not forge artifacts")
-					}
+					require.Equal(t, []string{command, engine, recipe}, args)
+					plan, err := pipeline.PlanCustomImages(pipeline.CustomImagesInput{Kind: "signer", Repository: "registry.example/policy/signer", SourceSHA: engine, CheckedOutSHA: engine, RecipeSHA: recipe, Architectures: []string{"amd64", "arm64"}})
+					require.NoError(t, err)
 
-					requireFlagValue(t, args, "--source-sha", engine)
-					requireFlagValue(t, args, "--repository", "OWNER/forge-ci")
-					requireFlagValue(t, args, "--server-url", "https://forgejo.invalid")
-					requireFlagValue(t, args, "--image-repository", "registry.example/policy/signer")
-					requireFlagValue(t, args, "--tag-prefix", "signer-"+strings.Repeat("b", 40)+"-")
-
-					prefix := args[slices.Index(args, "--tag-prefix")+1]
-
-					source := args[slices.Index(args, "--source-sha")+1]
-					if tag := prefix + source + "-amd64"; len(tag) > 128 {
-						t.Fatalf("architecture tag exceeds OCI's 128-byte limit: %s", tag)
-					}
+					tag := "signer-" + recipe[:40] + "-" + engine
+					require.Equal(t, tag, plan.Plan.Images[0].FinalTagName)
+					require.LessOrEqual(t, len(plan.Plan.Images[0].CandidateTag+"-amd64"), 128)
+					body, err := json.Marshal(plan)
+					require.NoError(t, err)
+					_, err = pipeline.ReadCustomImagesPlan(body, "registry.example/policy/signer", tag, engine, recipe)
+					require.NoError(t, err)
+					_, err = pipeline.ReadCustomImagesPlan(body, "registry.example/policy/signer", tag, recipe, engine)
+					require.Error(t, err)
 				})
 			}
 		}

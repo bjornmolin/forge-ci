@@ -44,8 +44,8 @@ func TestSignerImageExampleDefersIndexPublicationUntilAllBuildsSucceed(t *testin
 	build := parsed.jobs["build-signer-arch"]
 
 	assembly := parsed.jobs["assemble-signer-image"]
-	if got := scalarString(mappingValue(assembly.node, "needs")); got != "build-signer-arch" {
-		t.Fatalf("assembly must depend on the complete build matrix, got %q", got)
+	if got := jobNeeds(assembly); !slices.Equal(got, []string{"publish-engine-binary", "build-signer-arch"}) {
+		t.Fatalf("assembly must depend on trusted coordinates and the complete build matrix, got %v", got)
 	}
 	// Cleanup may always run within the admitted job, but its job-level
 	// condition must not bypass failed architecture builds.
@@ -57,20 +57,20 @@ func TestSignerImageExampleDefersIndexPublicationUntilAllBuildsSucceed(t *testin
 
 	for _, step := range build.steps() {
 		run := scalarString(mappingValue(step, "run"))
-		if strings.Contains(run, "multiarch-image build-arch") {
-			foundBuild = !strings.Contains(run, "--stage") && strings.Contains(run, "--auth-file")
+		if strings.Contains(run, "custom-images.sh build") {
+			foundBuild = !strings.Contains(build.node.String(), "secrets.SIGNER_REGISTRY_TOKEN")
 		}
 	}
 
 	for _, step := range assembly.steps() {
 		run := scalarString(mappingValue(step, "run"))
-		if strings.Contains(run, "multiarch-image assemble") {
-			foundAssembly = !strings.Contains(run, "--from-layouts") && strings.Contains(run, "--auth-file")
+		if strings.Contains(run, "custom-images.sh publish") {
+			foundAssembly = strings.Contains(assembly.node.String(), "secrets.SIGNER_REGISTRY_TOKEN")
 		}
 	}
 
 	if !foundBuild || !foundAssembly {
-		t.Fatal("signer jobs must publish registry candidates and assemble their index after all builds succeed")
+		t.Fatal("signer jobs must build credential-free layouts then scan and publish after all builds succeed")
 	}
 }
 
@@ -120,7 +120,7 @@ func TestSignerImageExampleBuildsFromOnePinnedEngineCheckout(t *testing.T) {
 	}
 
 	requireWalkReaches(t, document, "secrets.ENGINE_PACKAGE_TOKEN", signerImageExample)
-	requireWalkReaches(t, document, "--containerfile "+signerContainerfile, signerImageExample)
+	requireWalkReaches(t, document, "custom-images.sh build", signerImageExample)
 }
 
 // The engine binary is published before any job runs it. The first job of the

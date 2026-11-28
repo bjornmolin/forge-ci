@@ -1,5 +1,4 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
-//
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
 //go:build linux
@@ -7,53 +6,67 @@
 package forgejobehavior
 
 import (
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	appbaseimages "github.com/diggsweden/forge-ci/internal/app/baseimages"
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
+	"github.com/stretchr/testify/require"
 )
 
-func TestRegistrySmokeDirectBuildPreservesTheRetiredActionsContract(t *testing.T) {
-	t.Parallel()
+func TestRegistrySmokeUsesTheSharedLayoutPublisher(t *testing.T) {
+	step := jobStep(t, "test/live/conformance/testdata/layer/registry-signer-smoke.yml", "build", "Publish registry smoke layout")
+	box := newSandbox(t, "registry-smoke")
+	box.write("smoke-plan.json", `{"images":[{"image-repository":"registry.example/owner/app"}]}`, 0o600)
+	box.write("bin/forge-ci", `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\0' "$@" >"$FAKE_ARGV_LOG"
+mkdir -p "$RUNNER_TEMP/smoke-publication"
+printf '[]' >"$RUNNER_TEMP/smoke-publication/release-images.json"
+printf '{}' >"$RUNNER_TEMP/smoke-publication/smoke-sbom.cyclonedx.json"
+`, 0o700)
+	result := box.run(strings.ReplaceAll(step.Run, "RENDER_PLATFORM", "linux/arm64"),
+		"PATH="+filepath.Join(box.root, "bin")+":"+os.Getenv("PATH"), "RUNNER_TEMP="+box.root,
+		"IMAGE_TAG=v1.2.3", "RELEASE_SHA="+strings.Repeat("a", 40), "REGISTRY_AUTH_FILE=/private/auth file.json",
+		"SERVER_URL=https://forge.example", "REPOSITORY=owner/app")
+	require.Zero(t, result.status, result.stderr)
 
-	for _, base := range []bool{false, true} {
-		name, title, description, image, scan := "Build and push registry smoke image", "layer-registry-signer-smoke", "Disposable registry and signer acceptance image", "", "trivy-smoke-{arch}.json"
-		if base {
-			name, title, description, image, scan = "Build and push registry smoke base image", "layer-registry-signer-smoke-base", "Disposable base-image acceptance image", "registry.example/owner/base", "trivy-smoke-base-{arch}.json"
-		}
+	argv := box.argv()
+	require.Equal(t, []string{"container", "release-images", "publish"}, argv[:3])
+	joined := strings.Join(argv, "\n")
+	require.Contains(t, joined, "--layout-source\narm64="+box.root+"/smoke-layouts")
+	require.Contains(t, joined, "--prepublication-sboms")
+	require.Contains(t, joined, "--auth-file\n/private/auth file.json")
+	require.Contains(t, joined, "--release-sha\n"+strings.Repeat("a", 40))
+	require.FileExists(t, filepath.Join(box.root, "dist/release-images.json"))
+}
 
-		step := jobStep(t, "test/live/conformance/testdata/layer/registry-signer-smoke.yml", "build", name)
-		box := newSandbox(t, "registry-smoke")
-		box.write("bin/forge-ci", fakeEngine, 0o700)
+func TestRegistrySmokeBasePlanIsAdmittedByTheExistingRootLifecycle(t *testing.T) {
+	for _, arch := range []string{"amd64", "arm64"} {
+		t.Run(arch, func(t *testing.T) {
+			step := jobStep(t, "test/live/conformance/testdata/layer/registry-signer-smoke.yml", "build", "Plan registry smoke root base")
+			box := newSandbox(t, "registry-smoke")
+			result := box.run(strings.ReplaceAll(step.Run, "RENDER_PLATFORM", "linux/"+arch),
+				"RUN_ID=123", "RELEASE_SHA="+strings.Repeat("a", 40), "BASE_REPOSITORY=registry.example/owner/base")
+			require.Zero(t, result.status, result.stderr)
 
-		result := box.run(strings.ReplaceAll(step.Run, "RENDER_PLATFORM", "linux/amd64"),
-			"PATH="+filepath.Join(box.root, "bin")+":"+os.Getenv("PATH"), "FORGE_CI_PROVIDER=forgejo",
-			"IMAGE_TAG=v1.2.3", "IMAGE_NAME="+image, "REGISTRY_AUTH_FILE=/private/auth file.json",
-			"SERVER_URL=https://forge.example", "REPOSITORY=owner/app", "RUNNER_TEMP=/runner-temp")
-		if result.status != 0 {
-			t.Fatalf("direct smoke build: %s", result.stderr)
-		}
+			var body string
 
-		argv := box.argv()
-		if len(argv) < 2 || argv[0] != "container" || argv[1] != "build-push-oci-image" || len(argv)%2 != 0 {
-			t.Fatalf("wrong engine invocation: %q", argv)
-		}
+			for line := range strings.SplitSeq(box.output(), "\n") {
+				if after, ok := strings.CutPrefix(line, "plan-json="); ok {
+					body = after
+				}
+			}
 
-		flags := map[string]string{}
-		for index := 2; index < len(argv); index += 2 {
-			flags[argv[index]] = argv[index+1]
-		}
-
-		want := map[string]string{"--tag": "v1.2.3", "--image": image, "--containerfile": "Containerfile",
-			"--builds-json": `[{"platform":"linux/amd64","build-args":[]}]`, "--title": title,
-			"--description": description, "--licenses": "CC0-1.0", "--context": ".", "--vendor": "", "--authors": "",
-			"--documentation": "", "--ref-name": "", "--version": "", "--revision": "", "--tls-verify": "true",
-			"--auth-file": "/private/auth file.json", "--server-url": "https://forge.example", "--repository": "owner/app",
-			// Publication always scans.
-			"--scan-output-template": "/runner-temp/" + scan}
-		if !maps.Equal(flags, want) {
-			t.Fatalf("smoke build flags = %q, want %q", flags, want)
-		}
+			require.NotEmpty(t, body)
+			plan, err := pipeline.ReadImageBuildPlan(body, "registry.example/owner/base", "v0.0.0")
+			require.NoError(t, err)
+			err = appbaseimages.ValidateRootBasePlan(plan, "registry.example/owner/base")
+			require.NoError(t, err)
+			require.Equal(t, arch, plan.Builds[0].Arch)
+			require.Equal(t, "staging-"+plan.Images[0].FinalTagName, plan.Images[0].CandidateTag)
+		})
 	}
 }

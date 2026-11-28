@@ -36,8 +36,8 @@ func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *tes
 	document := loadDocument(t, kanikoJobImageExample)
 	parsed := loadWorkflow(t, kanikoJobImageExample)
 
-	if len(parsed.jobs) != 2 {
-		t.Fatalf("the bootstrap has %d jobs, want the per-architecture build and the merge", len(parsed.jobs))
+	if len(parsed.jobs) != 3 {
+		t.Fatalf("the bootstrap has %d jobs, want trusted prepare, native build and publication", len(parsed.jobs))
 	}
 
 	// The merge job runs the engine binary the signer workflow publishes, so a
@@ -64,8 +64,8 @@ func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *tes
 
 	// The image contains /kaniko, so the executor must work from another
 	// directory: kaniko refuses to save its own.
-	if got, ok := build.env("KANIKO_DIR"); !ok || got == "" || got == "/kaniko" {
-		t.Errorf("build job must move kaniko's own directory away from /kaniko, got KANIKO_DIR=%q", got)
+	if !jobRunsStep(build, "--kaniko-bootstrap-runtime-dir /kaniko-bootstrap") {
+		t.Error("build must explicitly admit the relocated bootstrap runtime through the adapter")
 	}
 
 	if image := build.containerImage(); !pinnedKaniko.MatchString(image) {
@@ -76,9 +76,9 @@ func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *tes
 		t.Errorf("FORGE_CI_COMMIT_SHA is %q, want the placeholder %s: the git context and the labels name that commit", got, enginePinPlaceholder)
 	}
 
-	for _, want := range []string{`git_context="git://`, `#${FORGE_CI_COMMIT_SHA:?}"`, `--custom-platform "linux/${ARCH:?}"`, "--reproducible", "--destination", `rm -rf "${DOCKER_CONFIG}"`} {
+	for _, want := range []string{`sha256sum -c -`, `release validate-dist`, `--expected-digest "$CONTEXT_DIGEST"`, `container release-images build`, `--arch "$ARCH"`, `--recipe-sha "$CUSTOM_RECIPE_SHA"`, `--kaniko-executor /kaniko-bootstrap/executor`, `artifact upload`} {
 		if !jobRunsStep(build, want) {
-			t.Errorf("build job lacks %q: the image is built from the pinned commit, natively, pushed, and the credentials file removed", want)
+			t.Errorf("build job lacks %q: native engine and context must be verified before retained layout construction", want)
 		}
 	}
 
@@ -87,15 +87,24 @@ func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *tes
 		t.Errorf("merge runs on %q, want the pool %q", got, repositoryRunner)
 	}
 
-	if needs := jobNeeds(merge); len(needs) != 1 || needs[0] != kanikoBuildJob {
+	if needs := jobNeeds(merge); len(needs) != 2 || needs[0] != "prepare" || needs[1] != kanikoBuildJob {
 		t.Errorf("merge needs %v, want the complete build matrix", needs)
 	}
 
-	for _, want := range []string{"image usable-digest", `--require-label "org.opencontainers.image.revision=`, "write-digest-marker", "manifest merge",
-		// manifest merge takes tags as references under the image repository.
-		`--tags "${KANIKO_JOB_IMAGE}:kaniko-job-${FORGE_CI_COMMIT_SHA}"`} {
+	for _, want := range []string{"custom-images.sh publish", `test "$(git rev-parse HEAD)" = "$FORGE_CI_COMMIT_SHA"`} {
 		if !jobRunsStep(merge, want) {
 			t.Errorf("merge job lacks %q: each architecture is admitted by its labels before the index is assembled", want)
+		}
+	}
+
+	if strings.Contains(build.node.String(), "secrets.") || strings.Contains(build.node.String(), "--destination") {
+		t.Fatal("native build must not publish or receive registry credentials")
+	}
+
+	prepare := parsed.jobs["prepare"]
+	for _, want := range []string{`test "$(git rev-parse HEAD)" = "$FORGE_CI_COMMIT_SHA"`, "release dist-digest", "forge-ci-linux-$arch.sha256"} {
+		if !jobRunsStep(prepare, want) {
+			t.Errorf("trusted prepare lacks %q", want)
 		}
 	}
 
