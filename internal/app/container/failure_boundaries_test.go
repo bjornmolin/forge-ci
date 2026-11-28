@@ -104,12 +104,12 @@ func TestSignLedgerImages_RequestedFailuresStopAtFailedPublication(t *testing.T)
 			err := appcontainer.SignLedgerImages(t.Context(), signer, &fakeLedgerSyft{}, resolver, &out, io.Discard, in)
 			require.ErrorIs(t, err, fault)
 			require.Equal(t, sequence[:index+1], signer.calls, "no later attestations or entries after a requested failure")
-			require.NotContains(t, out.String(), "worker signed + attested")
+			require.NotContains(t, out.String(), "worker signed (")
 
 			if failure != "second entry" {
-				require.NotContains(t, out.String(), "signed + attested")
+				require.NotContains(t, out.String(), "signed (")
 			} else {
-				require.Equal(t, 1, strings.Count(out.String(), "signed + attested"), "only the completed first entry may report success")
+				require.Equal(t, 1, strings.Count(out.String(), "signed ("), "only the completed first entry may report success")
 			}
 		})
 	}

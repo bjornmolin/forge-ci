@@ -4,7 +4,7 @@
 // Package enforcement defines the administrator's check policy.
 //
 // policy.json, embedded when the engine is built, is the report-only default.
-// Any of the four settings may be replaced at run time, and only as an
+// Any of the settings may be replaced at run time, and only as an
 // explicit command-line value (see Admin); it is administrator policy where
 // the administrator's entry point writes that command line. There
 // is deliberately no policy path, environment binding or mutable setter, and
@@ -40,10 +40,16 @@ const (
 	// (for example Maven's project.build.outputTimestamp). It never covers
 	// unreadable or malformed build files.
 	ReproducibleBuilds Check = "reproducible-builds"
+	// SwapProtection covers a signer whose memory the kernel can swap out
+	// while it holds a decrypted long-lived private key. Reported, the key
+	// is used with a warning that its pages may reach the runner's disk;
+	// enforced, signing refuses. A runner without swap, or a job container
+	// whose memory.swap.max is 0, is no finding.
+	SwapProtection Check = "swap-protection"
 )
 
 // Checks lists every check class in the order the settings are documented.
-var Checks = []Check{Lint, Vulnerabilities, ApplicationTests, ReproducibleBuilds}
+var Checks = []Check{Lint, Vulnerabilities, ApplicationTests, ReproducibleBuilds, SwapProtection}
 
 // Setting is the administrator setting name controlling check, for example
 // enforce-lint. It is also the engine's command-line flag name.
@@ -71,6 +77,9 @@ type Policy struct {
 	// EnforceReproducibleBuilds is strict reproducible builds: missing
 	// reproducible-build settings block the release.
 	EnforceReproducibleBuilds bool `json:"enforce-reproducible-builds"`
+	// EnforceSwapProtection refuses to sign with a decrypted key in
+	// memory that can be swapped out.
+	EnforceSwapProtection bool `json:"enforce-swap-protection"`
 
 	// admin marks the settings an administrator input replaced, one bit per
 	// entry of Checks.
@@ -184,6 +193,8 @@ func (policy Policy) Enforces(check Check) (bool, error) {
 		return policy.EnforceApplicationTests, nil
 	case ReproducibleBuilds:
 		return policy.EnforceReproducibleBuilds, nil
+	case SwapProtection:
+		return policy.EnforceSwapProtection, nil
 	default:
 		return false, fmt.Errorf("unknown policy check %q: %w", check, errs.ErrUsage)
 	}
@@ -230,6 +241,8 @@ func withSetting(policy Policy, check Check, value bool) Policy {
 		policy.EnforceApplicationTests = value
 	case ReproducibleBuilds:
 		policy.EnforceReproducibleBuilds = value
+	case SwapProtection:
+		policy.EnforceSwapProtection = value
 	}
 
 	return policy
@@ -276,6 +289,10 @@ func decode(body []byte) (Policy, error) {
 		policy.EnforceReproducibleBuilds = value
 	}
 
+	if value, set := values["enforce-swap-protection"]; set {
+		policy.EnforceSwapProtection = value
+	}
+
 	return policy, nil
 }
 
@@ -295,7 +312,7 @@ func readSetting(decoder *json.Decoder, values map[string]bool) error {
 	}
 
 	switch name {
-	case "enforce-lint", "enforce-vulnerabilities", "enforce-application-tests", "enforce-reproducible-builds":
+	case "enforce-lint", "enforce-vulnerabilities", "enforce-application-tests", "enforce-reproducible-builds", "enforce-swap-protection":
 	default:
 		return fmt.Errorf("unknown admin policy key %q: %w", name, errs.ErrInvalidConfig)
 	}

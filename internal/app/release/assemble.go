@@ -388,12 +388,29 @@ func collectAttachmentAssets(c *assemblyCollector, patterns string) error {
 		return err
 	}
 
+	workspace, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
 	for _, entry := range entries {
 		if err := refuseInternalPipelineFile(entry.RelPath); err != nil {
 			return err
 		}
 
-		if err := c.addAsset(entry.Abs, assemblySourceAttachment, "", true); err != nil {
+		// Attachments have a workspace-relative logical identity that survives
+		// transfer to another runner. Do not serialize the collector's absolute
+		// discovery path or its pattern-relative upload path as their identity.
+		source, err := filepath.Rel(workspace, entry.Abs)
+		if err != nil {
+			return err
+		}
+
+		if !filepath.IsLocal(source) {
+			return fmt.Errorf("attachment %q is outside the workspace: %w", source, errs.ErrValidation)
+		}
+
+		if err := c.addAsset(source, assemblySourceAttachment, "", true); err != nil {
 			return err
 		}
 	}

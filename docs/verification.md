@@ -1267,7 +1267,9 @@ that coupling.
 
 ### Containerfile secrets: caller responsibility
 
-Containerfiles compiled by `publish-container.yml` get a forge-neutral **registry** layer cache (a dedicated `<registry>/<owner>/buildcache` package; opt out with `build-cache: false`). The cached layers live in the registry and may be readable to anyone who can read that package. **A Containerfile that writes a secret to a layer ships that secret to the cache** (and to the image). Always use:
+`publish-container.yml` does not expose registry layer caching. **A Containerfile
+that writes a secret to an image layer publishes that secret.** Buildah supports
+explicitly declared build-secret mounts:
 
 ```dockerfile
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
@@ -1307,7 +1309,7 @@ What this design defends against:
 
 What this design does NOT defend against:
 
-- **Swap-page extraction.** Addressed by refusing to run signing on swap-enabled hosts (see the [Swap policy](#swap-policy) below). The defence is policy-enforced, not cryptographic.
+- **Swap-page extraction.** Addressed by the [Swap policy](#swap-policy) below: signing on a runner whose job memory can be swapped out is reported, and refused where `enforce-swap-protection` is true. The defence is policy-enforced, not cryptographic.
 - **A root attacker on the runner.** A process running as root can read `/proc/<pid>/mem` regardless of `PR_SET_DUMPABLE` (the flag affects non-root ptrace; root bypasses it). The threat model assumes the runner OS itself is trusted.
 - **Side-channel attacks** on the host CPU (Spectre, Rowhammer, etc.). Out of scope; mitigated by the runner platform.
 
@@ -1340,7 +1342,16 @@ runs. Host swap off covers all of these: use it for production signer runners,
 and the cgroup route where that residual risk is accepted, for example on
 disposable or dedicated runners.
 
-**No setting skips the check quietly.** The fix is at the runner. The two overrides are described below, and each says in the log that it was used: the `--debug-allow-swap` flag, and the test hook `FORGE_CI_PROC_SWAPS`, which replaces only the file that is read. The error message lists:
+**Swap the job can use is a finding of the administrator setting
+`enforce-swap-protection`** (see [Administrator check
+enforcement](admin-policy.md)). Reported, the default, signing proceeds with a
+`::warning::` that key pages may reach the runner's disk, and the policy
+receipt line `swap-protection result=findings`. Enforced, it exits 78 with the
+error below. Nothing passes it quietly: the setting, the `--debug-allow-swap`
+flag and the test hook `FORGE_CI_PROC_SWAPS`, which replaces only the file
+that is read, each say in the log that they were used. The fix is still at the
+runner; reporting suits a hosted runner whose operator already holds the key
+in memory while the job runs. The error message lists:
 
 1. The runner fixes: `sudo swapoff -a` on the host (persist in `/etc/fstab`), or job containers with swap disabled, as above.
 2. That a hosted runner is no exception. GitHub-hosted runners have swap on, so the GitHub release layer's GPG signing job runs on the plain runner, with the canonical CLI delivered for the run, and turns swap off first; a job container could not, because it starts before the first step. Sigstore and KMS signing hold no long-lived key in process and run in the admitted runtime image. On self-hosted runners, any forge, swap is turned off in the host setup or for the job containers.
@@ -1360,12 +1371,12 @@ When set, the policy passes AND a loud `::warning::` annotation lands in the CI 
 
 The policy is enforced in `internal/safeexec/swap_linux.go::RequireNoSwap`. Unit tests and black-box integration tests pin the contract; the cgroup rule is pinned by unit tests only, since `FORGE_CI_PROC_SWAPS` skips the cgroup check:
 
-- Active swap area → exit 78 with the documented error text.
+- Active swap area, `enforce-swap-protection` true → exit 78 with the documented error text; false, the default → signing proceeds with a `::warning::`.
 - Active swap area, `memory.swap.max` `0` on the process's cgroup or an ancestor → signing proceeds with a `::notice::` naming the cgroup (unit tests only).
 - No swap area → normal signing flow.
 - `/proc/swaps` unreadable → soft-pass.
-- `--debug-allow-swap` bypasses with a loud `::warning::` annotation. The flag is the only opt-out surface; `safeexec.RequireNoSwap(bool)` takes the operator decision as a parameter.
-- `FORGE_CI_PROC_SWAPS` names a file read instead of `/proc/swaps`. It is how the black-box suite injects swap state into the real binary. An override that reports swap still refuses, whatever the cgroup says; a pass read from it is announced with a `::notice::` saying the answer was injected rather than read from the kernel.
+- `--debug-allow-swap` bypasses with a loud `::warning::` annotation, whatever the setting; `safeexec.RequireNoSwap(bool)` takes that decision as a parameter, and the caller applies the setting to its refusal.
+- `FORGE_CI_PROC_SWAPS` names a file read instead of `/proc/swaps`. It is how the black-box suite injects swap state into the real binary. An override that reports swap is a finding whatever the cgroup says; a pass read from it is announced with a `::notice::` saying the answer was injected rather than read from the kernel.
 
 The scope is narrow on purpose: only the two CLI paths that bring decrypted private-key material into the Go heap. `release gpg import`, `validate tag signature`, `version commit-push`, and so on are unaffected: they use public-key material or delegate to gpg-agent (libgcrypt's own secure-memory pool).
 
@@ -1679,10 +1690,10 @@ the build.
 
 ### Container reproducibility: what's stable, what isn't
 
-`publish-container.yml` uses the supplied `source-date-epoch` or derives it once
-from `git log -1 --format=%ct HEAD` in `prep`. It passes that value as
-`SOURCE_DATE_EPOCH` on both the main build and optional binary-extraction step.
-buildah reads it via `--timestamp` and:
+The shared native build derives its timestamp from the exact source commit and
+checks an explicitly supplied `source-date-epoch` against that value. Binary
+extraction reads the retained image without rebuilding. Buildah uses the commit
+timestamp via `--timestamp` and:
 
 - Writes the value into the OCI image-config `created` field.
 - Pins layer entry timestamps to that value.
@@ -1690,9 +1701,8 @@ buildah reads it via `--timestamp` and:
 This normalizes timestamps, not every input to the image-config or layer
 digests. Matching rebuilds also require the same base-image digests, platform,
 toolchain, build arguments, target, labels and generated file content. In
-particular, prep obtains description/license labels from current forge metadata;
-those values can change without a source commit. Replaying a published build
-requires its resolved labels, not a fresh lookup of potentially changed metadata.
+particular, replaying a published build requires its exact resolved inputs and
+labels.
 
 Two things are NOT byte-stable, by design, so verifiers must compare contents rather than the wrapping bytes:
 

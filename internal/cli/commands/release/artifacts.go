@@ -15,6 +15,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/adapters/cosign"
 	"github.com/diggsweden/forge-ci/internal/adapters/openpgp"
+	appenforcement "github.com/diggsweden/forge-ci/internal/app/enforcement"
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/cmdmeta"
@@ -24,6 +25,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/signflags"
 	"github.com/diggsweden/forge-ci/internal/docslink"
 	domainbuild "github.com/diggsweden/forge-ci/internal/domain/build"
+	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
@@ -34,6 +36,12 @@ import (
 // "--debug-allow-swap" and "swap" are pinned by the integration test.
 func debugSwapWarning() string {
 	return "swap policy bypassed via --debug-allow-swap — decrypted key material may be paged to disk. DO NOT USE FOR PRODUCTION RELEASES; see " + docslink.URL("verification.md#swap-policy") + "."
+}
+
+// reportedSwapWarning is the Warning when the administrator policy reports
+// usable swap instead of refusing it.
+func reportedSwapWarning() string {
+	return "swap is enabled on this runner and enforce-swap-protection is false — signing proceeds, and decrypted key material may be paged to the runner's disk. Set enforce-swap-protection to true to refuse; see " + docslink.URL("verification.md#swap-policy") + "."
 }
 
 // undeterminedSwapNotice is emitted when swap state cannot be read, so the
@@ -77,10 +85,21 @@ func debugAllowSwapFlag() cli.Flag {
 // and the operator did not ask for that — previously it passed in complete
 // silence, which is the wrong way round, since the person least likely to know
 // the check was skipped is the one who never chose to skip it.
-func requireNoSwapWithWarning(cmd *cli.Command) error {
+func requireNoSwapWithWarning(ctx context.Context, cmd *cli.Command, errOut io.Writer) error {
 	state, cgroup, err := safeexec.RequireNoSwap(cmd.Bool("debug-allow-swap"))
 	if err != nil {
-		return err
+		policy, policyErr := appenforcement.Resolve(ctx)
+		if policyErr != nil {
+			return policyErr
+		}
+
+		if gateErr := appenforcement.FindingsFor(errOut, policy, enforcement.SwapProtection, 1); gateErr != nil {
+			return fmt.Errorf("%w\n\n%s", err, "enforce-swap-protection is true; false reports this and signs.")
+		}
+
+		deps.Annotator(cmd).Warningf("%s", reportedSwapWarning())
+
+		return nil
 	}
 
 	switch state {
@@ -179,7 +198,7 @@ func signMethodFlags(planScope string) []cli.Flag {
 //
 // NewCosignSigner captures method, keyref and issuer once, so a
 // multi-artifact loop signs with the same configuration throughout.
-func buildSigner(cmd *cli.Command, errOut io.Writer) (apprelease.Signer, error) {
+func buildSigner(ctx context.Context, cmd *cli.Command, errOut io.Writer) (apprelease.Signer, error) {
 	method, err := domainrelease.ParseSignMethod(cmd.String("method"))
 	if err != nil {
 		return nil, err
@@ -196,7 +215,7 @@ func buildSigner(cmd *cli.Command, errOut io.Writer) (apprelease.Signer, error) 
 
 	switch method {
 	case domainrelease.SignMethodGPG:
-		return buildGPGSigner(cmd)
+		return buildGPGSigner(ctx, cmd, errOut)
 	case domainrelease.SignMethodSigstore:
 		if apprelease.KeylessNeedsIssuer(oidcIssuer, deps.CapabilitiesForDetected(cmd).PublicFulcioTrusted) {
 			deps.Annotator(cmd).Warningf(
@@ -224,13 +243,13 @@ func buildSigner(cmd *cli.Command, errOut io.Writer) (apprelease.Signer, error) 
 // GPG is the only method with decrypted key material in this process:
 // sigstore uses an ephemeral key in cosign and KMS leaves the key with the
 // provider. So the swap policy runs after the flags are checked and before
-// the key is read, and a runner with swap never has the key in memory.
-func buildGPGSigner(cmd *cli.Command) (apprelease.Signer, error) {
+// the key is read; enforced, a runner with swap never has the key in memory.
+func buildGPGSigner(ctx context.Context, cmd *cli.Command, errOut io.Writer) (apprelease.Signer, error) {
 	if err := gpgSingleStdin(cmd); err != nil {
 		return nil, err
 	}
 
-	if err := requireNoSwapWithWarning(cmd); err != nil {
+	if err := requireNoSwapWithWarning(ctx, cmd, errOut); err != nil {
 		return nil, err
 	}
 
@@ -454,7 +473,7 @@ EXAMPLES:
 
 			// The GPG branch applies the swap policy before it reads
 			// the key (buildGPGSigner).
-			signer, err := buildSigner(cmd, os.Stderr)
+			signer, err := buildSigner(ctx, cmd, os.Stderr)
 			if err != nil {
 				return err
 			}
@@ -601,7 +620,7 @@ func sbomBundleCmd() *cli.Command {
 			if cmd.Bool("sign") {
 				// The GPG branch applies the swap policy before it
 				// reads the key (buildGPGSigner).
-				built, err := buildSigner(cmd, os.Stderr)
+				built, err := buildSigner(ctx, cmd, os.Stderr)
 				if err != nil {
 					return err
 				}

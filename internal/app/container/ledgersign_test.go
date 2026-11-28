@@ -21,12 +21,88 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/adapters/cosign"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
 const ledgerSignDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func TestSignLedgerImages_IndependentEvidenceControls(t *testing.T) {
+	for _, sign := range []bool{false, true} {
+		for _, sbom := range []bool{false, true} {
+			for _, slsa := range []bool{false, true} {
+				t.Run(fmt.Sprintf("sign=%t/sbom=%t/slsa=%t", sign, sbom, slsa), func(t *testing.T) {
+					t.Chdir(t.TempDir())
+					entry, _, resolver := indexLedgerEntry(t)
+
+					in := appcontainer.SignLedgerImagesInput{
+						SignImage: new(sign), EnableSLSA: new(slsa), EnableAnalyzedContainerSBOM: new(sbom),
+						Entries: []imageledger.Entry{entry}, ReleaseTag: "v1.2.3",
+						Method: domainrelease.SignMethodKMS, KeyRef: "env://COSIGN_KEY",
+						PredicateEnvelopePath: "absent-envelope.json",
+					}
+					if sign && slsa {
+						in.PredicateEnvelopePath = writeBaseEnvelope(t)
+					}
+
+					signer, syft := &recordingImageSigner{}, &fakeLedgerSyft{}
+
+					err := appcontainer.SignLedgerImages(t.Context(), signer, syft, resolver, io.Discard, io.Discard, in)
+					if err != nil {
+						t.Fatal(err)
+					}
+
+					wantSigns, wantSBOM, wantSLSA := 0, 0, 0
+					if sign {
+						wantSigns = 1
+
+						if sbom {
+							wantSBOM = 3 // index plus both platform inventories
+						}
+
+						if slsa {
+							wantSLSA = 1
+						}
+					}
+
+					gotSBOM, gotSLSA := 0, 0
+
+					for _, attestation := range signer.attests {
+						switch attestation.input.PredicateType {
+						case domaincontainer.PredicateTypeCycloneDX:
+							gotSBOM++
+						case domaincontainer.PredicateTypeSLSAProvenance1:
+							gotSLSA++
+						default:
+							t.Fatalf("unexpected attestation: %+v", attestation.input)
+						}
+					}
+
+					if len(signer.signs) != wantSigns || gotSBOM != wantSBOM || gotSLSA != wantSLSA || len(syft.targets) != 0 {
+						t.Fatalf("signs/SBOM/SLSA=%d/%d/%d, want %d/%d/%d; rescans=%v", len(signer.signs), gotSBOM, gotSLSA, wantSigns, wantSBOM, wantSLSA, syft.targets)
+					}
+					// Optional attestations never bypass mandatory pinned evidence admission.
+					if sign {
+						if err := os.WriteFile(entry.SBOM, []byte(`{}`), 0o600); err != nil {
+							t.Fatal(err)
+						}
+
+						signer = &recordingImageSigner{}
+
+						err = appcontainer.SignLedgerImages(t.Context(), signer, syft, resolver, io.Discard, io.Discard, in)
+						if !errors.Is(err, errs.ErrValidation) {
+							t.Fatalf("tampered inventory: %v", err)
+						}
+
+						assertNothingPublished(t, signer)
+					}
+				})
+			}
+		}
+	}
+}
 
 type recordingImageSigner struct {
 	beforeSign func()

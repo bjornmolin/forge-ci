@@ -1,7 +1,7 @@
 # Administrator check enforcement
 
 Forge CI separates **running a check**, **reporting its findings**, and
-**blocking progression**. The administrator owns four settings, all `false`
+**blocking progression**. The administrator owns five settings, all `false`
 by default in the engine and every forge's public entry points:
 
 | Setting | Findings it decides |
@@ -10,6 +10,7 @@ by default in the engine and every forge's public entry points:
 | `enforce-vulnerabilities` | Dependency and image vulnerability findings |
 | `enforce-application-tests` | Recognized application test assertion failures |
 | `enforce-reproducible-builds` | Missing declared reproducible-build settings |
+| `enforce-swap-protection` | A GPG signer whose memory can be swapped out while it holds the decrypted key (see [Swap policy](verification.md#swap-policy)); only the Forgejo layer's `sign-and-publish-release.yml` takes it as an input |
 
 For image vulnerabilities, `enforce-vulnerabilities: true` blocks at each
 container's `scan-severity` ([who decides what blocks](artifacts-reference.md#scan-severity)):
@@ -34,7 +35,7 @@ forge-ci policy nanolinter --enforce-lint=false --enforce-vulnerabilities=true -
 ```
 
 The flags `--enforce-lint`, `--enforce-vulnerabilities`,
-`--enforce-application-tests` and `--enforce-reproducible-builds` are global,
+`--enforce-application-tests`, `--enforce-reproducible-builds` and `--enforce-swap-protection` are global,
 so every gate honours them. They take exactly `true` or `false`; any other
 spelling, an empty value or the same flag given twice is refused. A setting
 not given keeps the embedded default.
@@ -161,7 +162,7 @@ branch protection or the code owners from these settings: such a maintainer
 can relax a gate, as they could remove it.
 
 An organization that keeps its settings in a policy repository records
-there: the four values for each forge, the entry point that writes them (the
+there: the values for each forge, the entry point that writes them (the
 GitLab policy YAML, the GitHub ruleset workflow, the Forgejo code owners and
 branch protection), a check that consumer repositories set no `enforce-*`,
 and the log lines it expects (`source=flag` with those values, see
@@ -171,7 +172,7 @@ and the log lines it expects (`source=flag` with those values, see
 
 GitLab's `check` job and the release's checks and build jobs run commands
 their caller lists, often a script of the consumer's repository. The job puts
-a `forge-ci` first on `PATH` that carries the four settings as flags and
+a `forge-ci` first on `PATH` that carries the first four settings as flags and
 points `FORGE_CI_BIN` at it, so `forge-ci build maven run` and
 `"$FORGE_CI_BIN" build maven run` both gate under them; given a second time,
 a setting is refused. The bare binary is checksummed before the wrapper is

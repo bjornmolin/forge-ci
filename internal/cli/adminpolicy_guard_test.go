@@ -81,6 +81,27 @@ func TestAdminSettingsHaveNoSourceButTheCommandLine(t *testing.T) {
 
 // A setting given on the command line reaches the gates of that invocation,
 // at the root or after the subcommand, and the receipt names its source.
+func TestAbsentAdminSettingsPreserveAuthoritativeDefaults(t *testing.T) {
+	policy, err := enforcement.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shown := runShow(t, []string{"forge-ci", "policy", "show"})
+
+	for _, check := range enforcement.Checks {
+		want, err := policy.Enforces(check)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		name := enforcement.Setting(check)
+		if shown.Settings[name] != want || shown.Sources[name] != string(enforcement.EmbeddedDefault) {
+			t.Errorf("absent %s became %t from %q; want authoritative %t from embedded-default", name, shown.Settings[name], shown.Sources[name], want)
+		}
+	}
+}
+
 func TestAdminSettingReachesThePolicyOfItsInvocation(t *testing.T) {
 	for _, args := range [][]string{
 		{"forge-ci", "policy", "show", "--enforce-lint=false", "--enforce-reproducible-builds=true"},

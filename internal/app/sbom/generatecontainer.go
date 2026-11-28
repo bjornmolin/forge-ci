@@ -4,6 +4,7 @@
 package sbom
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -19,6 +20,9 @@ import (
 
 // GenerateContainerInput drives GenerateContainer.
 type GenerateContainerInput struct {
+	// Name distinguishes tag variants in the same repository; empty retains
+	// the repository basename for existing direct callers.
+	Name string
 	// ArtifactTypes is the comma-separated list (e.g. "maven,npm").
 	// Empty → a single generation pass with no artifact-type loop.
 	ArtifactTypes string
@@ -76,7 +80,7 @@ func GenerateContainer(
 	}
 
 	version := domainversion.StripVPrefix(in.RefName)
-	projectName := filepath.Base(in.Repo)
+	projectName := cmp.Or(in.Name, filepath.Base(in.Repo))
 	image := in.ImageName + "@" + in.ImageDigest
 
 	gen := GenerateInput{

@@ -1603,6 +1603,11 @@
         "required": true,
         "type": "string"
       },
+      "enforce-swap-protection": {
+        "required": false,
+        "type": "boolean",
+        "default": false
+      },
       "forge-ci-repository": {
         "required": false,
         "type": "string",

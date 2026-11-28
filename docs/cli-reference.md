@@ -28,6 +28,7 @@ then the environment variables listed per flag, then the flag default.
 | `--enforce-vulnerabilities` | enforcement setting, true or false (default: the engine's embedded policy); false reports vulnerabilities findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
 | `--enforce-application-tests` | enforcement setting, true or false (default: the engine's embedded policy); false reports application-tests findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
 | `--enforce-reproducible-builds` | enforcement setting, true or false (default: the engine's embedded policy); false reports reproducible-builds findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
+| `--enforce-swap-protection` | enforcement setting, true or false (default: the engine's embedded policy); false reports swap-protection findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
 
 ## Commands to run directly
 
@@ -4300,6 +4301,25 @@ release assembly, admitted as "release validate-assembly" admits it, and the
 statement is written where the assembly names it, unsigned: "release sign"
 signs it there with the release files. A release without files gets none.
 
+With --image-ledger the subjects are the real immutable digests in a nonempty
+release-image ledger, admitted against --image-repository and --ref-name.
+This supports image-only releases without inventing a file subject. It cannot
+be combined with a checksums source or --assembly. Verify the producer's
+handoff digest before invoking this command; ledger admission is not producer
+authentication.
+
+--include-image-evidence additionally admits the exact publisher index bytes,
+native image digests, pinned index/native inventories and ledger as subjects.
+It requires --image-ledger-tag and the independent source commit; all retained
+bytes are validated before output. It cannot be used with a file checkpoint,
+whose already-signed subject set must instead be preserved exactly.
+
+With --image-checkpoint and its independently retained --image-checkpoint-digest,
+reuse the assembly-declared image statement in that file checkpoint byte-for-byte.
+Its subjects and source must match the admitted --image-ledger and release context.
+This mode neither generates nor signs a statement and needs no local timestamp
+or go.sum; it preserves the file signer's original bytes and dependencies.
+
 EXAMPLES:
    # Subjects from a named checksums file, signed keyless
    forge-ci release provenance --checksums-file checksums.sha256 --method sigstore --output provenance.json
@@ -4314,6 +4334,12 @@ EXAMPLES:
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--image-ledger` | release-image ledger under --dist-dir; alternative to checksums or assembly | string | `""` | n/a |
+| `--image-repository` | exact image repository allowed in --image-ledger | string | `""` | n/a |
+| `--image-ledger-tag` | immutable publication scope when different from the original source ref (image-only provenance) | string | `""` | n/a |
+| `--include-image-evidence` | include and verify exact index/native inventories and ledger subjects; requires image-ledger-tag and conflicts with image-checkpoint | bool | `false` | n/a |
+| `--image-checkpoint` | verified file checkpoint root: reuse its assembly-declared image provenance attachment byte-for-byte instead of generating | string | `""` | n/a |
+| `--image-checkpoint-digest` | independently retained file checkpoint digest; required with image-checkpoint | string | `""` | n/a |
 | `--checksums-file` | GoReleaser checksums file ("-" reads stdin) | string | `"-"` | `$CHECKSUMS_FILE` |
 | `--checksums-from-manifest` | use and validate the single checksums file from --manifest; conflicts with a named --checksums-file | bool | `false` | n/a |
 | `--manifest` | release file manifest used by --checksums-from-manifest; a manifest named here must exist | string | `"dist/release-files.json"` | `$RELEASE_FILES_MANIFEST` |
@@ -5896,7 +5922,7 @@ EXAMPLE:
 | `--single-pin-subject` | owner/repository of the engine, or its HTTPS repository URL: the workflows that call its release entry points are the release workflows, and its references must agree on one commit and one forge across the workflow directory (for example, example/forge-ci) (required) | string | `""` | n/a |
 | `--single-pin-input` | input of the subject's reusable workflows that repeats their commit pin; empty checks none | string | `"forge-ci-sha"` | n/a |
 | `--contract-root` | trusted checkout of --single-pin-subject at the caller's pin; reject undeclared action/workflow inputs against its YAML, without fetching anything | string | `""` | n/a |
-| `--literal-input` | input of the subject's reusable workflows that a caller must pass as a literal, as NAME or NAME=SHAPE with SHAPE sha256, image-digest or enum:VALUE/VALUE (repeatable; replaces the default list) | string | `"signer-image=image-digest", "cosign-public-key-sha256=sha256", "transparency-log=enum:none/public", "enforce-lint=enum:true/false", "enforce-vulnerabilities=enum:true/false", "enforce-application-tests=enum:true/false", "enforce-reproducible-builds=enum:true/false"` | n/a |
+| `--literal-input` | input of the subject's reusable workflows that a caller must pass as a literal, as NAME or NAME=SHAPE with SHAPE sha256, image-digest or enum:VALUE/VALUE (repeatable; replaces the default list) | string | `"signer-image=image-digest", "cosign-public-key-sha256=sha256", "transparency-log=enum:none/public", "enforce-lint=enum:true/false", "enforce-vulnerabilities=enum:true/false", "enforce-application-tests=enum:true/false", "enforce-reproducible-builds=enum:true/false", "enforce-swap-protection=enum:true/false"` | n/a |
 | `--signing-secret` | signing secret name no job but a signer workflow call may reference (repeatable; replaces the layer's own names) | string | `"RELEASE_COSIGN_PRIVATE_KEY", "RELEASE_COSIGN_PASSPHRASE", "RELEASE_GPG_PRIVATE_KEY", "RELEASE_GPG_PASSPHRASE", "RELEASE_GPG_FINGERPRINT"` | n/a |
 
 ### `forge-ci validate job-graph`

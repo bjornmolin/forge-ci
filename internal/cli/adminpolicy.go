@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 )
 
-// adminPolicyFlags are the four enforcement settings. Their only source is
+// adminPolicyFlags are the enforcement settings. Their only source is
 // the command line that runs the engine: they deliberately have no Sources,
 // so no environment variable, plan file or project setting can supply one,
 // and each may be given once. They are administrator policy only where the

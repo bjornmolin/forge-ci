@@ -54,8 +54,8 @@ func TestAttestInvocationsUseAPredicateTypeThatCanWork(t *testing.T) {
 	t.Parallel()
 
 	invocations := collectAttestInvocations(t)
-	if len(invocations) < 3 {
-		t.Fatalf("found %d container attest invocations; the walk, not the workflows, is what was measured", len(invocations))
+	if !slices.ContainsFunc(invocations, func(in attestInvocation) bool { return in.Workflow == "slsa-attestor.yml" }) {
+		t.Fatal("the workflow walk missed slsa-attestor.yml's maintained container attest call")
 	}
 
 	var findings []string
@@ -85,6 +85,39 @@ func TestAttestInvocationsUseAPredicateTypeThatCanWork(t *testing.T) {
 
 	if len(findings) > 0 {
 		t.Fatalf("attestation predicate-type contract:\n  %s", strings.Join(findings, "\n  "))
+	}
+}
+
+func TestAttestInvocationDiscoveryPreservesPredicateSources(t *testing.T) {
+	for _, tc := range []struct {
+		name, run, env, kind, input string
+		predicate                   bool
+	}{
+		{"literal", "forge-ci container attest --type cyclonedx --predicate bom.json", "", "cyclonedx", "", true},
+		{"environment", "forge-ci container attest --type $TYPE", "TYPE: slsaprovenance1", "slsaprovenance1", "", false},
+		{"input", "forge-ci container attest --type $TYPE", "TYPE: ${{ inputs.predicate-type }}", "", "predicate-type", false},
+		{"invalid bare slsa", "forge-ci container attest --type slsaprovenance", "", "slsaprovenance", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := "jobs:\n  attest:\n    steps:\n      - name: fixture\n        run: " + tc.run + "\n"
+			if tc.env != "" {
+				body += "        env:\n          " + tc.env + "\n"
+			}
+
+			var doc yaml.Node
+			if err := yaml.Unmarshal([]byte(body), &doc); err != nil {
+				t.Fatal(err)
+			}
+
+			got := attestInvocationsIn("fixture.yml", doc.Content[0])
+			if len(got) != 1 {
+				t.Fatalf("discovered %d calls, want one", len(got))
+			}
+
+			if got[0].Type != tc.kind || got[0].Input != tc.input || got[0].Predicate != tc.predicate {
+				t.Fatalf("predicate source lost: %+v", got[0])
+			}
+		})
 	}
 }
 

@@ -153,6 +153,7 @@ func runAssembleMode(ctx context.Context, cmd *cli.Command) error {
 		})
 	case cmd.String("image-name") != "" || cmd.String("image-digest") != "":
 		return appsbom.GenerateContainer(ctx, scanner, maven.New(), git.New(), os.Stderr, os.Stderr, appsbom.GenerateContainerInput{
+			Name:          cmd.String("name"),
 			ArtifactTypes: cmd.String("artifact-types"),
 			RefName:       cmd.String("ref-name"),
 			Repo:          cmd.String("repository"),

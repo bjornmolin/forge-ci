@@ -107,7 +107,7 @@ func TestAssemble_StagesEveryProducerLayoutIntoOneManifest(t *testing.T) {
 			},
 			{
 				Path: "release-files/assets/readme.txt", Name: "readme.txt",
-				SourcePath: filepath.ToSlash(filepath.Join(fsys.Root, "extra", "nested", "readme.txt")), SourceKind: "attachment",
+				SourcePath: "extra/nested/readme.txt", SourceKind: "attachment",
 				SourceArtifact: "", Required: true,
 			},
 			{

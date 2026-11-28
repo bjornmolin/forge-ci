@@ -17,6 +17,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/adapters/cosign"
 	"github.com/diggsweden/forge-ci/internal/adapters/git"
+	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
@@ -80,6 +81,25 @@ release assembly, admitted as "release validate-assembly" admits it, and the
 statement is written where the assembly names it, unsigned: "release sign"
 signs it there with the release files. A release without files gets none.
 
+With --image-ledger the subjects are the real immutable digests in a nonempty
+release-image ledger, admitted against --image-repository and --ref-name.
+This supports image-only releases without inventing a file subject. It cannot
+be combined with a checksums source or --assembly. Verify the producer's
+handoff digest before invoking this command; ledger admission is not producer
+authentication.
+
+--include-image-evidence additionally admits the exact publisher index bytes,
+native image digests, pinned index/native inventories and ledger as subjects.
+It requires --image-ledger-tag and the independent source commit; all retained
+bytes are validated before output. It cannot be used with a file checkpoint,
+whose already-signed subject set must instead be preserved exactly.
+
+With --image-checkpoint and its independently retained --image-checkpoint-digest,
+reuse the assembly-declared image statement in that file checkpoint byte-for-byte.
+Its subjects and source must match the admitted --image-ledger and release context.
+This mode neither generates nor signs a statement and needs no local timestamp
+or go.sum; it preserves the file signer's original bytes and dependencies.
+
 EXAMPLES:
    # Subjects from a named checksums file, signed keyless
    forge-ci release provenance --checksums-file checksums.sha256 --method sigstore --output provenance.json
@@ -92,6 +112,12 @@ EXAMPLES:
    forge-ci release provenance --assembly .forge-ci/release-assembly.json --ref-name v1.2.3 --source-sha <commit>`,
 		Flags: append(
 			[]cli.Flag{
+				&cli.StringFlag{Name: "image-ledger", Usage: "release-image ledger under --dist-dir; alternative to checksums or assembly"},
+				&cli.StringFlag{Name: "image-repository", Usage: "exact image repository allowed in --image-ledger"},
+				&cli.StringFlag{Name: "image-ledger-tag", Usage: "immutable publication scope when different from the original source ref (image-only provenance)"},
+				&cli.BoolFlag{Name: "include-image-evidence", Usage: "include and verify exact index/native inventories and ledger subjects; requires image-ledger-tag and conflicts with image-checkpoint"},
+				&cli.StringFlag{Name: "image-checkpoint", Usage: "verified file checkpoint root: reuse its assembly-declared image provenance attachment byte-for-byte instead of generating"},
+				&cli.StringFlag{Name: "image-checkpoint-digest", Usage: "independently retained file checkpoint digest; required with image-checkpoint"},
 				&cli.StringFlag{Name: flagChecksumsFile, Value: cliio.StdSentinel, Sources: planfile.Vars(planScopeProvenance, flagChecksumsFile, "CHECKSUMS_FILE"), Usage: "GoReleaser checksums file (\"-\" reads stdin)"},
 				&cli.BoolFlag{Name: flagChecksumsFromManifest, Sources: planfile.Vars(planScopeProvenance, flagChecksumsFromManifest), Usage: "use and validate the single checksums file from --manifest; conflicts with a named --checksums-file"},
 				&cli.StringFlag{Name: flagManifest, Value: apprelease.DefaultReleaseFilesManifest, Sources: planfile.Vars(planScopeProvenance, flagManifest, "RELEASE_FILES_MANIFEST"), Usage: "release file manifest used by --checksums-from-manifest; a manifest named here must exist"},
@@ -116,64 +142,114 @@ EXAMPLES:
 		),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			return deps.FromCmd(ctx, cmd, func(dependencies *deps.Deps) error {
-				profile, err := parseProvenanceProfile(cmd.String("profile"))
-				if err != nil {
-					return err
-				}
-
-				// Parse the declared extras up front so a malformed
-				// document fails before any context resolution or output.
-				extraParams, err := provenance.ParseExternalParametersJSON(cmd.String(flagExternalParametersJSON))
-				if err != nil {
-					return fmt.Errorf("provenance: --%s: %w", flagExternalParametersJSON, err)
-				}
-
-				in, err := provenanceContext(ctx, cmd, dependencies, profile)
-				if err != nil {
-					return err
-				}
-
-				startedOn, err := resolveStartedOn(ctx, git.New(), cmd.String("started-on"), cmd.String("started-on-commit"))
-				if err != nil {
-					return err
-				}
-
-				checksums, output, err := provenanceChecksumsAndOutput(cmd)
-				if err != nil {
-					return err
-				}
-
-				if len(checksums) == 0 && cmd.String(flagAssembly) != "" {
-					_, _ = fmt.Fprintln(os.Stderr, "The release has no file: no provenance statement")
-
-					return nil
-				}
-
-				in.Checksums = bytes.NewReader(checksums)
-				in.GoSum = openGoSum(cmd.String("go-sum"))
-				in.StartedOn = startedOn
-				in.ExternalParameters = extraParams
-
-				out, err := apprelease.GenerateProvenance(in)
-				if err != nil {
-					return err
-				}
-
-				if err := cliio.WriteFile(output, out, 0o644); err != nil {
-					return err
-				}
-
-				return signProvenance(ctx, signProvenanceInput{
-					output:     output,
-					method:     cmd.String("method"),
-					keyRef:     cmd.String("key"),
-					oidcIssuer: cmd.String("oidc-issuer"),
-					bundle:     cmd.String("bundle"),
-					endpoints:  signflags.ReadEndpoints(cmd),
-				})
+				return runProvenance(ctx, cmd, dependencies)
 			})
 		},
 	}
+}
+
+func runProvenance(ctx context.Context, cmd *cli.Command, dependencies *deps.Deps) error {
+	profile, err := parseProvenanceProfile(cmd.String("profile"))
+	if err != nil {
+		return err
+	}
+
+	// Parse the declared extras up front so a malformed
+	// document fails before any context resolution or output.
+	extraParams, err := provenance.ParseExternalParametersJSON(cmd.String(flagExternalParametersJSON))
+	if err != nil {
+		return fmt.Errorf("provenance: --%s: %w", flagExternalParametersJSON, err)
+	}
+
+	in, err := provenanceContext(ctx, cmd, dependencies, profile)
+	if err != nil {
+		return err
+	}
+
+	if checkpoint := cmd.String("image-checkpoint"); checkpoint != "" {
+		return writeCheckpointProvenance(cmd, in, checkpoint, len(extraParams) != 0)
+	}
+
+	if cmd.String("image-checkpoint-digest") != "" {
+		return fmt.Errorf("image-checkpoint-digest requires image-checkpoint: %w", errs.ErrUsage)
+	}
+
+	startedOn, err := resolveStartedOn(ctx, git.New(), cmd.String("started-on"), cmd.String("started-on-commit"))
+	if err != nil {
+		return err
+	}
+
+	checksums, output, err := provenanceChecksumsAndOutput(cmd)
+	if err != nil {
+		return err
+	}
+
+	if len(checksums) == 0 && cmd.String(flagAssembly) != "" {
+		_, _ = fmt.Fprintln(os.Stderr, "The release has no file: no provenance statement")
+
+		return nil
+	}
+
+	if cmd.String("image-ledger") != "" {
+		in.Subjects, err = selectedImageProvenanceSubjects(ctx, cmd, in)
+		if err != nil {
+			return err
+		}
+	} else {
+		in.Checksums = bytes.NewReader(checksums)
+	}
+
+	in.GoSum = openGoSum(cmd.String("go-sum"))
+	in.StartedOn = startedOn
+	in.ExternalParameters = extraParams
+
+	out, err := apprelease.GenerateProvenance(in)
+	if err != nil {
+		return err
+	}
+
+	if err := cliio.WriteFile(output, out, 0o644); err != nil {
+		return err
+	}
+
+	return signProvenance(ctx, signProvenanceInput{
+		output:     output,
+		method:     cmd.String("method"),
+		keyRef:     cmd.String("key"),
+		oidcIssuer: cmd.String("oidc-issuer"),
+		bundle:     cmd.String("bundle"),
+		endpoints:  signflags.ReadEndpoints(cmd),
+	})
+}
+
+func selectedImageProvenanceSubjects(ctx context.Context, cmd *cli.Command, in apprelease.ProvenanceInput) ([]provenance.Subject, error) {
+	if cmd.Bool("include-image-evidence") {
+		return appcontainer.ReleaseImageProvenanceSubjects(ctx, cmd.String("image-ledger"), cmd.String("image-repository"), cmd.String("image-ledger-tag"), in.SHA)
+	}
+
+	return provenanceImageSubjects(cmd, in.Ref)
+}
+
+func writeCheckpointProvenance(cmd *cli.Command, in apprelease.ProvenanceInput, checkpoint string, hasExtras bool) error {
+	if _, _, err := provenanceChecksumsAndOutput(cmd); err != nil {
+		return err
+	}
+
+	if cmd.Bool("include-image-evidence") || cmd.String("image-ledger") == "" || in.Profile != apprelease.ProvenanceProfileGeneric || cmd.String("method") != "" || cmd.String("key") != "" || cmd.IsSet("started-on") || cmd.IsSet("started-on-commit") || hasExtras {
+		return fmt.Errorf("image-checkpoint requires image-ledger and forbids regeneration or signing options: %w", errs.ErrUsage)
+	}
+
+	subjects, err := provenanceImageSubjects(cmd, in.Ref)
+	if err != nil {
+		return err
+	}
+
+	body, err := apprelease.ReadCheckpointImageProvenance(checkpoint, cmd.String("image-checkpoint-digest"), subjects, in.RepositoryURL, in.Ref, in.SHA)
+	if err != nil {
+		return err
+	}
+
+	return cliio.WriteFile(cmd.String(flagOutput), body, 0o644)
 }
 
 // provenanceContext resolves the source and the build identity of the
@@ -226,6 +302,22 @@ func provenanceContext(ctx context.Context, cmd *cli.Command, dependencies *deps
 // the checksums file `release validate-assembly` admits, and the statement's
 // path in the release files, where `release sign` signs it with them.
 func provenanceChecksumsAndOutput(cmd *cli.Command) ([]byte, string, error) {
+	if cmd.Bool("include-image-evidence") && (cmd.String("image-ledger") == "" || cmd.String("image-ledger-tag") == "") {
+		return nil, "", fmt.Errorf("include-image-evidence requires image-ledger and image-ledger-tag: %w", errs.ErrUsage)
+	}
+
+	if cmd.String("image-ledger") != "" {
+		if cmd.String(flagAssembly) != "" || cmd.Bool(flagChecksumsFromManifest) || cmd.IsSet(flagChecksumsFile) || cmd.String("image-repository") == "" {
+			return nil, "", fmt.Errorf("provenance: image-ledger requires image-repository and conflicts with assembly or checksums: %w", errs.ErrUsage)
+		}
+
+		return nil, cmd.String(flagOutput), nil
+	}
+
+	if cmd.String("image-repository") != "" {
+		return nil, "", fmt.Errorf("provenance: image-repository requires image-ledger: %w", errs.ErrUsage)
+	}
+
 	assembly := cmd.String(flagAssembly)
 	if assembly == "" {
 		checksums, err := readProvenanceChecksums(cmd)
@@ -251,6 +343,41 @@ func provenanceChecksumsAndOutput(cmd *cli.Command) ([]byte, string, error) {
 	}
 
 	return apprelease.AssemblyProvenance(assembly)
+}
+
+func provenanceImageSubjects(cmd *cli.Command, releaseTag string) ([]provenance.Subject, error) {
+	if scope := cmd.String("image-ledger-tag"); scope != "" {
+		releaseTag = scope
+	}
+
+	entries, _, err := appcontainer.LoadReleaseImagesLedger(appcontainer.ReleaseImagesLedgerInput{
+		DistDir: cmd.String(flagDistDir), Ledger: cmd.String("image-ledger"),
+		ReleaseTag: releaseTag, ExpectedImageRepository: cmd.String("image-repository"), NonEmpty: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	subjects := make([]provenance.Subject, 0, len(entries))
+	seen := map[string]bool{}
+
+	for _, entry := range entries {
+		if entry.ImageKind == "base" {
+			return nil, fmt.Errorf("release provenance refuses base-image subjects: %w", errs.ErrValidation)
+		}
+
+		ref := entry.PinDigest(entry.Digest).Ref
+		if seen[ref] {
+			continue
+		}
+
+		seen[ref] = true
+		subjects = append(subjects, provenance.Subject{
+			Name: ref, SHA256: strings.TrimPrefix(entry.Digest, "sha256:"),
+		})
+	}
+
+	return subjects, nil
 }
 
 // readProvenanceChecksums returns the checksums the statement's subjects are

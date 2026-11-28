@@ -161,6 +161,10 @@ on:
         type: string
         required: false
         default: "false"
+      enforce-swap-protection:
+        description: Enforcement setting; false, the default, lets the GPG signing step run on a runner whose job memory can be swapped out, with a warning that key pages may reach its disk; true refuses there. Set it only in the administrator's entry point, since whoever writes this call can pass it. See docs/admin-policy.md.
+        type: boolean
+        default: false
       sign-distro-packages:
         description: Whether the sign job should GPG-sign distro packages from the release manifest.
         type: string
@@ -668,6 +672,7 @@ jobs:
           GPG_SIGNING_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
           GPG_SIGNING_FINGERPRINT: ${{ secrets.RELEASE_GPG_FINGERPRINT }}
           GPG_SIGNING_PASSWORD: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+          SIGN_ADMIN_SWAP_PROTECTION: ${{ inputs['enforce-swap-protection'] }}
         run: |
           set -euo pipefail
           cd "${CONSUMER_WORKSPACE:?}"
@@ -678,8 +683,9 @@ jobs:
             GPG_SIGNING_PASSWORD MISE_FORGEJO_TOKEN MISE_GITHUB_TOKEN REGISTRY_TOKEN REGISTRY_USER
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          # The engine refuses before it reads the key when the runner has
-          # swap on. Its in-process OpenPGP signer then reads the key from
+          # Before it reads the key, the engine reports a runner whose job
+          # memory can be swapped out, and refuses there when
+          # enforce-swap-protection is true. Its in-process OpenPGP signer then reads the key from
           # this command's environment, refuses one whose fingerprint is
           # not the pinned one, and writes an .asc beside each file; no
           # keyring is written. The release commit's time dates the
@@ -689,6 +695,7 @@ jobs:
             SOURCE_DATE_EPOCH="${source_date_epoch}" \
             run_forge_ci release sign \
               --method gpg \
+              --enforce-swap-protection="${SIGN_ADMIN_SWAP_PROTECTION:?}" \
               --fingerprint "${gpg_fingerprint}" \
               --checksums-from-manifest \
               --manifest "${RELEASE_FILES_MANIFEST:?}" \

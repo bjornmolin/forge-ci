@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	appenforcement "github.com/diggsweden/forge-ci/internal/app/enforcement"
+	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/testutil/isolatedenv"
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
@@ -226,10 +228,9 @@ func TestGPGKeyAndPassphrase_RefusedWhenBothReadStdin(t *testing.T) {
 	}
 }
 
-// On a runner with swap the GPG signing verbs refuse before they read the
-// key: the key file named here does not exist, so a read would fail with
-// another error first.
-func TestGPGSigning_RefusesSwapBeforeReadingTheKey(t *testing.T) {
+// Swap protection is applied before key loading: enforcement refuses, while
+// the report-only default proceeds to the missing key.
+func TestGPGSigning_AppliesSwapProtectionBeforeReadingTheKey(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	swaps := filepath.Join(t.TempDir(), "swaps")
@@ -244,14 +245,22 @@ func TestGPGSigning_RefusesSwapBeforeReadingTheKey(t *testing.T) {
 	}
 
 	missing := filepath.Join(t.TempDir(), "no-such-key.asc")
+	enforced := appenforcement.WithAdmin(t.Context(), enforcement.Admin{enforcement.SwapProtection: "true"})
 
 	for _, command := range []string{
 		"sign --method gpg --file app.tgz",
 		"sbom-bundle --sign --method gpg --project-name app --version 1.2.3 --sbom-dir .",
 	} {
-		err := New().Run(t.Context(), append(append([]string{New().Name}, strings.Fields(command)...), "--private-key-file", missing))
-		if err == nil || !strings.Contains(err.Error(), "swap is enabled on this runner") {
-			t.Errorf("%s: err = %v, want the swap refusal before the key is read", command, err)
+		args := append(append([]string{New().Name}, strings.Fields(command)...), "--private-key-file", missing)
+
+		err := New().Run(enforced, args)
+		if !errors.Is(err, errs.ErrInvalidConfig) || !strings.Contains(err.Error(), "swap is enabled on this runner") {
+			t.Errorf("%s, enforced: err = %v, want the swap refusal before the key is read", command, err)
+		}
+
+		err = New().Run(t.Context(), args)
+		if err == nil || strings.Contains(err.Error(), "swap is enabled") || !strings.Contains(err.Error(), "no-such-key.asc") {
+			t.Errorf("%s, reported: err = %v, want the missing key read past the swap check", command, err)
 		}
 	}
 }

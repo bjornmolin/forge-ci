@@ -43,6 +43,8 @@ type ledgerImageSigner interface {
 // CycloneDX SBOM, enrich the release SLSA predicate with per-image fields, and
 // attest that predicate.
 type SignLedgerImagesInput struct {
+	domaincontainer.ImageEvidenceControls
+
 	// EvidenceRoot resolves canonical, producer-pinned SBOM paths in a verified
 	// workspace without changing ledger/provenance paths or the process cwd.
 	// Empty retains legacy workspace-relative generation and signing behavior.
@@ -81,6 +83,10 @@ type ledgerSignConstraints struct {
 // rerun; duplicate registry referrers are harmless and avoiding conditional
 // trust-path probes keeps the signer deterministic.
 func SignLedgerImages(ctx context.Context, signer ledgerImageSigner, sbom ImageEvidenceSyft, resolver imageDigestResolver, out, stderr io.Writer, in SignLedgerImagesInput) error {
+	if !in.SigningEnabled() {
+		return nil
+	}
+
 	if err := validateSignLedgerImagesInput(signer, sbom, resolver, in); err != nil {
 		return err
 	}
@@ -151,7 +157,7 @@ func validateSignLedgerImagesInput(signer ledgerImageSigner, sbom ImageEvidenceS
 		return fmt.Errorf("ledger signing: registry resolver is required: %w", errs.ErrUsage)
 	}
 
-	if in.PredicateEnvelopePath == "" {
+	if in.SLSAEnabled() && in.PredicateEnvelopePath == "" {
 		return fmt.Errorf("ledger signing: provenance envelope path is required: %w", errs.ErrMissingInput)
 	}
 
@@ -227,9 +233,12 @@ func (run ledgerSignRun) prepareEntry(ctx context.Context, idx int, entry imagel
 		return ledgerSigningPlan{}, err
 	}
 
-	predicatePath, err := writeImagePredicate(run.predicateDir, idx, run.basePredicate, entry, imageRef, candidateTag)
-	if err != nil {
-		return ledgerSigningPlan{}, err
+	var predicatePath string
+	if run.in.SLSAEnabled() {
+		predicatePath, err = writeImagePredicate(run.predicateDir, idx, run.basePredicate, entry, imageRef, candidateTag)
+		if err != nil {
+			return ledgerSigningPlan{}, err
+		}
 	}
 
 	sbomPath := ledgerSBOMLocation(run.in.EvidenceRoot, entry.SBOM)
@@ -340,28 +349,46 @@ func (run ledgerSignRun) signEntry(ctx context.Context, entry imageledger.Entry,
 		return err
 	}
 
-	if err := AttestImage(ctx, run.signer, run.out, AttestImageInput{
-		Image:           imageRef,
-		Method:          run.in.Method,
-		PredicateType:   domaincontainer.PredicateTypeCycloneDX,
-		PredicatePath:   plan.sbomPath,
-		KeyRef:          run.in.KeyRef,
-		OIDCIssuer:      run.in.OIDCIssuer,
-		FulcioURL:       run.in.FulcioURL,
-		RekorURL:        run.in.RekorURL,
-		TrustedRootPath: run.in.TrustedRootPath,
-	}); err != nil {
-		return err
-	}
-
-	// The index SBOM names each platform by child digest. A reader of one
-	// platform finds its inventory on that digest, without the release.
-	for _, inventory := range plan.inventories {
+	if run.in.AnalyzedSBOMEnabled() {
 		if err := AttestImage(ctx, run.signer, run.out, AttestImageInput{
-			Image:           inventory.imageRef,
+			Image:           imageRef,
 			Method:          run.in.Method,
 			PredicateType:   domaincontainer.PredicateTypeCycloneDX,
-			PredicatePath:   inventory.path,
+			PredicatePath:   plan.sbomPath,
+			KeyRef:          run.in.KeyRef,
+			OIDCIssuer:      run.in.OIDCIssuer,
+			FulcioURL:       run.in.FulcioURL,
+			RekorURL:        run.in.RekorURL,
+			TrustedRootPath: run.in.TrustedRootPath,
+		}); err != nil {
+			return err
+		}
+
+		// The index SBOM names each platform by child digest. A reader of one
+		// platform finds its inventory on that digest, without the release.
+		for _, inventory := range plan.inventories {
+			if err := AttestImage(ctx, run.signer, run.out, AttestImageInput{
+				Image:           inventory.imageRef,
+				Method:          run.in.Method,
+				PredicateType:   domaincontainer.PredicateTypeCycloneDX,
+				PredicatePath:   inventory.path,
+				KeyRef:          run.in.KeyRef,
+				OIDCIssuer:      run.in.OIDCIssuer,
+				FulcioURL:       run.in.FulcioURL,
+				RekorURL:        run.in.RekorURL,
+				TrustedRootPath: run.in.TrustedRootPath,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	if run.in.SLSAEnabled() {
+		if err := AttestImage(ctx, run.signer, run.out, AttestImageInput{
+			Image:           imageRef,
+			Method:          run.in.Method,
+			PredicateType:   domaincontainer.PredicateTypeSLSAProvenance1,
+			PredicatePath:   predicatePath,
 			KeyRef:          run.in.KeyRef,
 			OIDCIssuer:      run.in.OIDCIssuer,
 			FulcioURL:       run.in.FulcioURL,
@@ -372,31 +399,21 @@ func (run ledgerSignRun) signEntry(ctx context.Context, entry imageledger.Entry,
 		}
 	}
 
-	if err := AttestImage(ctx, run.signer, run.out, AttestImageInput{
-		Image:           imageRef,
-		Method:          run.in.Method,
-		PredicateType:   domaincontainer.PredicateTypeSLSAProvenance1,
-		PredicatePath:   predicatePath,
-		KeyRef:          run.in.KeyRef,
-		OIDCIssuer:      run.in.OIDCIssuer,
-		FulcioURL:       run.in.FulcioURL,
-		RekorURL:        run.in.RekorURL,
-		TrustedRootPath: run.in.TrustedRootPath,
-	}); err != nil {
-		return err
-	}
-
 	label := entry.Role
 	if entry.Flavor != "" {
 		label += " " + entry.Flavor
 	}
 
-	_, _ = fmt.Fprintf(run.out, "%s signed + attested: %s\n", label, imageRef)
+	_, _ = fmt.Fprintf(run.out, "%s signed (SBOM attestation=%t, SLSA attestation=%t): %s\n", label, run.in.AnalyzedSBOMEnabled(), run.in.SLSAEnabled(), imageRef)
 
 	return nil
 }
 
 func readLedgerSignBasePredicate(in SignLedgerImagesInput) ([]byte, error) {
+	if !in.SLSAEnabled() {
+		return nil, nil
+	}
+
 	body, err := os.ReadFile(in.PredicateEnvelopePath)
 	if err != nil {
 		return nil, fmt.Errorf("ledger signing: read provenance envelope %s: %w", in.PredicateEnvelopePath, err)
@@ -626,7 +643,17 @@ func resolveLedgerSignRef(ctx context.Context, resolver imageDigestResolver, ent
 	return digestRef, "", nil
 }
 
-// ensureImageSBOM makes the entry's SBOM ready for attestation. A pinned
+// verifyRetainedImageSBOM validates a caller-admitted pinned inventory.
+func verifyRetainedImageSBOM(ctx context.Context, stderr io.Writer, entry imageledger.Entry) error {
+	return ensureImageSBOMAt(ctx, nil, stderr, "", entry, "")
+}
+
+// ensureImageSBOM makes the entry's SBOM ready for attestation in the workspace.
+func ensureImageSBOM(ctx context.Context, sbom ImageEvidenceSyft, stderr io.Writer, imageRef string, entry imageledger.Entry) error {
+	return ensureImageSBOMAt(ctx, sbom, stderr, imageRef, entry, "")
+}
+
+// ensureImageSBOMAt makes the entry's SBOM ready for attestation. A pinned
 // entry (sbom_sha256 set) carries a PREMADE document: verify the file
 // hashes to exactly the pin and attest it as-is — regenerating would
 // break the pin by construction, and the signer must attest exactly what
@@ -634,10 +661,6 @@ func resolveLedgerSignRef(ctx context.Context, resolver imageDigestResolver, ent
 // through, keeps the generate-fresh behaviour.
 // Both must contain a JSON object before signing begins; validation does not
 // rewrite the bytes supplied for attestation.
-func ensureImageSBOM(ctx context.Context, sbom ImageEvidenceSyft, stderr io.Writer, imageRef string, entry imageledger.Entry) error {
-	return ensureImageSBOMAt(ctx, sbom, stderr, imageRef, entry, "")
-}
-
 func ensureImageSBOMAt(ctx context.Context, sbom ImageEvidenceSyft, stderr io.Writer, imageRef string, entry imageledger.Entry, evidenceRoot string) error {
 	if entry.SBOMSHA256 == "" {
 		if err := generateImageSBOM(ctx, sbom, stderr, imageRef, entry.SBOM); err != nil {

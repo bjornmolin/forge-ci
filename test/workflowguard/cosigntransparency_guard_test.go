@@ -16,7 +16,7 @@ import (
 )
 
 // cosignSigningCall matches the commands that make a Cosign signature.
-var cosignSigningCall = regexp.MustCompile(`forge-ci (release sign|container sign|container attest)\b`)
+var cosignSigningCall = regexp.MustCompile(`forge-ci (release sign|container sign|container attest|container release-images sign)\b`)
 
 // The cosign adapter learns the transparency choice only from
 // FORGE_CI_COSIGN_TRANSPARENCY. On GitHub, sign.transparency was resolved into
