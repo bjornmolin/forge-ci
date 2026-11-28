@@ -126,7 +126,7 @@ func TestPinReachability_ChecksEveryPinInEveryFile(t *testing.T) {
 				Workflows: tc.build(t, reachable, orphan),
 				RepoDir:   repo.Dir,
 				Main:      "main",
-				Subject:   "forgejo-ci",
+				Subject:   "examplescope/forgejo-ci",
 			})
 			if !errors.Is(err, errs.ErrValidation) {
 				t.Fatalf("err = %v, want ErrValidation\n%s", err, out.String())
@@ -152,7 +152,7 @@ func TestPinReachability_ReachablePinPasses(t *testing.T) {
 		Workflows: []string{writePinnedWorkflow(t, reachable)},
 		RepoDir:   repo.Dir,
 		Main:      "main",
-		Subject:   "forgejo-ci",
+		Subject:   "examplescope/forgejo-ci",
 	})
 	if err != nil {
 		t.Fatalf("PinReachability: %v\n%s", err, out.String())
@@ -161,7 +161,7 @@ func TestPinReachability_ReachablePinPasses(t *testing.T) {
 	// The SHA, not the bare word: "reachable" appears in the summary line
 	// whatever the pins were, so the old check passed on a run that never
 	// looked at this pin at all.
-	if want := "reachable: forgejo-ci@" + reachable; !strings.Contains(out.String(), want) {
+	if want := "reachable: examplescope/forgejo-ci@" + reachable; !strings.Contains(out.String(), want) {
 		t.Fatalf("output does not report %q:\n%s", want, out.String())
 	}
 }
@@ -180,7 +180,7 @@ func TestPinReachability_OrphanedPinFails(t *testing.T) {
 		Workflows: []string{writePinnedWorkflow(t, orphan)},
 		RepoDir:   repo.Dir,
 		Main:      "main",
-		Subject:   "forgejo-ci",
+		Subject:   "examplescope/forgejo-ci",
 	})
 	if !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("err = %v, want ErrValidation\n%s", err, out.String())
@@ -206,7 +206,7 @@ func TestPinReachability_TaggedPinPasses(t *testing.T) {
 		Workflows: []string{writePinnedWorkflow(t, tagged)},
 		RepoDir:   repo.Dir,
 		Main:      "main",
-		Subject:   "forgejo-ci",
+		Subject:   "examplescope/forgejo-ci",
 	})
 	if err != nil {
 		t.Fatalf("PinReachability tagged pin: %v\n%s", err, out.String())
@@ -221,12 +221,12 @@ func TestPinReachability_NoPinsPasses(t *testing.T) {
 
 	var out bytes.Buffer
 
-	err := appvalidate.PinReachability(context.Background(), realPinGit{}, &out, appvalidate.PinReachabilityInput{Workflows: []string{path}, Subject: "forgejo-ci"})
+	err := appvalidate.PinReachability(context.Background(), realPinGit{}, &out, appvalidate.PinReachabilityInput{Workflows: []string{path}, Subject: "examplescope/forgejo-ci"})
 	if err != nil {
 		t.Fatalf("PinReachability no pins: %v", err)
 	}
 
-	if !strings.Contains(out.String(), "No forgejo-ci pins") {
+	if !strings.Contains(out.String(), "No examplescope/forgejo-ci pins") {
 		t.Fatalf("expected no-pin output, got:\n%s", out.String())
 	}
 }
@@ -247,7 +247,7 @@ func TestPinReachability_RemovesItsTemporaryClone(t *testing.T) {
 		Workflows: []string{writePinnedWorkflow(t, reachable)},
 		Remote:    repo.Dir,
 		Main:      "main",
-		Subject:   "forgejo-ci",
+		Subject:   "examplescope/forgejo-ci",
 		TempDir:   tempDir,
 	})
 	if err != nil {
