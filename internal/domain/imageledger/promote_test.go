@@ -103,10 +103,10 @@ func TestPromoteToStage_RefusesCompetingDestinationsBeforeAnyCopy(t *testing.T) 
 			first, second := candidateEntry(), candidateEntry()
 			first.FinalTag += "-go"
 			first.CandidateTag += "-go"
-			first.MovingTag = "forge.example/examplescope/myapp:stable"
+			first.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 			second.FinalTag += "-rust"
 			second.CandidateTag += "-rust"
-			second.MovingTag = first.MovingTag
+			second.MovingTags = []string{first.MovingTags[0]}
 			second.Digest = otherDigest
 			second.Ref = "forge.example/examplescope/myapp@" + otherDigest
 			reg := &fakeRegistry{digests: map[string]string{first.CandidateTag: first.Digest, second.CandidateTag: second.Digest}}
@@ -152,7 +152,7 @@ func TestPromoteToStage_ReleaseCanUseLedgerFinalAndMovingTags(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: goodDigest}}
 	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
 
@@ -164,7 +164,7 @@ func TestPromoteToStage_ReleaseCanUseLedgerFinalAndMovingTags(t *testing.T) {
 		t.Errorf("final tag not promoted: %v", reg.digests)
 	}
 
-	if reg.digests[entry.MovingTag] != goodDigest {
+	if reg.digests[entry.MovingTags[0]] != goodDigest {
 		t.Errorf("moving tag not promoted: %v", reg.digests)
 	}
 
@@ -198,7 +198,7 @@ func TestPromoteToStage_ReleaseSkipsExistingFinalAtSameDigest(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	reg := &fakeRegistry{digests: map[string]string{
 		entry.CandidateTag: goodDigest,
 		entry.FinalTag:     goodDigest,
@@ -209,7 +209,7 @@ func TestPromoteToStage_ReleaseSkipsExistingFinalAtSameDigest(t *testing.T) {
 		t.Fatalf("release-tag promote failed: %v", err)
 	}
 
-	want := []string{entry.CandidateTag + "@" + entry.Digest + "->" + entry.MovingTag}
+	want := []string{entry.CandidateTag + "@" + entry.Digest + "->" + entry.MovingTags[0]}
 	if !slices.Equal(reg.copies, want) {
 		t.Errorf("expected only moving-tag copy when final already serves digest, got %v", reg.copies)
 	}

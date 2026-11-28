@@ -47,7 +47,7 @@ func TestLedgerCleanup_ReportsOnlyDeletedCandidates(t *testing.T) {
 
 			defer func() { os.Stderr = previous }()
 
-			if cleanupErr := runLedgerCleanup(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", "ledger", false); cleanupErr != nil {
+			if cleanupErr := runLedgerCleanup(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}, "ledger", false); cleanupErr != nil {
 				t.Fatal(cleanupErr)
 			}
 

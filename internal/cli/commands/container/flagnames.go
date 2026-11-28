@@ -66,6 +66,7 @@ const (
 	flagSourceSHA               = "source-sha"
 	flagStartedOn               = "started-on"
 	flagTag                     = "tag"
+	flagStage                   = "stage"
 	flagTarget                  = "target"
 	flagVersion                 = "version"
 	flagWorkflow                = "workflow"

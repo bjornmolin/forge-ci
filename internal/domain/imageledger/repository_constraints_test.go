@@ -31,8 +31,8 @@ func TestRepositoryBindings_CheckLaterEntries(t *testing.T) {
 	second := first
 	second.FinalTag = bad.FinalTag
 
-	require.NoError(t, imageledger.ValidatePromotionRecordRepositories([]imageledger.PromotionRecord{first, first}, repo))
-	err = imageledger.ValidatePromotionRecordRepositories([]imageledger.PromotionRecord{first, second}, repo)
+	require.NoError(t, imageledger.ValidatePromotionRecordRepositories([]imageledger.PromotionRecord{first, first}, repo, repo))
+	err = imageledger.ValidatePromotionRecordRepositories([]imageledger.PromotionRecord{first, second}, repo, repo)
 	require.ErrorIs(t, err, errs.ErrValidation)
 	require.Contains(t, err.Error(), "entry 1")
 }

@@ -98,9 +98,15 @@ new patch version. Registry-specific deletion is not a normal rollback path.
 ### Container promotion partially completed
 
 Use the promotion journal as the authority. `container release-images
-rollback` restores moving pointers from that journal; do not infer a previous
+rollback` restores each moving pointer, aliases included, to the digest that
+journal recorded for it; do not infer a previous
 digest from tag names or logs. Immutable version tags remain evidence and are
 not deleted as part of pointer rollback.
+
+A journal of version 1, from an engine before alias lists, is refused as one
+from an older engine. Roll back with the engine that wrote it, or restore each
+moving tag by hand: copy `<repository>@<previous_moving_digest>` to the tag,
+and delete the tag where the record has no previous digest.
 
 Outside CI no job variable names the forge, the repository or the registry,
 so pass each one. On Forgejo:
@@ -127,6 +133,15 @@ forge-ci --provider gitlab container release-images rollback \
   --provider-token-file gitlab-token
 ```
 
+A promotion to a named stage (`release-images promote --stage dev`) has a
+journal of its own, `image-promotions-<stage>.jsonl` in the state directory.
+Roll it back with the same `--stage`, and the same `--stage-repo` when the
+stage is in another repository; rollback refuses a journal another stage
+wrote. It restores or deletes the stage's `<repository>:<stage>` tag only.
+When `--stage-repo` is on another registry, pass that registry's user and
+token file with `--stage-registry-username` and
+`--stage-registry-password-file`; its tags are deleted there.
+
 `--registry-username` and the file of `--registry-password-file` are the
 release's registry user and `RELEASE_REGISTRY_TOKEN`. The file of
 `--provider-token-file` holds a forge API token that may delete the
@@ -145,8 +160,10 @@ It belongs to its attempt. A retry writes a journal for the registry state it
 finds, so a rollback takes the first failed attempt's journal. It holds image
 references, tags and digests, and no credential.
 
-After a successful forward retry or journal-backed rollback, use the ledger
-cleanup operation for staging tags. Cleanup is tag-scoped and must not delete a
+After a successful forward retry or journal-backed rollback, use
+`release-images cleanup` for staging tags. It takes the release stage only
+and verifies the final and moving tags before it deletes a candidate, so run
+it after `promote --stage release`. Cleanup is tag-scoped and must not delete a
 manifest still referenced by a release tag.
 
 ## 3. Signing failures

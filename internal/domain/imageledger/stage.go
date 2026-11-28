@@ -55,7 +55,7 @@ type Stage struct {
 
 	// UseEntryReleaseTags switches release promotion from the generic
 	// <base>:release pointer to the exact release destinations carried by the
-	// ledger entry: final_tag and optional moving_tag.
+	// ledger entry: final_tag and every moving tag.
 	//
 	// Use it whenever the immutable final tag is not applied until after
 	// signing — the build-once, sign-before-publish model. That condition, not
@@ -107,6 +107,42 @@ func (s Stage) Validate() error {
 
 	if !validStageName(s.Name) {
 		return fmt.Errorf("imageledger: invalid stage name %q (must be a valid OCI tag component): %w", s.Name, errs.ErrUsage)
+	}
+
+	return s.refuseTagCollision()
+}
+
+// DestinationRepository is the repository the stage promotes an image of
+// repository to: repository itself, or with TargetRepo set the target prefix
+// followed by the source path after the registry host.
+func (s Stage) DestinationRepository(repository string) string {
+	if s.TargetRepo == "" {
+		return repository
+	}
+
+	return s.TargetRepo + "/" + repoPathAfterHost(repository)
+}
+
+// latestTag is the tag a registry serves when none is named; no stage moves it.
+const latestTag = "latest"
+
+// refuseTagCollision refuses a named stage whose <base>:<name> tag is one the
+// release writes itself: latest, or the tag of any of tags (an entry's or a
+// journal record's final, candidate and moving tags, aliases included). Promoting to it would
+// move a release tag, and rolling the stage back would delete it.
+func (s Stage) refuseTagCollision(tags ...string) error {
+	if s.IsRelease() {
+		return nil
+	}
+
+	if s.Name == latestTag {
+		return fmt.Errorf("imageledger: stage %q would move the %s tag: %w", s.Name, latestTag, errs.ErrUsage)
+	}
+
+	for _, tag := range tags {
+		if tagName(tag) == s.Name {
+			return fmt.Errorf("imageledger: stage %q would move the release's own tag %s: %w", s.Name, tag, errs.ErrUsage)
+		}
 	}
 
 	return nil
@@ -177,13 +213,8 @@ func (s Stage) destinations(entry Entry) []stageDest {
 		name = ReleaseStageName
 	}
 
-	base := container.StripTag(entry.FinalTag)
-	if s.TargetRepo != "" {
-		// Cross-registry: rehome under the target prefix while preserving the
-		// source repository path (<prefix>/<source-path-after-host>). Promotion
-		// validates that the resulting destination tags are distinct.
-		base = s.TargetRepo + "/" + repoPathAfterHost(entry.FinalTag)
-	}
+	// Promotion validates that the destination tags are distinct.
+	base := s.DestinationRepository(container.StripTag(entry.FinalTag))
 
 	dests := make([]stageDest, 0, 2)
 	if s.IsRelease() && s.TargetRepo != "" {
@@ -195,21 +226,16 @@ func (s Stage) destinations(entry Entry) []stageDest {
 	return dests
 }
 
+// entryReleaseDestinations is the final tag, immutable, then each moving tag,
+// all in the stage's destination repository.
 func (s Stage) entryReleaseDestinations(entry Entry) []stageDest {
-	if s.TargetRepo == "" {
-		dests := []stageDest{{Ref: entry.FinalTag, Immutable: true}}
-		if entry.MovingTag != "" {
-			dests = append(dests, stageDest{Ref: entry.MovingTag})
-		}
+	base := s.DestinationRepository(container.StripTag(entry.FinalTag))
 
-		return dests
-	}
+	dests := make([]stageDest, 0, 1+len(entry.MovingTags))
 
-	base := s.TargetRepo + "/" + repoPathAfterHost(entry.FinalTag)
-
-	dests := []stageDest{{Ref: base + ":" + tagName(entry.FinalTag), Immutable: true}}
-	if entry.MovingTag != "" {
-		dests = append(dests, stageDest{Ref: base + ":" + tagName(entry.MovingTag)})
+	dests = append(dests, stageDest{Ref: base + ":" + tagName(entry.FinalTag), Immutable: true})
+	for _, tag := range entry.MovingTags {
+		dests = append(dests, stageDest{Ref: base + ":" + tagName(tag)})
 	}
 
 	return dests

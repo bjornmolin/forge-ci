@@ -98,7 +98,7 @@ func releaseImagesSignCmd() *cli.Command {
 				return err
 			}
 
-			if stageErr := requireReleaseStage(cmd.String("stage")); stageErr != nil {
+			if stageErr := requireReleaseStage(cmd.String(flagStage)); stageErr != nil {
 				return stageErr
 			}
 
@@ -165,13 +165,14 @@ func releaseImagesSignCmd() *cli.Command {
 func releaseImagesPromoteCmd() *cli.Command {
 	return &cli.Command{
 		Name:  subCmdPromote,
-		Usage: "promote signed release image candidates to their final/moving release tags",
+		Usage: "promote signed release image candidates to their final/moving release tags, or to a named stage's tag, in their repository or another one",
 		Flags: append(
 			releaseImagesCommonFlags(),
-			releaseImagesStateFlags(
+			releaseImagesStateFlags(append(
+				releaseImagesStageFlags(),
 				releaseImagesAllowMissingLedgerFlag(),
 				dryRunFlag(),
-			)...,
+			)...)...,
 		),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			common, err := releaseImagesCommonFromCmd(cmd)
@@ -179,8 +180,9 @@ func releaseImagesPromoteCmd() *cli.Command {
 				return err
 			}
 
-			if stageErr := requireReleaseStage(cmd.String("stage")); stageErr != nil {
-				return stageErr
+			stage, err := releaseImagesStageFromCmd(cmd, common)
+			if err != nil {
+				return err
 			}
 
 			entries, present, err := common.admitLedger(cmd, true)
@@ -188,13 +190,13 @@ func releaseImagesPromoteCmd() *cli.Command {
 				return err
 			}
 
-			journal, err := releaseImagesJournal(cmd)
+			journal, err := releaseImagesJournal(cmd, stage.Name)
 			if err != nil {
 				return err
 			}
 
 			return withReleaseImagesDockerConfig(func(authFile string) error {
-				return releaseImagesPromote(ctx, cmd, common, entries, journal, authFile)
+				return releaseImagesPromote(ctx, cmd, common, stage, entries, journal, authFile)
 			})
 		},
 	}
@@ -203,26 +205,23 @@ func releaseImagesPromoteCmd() *cli.Command {
 // releaseImagesPromote runs the promote verb inside the short-lived Docker
 // config: log in, journal the plan, then promote every ledger entry via the
 // shared ledger promote body.
-func releaseImagesPromote(ctx context.Context, cmd *cli.Command, common releaseImagesCommon, entries []imageledger.Entry, journal, authFile string) error {
+func releaseImagesPromote(ctx context.Context, cmd *cli.Command, common releaseImagesCommon, stage releaseImagesStage, entries []imageledger.Entry, journal, authFile string) error {
 	if err := common.login(authFile); err != nil {
 		return err
 	}
 
-	stage := imageledger.Stage{
-		Name:                   imageledger.ReleaseStageName,
-		UseEntryReleaseTags:    true,
-		AllowDigestRefFallback: true,
+	if err := stage.login(authFile); err != nil {
+		return err
 	}
 
-	// Release promotion never rehomes registries, so no signature copier.
-	reg, sigCopier := promotionRegistries(ociregistry.WithAuthFile(authFile), dryrun.Enabled(cmd), nil)
+	reg, sigCopier := stagePromotionRegistries(ociregistry.WithAuthFile(authFile), stage.Stage, dryrun.Enabled(cmd))
 
 	return appcontainer.PromoteLedger(ctx, appcontainer.LedgerPromotion{
 		Registry:        reg,
 		SignatureCopier: sigCopier,
 		Entries:         entries,
 		ReleaseTag:      common.ReleaseTag,
-		Stage:           stage,
+		Stage:           stage.Stage,
 		Journal:         journal,
 		JournalDirPerm:  0o700,
 		DryRun:          dryrun.Enabled(cmd),
@@ -234,13 +233,14 @@ func releaseImagesPromote(ctx context.Context, cmd *cli.Command, common releaseI
 func releaseImagesRollbackCmd() *cli.Command {
 	return &cli.Command{
 		Name:  subCmdRollback,
-		Usage: "roll back a failed release-image promotion from its promotion journal",
+		Usage: "roll back a failed release-image promotion to a stage from its promotion journal",
 		Flags: append(
 			releaseImagesCommonFlags(),
-			releaseImagesStateFlags(
+			releaseImagesStateFlags(append(
+				releaseImagesStageFlags(),
 				releaseImagesProviderTokenFileFlag(),
 				dryRunFlag(),
-			)...,
+			)...)...,
 		),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			common, err := releaseImagesCommonFromCmd(cmd)
@@ -248,15 +248,16 @@ func releaseImagesRollbackCmd() *cli.Command {
 				return err
 			}
 
-			if stageErr := requireReleaseStage(cmd.String("stage")); stageErr != nil {
-				return stageErr
+			stage, err := releaseImagesStageFromCmd(cmd, common)
+			if err != nil {
+				return err
 			}
 
 			if stdinErr := common.singleStdin(cmd); stdinErr != nil {
 				return stdinErr
 			}
 
-			journal, err := releaseImagesJournal(cmd)
+			journal, err := releaseImagesJournal(cmd, stage.Name)
 			if err != nil {
 				return err
 			}
@@ -281,7 +282,7 @@ func releaseImagesRollbackCmd() *cli.Command {
 				return nil
 			}
 
-			return releaseImagesRollback(ctx, cmd, common, journal)
+			return releaseImagesRollback(ctx, cmd, common, stage, journal)
 		},
 	}
 }
@@ -289,14 +290,22 @@ func releaseImagesRollbackCmd() *cli.Command {
 // releaseImagesRollback undoes the journaled promotion inside the short-lived
 // Docker config: admit the journal, log in, then roll back via the shared
 // journal rollback body.
-func releaseImagesRollback(ctx context.Context, cmd *cli.Command, common releaseImagesCommon, journal string) error {
-	records, err := loadPromotionJournal(journal, "release images", common.ExpectedImageRepository)
+func releaseImagesRollback(ctx context.Context, cmd *cli.Command, common releaseImagesCommon, stage releaseImagesStage, journal string) error {
+	records, err := loadPromotionJournal(journal, "release images", common.ExpectedImageRepository, stage.Repository)
 	if err != nil {
+		return err
+	}
+
+	if err := requireJournalStage(records, stage.Name); err != nil {
 		return err
 	}
 
 	return withReleaseImagesDockerConfig(func(authFile string) error {
 		if err := common.login(authFile); err != nil {
+			return err
+		}
+
+		if err := stage.login(authFile); err != nil {
 			return err
 		}
 
@@ -306,7 +315,7 @@ func releaseImagesRollback(ctx context.Context, cmd *cli.Command, common release
 			return runPromotionJournalRollback(ctx, reg, records, common.ReleaseTag)
 		}
 
-		deleter, err := releaseImagesTagDeleter(cmd, common, authFile)
+		deleter, err := stage.tagDeleter(cmd, common, authFile)
 		if err != nil {
 			return err
 		}
@@ -335,7 +344,7 @@ func runPromotionJournalRollback(ctx context.Context, reg imageledger.PromotionR
 func releaseImagesCleanupCmd() *cli.Command {
 	return &cli.Command{
 		Name:  subCmdCleanup,
-		Usage: "delete release candidate tags after verified final/moving promotion; on Forgejo, link the promoted images to the repository first",
+		Usage: "delete release candidate tags after verifying the release's final and moving tags; the release stage only, whose final tag keeps the digest; on Forgejo, link the promoted images to the repository first",
 		Flags: append(
 			releaseImagesCommonFlags(),
 			releaseImagesAllowMissingLedgerFlag(),
@@ -348,8 +357,9 @@ func releaseImagesCleanupCmd() *cli.Command {
 				return err
 			}
 
-			if stageErr := requireReleaseStage(cmd.String("stage")); stageErr != nil {
-				return stageErr
+			stage, err := releaseImagesStageFromCmd(cmd, common)
+			if err != nil {
+				return err
 			}
 
 			if stdinErr := common.singleStdin(cmd); stdinErr != nil {
@@ -369,7 +379,7 @@ func releaseImagesCleanupCmd() *cli.Command {
 				if dryrun.Enabled(cmd) {
 					reg := newDryRunRegistry(ociregistry.WithAuthFile(authFile), os.Stderr)
 
-					return runLedgerCleanup(ctx, reg, entries, common.ReleaseTag, "release images", true)
+					return runLedgerCleanup(ctx, reg, entries, common.ReleaseTag, stage.Stage, "release images", true)
 				}
 
 				deleter, err := releaseImagesTagDeleter(cmd, common, authFile)
@@ -389,7 +399,7 @@ func releaseImagesCleanupCmd() *cli.Command {
 					out:             os.Stderr,
 				}
 
-				return runLedgerCleanup(ctx, reg, entries, common.ReleaseTag, "release images", false)
+				return runLedgerCleanup(ctx, reg, entries, common.ReleaseTag, stage.Stage, "release images", false)
 			})
 		},
 	}
@@ -400,7 +410,7 @@ func releaseImagesCommonFlags() []cli.Flag {
 		&cli.StringFlag{Name: "dist-dir", Value: "dist", Sources: cli.EnvVars("DIST_DIR"), Usage: "release dist directory; the default ledger and SLSA envelope are resolved under this directory"},
 		&cli.StringFlag{Name: flagLedger, Sources: cli.EnvVars("RELEASE_IMAGES_PATH"), Usage: "release-image ledger path; defaults to <dist-dir>/release-images.json and must remain under <dist-dir>/"},
 		releaseTagFlag(),
-		stageFlag(),
+		releaseImagesStageFlag(),
 		&cli.StringFlag{Name: flagServerURL, Sources: cienv.ServerURL(), Usage: "forge server URL used to derive the registry host and provider API base"},
 		&cli.StringFlag{Name: flagRepository, Sources: cienv.Repository(), Usage: "owner/repo used to derive the expected image repository"},
 		forgeRegistryFlag(),
@@ -413,7 +423,7 @@ func releaseImagesCommonFlags() []cli.Flag {
 func releaseImagesStateFlags(extra ...cli.Flag) []cli.Flag {
 	flags := make([]cli.Flag, 0, 2+len(extra))
 	flags = append(flags,
-		&cli.StringFlag{Name: "state-dir", Sources: cli.EnvVars("SIGN_AND_PUBLISH_STATE_DIR"), Usage: "release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl"},
+		&cli.StringFlag{Name: "state-dir", Sources: cli.EnvVars("SIGN_AND_PUBLISH_STATE_DIR"), Usage: "release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl, and image-promotions-<stage>.jsonl for a named stage"},
 		promotionJournalFlag(),
 	)
 
@@ -529,6 +539,7 @@ func (c releaseImagesCommon) singleStdin(cmd *cli.Command) error {
 	return cliio.SingleStdin(
 		cliio.StdinInput{Flag: flagProviderTokenFile, Path: cmd.String(flagProviderTokenFile)},
 		cliio.StdinInput{Flag: flagRegistryPasswordFile, Path: c.RegistryPasswordFile},
+		cliio.StdinInput{Flag: flagStageRegistryPasswordFile, Path: cmd.String(flagStageRegistryPasswordFile)},
 	)
 }
 
@@ -586,7 +597,10 @@ func withReleaseImagesDockerConfig(fn func(authFile string) error) error {
 	return fn(filepath.Join(dir, "config.json"))
 }
 
-func releaseImagesJournal(cmd *cli.Command) (string, error) {
+// releaseImagesJournal is the promotion journal of stage: --journal, else
+// image-promotions.jsonl in the state directory for the release stage and
+// image-promotions-<stage>.jsonl for a named one.
+func releaseImagesJournal(cmd *cli.Command, stage string) (string, error) {
 	if journal := cmd.String("journal"); journal != "" {
 		return journal, nil
 	}
@@ -596,7 +610,12 @@ func releaseImagesJournal(cmd *cli.Command) (string, error) {
 		return "", fmt.Errorf("release images: --journal or --state-dir is required: %w", errs.ErrUsage)
 	}
 
-	return filepath.Join(stateDir, releaseImagesDefaultJournal), nil
+	name := releaseImagesDefaultJournal
+	if stage != imageledger.ReleaseStageName {
+		name = "image-promotions-" + stage + ".jsonl"
+	}
+
+	return filepath.Join(stateDir, name), nil
 }
 
 func fileHasContent(path string) bool {

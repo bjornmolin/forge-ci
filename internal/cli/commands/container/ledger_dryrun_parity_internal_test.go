@@ -86,11 +86,11 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 	entries := []imageledger.Entry{
 		{
 			Ref: repository + "@" + rustDigest, Digest: rustDigest, Flavor: "rust",
-			CandidateTag: repository + ":staging-v1.2.3-rust", FinalTag: repository + ":v1.2.3-rust", MovingTag: repository + ":rust",
+			CandidateTag: repository + ":staging-v1.2.3-rust", FinalTag: repository + ":v1.2.3-rust", MovingTags: []string{repository + ":rust"},
 		},
 		{
 			Ref: repository + "@" + goDigest, Digest: goDigest, Flavor: "go",
-			CandidateTag: repository + ":staging-v1.2.3-go", FinalTag: repository + ":v1.2.3-go", MovingTag: repository + ":go",
+			CandidateTag: repository + ":staging-v1.2.3-go", FinalTag: repository + ":v1.2.3-go", MovingTags: []string{repository + ":go"},
 		},
 	}
 
@@ -118,7 +118,7 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 		t.Fatalf("dry-run promote: %v", err)
 	}
 
-	if _, err := imageledger.Cleanup(t.Context(), simulated, entries, "v1.2.3"); err != nil {
+	if _, err := imageledger.Cleanup(t.Context(), simulated, entries, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil {
 		t.Fatalf("dry-run cleanup: %v", err)
 	}
 
@@ -134,15 +134,15 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 		t.Fatalf("promote: %v", err)
 	}
 
-	if _, err := imageledger.Cleanup(t.Context(), auditDeleter{CleanupRegistry: registry, out: io.Discard}, entries, "v1.2.3"); err != nil {
+	if _, err := imageledger.Cleanup(t.Context(), auditDeleter{CleanupRegistry: registry, out: io.Discard}, entries, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil {
 		t.Fatalf("cleanup: %v", err)
 	}
 
 	want := []string{
 		"promote " + entries[0].CandidateTag + "@" + rustDigest + " -> " + entries[0].FinalTag + " (" + rustDigest + ")",
-		"promote " + entries[0].CandidateTag + "@" + rustDigest + " -> " + entries[0].MovingTag + " (" + rustDigest + ")",
+		"promote " + entries[0].CandidateTag + "@" + rustDigest + " -> " + entries[0].MovingTags[0] + " (" + rustDigest + ")",
 		"promote " + entries[1].CandidateTag + "@" + goDigest + " -> " + entries[1].FinalTag + " (" + goDigest + ")",
-		"promote " + entries[1].CandidateTag + "@" + goDigest + " -> " + entries[1].MovingTag + " (" + goDigest + ")",
+		"promote " + entries[1].CandidateTag + "@" + goDigest + " -> " + entries[1].MovingTags[0] + " (" + goDigest + ")",
 		"delete " + entries[0].CandidateTag,
 		"delete " + entries[1].CandidateTag,
 	}

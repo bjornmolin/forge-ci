@@ -27,7 +27,7 @@ func TestPromotionSource_CandidateRetagCannotChangeTheCopiedImage(t *testing.T) 
 				// A different ref repository is valid in the generic model. The
 				// admitted candidate, not this unused fallback, owns the source.
 				Ref: "registry.invalid/other/app@" + goodDigest, Digest: goodDigest,
-				CandidateTag: repository + ":staging-v1.2.3", FinalTag: repository + ":v1.2.3", MovingTag: repository + ":release",
+				CandidateTag: repository + ":staging-v1.2.3", FinalTag: repository + ":v1.2.3", MovingTags: []string{repository + ":release"},
 			}
 			stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true, TargetRepo: target}
 			reg := &retaggingPromotionRegistry{
@@ -54,7 +54,7 @@ func TestPromotionSource_CandidateRetagCannotChangeTheCopiedImage(t *testing.T) 
 			require.False(t, reg.retagAfterCheck, "the candidate must still be admitted before copying")
 			require.Equal(t, otherDigest, reg.tags[entry.CandidateTag], "the candidate actually moved during promotion")
 			require.Equal(t, goodDigest, reg.tags[records[0].FinalTag])
-			require.Equal(t, goodDigest, reg.tags[records[0].MovingTag])
+			require.Equal(t, goodDigest, reg.tags[records[0].MovingTags[0].Tag])
 			require.Equal(t, []string{records[0].SourceRef, records[0].SourceRef}, reg.sources)
 			require.Equal(t, []bool{target != "", target != ""}, reg.withSignatures)
 			require.Equal(t, records, reloaded, "promotion must not change recorded rollback intent")

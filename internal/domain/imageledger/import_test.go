@@ -20,7 +20,7 @@ func TestImportReleaseImagesUsesDigestAndPreservesBuildIdentity(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = importSource + ":stable"
+	entry.MovingTags = []string{importSource + ":stable"}
 	entry.BaseRef = "registry.example.test/build/base@" + goodDigest
 	entry.BaseInputID = sixtyfour
 	entry.Provenance = map[string]any{"builderInput": "original-source"}
@@ -37,7 +37,7 @@ func TestImportReleaseImagesUsesDigestAndPreservesBuildIdentity(t *testing.T) {
 	want.FinalTag = importDestination + ":v1.2.3"
 	want.CandidateTag = importDestination + ":staging-v1.2.3"
 
-	want.MovingTag = importDestination + ":stable"
+	want.MovingTags = []string{importDestination + ":stable"}
 	if !reflect.DeepEqual(imported[0], want) || !reflect.DeepEqual(entry, before) {
 		t.Fatal("import changed build metadata or its source ledger")
 	}

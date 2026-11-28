@@ -17,7 +17,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/git"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
-	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
 // UnmarshalJSON preserves the declarative planner's scan-by-default policy for
@@ -63,9 +62,6 @@ func ReadImageBuildPlan(body, expectedRepository, releaseTag string) (ReleaseIma
 		}
 
 		plan.Images[idx].Archs = strings.Join(strings.Fields(plan.Images[idx].Archs), "\n")
-		if parsed, ok := version.ParseSemverTag(releaseTag); ok && parsed.Prerelease != "" && plan.Images[idx].ImageKind != string(imageledger.ImageKindBase) {
-			plan.Images[idx].MovingTagName = ""
-		}
 	}
 
 	if err := validateImageBuildPlan(plan, expectedRepository, releaseTag); err != nil {
@@ -141,7 +137,7 @@ func (index *imagePlanIndex) addImage(image ReleaseImage, repository, releaseTag
 		return err
 	}
 
-	if err := index.reserveTags(image, repository, arches); err != nil {
+	if err := index.reserveTags(image, repository, releaseTag, arches); err != nil {
 		return err
 	}
 
@@ -173,8 +169,8 @@ func validateImageLedgerPolicy(image ReleaseImage, repository, releaseTag string
 		}
 	}
 
-	if image.MovingTagName != "" {
-		entry.MovingTag = repository + ":" + image.MovingTagName
+	for _, name := range image.MovingTags(releaseTag) {
+		entry.MovingTags = append(entry.MovingTags, repository+":"+name)
 	}
 
 	return entry.ValidateBeforeCapture(releaseTag)
@@ -206,13 +202,12 @@ func (index *imagePlanIndex) reserveArchitectures(image ReleaseImage) ([]string,
 	return arches, nil
 }
 
-func (index *imagePlanIndex) reserveTags(image ReleaseImage, repository string, arches []string) error {
-	tags := make([]string, 0, 3+len(arches))
+func (index *imagePlanIndex) reserveTags(image ReleaseImage, repository, releaseTag string, arches []string) error {
+	moving := image.MovingTags(releaseTag)
+	tags := make([]string, 0, 2+len(moving)+len(arches))
 
 	tags = append(tags, image.FinalTagName, image.CandidateTag)
-	if image.MovingTagName != "" {
-		tags = append(tags, image.MovingTagName)
-	}
+	tags = append(tags, moving...)
 
 	for _, arch := range arches {
 		tags = append(tags, image.CandidateTag+"-"+arch)

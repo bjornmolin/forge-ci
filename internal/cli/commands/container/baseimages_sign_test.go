@@ -211,7 +211,7 @@ func (f *baseSignFixture) writeLedger(t *testing.T, repository string) {
 		entries = append(entries, imageledger.Entry{
 			Role: "base", ImageKind: imageledger.ImageKindBase, Flavor: image.flavor,
 			Ref: repository + "@sha256:" + image.hex, Digest: "sha256:" + image.hex,
-			FinalTag: repository + ":" + inputID + "-" + image.flavor, MovingTag: repository + ":" + image.flavor,
+			FinalTag: repository + ":" + inputID + "-" + image.flavor, MovingTags: []string{repository + ":" + image.flavor},
 			BaseInputID: inputID, SBOM: sbomPath, SBOMSHA256: fmt.Sprintf("%x", sha256.Sum256(sbom)),
 		})
 

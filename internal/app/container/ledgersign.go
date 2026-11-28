@@ -529,8 +529,10 @@ func validateLedgerSignRepositories(entry imageledger.Entry, constraints ledgerS
 		return err
 	}
 
-	if err := imageledger.ValidateRefUnderRepository("moving_tag", entry.MovingTag, constraints.expectedImageRepository); err != nil {
-		return err
+	for _, tag := range entry.MovingTags {
+		if err := imageledger.ValidateRefUnderRepository("moving_tags", tag, constraints.expectedImageRepository); err != nil {
+			return err
+		}
 	}
 
 	if err := imageledger.ValidateRefUnderRepository("candidate_tag", entry.CandidateTag, constraints.expectedImageRepository); err != nil {
@@ -596,8 +598,8 @@ func validateBaseKindEntry(entry imageledger.Entry, constraints ledgerSignConstr
 	}
 
 	wantMovingTag := constraints.expectedImageRepository + ":" + entry.Flavor
-	if entry.MovingTag != "" && entry.MovingTag != wantMovingTag {
-		return false, fmt.Errorf("imageledger: base moving_tag must be %q for its flavor, got %q: %w", wantMovingTag, entry.MovingTag, errs.ErrValidation)
+	if len(entry.MovingTags) > 1 || (len(entry.MovingTags) == 1 && entry.MovingTags[0] != wantMovingTag) {
+		return false, fmt.Errorf("imageledger: a base image's only moving tag is %q for its flavor, got %q: %w", wantMovingTag, entry.MovingTags, errs.ErrValidation)
 	}
 
 	return entry.BaseRef == "", nil
@@ -722,7 +724,7 @@ func enrichImagePredicate(base []byte, entry imageledger.Entry, imageRef, candid
 		"digest":        map[string]any{"sha256": imageDigestHex},
 		"digest_ref":    entry.Digest,
 		"final_tag":     entry.FinalTag,
-		"moving_tag":    entry.MovingTag,
+		"moving_tags":   append([]string{}, entry.MovingTags...), // [], not null: the signed field keeps one type
 		"candidate_tag": candidateTag,
 		"role":          entry.Role,
 		"flavor":        entry.Flavor,

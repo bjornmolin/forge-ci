@@ -68,10 +68,10 @@ func ledgerEntriesFromCmd(cmd *cli.Command) ([]imageledger.Entry, error) {
 }
 
 // loadPromotionJournal reads + parses a promotion rollback journal and
-// enforces the optional expected-repository confinement on every
-// record. errPrefix names the calling boundary ("ledger" or "release
-// images").
-func loadPromotionJournal(journal, errPrefix, expectedRepository string) ([]imageledger.PromotionRecord, error) {
+// enforces the repository confinement on every record: the source in
+// sourceRepository, the promoted tags in destinationRepository. errPrefix
+// names the calling boundary ("ledger" or "release images").
+func loadPromotionJournal(journal, errPrefix, sourceRepository, destinationRepository string) ([]imageledger.PromotionRecord, error) {
 	data, err := cliio.ReadFile(journal)
 	if err != nil {
 		return nil, fmt.Errorf("%s: read promotion journal %s: %w", errPrefix, journal, err)
@@ -82,7 +82,7 @@ func loadPromotionJournal(journal, errPrefix, expectedRepository string) ([]imag
 		return nil, err
 	}
 
-	if repoErr := imageledger.ValidatePromotionRecordRepositories(records, expectedRepository); repoErr != nil {
+	if repoErr := imageledger.ValidatePromotionRecordRepositories(records, sourceRepository, destinationRepository); repoErr != nil {
 		return nil, repoErr
 	}
 
@@ -148,26 +148,28 @@ func releaseTagFlag() cli.Flag {
 
 func stageFlag() cli.Flag {
 	return &cli.StringFlag{
-		Name:    "stage",
+		Name:    flagStage,
 		Value:   imageledger.ReleaseStageName,
 		Sources: cli.EnvVars("PROMOTE_STAGE"),
 		Usage:   "promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only.",
 	}
 }
 
+const (
+	flagStageRepo  = "stage-repo"
+	stageRepoEnv   = "PROMOTE_STAGE_REPO"
+	stageRepoUsage = "promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one"
+)
+
 func stageRepoFlag() cli.Flag {
-	return &cli.StringFlag{
-		Name:    "stage-repo",
-		Sources: cli.EnvVars("PROMOTE_STAGE_REPO"),
-		Usage:   "rehome the promotion onto a destination registry/namespace PREFIX (e.g. a sovereign Forgejo host, e.g. forge.example/owner); each image lands at <prefix>/<image-name>, so a multi-container release never collides. A different registry is a cross-registry promotion that copies the signature via cosign",
-	}
+	return &cli.StringFlag{Name: flagStageRepo, Sources: cli.EnvVars(stageRepoEnv), Usage: stageRepoUsage}
 }
 
 func releaseTagsFromLedgerFlag() cli.Flag {
 	return &cli.BoolFlag{
 		Name:    "release-tags-from-ledger",
 		Sources: cli.EnvVars("PROMOTE_RELEASE_TAGS_FROM_LEDGER"),
-		Usage:   "for the release stage, promote to each entry's final_tag and optional moving_tag instead of the generic <base>:release pointer",
+		Usage:   "for the release stage, promote to each entry's final_tag and moving_tags instead of the generic <base>:release pointer",
 	}
 }
 

@@ -89,7 +89,7 @@ func TestLedgerAddEntryFromFlags_ShapesForgejoReleaseImageRecord(t *testing.T) {
 		Digest:       dig,
 		SBOM:         "dist/rust-1.2.3-0123456-analyzed-container-linux-arm64-sbom.cyclonedx.json",
 		FinalTag:     "forge.example/examplescope/myapp:v1.2.3-rust",
-		MovingTag:    "forge.example/examplescope/myapp:rust",
+		MovingTags:   []string{"forge.example/examplescope/myapp:v1.2-rust", "forge.example/examplescope/myapp:v1-rust", "forge.example/examplescope/myapp:rust"},
 		CandidateTag: "forge.example/examplescope/myapp:staging-v1.2.3-rust",
 		BaseRef:      "forge.example/examplescope/myapp-base@" + dig,
 		BaseInputID:  "base-input",

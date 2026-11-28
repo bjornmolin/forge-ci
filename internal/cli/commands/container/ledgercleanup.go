@@ -40,7 +40,7 @@ func ledgerCleanupCmd() *cli.Command {
 					return err
 				}
 
-				return runLedgerCleanup(ctx, reg, entries, cmd.String(flagTag), "ledger", dryrun.Enabled(cmd))
+				return runLedgerCleanup(ctx, reg, entries, cmd.String(flagTag), imageledger.Stage{UseEntryReleaseTags: true}, "ledger", dryrun.Enabled(cmd))
 			})
 		},
 	}
@@ -48,10 +48,10 @@ func ledgerCleanupCmd() *cli.Command {
 
 // runLedgerCleanup is the shared cleanup body for `ledger cleanup` and
 // `release-images cleanup`: delete each entry's staging candidate tag
-// (the domain verifies the promoted final tag first), then report.
+// (the domain verifies the stage's promoted tags first), then report.
 // msgPrefix names the calling boundary ("ledger" or "release images").
-func runLedgerCleanup(ctx context.Context, reg imageledger.CleanupRegistry, entries []imageledger.Entry, tag, msgPrefix string, dryRun bool) error {
-	result, err := imageledger.Cleanup(ctx, reg, entries, tag)
+func runLedgerCleanup(ctx context.Context, reg imageledger.CleanupRegistry, entries []imageledger.Entry, tag string, stage imageledger.Stage, msgPrefix string, dryRun bool) error {
+	result, err := imageledger.Cleanup(ctx, reg, entries, tag, stage)
 	if err != nil {
 		return err
 	}

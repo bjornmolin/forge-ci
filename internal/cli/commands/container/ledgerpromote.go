@@ -9,6 +9,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/dryrun"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
@@ -51,24 +52,13 @@ func ledgerPromoteCmd() *cli.Command {
 			}
 
 			stage := imageledger.Stage{
-				Name:                   cmd.String("stage"),
+				Name:                   cmd.String(flagStage),
 				TargetRepo:             cmd.String("stage-repo"),
 				UseEntryReleaseTags:    cmd.Bool("release-tags-from-ledger"),
 				AllowDigestRefFallback: cmd.Bool("allow-digest-ref-fallback"),
 			}
 
-			// A destination in another repository or registry (--stage-repo)
-			// shares nothing with the source, so the image's signatures and
-			// attestations are copied with it; a same-repository promotion
-			// never consults the copier.
-			registry := ledgerRegistry(cmd)
-
-			var realSigCopier imageledger.SignatureCopier
-			if stage.TargetRepo != "" {
-				realSigCopier = auditSignatureCopier{SignatureCopier: registry, out: os.Stderr}
-			}
-
-			reg, sigCopier := promotionRegistries(registry, dryrun.Enabled(cmd), realSigCopier)
+			reg, sigCopier := stagePromotionRegistries(ledgerRegistry(cmd), stage, dryrun.Enabled(cmd))
 
 			return appcontainer.PromoteLedger(ctx, appcontainer.LedgerPromotion{
 				Registry:        reg,
@@ -84,6 +74,20 @@ func ledgerPromoteCmd() *cli.Command {
 			})
 		},
 	}
+}
+
+// stagePromotionRegistries is the promote registry pair of stage. A
+// destination in another repository or registry (--stage-repo) shares
+// nothing with the source, so the image's signatures and attestations are
+// copied with it, mounting the blobs on the same registry; a same-repository
+// promotion moves the tag and never consults the copier.
+func stagePromotionRegistries(registry *ociregistry.Adapter, stage imageledger.Stage, dryRun bool) (imageledger.Registry, imageledger.SignatureCopier) {
+	var realSigCopier imageledger.SignatureCopier
+	if stage.TargetRepo != "" {
+		realSigCopier = auditSignatureCopier{SignatureCopier: registry, out: os.Stderr}
+	}
+
+	return promotionRegistries(registry, dryRun, realSigCopier)
 }
 
 // promotionRegistries builds the promote registry pair: dry-run

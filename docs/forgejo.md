@@ -1088,7 +1088,11 @@ A consumer that computes its release image selection itself passes
 that `container release-images plan --output` writes. Each build names its image, native architecture, Containerfile, context, target, build
 arguments and optional labels; each image its destination, staging and final
 tags, architectures and optional ledger fields (kind, release only, flavor,
-base ref and input ID, moving tag, `required-labels`). The engine refuses unknown fields, a base image,
+base ref and input ID, moving tag, `required-labels`). On a stable release
+the promotion moves the final tag's minor and major aliases, which the engine
+derives in the final tag's style (`v1.2-go` and `v1-go` for `v1.2.3-go`),
+and the image's `moving-tag-name` channel such as `latest`; a prerelease
+moves none. The engine refuses unknown fields, a base image,
 foreign destinations, conflicting tags, incomplete architecture sets and paths
 outside the checkout before anything is scheduled. The plan cannot choose the
 builder, add build secrets, replace the provenance labels or turn the scan

@@ -31,7 +31,7 @@ func releaseImagesImportCmd() *cli.Command {
 				return err
 			}
 
-			if stageErr := requireReleaseStage(cmd.String("stage")); stageErr != nil {
+			if stageErr := requireReleaseStage(cmd.String(flagStage)); stageErr != nil {
 				return stageErr
 			}
 

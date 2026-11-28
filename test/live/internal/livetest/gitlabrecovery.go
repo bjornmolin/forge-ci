@@ -7,12 +7,14 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	gitlabapi "gitlab.com/gitlab-org/api/client-go"
 	"gopkg.in/yaml.v3"
 
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
+	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
 // GitLabRecoveryCheckpoint names the policy-owned interruption gate.
@@ -188,9 +190,14 @@ func GitLabRecoveryCandidate(ledger []byte, repository, finalTag string) (imagel
 		return imageledger.Entry{}, err
 	}
 
+	aliases := make([]string, 0, 3)
+	for _, alias := range version.ReleaseAliases(finalTag, finalTag) {
+		aliases = append(aliases, repository+":"+alias)
+	}
+
 	if entry.ImageKind != imageledger.ImageKindRelease || entry.CandidateTag != repository+":staging-"+finalTag ||
 		entry.FinalTag != repository+":"+finalTag || entry.Ref != repository+"@"+entry.Digest ||
-		(entry.MovingTag != "" && entry.MovingTag != repository+":latest") {
+		(!slices.Equal(entry.MovingTags, aliases) && !slices.Equal(entry.MovingTags, append(aliases, repository+":latest"))) {
 		return imageledger.Entry{}, fmt.Errorf("recovery receipt does not bind the exact candidate: %+v: %w", entry, errRecovery)
 	}
 
@@ -205,17 +212,26 @@ type GitLabRecoveryTagState struct {
 }
 
 // GitLabRecoveryPublicationDigests names the exact post-retry tag states for
-// an admitted candidate, seeded prior version and observed initial latest.
+// an admitted candidate, seeded prior version and observed initial latest:
+// the final tag and its minor and major aliases move to the candidate, latest
+// only when the candidate declares it.
 func GitLabRecoveryPublicationDigests(candidate imageledger.Entry, finalTag, previousDigest string, initialLatest GitLabRecoveryTagState) map[string]GitLabRecoveryTagState {
+	promoted := GitLabRecoveryTagState{Digest: candidate.Digest, Found: true}
+
 	latest := initialLatest
-	if candidate.MovingTag != "" {
-		latest = GitLabRecoveryTagState{Digest: candidate.Digest, Found: true}
+	if slices.ContainsFunc(candidate.MovingTags, func(tag string) bool { return strings.HasSuffix(tag, ":latest") }) {
+		latest = promoted
 	}
 
-	return map[string]GitLabRecoveryTagState{
-		finalTag: {Digest: candidate.Digest, Found: true},
+	states := map[string]GitLabRecoveryTagState{
+		finalTag: promoted,
 		"latest": latest, "v0.0.0": {Digest: previousDigest, Found: true},
 	}
+	for _, alias := range version.ReleaseAliases(finalTag, finalTag) {
+		states[alias] = promoted
+	}
+
+	return states
 }
 
 // CheckGitLabRecoveryTag compares an actual lookup with its exact expected state.

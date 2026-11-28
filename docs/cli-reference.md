@@ -1455,8 +1455,8 @@ EXAMPLES:
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
 | `--auth-file` | registry auth file for the promotion copies and digest verification | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
 | `--stage` | promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only. | string | `"release"` | `$PROMOTE_STAGE` |
-| `--stage-repo` | rehome the promotion onto a destination registry/namespace PREFIX (e.g. a sovereign Forgejo host, e.g. forge.example/owner); each image lands at <prefix>/<image-name>, so a multi-container release never collides. A different registry is a cross-registry promotion that copies the signature via cosign | string | `""` | `$PROMOTE_STAGE_REPO` |
-| `--release-tags-from-ledger` | for the release stage, promote to each entry's final_tag and optional moving_tag instead of the generic <base>:release pointer | bool | `false` | `$PROMOTE_RELEASE_TAGS_FROM_LEDGER` |
+| `--stage-repo` | promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one | string | `""` | `$PROMOTE_STAGE_REPO` |
+| `--release-tags-from-ledger` | for the release stage, promote to each entry's final_tag and moving_tags instead of the generic <base>:release pointer | bool | `false` | `$PROMOTE_RELEASE_TAGS_FROM_LEDGER` |
 | `--allow-digest-ref-fallback` | when candidate_tag is absent or no longer serves the recorded digest, copy from the ledger ref digest instead; recovers a re-run release whose candidate tag has since been cleaned up | bool | `false` | `$PROMOTE_ALLOW_DIGEST_REF_FALLBACK` |
 | `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
 | `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
@@ -1875,14 +1875,14 @@ EXAMPLE:
 
 #### `forge-ci container release-images cleanup`
 
-delete release candidate tags after verified final/moving promotion; on Forgejo, link the promoted images to the repository first
+delete release candidate tags after verifying the release's final and moving tags; the release stage only, whose final tag keeps the digest; on Forgejo, link the promoted images to the repository first
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--dist-dir` | release dist directory; the default ledger and SLSA envelope are resolved under this directory | string | `"dist"` | `$DIST_DIR` |
 | `--ledger` | release-image ledger path; defaults to <dist-dir>/release-images.json and must remain under <dist-dir>/ | string | `""` | `$RELEASE_IMAGES_PATH` |
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--stage` | promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only. | string | `"release"` | `$PROMOTE_STAGE` |
+| `--stage` | promotion stage: 'release' promotes each image to its final and moving tags; another name, a DNS label such as 'dev' or 'staging', moves <repository>:<stage> to the image's digest and has a journal of its own. sign takes 'release' only | string | `"release"` | `$PROMOTE_STAGE` |
 | `--server-url` | forge server URL used to derive the registry host and provider API base | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo used to derive the expected image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--registry` | the forge's own registry host, when it is not the host of --server-url (GitLab's $CI_REGISTRY); the login goes to the image repository's host, and a repository on any other host has its tags deleted through that registry | string | `""` | `$CONTAINER_REGISTRY` |
@@ -1932,7 +1932,7 @@ copy unsigned release-image digests to a separate publication repository and wri
 | `--dist-dir` | release dist directory; the default ledger and SLSA envelope are resolved under this directory | string | `"dist"` | `$DIST_DIR` |
 | `--ledger` | release-image ledger path; defaults to <dist-dir>/release-images.json and must remain under <dist-dir>/ | string | `""` | `$RELEASE_IMAGES_PATH` |
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--stage` | promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only. | string | `"release"` | `$PROMOTE_STAGE` |
+| `--stage` | promotion stage: 'release' promotes each image to its final and moving tags; another name, a DNS label such as 'dev' or 'staging', moves <repository>:<stage> to the image's digest and has a journal of its own. sign takes 'release' only | string | `"release"` | `$PROMOTE_STAGE` |
 | `--server-url` | forge server URL used to derive the registry host and provider API base | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo used to derive the expected image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--registry` | the forge's own registry host, when it is not the host of --server-url (GitLab's $CI_REGISTRY); the login goes to the image repository's host, and a repository on any other host has its tags deleted through that registry | string | `""` | `$CONTAINER_REGISTRY` |
@@ -2017,22 +2017,25 @@ EXAMPLE:
 
 #### `forge-ci container release-images promote`
 
-promote signed release image candidates to their final/moving release tags
+promote signed release image candidates to their final/moving release tags, or to a named stage's tag, in their repository or another one
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--dist-dir` | release dist directory; the default ledger and SLSA envelope are resolved under this directory | string | `"dist"` | `$DIST_DIR` |
 | `--ledger` | release-image ledger path; defaults to <dist-dir>/release-images.json and must remain under <dist-dir>/ | string | `""` | `$RELEASE_IMAGES_PATH` |
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--stage` | promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only. | string | `"release"` | `$PROMOTE_STAGE` |
+| `--stage` | promotion stage: 'release' promotes each image to its final and moving tags; another name, a DNS label such as 'dev' or 'staging', moves <repository>:<stage> to the image's digest and has a journal of its own. sign takes 'release' only | string | `"release"` | `$PROMOTE_STAGE` |
 | `--server-url` | forge server URL used to derive the registry host and provider API base | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo used to derive the expected image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--registry` | the forge's own registry host, when it is not the host of --server-url (GitLab's $CI_REGISTRY); the login goes to the image repository's host, and a repository on any other host has its tags deleted through that registry | string | `""` | `$CONTAINER_REGISTRY` |
 | `--registry-username` | user the registry token logs in as; empty is the --repository owner on the forge's own registry and refused on another one. The password is read from --registry-password-file or $REGISTRY_TOKEN / $REGISTRY_PASSWORD | string | `""` | `$REGISTRY_USER` |
 | `--registry-password-file` | file containing the registry password/token ("-" reads stdin); defaults to $REGISTRY_TOKEN then $REGISTRY_PASSWORD. The password never appears in argv. | string | `""` | n/a |
 | `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
-| `--state-dir` | release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl | string | `""` | `$SIGN_AND_PUBLISH_STATE_DIR` |
+| `--state-dir` | release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl, and image-promotions-<stage>.jsonl for a named stage | string | `""` | `$SIGN_AND_PUBLISH_STATE_DIR` |
 | `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
+| `--stage-repo` | promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one; for a named stage only, defaulting to $PROMOTE_STAGE_REPO | string | `""` | n/a |
+| `--stage-registry-username` | user the destination registry's token logs in as, when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_USER | string | `""` | n/a |
+| `--stage-registry-password-file` | file holding the destination registry's token ("-" reads stdin) when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_PASSWORD | string | `""` | n/a |
 | `--allow-missing-ledger` | accept a release without images: when the default ledger <dist-dir>/release-images.json does not exist, say so and exit 0 before any credential read or registry login. The dist directory must exist, a ledger that exists is held to every rule, and a ledger named with --ledger must exist | bool | `false` | n/a |
 | `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
 
@@ -2074,22 +2077,25 @@ EXAMPLE:
 
 #### `forge-ci container release-images rollback`
 
-roll back a failed release-image promotion from its promotion journal
+roll back a failed release-image promotion to a stage from its promotion journal
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--dist-dir` | release dist directory; the default ledger and SLSA envelope are resolved under this directory | string | `"dist"` | `$DIST_DIR` |
 | `--ledger` | release-image ledger path; defaults to <dist-dir>/release-images.json and must remain under <dist-dir>/ | string | `""` | `$RELEASE_IMAGES_PATH` |
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--stage` | promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only. | string | `"release"` | `$PROMOTE_STAGE` |
+| `--stage` | promotion stage: 'release' promotes each image to its final and moving tags; another name, a DNS label such as 'dev' or 'staging', moves <repository>:<stage> to the image's digest and has a journal of its own. sign takes 'release' only | string | `"release"` | `$PROMOTE_STAGE` |
 | `--server-url` | forge server URL used to derive the registry host and provider API base | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo used to derive the expected image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--registry` | the forge's own registry host, when it is not the host of --server-url (GitLab's $CI_REGISTRY); the login goes to the image repository's host, and a repository on any other host has its tags deleted through that registry | string | `""` | `$CONTAINER_REGISTRY` |
 | `--registry-username` | user the registry token logs in as; empty is the --repository owner on the forge's own registry and refused on another one. The password is read from --registry-password-file or $REGISTRY_TOKEN / $REGISTRY_PASSWORD | string | `""` | `$REGISTRY_USER` |
 | `--registry-password-file` | file containing the registry password/token ("-" reads stdin); defaults to $REGISTRY_TOKEN then $REGISTRY_PASSWORD. The password never appears in argv. | string | `""` | n/a |
 | `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
-| `--state-dir` | release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl | string | `""` | `$SIGN_AND_PUBLISH_STATE_DIR` |
+| `--state-dir` | release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl, and image-promotions-<stage>.jsonl for a named stage | string | `""` | `$SIGN_AND_PUBLISH_STATE_DIR` |
 | `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
+| `--stage-repo` | promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one; for a named stage only, defaulting to $PROMOTE_STAGE_REPO | string | `""` | n/a |
+| `--stage-registry-username` | user the destination registry's token logs in as, when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_USER | string | `""` | n/a |
+| `--stage-registry-password-file` | file holding the destination registry's token ("-" reads stdin) when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_PASSWORD | string | `""` | n/a |
 | `--provider-token-file` | file containing the provider/package-API token ("-" reads stdin); defaults to $FORGE_CI_PACKAGE_API_TOKEN, then the detected forge's own token variable ($FORGEJO_TOKEN or $GITEA_TOKEN on Forgejo, $GITLAB_TOKEN on GitLab); another forge's token is never used. The token never appears in argv. | string | `""` | n/a |
 | `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
 
@@ -2102,7 +2108,7 @@ sign and attest release images from the confined release-image ledger
 | `--dist-dir` | release dist directory; the default ledger and SLSA envelope are resolved under this directory | string | `"dist"` | `$DIST_DIR` |
 | `--ledger` | release-image ledger path; defaults to <dist-dir>/release-images.json and must remain under <dist-dir>/ | string | `""` | `$RELEASE_IMAGES_PATH` |
 | `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--stage` | promotion stage: 'release' adds the <base>:release pointer and enforces the release scope; a named stage ('dev', 'staging') adds <base>:<stage> on the same digest and needs no --tag. The immutable :<version> tag is build-only. | string | `"release"` | `$PROMOTE_STAGE` |
+| `--stage` | promotion stage: 'release' promotes each image to its final and moving tags; another name, a DNS label such as 'dev' or 'staging', moves <repository>:<stage> to the image's digest and has a journal of its own. sign takes 'release' only | string | `"release"` | `$PROMOTE_STAGE` |
 | `--server-url` | forge server URL used to derive the registry host and provider API base | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo used to derive the expected image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--registry` | the forge's own registry host, when it is not the host of --server-url (GitLab's $CI_REGISTRY); the login goes to the image repository's host, and a repository on any other host has its tags deleted through that registry | string | `""` | `$CONTAINER_REGISTRY` |

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"maps"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
+	"github.com/diggsweden/forge-ci/internal/domain/version"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -224,7 +226,7 @@ func TestGitLabRecoveryCandidateIdentity(t *testing.T) {
 
 	digest := "sha256:" + strings.Repeat("a", 64)
 	entry := imageledger.Entry{ImageKind: imageledger.ImageKindRelease, Role: "distroless", Ref: repository + "@" + digest, Digest: digest,
-		CandidateTag: repository + ":staging-v0.3.0", FinalTag: repository + ":v0.3.0"}
+		CandidateTag: repository + ":staging-v0.3.0", FinalTag: repository + ":v0.3.0", MovingTags: []string{repository + ":v0.3", repository + ":v0"}}
 
 	for _, mutation := range []string{"valid", "old-final-tag-as-candidate", "wrong-repository", "wrong-ref-digest", "wrong-version", "multiple-images", "unrelated-moving-tag", "previous-version-moving-tag"} {
 		t.Run(mutation, func(t *testing.T) {
@@ -240,9 +242,9 @@ func TestGitLabRecoveryCandidateIdentity(t *testing.T) {
 			case "wrong-version":
 				candidate.CandidateTag = repository + ":staging-v0.4.0"
 			case "unrelated-moving-tag":
-				candidate.MovingTag = repository + ":stable"
+				candidate.MovingTags = append(slices.Clone(entry.MovingTags), repository+":stable")
 			case "previous-version-moving-tag":
-				candidate.MovingTag = repository + ":v0.0.0"
+				candidate.MovingTags = append(slices.Clone(entry.MovingTags), repository+":v0.0.0")
 			}
 
 			entries := []imageledger.Entry{candidate}
@@ -295,9 +297,16 @@ func TestGitLabRecoveryPublicationFollowsReceiptDestinations(t *testing.T) {
 
 	for _, moving := range []string{"", repository + ":latest"} {
 		t.Run("moving="+moving, func(t *testing.T) {
+			aliases := version.ReleaseAliases(finalTag, finalTag)
+			movingTags := []string{repository + ":" + aliases[0], repository + ":" + aliases[1]}
+
+			if moving != "" {
+				movingTags = append(movingTags, moving)
+			}
+
 			entry := imageledger.Entry{ImageKind: imageledger.ImageKindRelease, Role: image.Name,
 				Ref: repository + "@" + candidateDigest, Digest: candidateDigest,
-				CandidateTag: repository + ":" + image.CandidateTag, FinalTag: repository + ":" + image.FinalTagName, MovingTag: moving}
+				CandidateTag: repository + ":" + image.CandidateTag, FinalTag: repository + ":" + image.FinalTagName, MovingTags: movingTags}
 
 			body, err := json.Marshal([]imageledger.Entry{entry})
 			if err != nil {
@@ -315,6 +324,10 @@ func TestGitLabRecoveryPublicationFollowsReceiptDestinations(t *testing.T) {
 			}
 
 			want := map[string]GitLabRecoveryTagState{finalTag: {Digest: candidateDigest, Found: true}, "latest": {Digest: latest, Found: true}, "v0.0.0": {Digest: previousDigest, Found: true}}
+			for _, alias := range version.ReleaseAliases(finalTag, finalTag) {
+				want[alias] = GitLabRecoveryTagState{Digest: candidateDigest, Found: true}
+			}
+
 			if got := GitLabRecoveryPublicationDigests(candidate, finalTag, previousDigest, GitLabRecoveryTagState{Digest: previousDigest, Found: true}); !maps.Equal(got, want) {
 				t.Fatalf("publication oracle = %v, want exact ledger destinations %v", got, want)
 			}
@@ -363,7 +376,7 @@ func TestGitLabRecoveryPublicationObservedStates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			candidate := imageledger.Entry{Digest: candidateDigest}
 			if tc.declared {
-				candidate.MovingTag = "registry.example/owned/consumer:latest"
+				candidate.MovingTags = []string{"registry.example/owned/consumer:latest"}
 			}
 
 			expected := GitLabRecoveryPublicationDigests(candidate, "v0.3.0", previousDigest, tc.initial)

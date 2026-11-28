@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -294,7 +295,7 @@ func TestPreparedScenarioCasesAreThePrivateReleasesOfTheirDemos(t *testing.T) {
 	}
 
 	want := pipeline.ReleaseImage{Name: recovery.Demo, ImageRepository: repository, CandidateTag: "staging-v" + recovery.Version, FinalTagName: "v" + recovery.Version, Archs: "amd64", Scan: true}
-	if len(plan.Images) != 1 || plan.Images[0] != want {
+	if len(plan.Images) != 1 || !reflect.DeepEqual(plan.Images[0], want) {
 		t.Errorf("%s releases %+v, and the recovery admits one image, %+v", recovery.Demo, plan.Images, want)
 	}
 }

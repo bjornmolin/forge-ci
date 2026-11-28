@@ -21,6 +21,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/provenance"
+	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
 // The `ledger add` use case used to live in
@@ -195,17 +196,17 @@ func ledgerAddEntryFromFlags(flags AddLedgerEntryInput) (imageledger.Entry, stri
 		return imageledger.Entry{}, "", err
 	}
 
-	movingTag, err := ledgerAddMovingTag(flags, imageName)
-	if err != nil {
-		return imageledger.Entry{}, "", err
-	}
-
 	candidateTag, err := ledgerAddCandidateTag(flags, imageName, finalTagName)
 	if err != nil {
 		return imageledger.Entry{}, "", err
 	}
 
 	releaseTag, err := ledgerAddReleaseTag(flags.ReleaseTag, finalTagName)
+	if err != nil {
+		return imageledger.Entry{}, "", err
+	}
+
+	movingTags, err := ledgerAddMovingTags(flags, imageName, finalTag, finalTagName, releaseTag)
 	if err != nil {
 		return imageledger.Entry{}, "", err
 	}
@@ -230,7 +231,7 @@ func ledgerAddEntryFromFlags(flags AddLedgerEntryInput) (imageledger.Entry, stri
 		SBOMSHA256:   flags.SBOMSHA256,
 		Provenance:   provenanceExtras,
 		FinalTag:     finalTag,
-		MovingTag:    movingTag,
+		MovingTags:   movingTags,
 		CandidateTag: candidateTag,
 		BaseRef:      flags.BaseRef,
 		BaseInputID:  flags.BaseInputID,
@@ -303,23 +304,35 @@ func ledgerAddApplyLegacyTags(flags AddLedgerEntryInput, imageName, finalTag str
 	return flags, finalTag
 }
 
-// ledgerAddMovingTag resolves the moving tag from --moving-tag /
-// --moving-tag-name, enforcing their mutual exclusion.
-func ledgerAddMovingTag(flags AddLedgerEntryInput, imageName string) (string, error) {
-	movingTag := flags.MovingTag
-	if movingTag != "" && flags.MovingTagName != "" {
-		return "", fmt.Errorf("ledger add: --moving-tag and --moving-tag-name are mutually exclusive: %w", errs.ErrUsage)
+// ledgerAddMovingTags resolves the moving tags: the release's minor and major
+// aliases of the final tag, then the channel tag from --moving-tag /
+// --moving-tag-name, which are mutually exclusive.
+func ledgerAddMovingTags(flags AddLedgerEntryInput, imageName, finalTag, finalTagName, releaseTag string) ([]string, error) {
+	if flags.MovingTag != "" && flags.MovingTagName != "" {
+		return nil, fmt.Errorf("ledger add: --moving-tag and --moving-tag-name are mutually exclusive: %w", errs.ErrUsage)
 	}
 
-	if movingTag == "" && flags.MovingTagName != "" {
+	channel := flags.MovingTag
+	if flags.MovingTagName != "" {
 		if imageName == "" {
-			return "", fmt.Errorf("ledger add: --moving-tag-name requires --image-name: %w", errs.ErrUsage)
+			return nil, fmt.Errorf("ledger add: --moving-tag-name requires --image-name: %w", errs.ErrUsage)
 		}
 
-		movingTag = ledgerTagRef(imageName, flags.MovingTagName)
+		channel = ledgerTagRef(imageName, flags.MovingTagName)
 	}
 
-	return movingTag, nil
+	repository := strings.TrimSuffix(finalTag, ":"+finalTagName)
+
+	var movingTags []string
+	for _, alias := range version.ReleaseAliases(releaseTag, finalTagName) {
+		movingTags = append(movingTags, ledgerTagRef(repository, alias))
+	}
+
+	if channel != "" {
+		movingTags = append(movingTags, channel)
+	}
+
+	return movingTags, nil
 }
 
 // ledgerAddValidateCandidateFlags enforces the mutual exclusions between

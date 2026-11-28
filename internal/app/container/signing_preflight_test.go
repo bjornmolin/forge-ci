@@ -117,7 +117,7 @@ func TestSignLedgerImages_PreparedEntriesPublishInOrder(t *testing.T) {
 	first := ledgerSignEntry(t)
 	second := first
 	second.FinalTag = "forge.example/examplescope/myapp:v1.2.3-second"
-	second.MovingTag = "forge.example/examplescope/myapp:second"
+	second.MovingTags = []string{"forge.example/examplescope/myapp:second"}
 	second.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-second"
 	second.SBOM = "dist/second.cyclonedx.json"
 	pinLedgerSBOM(t, &second)

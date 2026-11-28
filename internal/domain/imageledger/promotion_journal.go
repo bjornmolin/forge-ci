@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/container"
@@ -19,22 +20,40 @@ import (
 // PromotionRecord is one rollback-journal line for release-tag promotion. It
 // records the pre-promotion registry state that cannot be reconstructed from the
 // release image ledger after a failed publish: whether the immutable final tag
-// already existed, and what digest the optional moving tag pointed at before the
-// release moved it.
+// already existed, and what digest each moving tag pointed at before the
+// release moved it. A named stage's record has Stage set, no final tag, and
+// its <base>:<stage> tag as its one moving tag.
 type PromotionRecord struct {
-	Version              int    `json:"version"`
-	SourceRef            string `json:"source_ref"`
-	FinalTag             string `json:"final_tag"`
-	MovingTag            string `json:"moving_tag,omitempty"`
-	CandidateTag         string `json:"candidate_tag,omitempty"`
-	FinalExisted         bool   `json:"final_existed"`
-	PreviousMovingDigest string `json:"previous_moving_digest,omitempty"`
+	Version      int        `json:"version"`
+	Stage        string     `json:"stage,omitempty"`
+	SourceRef    string     `json:"source_ref"`
+	FinalTag     string     `json:"final_tag,omitempty"`
+	MovingTags   []MovedTag `json:"moving_tags,omitempty"`
+	CandidateTag string     `json:"candidate_tag,omitempty"`
+	FinalExisted bool       `json:"final_existed"`
 }
 
-// PromotionJournalVersion rejects journals written before fail-closed
-// destination reads and retry-safe preservation. Those legacy records used the
-// same fields but could encode an unavailable tag as absent.
-const PromotionJournalVersion = 1
+// MovedTag is one moving tag a promotion moves and the digest it served
+// before, empty when the promotion creates it. Rollback restores the tag to
+// that digest, or deletes it.
+type MovedTag struct {
+	Tag            string `json:"tag"`
+	PreviousDigest string `json:"previous_digest,omitempty"`
+}
+
+// PromotionJournalVersion rejects journals of another shape. Version 2 records
+// a list of moving tags, each with its previous digest; version 1 held one.
+const PromotionJournalVersion = 2
+
+// MovingTagRefs returns the refs of the record's moving tags, in order.
+func (r PromotionRecord) MovingTagRefs() []string {
+	refs := make([]string, 0, len(r.MovingTags))
+	for _, moved := range r.MovingTags {
+		refs = append(refs, moved.Tag)
+	}
+
+	return refs
+}
 
 // PromotionRollbackRegistry is the registry surface needed to undo a journaled
 // release promotion: resolve tags, delete newly-created tags, and restore a
@@ -44,14 +63,15 @@ type PromotionRollbackRegistry interface {
 	CopyTag(ctx context.Context, source, dest string) error
 }
 
-// PlanReleasePromotionRollback validates release-tag promotion and captures the
-// rollback state before any tag is moved. It only supports the release stage
-// using ledger-carried release tags, the sign-before-publish contract where the
+// PlanReleasePromotionRollback validates a promotion and captures the rollback
+// state before any tag is moved. It supports the release stage using
+// ledger-carried release tags, the sign-before-publish contract where the
 // immutable final tag and its previous moving-tag digest cannot be recovered
-// from the ledger alone once the promotion has run.
+// from the ledger alone once the promotion has run, and a named stage, whose
+// one <base>:<stage> tag is recorded as a moving tag.
 func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entries []Entry, releaseTag string, stage Stage) ([]PromotionRecord, error) {
-	if !stage.IsRelease() || !stage.UseEntryReleaseTags {
-		return nil, fmt.Errorf("imageledger: promotion journal requires release stage with ledger release tags: %w", errs.ErrUsage)
+	if err := validatePromotionJournalStage(stage); err != nil {
+		return nil, err
 	}
 
 	if err := validatePromotionTargets(entries, releaseTag, stage); err != nil {
@@ -86,40 +106,45 @@ func planPromotionRecord(ctx context.Context, reg DigestResolver, entry Entry, s
 		return PromotionRecord{}, err
 	}
 
-	finalTag, movingTag, err := releaseDestinationTags(stage, entry)
+	finalTag, movingTags, err := journalDestinationTags(stage, entry)
 	if err != nil {
 		return PromotionRecord{}, err
 	}
 
 	record := PromotionRecord{
 		Version:      PromotionJournalVersion,
+		Stage:        journalStage(stage),
 		SourceRef:    journalSourceRef(source, entry.Digest),
 		FinalTag:     finalTag,
-		MovingTag:    movingTag,
 		CandidateTag: entry.CandidateTag,
 	}
 
-	got, present, err := resolveDigestIfPresent(ctx, reg, record.FinalTag)
-	if err != nil {
-		return PromotionRecord{}, fmt.Errorf("plan immutable final tag: %w", err)
-	}
-
-	if present {
-		record.FinalExisted = true
-		if got != entry.Digest {
-			return PromotionRecord{}, immutableFinalMismatch(record.FinalTag, got, entry.Digest)
-		}
-	}
-
-	if record.MovingTag != "" {
-		got, present, err = resolveDigestIfPresent(ctx, reg, record.MovingTag)
+	if record.FinalTag != "" {
+		got, present, err := resolveDigestIfPresent(ctx, reg, record.FinalTag)
 		if err != nil {
-			return PromotionRecord{}, fmt.Errorf("plan moving tag: %w", err)
+			return PromotionRecord{}, fmt.Errorf("plan immutable final tag: %w", err)
 		}
 
 		if present {
-			record.PreviousMovingDigest = got
+			record.FinalExisted = true
+			if got != entry.Digest {
+				return PromotionRecord{}, immutableFinalMismatch(record.FinalTag, got, entry.Digest)
+			}
 		}
+	}
+
+	for _, tag := range movingTags {
+		got, present, err := resolveDigestIfPresent(ctx, reg, tag)
+		if err != nil {
+			return PromotionRecord{}, fmt.Errorf("plan moving tag %s: %w", tag, err)
+		}
+
+		moved := MovedTag{Tag: tag}
+		if present {
+			moved.PreviousDigest = got
+		}
+
+		record.MovingTags = append(record.MovingTags, moved)
 	}
 
 	return record, nil
@@ -164,11 +189,30 @@ func ValidatePromotionJournalIntent(records []PromotionRecord, entries []Entry, 
 }
 
 func validatePromotionJournalStage(stage Stage) error {
-	if !stage.IsRelease() || !stage.UseEntryReleaseTags {
-		return fmt.Errorf("imageledger: promotion journal requires release stage with ledger release tags: %w", errs.ErrUsage)
+	if stage.IsRelease() && !stage.UseEntryReleaseTags {
+		return fmt.Errorf("imageledger: a release-stage promotion journal requires ledger release tags: %w", errs.ErrUsage)
 	}
 
 	return stage.Validate()
+}
+
+// journalStage is the stage a record names: empty for the release stage, so
+// a release journal reads as it always has.
+func journalStage(stage Stage) string {
+	if stage.IsRelease() {
+		return ""
+	}
+
+	return stage.Name
+}
+
+// StageName is the stage the record was journalled for.
+func (r PromotionRecord) StageName() string {
+	if r.Stage == "" {
+		return ReleaseStageName
+	}
+
+	return r.Stage
 }
 
 func validatePromotionJournalEntry(record PromotionRecord, entry Entry, releaseTag string, stage Stage) error {
@@ -176,12 +220,12 @@ func validatePromotionJournalEntry(record PromotionRecord, entry Entry, releaseT
 		return err
 	}
 
-	finalTag, movingTag, err := releaseDestinationTags(stage, entry)
+	finalTag, movingTags, err := journalDestinationTags(stage, entry)
 	if err != nil {
 		return err
 	}
 
-	if record.FinalTag != finalTag || record.MovingTag != movingTag || record.CandidateTag != entry.CandidateTag {
+	if record.FinalTag != finalTag || !slices.Equal(record.MovingTagRefs(), movingTags) || record.CandidateTag != entry.CandidateTag {
 		return fmt.Errorf("tags differ: %w", errs.ErrValidation)
 	}
 
@@ -205,26 +249,30 @@ func journalSourceMatchesEntry(source string, entry Entry, allowDigestRefFallbac
 	return allowDigestRefFallback && source == entry.Ref
 }
 
-// releaseDestinationTags selects the promotion's final and moving tags from
+// journalDestinationTags selects the promotion's final and moving tags from
 // the stage destinations by their immutability, not slice position: the
-// immutable destination is the final tag, the mutable one the moving tag.
-func releaseDestinationTags(stage Stage, entry Entry) (string, string, error) {
-	var finalTag, movingTag string
+// immutable destination is the final tag, every mutable one a moving tag. A
+// named stage has no final tag.
+func journalDestinationTags(stage Stage, entry Entry) (string, []string, error) {
+	var (
+		finalTag   string
+		movingTags []string
+	)
 
 	for _, dest := range stage.destinations(entry) {
 		switch {
-		case dest.Immutable && finalTag == "":
+		case !dest.Immutable:
+			movingTags = append(movingTags, dest.Ref)
+		case finalTag == "":
 			finalTag = dest.Ref
-		case !dest.Immutable && movingTag == "":
-			movingTag = dest.Ref
 		}
 	}
 
-	if finalTag == "" {
-		return "", "", fmt.Errorf("imageledger: release promotion has no immutable final destination: %w", errs.ErrValidation)
+	if finalTag == "" && stage.IsRelease() {
+		return "", nil, fmt.Errorf("imageledger: release promotion has no immutable final destination: %w", errs.ErrValidation)
 	}
 
-	return finalTag, movingTag, nil
+	return finalTag, movingTags, nil
 }
 
 func journalSourceRef(source, digest string) string {
@@ -255,6 +303,29 @@ func MarshalPromotionJournal(records []PromotionRecord) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// requireJournalVersion reads a line's version before its fields, so a journal
+// of another shape is named as such rather than as an unknown field.
+func requireJournalVersion(line string) error {
+	var probe struct {
+		Version int `json:"version"`
+	}
+
+	if err := json.Unmarshal([]byte(line), &probe); err != nil {
+		return fmt.Errorf("%w: %w", err, errs.ErrMalformedInput)
+	}
+
+	switch {
+	case probe.Version == PromotionJournalVersion:
+		return nil
+	case probe.Version > PromotionJournalVersion:
+		return fmt.Errorf("promotion journal v%d written by a newer engine, this engine reads v%d: roll back with that engine: %w",
+			probe.Version, PromotionJournalVersion, errs.ErrMalformedInput)
+	default:
+		return fmt.Errorf("promotion journal v%d from an older engine, this engine reads v%d: roll back with the engine that wrote it, or restore each moving tag by hand from previous_moving_digest: %w",
+			probe.Version, PromotionJournalVersion, errs.ErrMalformedInput)
+	}
+}
+
 // ParsePromotionJournal decodes the JSON Lines rollback journal written by
 // PlanReleasePromotionRollback/MarshalPromotionJournal.
 func ParsePromotionJournal(data []byte) ([]PromotionRecord, error) {
@@ -276,7 +347,11 @@ func ParsePromotionJournal(data []byte) ([]PromotionRecord, error) {
 		// The journal decides which tags rollback deletes, so a member this
 		// build does not know (a misspelt final_existed reads as false) or a
 		// repeated one (last wins silently) is refused, not read past.
-		if err := rejectDuplicateMembers([]byte(line)); err != nil {
+		if err := rejectDuplicateMembers([]byte(line), true); err != nil {
+			return nil, fmt.Errorf("imageledger: parse promotion journal line %d: %w", lineNo, err)
+		}
+
+		if err := requireJournalVersion(line); err != nil {
 			return nil, fmt.Errorf("imageledger: parse promotion journal line %d: %w", lineNo, err)
 		}
 
@@ -305,8 +380,8 @@ func ParsePromotionJournal(data []byte) ([]PromotionRecord, error) {
 }
 
 // RollbackReleasePromotion restores the registry state captured before a
-// release-tag promotion: a moving tag is restored to its previous digest when it
-// existed, otherwise deleted; a final tag is deleted only when the journal says
+// release-tag promotion: each moving tag is restored to its previous digest when
+// it existed, otherwise deleted; a final tag is deleted only when the journal says
 // it was created by this promotion.
 func RollbackReleasePromotion(ctx context.Context, reg PromotionRollbackRegistry, records []PromotionRecord, releaseTag string) error {
 	digests := make([]string, len(records))
@@ -347,7 +422,7 @@ func validateUniquePromotionTargets(records []PromotionRecord) error {
 	owners := make(map[string]int, len(records)*2)
 
 	for idx, record := range records {
-		targets := []string{record.MovingTag}
+		targets := record.MovingTagRefs()
 		if !record.FinalExisted {
 			targets = append(targets, record.FinalTag)
 		}
@@ -374,51 +449,91 @@ func validateUniquePromotionTargets(records []PromotionRecord) error {
 }
 
 type promotionRollbackPlan struct {
-	record         PromotionRecord
-	digest         string
-	rollbackMoving bool
-	restoreSource  string
-	deleteFinal    bool
+	record      PromotionRecord
+	digest      string
+	moving      []movingTagRollback
+	deleteFinal bool
+}
+
+// movingTagRollback is what rollback does to one moving tag: nothing, or
+// restore it from restoreSource, or delete it when restoreSource is empty.
+type movingTagRollback struct {
+	tag           MovedTag
+	rollback      bool
+	restoreSource string
 }
 
 func validatePromotionRecord(record PromotionRecord, releaseTag string) (string, error) {
-	if record.Version != PromotionJournalVersion {
-		return "", fmt.Errorf("imageledger: promotion journal version must be %d, got %d: %w", PromotionJournalVersion, record.Version, errs.ErrValidation)
-	}
-
 	digest, err := recordDigest(record)
 	if err != nil {
 		return "", err
 	}
 
-	entry := Entry{
-		Ref:          record.SourceRef,
-		Digest:       digest,
-		FinalTag:     record.FinalTag,
-		MovingTag:    record.MovingTag,
-		CandidateTag: record.CandidateTag,
-	}
-	if err := entry.Validate(releaseTag); err != nil {
+	if err := validateRecordTags(record, digest, releaseTag); err != nil {
 		return "", err
 	}
 
-	if record.PreviousMovingDigest != "" && !container.ValidDigest(record.PreviousMovingDigest) {
-		return "", fmt.Errorf("imageledger: previous_moving_digest must be sha256:<64 hex>: %q: %w", record.PreviousMovingDigest, errs.ErrValidation)
+	for _, moved := range record.MovingTags {
+		if moved.PreviousDigest != "" && !container.ValidDigest(moved.PreviousDigest) {
+			return "", fmt.Errorf("imageledger: previous_digest of %s must be sha256:<64 hex>: %q: %w", moved.Tag, moved.PreviousDigest, errs.ErrValidation)
+		}
 	}
 
 	return digest, nil
 }
 
+// validateRecordTags holds a release record's tags to the release tag, as a
+// ledger entry's are. A named stage's record has a valid stage name that is
+// not release, no final tag, and the <base>:<stage> tag as its one moving tag; no
+// release tag scopes it, the repository confinement does.
+func validateRecordTags(record PromotionRecord, digest, releaseTag string) error {
+	if record.Stage == "" {
+		entry := Entry{
+			Ref:          record.SourceRef,
+			Digest:       digest,
+			FinalTag:     record.FinalTag,
+			MovingTags:   record.MovingTagRefs(),
+			CandidateTag: record.CandidateTag,
+		}
+
+		return entry.Validate(releaseTag)
+	}
+
+	if record.Stage == ReleaseStageName {
+		return fmt.Errorf("imageledger: a release record names no stage: %w", errs.ErrValidation)
+	}
+
+	if err := (Stage{Name: record.Stage}).refuseTagCollision(record.CandidateTag); err != nil {
+		return err
+	}
+
+	if record.FinalTag != "" || record.FinalExisted {
+		return fmt.Errorf("imageledger: stage %q record must not name a final tag: %w", record.Stage, errs.ErrValidation)
+	}
+
+	tags := record.MovingTagRefs()
+	if len(tags) != 1 || tagName(tags[0]) != record.Stage {
+		return fmt.Errorf("imageledger: stage %q record must move only the <base>:%s tag: %q: %w", record.Stage, record.Stage, tags, errs.ErrValidation)
+	}
+
+	if _, err := canonicalPromotionTarget(tags[0]); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func planPromotionRollback(ctx context.Context, reg PromotionRollbackRegistry, record PromotionRecord, digest string) (promotionRollbackPlan, error) {
 	plan := promotionRollbackPlan{record: record, digest: digest}
 
-	rollbackMoving, restoreSource, err := planMovingTagRollback(ctx, reg, record, digest)
-	if err != nil {
-		return promotionRollbackPlan{}, err
-	}
+	for _, moved := range record.MovingTags {
+		step, err := planMovingTagRollback(ctx, reg, moved, digest)
+		if err != nil {
+			return promotionRollbackPlan{}, err
+		}
 
-	plan.rollbackMoving = rollbackMoving
-	plan.restoreSource = restoreSource
+		plan.moving = append(plan.moving, step)
+	}
 
 	deleteFinal, err := planFinalTagRollback(ctx, reg, record, digest)
 	if err != nil {
@@ -430,30 +545,29 @@ func planPromotionRollback(ctx context.Context, reg PromotionRollbackRegistry, r
 	return plan, nil
 }
 
-func planMovingTagRollback(ctx context.Context, reg PromotionRollbackRegistry, record PromotionRecord, digest string) (bool, string, error) {
-	if record.MovingTag == "" {
-		return false, "", nil
-	}
-
-	got, present, err := resolveDigestIfPresent(ctx, reg, record.MovingTag)
+// planMovingTagRollback decides one moving tag's undo: a tag that no longer
+// serves the promoted digest is left alone, since something else owns it now.
+func planMovingTagRollback(ctx context.Context, reg PromotionRollbackRegistry, moved MovedTag, digest string) (movingTagRollback, error) {
+	got, present, err := resolveDigestIfPresent(ctx, reg, moved.Tag)
 	if err != nil {
-		return false, "", fmt.Errorf("check moving tag before rollback: %w", err)
+		return movingTagRollback{}, fmt.Errorf("check moving tag %s before rollback: %w", moved.Tag, err)
 	}
 
-	if !present || got != digest || record.PreviousMovingDigest == "" {
-		return present && got == digest, "", nil
+	step := movingTagRollback{tag: moved, rollback: present && got == digest}
+	if !step.rollback || moved.PreviousDigest == "" {
+		return step, nil
 	}
 
-	restoreSource := container.StripTag(record.MovingTag) + "@" + record.PreviousMovingDigest
-	if err := verifyRefDigest(ctx, reg, restoreSource, record.PreviousMovingDigest); err != nil {
-		return false, "", fmt.Errorf("check previous moving-tag manifest before rollback: %w", err)
+	step.restoreSource = container.StripTag(moved.Tag) + "@" + moved.PreviousDigest
+	if err := verifyRefDigest(ctx, reg, step.restoreSource, moved.PreviousDigest); err != nil {
+		return movingTagRollback{}, fmt.Errorf("check previous manifest of moving tag %s before rollback: %w", moved.Tag, err)
 	}
 
-	return true, restoreSource, nil
+	return step, nil
 }
 
 func planFinalTagRollback(ctx context.Context, reg PromotionRollbackRegistry, record PromotionRecord, digest string) (bool, error) {
-	if record.FinalExisted {
+	if record.FinalExisted || record.FinalTag == "" {
 		return false, nil
 	}
 
@@ -470,8 +584,10 @@ func planFinalTagRollback(ctx context.Context, reg PromotionRollbackRegistry, re
 }
 
 func executePromotionRollback(ctx context.Context, reg PromotionRollbackRegistry, plan promotionRollbackPlan) error {
-	if err := executeMovingTagRollback(ctx, reg, plan); err != nil {
-		return err
+	for _, step := range plan.moving {
+		if err := executeMovingTagRollback(ctx, reg, step, plan.digest); err != nil {
+			return err
+		}
 	}
 
 	if !plan.deleteFinal {
@@ -489,22 +605,22 @@ func executePromotionRollback(ctx context.Context, reg PromotionRollbackRegistry
 	return nil
 }
 
-func executeMovingTagRollback(ctx context.Context, reg PromotionRollbackRegistry, plan promotionRollbackPlan) error {
-	if !plan.rollbackMoving {
+func executeMovingTagRollback(ctx context.Context, reg PromotionRollbackRegistry, step movingTagRollback, digest string) error {
+	if !step.rollback {
 		return nil
 	}
 
-	if plan.restoreSource != "" {
-		if err := verifyRefDigest(ctx, reg, plan.restoreSource, plan.record.PreviousMovingDigest); err != nil {
-			return fmt.Errorf("recheck previous moving-tag manifest before restore: %w", err)
+	if step.restoreSource != "" {
+		if err := verifyRefDigest(ctx, reg, step.restoreSource, step.tag.PreviousDigest); err != nil {
+			return fmt.Errorf("recheck previous manifest of moving tag %s before restore: %w", step.tag.Tag, err)
 		}
 	}
 
-	if err := confirmRollbackTarget(ctx, reg, plan.record.MovingTag, plan.digest); err != nil {
+	if err := confirmRollbackTarget(ctx, reg, step.tag.Tag, digest); err != nil {
 		return fmt.Errorf("moving tag changed after rollback preflight: %w", err)
 	}
 
-	return rollbackMovingTag(ctx, reg, plan.record, plan.restoreSource)
+	return rollbackMovingTag(ctx, reg, step.tag, step.restoreSource)
 }
 
 func confirmRollbackTarget(ctx context.Context, reg DigestResolver, ref, digest string) error {
@@ -526,16 +642,16 @@ func confirmRollbackTarget(ctx context.Context, reg DigestResolver, ref, digest 
 // created it). A moving tag that does not resolve, or serves some other
 // digest, is left untouched — the promotion never moved it, or something
 // else owns it now.
-func rollbackMovingTag(ctx context.Context, reg PromotionRollbackRegistry, record PromotionRecord, source string) error {
-	if record.PreviousMovingDigest == "" {
-		if err := reg.DeleteTag(ctx, record.MovingTag); err != nil {
-			return fmt.Errorf("delete new moving tag %s: %w", record.MovingTag, err)
+func rollbackMovingTag(ctx context.Context, reg PromotionRollbackRegistry, moved MovedTag, source string) error {
+	if moved.PreviousDigest == "" {
+		if err := reg.DeleteTag(ctx, moved.Tag); err != nil {
+			return fmt.Errorf("delete new moving tag %s: %w", moved.Tag, err)
 		}
 
 		return nil
 	}
 
-	if err := reg.CopyTag(ctx, source, record.MovingTag); err != nil {
+	if err := reg.CopyTag(ctx, source, moved.Tag); err != nil {
 		// Restoring a moving tag assumes the registry still serves the manifest
 		// it used to point at. That assumption is not portable: some forges
 		// (Forgejo) drop a manifest the moment no tag references it, so the
@@ -544,14 +660,14 @@ func rollbackMovingTag(ctx context.Context, reg PromotionRollbackRegistry, recor
 		// reader cannot act on.
 		if errors.Is(err, errs.ErrMissingInput) {
 			return fmt.Errorf("restore moving tag %s: the registry no longer serves %s — a manifest is kept only while some tag references it, so the previous release's immutable version tag must still exist: %w",
-				record.MovingTag, source, err)
+				moved.Tag, source, err)
 		}
 
-		return fmt.Errorf("restore moving tag %s from %s: %w", record.MovingTag, source, err)
+		return fmt.Errorf("restore moving tag %s from %s: %w", moved.Tag, source, err)
 	}
 
-	if err := verifyRefDigest(ctx, reg, record.MovingTag, record.PreviousMovingDigest); err != nil {
-		return fmt.Errorf("after moving-tag restore, %s: %w", record.MovingTag, err)
+	if err := verifyRefDigest(ctx, reg, moved.Tag, moved.PreviousDigest); err != nil {
+		return fmt.Errorf("after moving-tag restore, %s: %w", moved.Tag, err)
 	}
 
 	return nil

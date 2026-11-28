@@ -69,7 +69,7 @@ func TestLedgerAddBinding_PersistsCompleteEvidence(t *testing.T) {
 	require.NoError(t, err)
 	entries, err := imageledger.Parse(body)
 	require.NoError(t, err)
-	require.Equal(t, []imageledger.Entry{{ImageKind: imageledger.ImageKindRelease, Role: "app", Ref: "registry.example/app@" + digest, Digest: digest, SBOM: "dist/app.cyclonedx.json", SBOMSHA256: pin, FinalTag: "registry.example/app:v1.2.3", MovingTag: "registry.example/app:latest", CandidateTag: "registry.example/app:staging-v1.2.3", Provenance: map[string]any{"fixture": float64(42)}}}, entries)
+	require.Equal(t, []imageledger.Entry{{ImageKind: imageledger.ImageKindRelease, Role: "app", Ref: "registry.example/app@" + digest, Digest: digest, SBOM: "dist/app.cyclonedx.json", SBOMSHA256: pin, FinalTag: "registry.example/app:v1.2.3", MovingTags: []string{"registry.example/app:v1.2", "registry.example/app:v1", "registry.example/app:latest"}, CandidateTag: "registry.example/app:staging-v1.2.3", Provenance: map[string]any{"fixture": float64(42)}}}, entries)
 }
 
 var errAuditCopy = errors.New("copy fixture failure")

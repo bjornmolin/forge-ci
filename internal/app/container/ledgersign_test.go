@@ -135,7 +135,7 @@ func ledgerSignEntry(t *testing.T) imageledger.Entry {
 		Digest:       ledgerSignDigest,
 		SBOM:         "dist/image-sbom-rust.cyclonedx.json",
 		FinalTag:     "forge.example/examplescope/myapp:v1.2.3-rust",
-		MovingTag:    "forge.example/examplescope/myapp:rust",
+		MovingTags:   []string{"forge.example/examplescope/myapp:rust"},
 		CandidateTag: "forge.example/examplescope/myapp:staging-v1.2.3-rust",
 		BaseRef:      "forge.example/examplescope/myapp-base@" + ledgerSignDigest,
 		BaseInputID:  strings.TrimPrefix(ledgerSignDigest, "sha256:"),
@@ -359,7 +359,7 @@ func TestSignLedgerImages_AttestsThePinnedSBOMAndTheImagesLineage(t *testing.T) 
 		"digest_ref":    entry.Digest,
 		"digest":        map[string]any{"sha256": strings.TrimPrefix(entry.Digest, "sha256:")},
 		"final_tag":     entry.FinalTag,
-		"moving_tag":    entry.MovingTag,
+		"moving_tags":   []any{entry.MovingTags[0]},
 		"candidate_tag": entry.CandidateTag,
 		"role":          entry.Role,
 		"flavor":        entry.Flavor,
@@ -478,7 +478,7 @@ func TestSignLedgerImages_RejectsEnvelopeWithoutPredicate(t *testing.T) {
 // Each case moves the whole set of refs that must agree with the field
 // under test, so the entry stays internally consistent and only the
 // repository constraint can fire. Moving one field alone does not test
-// this guard: Entry.Validate separately requires moving_tag to share
+// this guard: Entry.Validate separately requires each moving tag to share
 // final_tag's repository, and that error also mentions "final_tag" --
 // so a naive fixture passes while the repository check is switched off.
 // The assertion matches the repository rule's own wording for the same
@@ -501,19 +501,19 @@ func TestSignLedgerImages_RejectsUnexpectedRepository(t *testing.T) {
 			wantCtx: "ref must be under " + imageRepo,
 		},
 		{
-			// final_tag, moving_tag and candidate_tag must share a
+			// final_tag, moving_tags and candidate_tag must share a
 			// repository with each other, so they move together.
 			name: "the release tags",
 			mutate: func(e *imageledger.Entry) {
 				e.FinalTag = evilRepo + ":v1.2.3-rust"
-				e.MovingTag = evilRepo + ":rust"
+				e.MovingTags = []string{evilRepo + ":rust"}
 				e.CandidateTag = evilRepo + ":staging-v1.2.3-rust"
 			},
 			wantCtx: "final_tag must be under " + imageRepo,
 		},
-		// There is deliberately no row isolating moving_tag. Its
+		// There is deliberately no row isolating moving_tags. Its
 		// repository check cannot be reached on its own: Entry.Validate
-		// already requires moving_tag to share final_tag's repository, so
+		// already requires each moving tag to share final_tag's repository, so
 		// moving it alone fails there, and moving both fails on final_tag
 		// first. That check is defence in depth behind a rule that
 		// already covers it -- removing it breaks no test, which is the
@@ -820,7 +820,7 @@ func TestSignLedgerImages_BaseEntryRecordsItsLineageWithoutAParent(t *testing.T)
 		SBOM:         "dist/base-sboms/base-sbom-go.cyclonedx.json",
 		SBOMSHA256:   hex.EncodeToString(sbomSum[:]),
 		FinalTag:     repo + ":" + baseID + "-go",
-		MovingTag:    repo + ":go",
+		MovingTags:   []string{repo + ":go"},
 		CandidateTag: repo + ":staging-" + baseID + "-go",
 		BaseInputID:  baseID,
 	}})
@@ -917,7 +917,7 @@ func TestSignLedgerImages_BaseKindRequiresExactBaseIdentity(t *testing.T) {
 		Digest:       ledgerSignDigest,
 		SBOM:         "dist/base-sboms/base-sbom-go.cyclonedx.json",
 		FinalTag:     repo + ":" + baseID + "-go",
-		MovingTag:    repo + ":go",
+		MovingTags:   []string{repo + ":go"},
 		CandidateTag: repo + ":staging-" + baseID + "-go",
 		BaseInputID:  baseID,
 	}
@@ -940,10 +940,10 @@ func TestSignLedgerImages_BaseKindRequiresExactBaseIdentity(t *testing.T) {
 		{
 			name: "base moving tag is tied to flavor",
 			mutate: func(entry *imageledger.Entry, _ *appcontainer.SignLedgerImagesInput) {
-				entry.MovingTag = repo + ":latest"
+				entry.MovingTags = []string{repo + ":latest"}
 			},
 			wantErr: errs.ErrValidation,
-			want:    "base moving_tag",
+			want:    "base image's only moving tag",
 		},
 		{
 			name: "base identity requires an expected repository",

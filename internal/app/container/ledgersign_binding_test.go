@@ -98,7 +98,7 @@ func twoLedgerEntries(t *testing.T) (imageledger.Entry, imageledger.Entry) {
 		Digest:       secondDigest,
 		SBOM:         "dist/image-sbom-go.cyclonedx.json",
 		FinalTag:     "forge.example/examplescope/myapp:v1.2.3-go",
-		MovingTag:    "forge.example/examplescope/myapp:go",
+		MovingTags:   []string{"forge.example/examplescope/myapp:go"},
 		CandidateTag: "forge.example/examplescope/myapp:staging-v1.2.3-go",
 		BaseRef:      "forge.example/examplescope/myapp-base@sha256:" + strings.Repeat("f", 64),
 		BaseInputID:  strings.Repeat("d", 64),
@@ -184,7 +184,7 @@ func assertEntryLineage(t *testing.T, index int, body []byte, entry imageledger.
 
 	wantImage := map[string]any{
 		"ref": ref, "digest_ref": entry.Digest, "digest": map[string]any{"sha256": strings.TrimPrefix(entry.Digest, "sha256:")},
-		"final_tag": entry.FinalTag, "moving_tag": entry.MovingTag, "candidate_tag": entry.CandidateTag,
+		"final_tag": entry.FinalTag, "moving_tags": []any{entry.MovingTags[0]}, "candidate_tag": entry.CandidateTag,
 		"role": entry.Role, "flavor": entry.Flavor, "sbom": entry.SBOM,
 	}
 	if image := asMap(t, ext["image"], "image"); !reflect.DeepEqual(image, wantImage) {

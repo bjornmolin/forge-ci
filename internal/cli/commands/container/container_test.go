@@ -135,7 +135,7 @@ func TestReleaseImagesRollbackCmd_RefusesAJournalOutsideTheExpectedRepository(t 
 	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	journal := testfs.NewReal(t).WriteFile("promotion.jsonl", []byte(
-		`{"version":1,"source_ref":"127.0.0.1:1/other/repo:staging-v1.2.3@`+digest+`",`+
+		`{"version":2,"source_ref":"127.0.0.1:1/other/repo:staging-v1.2.3@`+digest+`",`+
 			`"final_tag":"127.0.0.1:1/other/repo:v1.2.3","candidate_tag":"127.0.0.1:1/other/repo:staging-v1.2.3"}`+"\n"))
 
 	err := containercmd.New().Run(t.Context(), []string{

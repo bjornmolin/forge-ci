@@ -45,6 +45,10 @@ func releaseOutputFixture(t *testing.T) (ReleaseImageOutputs, []imageledger.Entr
 
 	for index, image := range plan.Images {
 		entry := imageledger.Entry{Role: image.Name, ImageKind: imageledger.ImageKindRelease, FinalTag: in.Repository + ":" + image.FinalTagName, CandidateTag: in.Repository + ":" + image.CandidateTag}
+		for _, name := range image.MovingTags(in.Tag) {
+			entry.MovingTags = append(entry.MovingTags, in.Repository+":"+name)
+		}
+
 		entries = append(entries, entry.PinDigest("sha256:"+strings.Repeat([]string{"b", "c"}[index], 64)))
 	}
 
@@ -285,7 +289,7 @@ func TestPromotionJournalNamesTheReleasedImages(t *testing.T) {
 	for _, entry := range entries {
 		records = append(records, imageledger.PromotionRecord{
 			Version: imageledger.PromotionJournalVersion, SourceRef: entry.CandidateTag + "@" + entry.Digest,
-			FinalTag: entry.FinalTag, CandidateTag: entry.CandidateTag,
+			FinalTag: entry.FinalTag, CandidateTag: entry.CandidateTag, MovingTags: movedTags(entry.MovingTags),
 		})
 	}
 
@@ -356,4 +360,13 @@ func TestNativeReleaseSettingsSelectTheImageReadback(t *testing.T) {
 	if err != nil || settings.ReleaseImagesConfig != ".forge-ci/artifacts.yml" {
 		t.Fatalf("readback was not selected: %+v, %v", settings, err)
 	}
+}
+
+func movedTags(tags []string) []imageledger.MovedTag {
+	moved := make([]imageledger.MovedTag, 0, len(tags))
+	for _, tag := range tags {
+		moved = append(moved, imageledger.MovedTag{Tag: tag})
+	}
+
+	return moved
 }

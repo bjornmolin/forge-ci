@@ -65,10 +65,13 @@ func TestPromoteLedger_ReportsTagsActuallyCopied(t *testing.T) {
 			}
 
 			if scenario.moving {
-				entry.MovingTag = "127.0.0.1:1/app:stable"
+				entry.MovingTags = []string{"127.0.0.1:1/app:stable"}
 			}
 
-			reg := &recordingRegistry{stubResolver: stubResolver{entry.CandidateTag: digest, entry.FinalTag: digest, entry.MovingTag: digest}}
+			reg := &recordingRegistry{stubResolver: stubResolver{entry.CandidateTag: digest, entry.FinalTag: digest}}
+			for _, tag := range entry.MovingTags {
+				reg.stubResolver[tag] = digest
+			}
 
 			var out bytes.Buffer
 
@@ -94,7 +97,7 @@ func TestWritePromotionJournal_ReusesMatchingOriginalState(t *testing.T) {
 		Ref:          "forge.example/examplescope/repo@" + digest,
 		Digest:       digest,
 		FinalTag:     "forge.example/examplescope/repo:v1.2.3",
-		MovingTag:    "forge.example/examplescope/repo:stable",
+		MovingTags:   []string{"forge.example/examplescope/repo:stable"},
 		CandidateTag: "forge.example/examplescope/repo:staging-v1.2.3",
 	}
 	journal := filepath.Join(t.TempDir(), "promotion.jsonl")
@@ -122,7 +125,7 @@ func TestWritePromotionJournal_ReusesMatchingOriginalState(t *testing.T) {
 	// promoted state and destroy the rollback evidence; reuse must keep the
 	// original bytes instead.
 	resolver[entry.FinalTag] = digest
-	resolver[entry.MovingTag] = digest
+	resolver[entry.MovingTags[0]] = digest
 
 	if writeErr := writePromotionJournal(context.Background(), run); writeErr != nil {
 		t.Fatalf("reuse matching journal: %v", writeErr)
@@ -251,7 +254,7 @@ func TestRunLedgerPromotion_JournalsBeforeTheFirstCopy(t *testing.T) {
 		Ref:          "forge.example/examplescope/repo@" + digest,
 		Digest:       digest,
 		FinalTag:     "forge.example/examplescope/repo:v1.2.3",
-		MovingTag:    "forge.example/examplescope/repo:stable",
+		MovingTags:   []string{"forge.example/examplescope/repo:stable"},
 		CandidateTag: "forge.example/examplescope/repo:staging-v1.2.3",
 	}
 	journal := filepath.Join(t.TempDir(), "promotion.jsonl")

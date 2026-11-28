@@ -14,6 +14,7 @@ import (
 
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/security"
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 	"github.com/diggsweden/forge-ci/internal/listval"
@@ -72,10 +73,35 @@ type ReleaseImage struct {
 	Flavor          string `json:"flavor,omitempty"`
 	BaseRef         string `json:"base-ref,omitempty"`
 	BaseInputID     string `json:"base-input-id,omitempty"`
-	MovingTagName   string `json:"moving-tag-name,omitempty"`
-	RequiredLabels  string `json:"required-labels,omitempty"`
-	ProvenanceJSON  string `json:"provenance-json,omitempty"`
-	Revision        string `json:"revision,omitempty"`
+	// MovingTagName is an optional channel tag such as latest or a flavor;
+	// MovingTags adds the release's aliases to it.
+	MovingTagName  string `json:"moving-tag-name,omitempty"`
+	RequiredLabels string `json:"required-labels,omitempty"`
+	ProvenanceJSON string `json:"provenance-json,omitempty"`
+	Revision       string `json:"revision,omitempty"`
+}
+
+// MovingTags are the tag names the release promotion moves to the image: the
+// minor and major aliases of the final tag on a stable release, in its style
+// (v1.2-go and v1-go for v1.2.3-go), then the channel tag. A base image's
+// content-addressed final tag has no aliases.
+func (image ReleaseImage) MovingTags(releaseTag string) []string {
+	names := version.ReleaseAliases(releaseTag, image.FinalTagName)
+	if channel := image.ChannelTag(releaseTag); channel != "" {
+		names = append(names, channel)
+	}
+
+	return names
+}
+
+// ChannelTag is MovingTagName, dropped for a release image on a prerelease,
+// which moves no tag.
+func (image ReleaseImage) ChannelTag(releaseTag string) string {
+	if parsed, ok := version.ParseSemver(releaseTag); ok && parsed.Prerelease != "" && image.ImageKind != string(imageledger.ImageKindBase) {
+		return ""
+	}
+
+	return image.MovingTagName
 }
 
 // ReleaseImagesPlan is the build matrix (container × architecture) and the
@@ -118,7 +144,7 @@ func PlanReleaseImages(containers []PlannedContainer, in ReleaseImagesInput) (Re
 		// The final tag, the staging candidate and its per-architecture tags:
 		// a tag-suffix such as -amd64 would otherwise overwrite another
 		// image's architecture tag.
-		tags := []string{image.FinalTagName, image.CandidateTag}
+		tags := append([]string{image.FinalTagName, image.CandidateTag}, image.MovingTags(in.ReleaseTag)...)
 		for _, build := range builds {
 			tags = append(tags, image.CandidateTag+"-"+build.Arch)
 		}

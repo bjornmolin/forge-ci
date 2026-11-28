@@ -371,7 +371,7 @@ func releaseImageLedgerEntry(in PublishReleaseImagesInput, image pipeline.Releas
 		ProvenanceJSON:     image.ProvenanceJSON,
 		DefaultSBOM:        kind == string(imageledger.ImageKindBase),
 		FinalTagName:       image.FinalTagName,
-		MovingTagName:      image.MovingTagName,
+		MovingTagName:      image.ChannelTag(in.ReleaseTag),
 		Flavor:             image.Flavor,
 		DeriveCandidateTag: true,
 		BaseRef:            image.BaseRef,

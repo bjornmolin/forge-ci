@@ -81,11 +81,15 @@ beside it.
 - **promote**: retags the recorded image and checks the destinations. Never a
   rebuild. An immutable destination already serving the same digest is skipped;
   a different digest is refused. Moving tags are always set to the recorded
-  digest.
+  digest: on a stable release the minor and major aliases the engine derives
+  from each final tag, in its style (`v1.2-go` and `v1-go` for `v1.2.3-go`),
+  then the plan's channel tag such as `latest` or `go`. A prerelease moves
+  none; the ledger refuses moving tags on one.
 - **cleanup**: deletes the temporary `staging-` tag, but only after confirming
   the promoted tags really serve the digest.
 - **rollback**: undoes a promotion by replaying a journal written before
-  anything moved.
+  anything moved. It returns each moving tag to the digest the journal
+  recorded for it, or deletes the tag when the promotion created it.
 
 Each entry names its `final_tag`, which must be the release tag or
 `<releaseTag>-<suffix>`, and its `candidate_tag`, which must be exactly

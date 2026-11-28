@@ -5,6 +5,7 @@ package pipeline_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -62,7 +63,7 @@ func TestPlanReleaseImages_PublishesTagVariantsOfOneRepository(t *testing.T) {
 		{Name: "app", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3", FinalTagName: "v1.2.3", Archs: "arm64", Scan: true},
 		{Name: "app-distroless", ImageRepository: "ghcr.io/acme/app", CandidateTag: "staging-v1.2.3-distroless", FinalTagName: "v1.2.3-distroless", Archs: "arm64", Scan: true},
 	}
-	if len(plan.Images) != len(want) || plan.Images[0] != want[0] || plan.Images[1] != want[1] {
+	if !reflect.DeepEqual(plan.Images, want) {
 		t.Fatalf("images = %+v, want %+v", plan.Images, want)
 	}
 

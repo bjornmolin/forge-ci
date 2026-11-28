@@ -67,7 +67,7 @@ func TestCanonicalPinnedHandoffProducerTransportSignerRoundTrip(t *testing.T) {
 	base.ImageKind, base.Role = imageledger.ImageKindBase, "base"
 	base.Ref = "forge.example/examplescope/myapp-base@" + base.Digest
 	base.FinalTag = "forge.example/examplescope/myapp-base:" + base.BaseInputID + "-" + base.Flavor
-	base.MovingTag = "forge.example/examplescope/myapp-base:" + base.Flavor
+	base.MovingTags = []string{"forge.example/examplescope/myapp-base:" + base.Flavor}
 	base.CandidateTag = "forge.example/examplescope/myapp-base:staging-" + base.BaseInputID + "-" + base.Flavor
 	base.BaseRef = ""
 	base.SBOM = imageledger.DefaultSBOMPath(base.ImageKind, base.Flavor, base.Role)

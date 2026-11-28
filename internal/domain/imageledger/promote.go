@@ -107,6 +107,10 @@ func validatePromotionTargets(entries []Entry, releaseTag string, stage Stage) e
 			return fmt.Errorf("imageledger: entry %d: %w", idx, err)
 		}
 
+		if err := stage.refuseTagCollision(entry.tags()...); err != nil {
+			return fmt.Errorf("imageledger: entry %d: %w", idx, err)
+		}
+
 		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
 			continue
 		}

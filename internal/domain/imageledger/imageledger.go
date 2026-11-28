@@ -34,7 +34,7 @@ import (
 // Entry is one image in the ledger.
 //
 // The promotion mechanism needs only Ref, Digest, and FinalTag (plus the
-// optional candidate/moving tags) — those are required. Role and SBOM are
+// optional candidate and moving tags) — those are required. Role and SBOM are
 // release-manifest metadata: optional, validated for format only when
 // present. This keeps a promotion entry minimal while still letting a full
 // release record carry the audit fields.
@@ -80,19 +80,22 @@ type Entry struct {
 	// into the enriched SLSA predicate for this image. Keys the engine
 	// computes or that already exist in the base predicate are reserved —
 	// a collision fails the signing run rather than overriding a fact.
-	Provenance   map[string]any `json:"provenance,omitempty"`
-	FinalTag     string         `json:"final_tag"`
-	MovingTag    string         `json:"moving_tag,omitempty"`
-	CandidateTag string         `json:"candidate_tag,omitempty"`
-	BaseRef      string         `json:"base_ref,omitempty"`
-	BaseInputID  string         `json:"base_input_id,omitempty"`
+	Provenance map[string]any `json:"provenance,omitempty"`
+	FinalTag   string         `json:"final_tag"`
+	// MovingTags are the mutable tags a release moves to the digest: a
+	// channel such as latest or a flavor, and major/minor aliases such as v1
+	// and v1.2 of v1.2.3. A prerelease moves none.
+	MovingTags   []string `json:"moving_tags,omitempty"`
+	CandidateTag string   `json:"candidate_tag,omitempty"`
+	BaseRef      string   `json:"base_ref,omitempty"`
+	BaseInputID  string   `json:"base_input_id,omitempty"`
 }
 
 // finalTagField, movingTagField and candidateTagField are the ledger's tag
 // field names (the Entry JSON keys), used verbatim in validation messages.
 const (
 	finalTagField     = "final_tag"
-	movingTagField    = "moving_tag"
+	movingTagField    = "moving_tags"
 	candidateTagField = "candidate_tag"
 )
 
@@ -239,7 +242,7 @@ func (e Entry) Validate(releaseTag string) error {
 		return err
 	}
 
-	return e.validateReleaseMovingTag(releaseTag)
+	return e.validateReleaseMovingTags(releaseTag)
 }
 
 // ValidateBeforeCapture checks everything about an entry that does not depend
@@ -305,8 +308,8 @@ func (e Entry) RequirePinnedSBOM() error {
 // A base image's final tag is content-addressed, not release-scoped, so
 // no release tag participates. The candidate discipline is preserved in
 // base terms: candidate_tag, when present, must be the exact staging
-// counterpart of final_tag (staging-<finalName>), and moving_tag must
-// not be a staging tag. Everything else is the shared format check.
+// counterpart of final_tag (staging-<finalName>), and the moving tags follow
+// validateMovingTags. Everything else is the shared format check.
 func (e Entry) validateBaseTags() error {
 	if err := e.validateFormat(); err != nil {
 		return err
@@ -319,21 +322,33 @@ func (e Entry) validateBaseTags() error {
 		}
 	}
 
-	if e.MovingTag != "" && strings.HasPrefix(tagName(e.MovingTag), StagingTagPrefix) {
-		return fmt.Errorf("imageledger: moving_tag %q must not be a staging tag: %w", e.MovingTag, errs.ErrValidation)
-	}
-
-	return e.validateMovingTagRepository()
+	return e.validateMovingTags()
 }
 
-// validateMovingTagRepository requires moving_tag, when present, to live in
+// validateMovingTags holds every moving tag to the rules of any scope: no
+// staging tag (the candidate is one), not the final tag, no repeat, and in
 // final_tag's repository. Every promotion derives its destinations from
 // final_tag, so a moving tag on another path would either be rehomed under
 // final_tag's repository or, on a same-registry promotion, written into a
 // repository the entry never named.
-func (e Entry) validateMovingTagRepository() error {
-	if e.MovingTag != "" && container.StripTag(e.MovingTag) != container.StripTag(e.FinalTag) {
-		return fmt.Errorf("imageledger: moving_tag %q must share final_tag's repository %q: %w", e.MovingTag, container.StripTag(e.FinalTag), errs.ErrValidation)
+func (e Entry) validateMovingTags() error {
+	seen := make(map[string]bool, len(e.MovingTags))
+
+	for _, tag := range e.MovingTags {
+		name := tagName(tag)
+		if strings.HasPrefix(name, StagingTagPrefix) || name == tagName(e.FinalTag) {
+			return fmt.Errorf("imageledger: moving tag %q must not be a staging or final tag: %w", tag, errs.ErrValidation)
+		}
+
+		if seen[name] {
+			return fmt.Errorf("imageledger: moving tag %q appears twice: %w", tag, errs.ErrValidation)
+		}
+
+		seen[name] = true
+
+		if container.StripTag(tag) != container.StripTag(e.FinalTag) {
+			return fmt.Errorf("imageledger: moving tag %q must share final_tag's repository %q: %w", tag, container.StripTag(e.FinalTag), errs.ErrValidation)
+		}
 	}
 
 	return nil
@@ -357,27 +372,25 @@ func (e Entry) validateReleaseCandidateTag(releaseTag, finalName string) error {
 	return nil
 }
 
-// validateReleaseMovingTag enforces that moving_tag, when present, is
-// neither a staging tag nor an immutable release-scoped tag, and that it
-// lives in final_tag's repository. Cross-registry promotion derives every
-// destination base from final_tag, so a moving tag on a different path
-// would be silently rehomed under final_tag's repository — reject the
-// entry instead of changing the tag's identity.
-func (e Entry) validateReleaseMovingTag(releaseTag string) error {
-	if e.MovingTag == "" {
+// validateReleaseMovingTags refuses every moving tag on a prerelease, which
+// moves no channel or alias, and a moving tag in the release's immutable
+// scope (releaseTag or releaseTag-<suffix>); the rest is validateMovingTags.
+func (e Entry) validateReleaseMovingTags(releaseTag string) error {
+	if len(e.MovingTags) == 0 {
 		return nil
 	}
 
 	if parsed, ok := version.ParseSemverTag(releaseTag); ok && parsed.Prerelease != "" {
-		return fmt.Errorf("imageledger: prereleases cannot publish a moving tag: %w", errs.ErrValidation)
+		return fmt.Errorf("imageledger: prerelease %s cannot move a moving tag or alias: %w", releaseTag, errs.ErrValidation)
 	}
 
-	movingName := tagName(e.MovingTag)
-	if strings.HasPrefix(movingName, StagingTagPrefix) || movingName == releaseTag || strings.HasPrefix(movingName, releaseTag+"-") {
-		return fmt.Errorf("imageledger: moving_tag %q must not be a staging or immutable release tag: %w", e.MovingTag, errs.ErrValidation)
+	for _, tag := range e.MovingTags {
+		if name := tagName(tag); name == releaseTag || strings.HasPrefix(name, releaseTag+"-") {
+			return fmt.Errorf("imageledger: moving tag %q must not be an immutable release tag: %w", tag, errs.ErrValidation)
+		}
 	}
 
-	return e.validateMovingTagRepository()
+	return e.validateMovingTags()
 }
 
 // validateFormat enforces the stage-agnostic trust-boundary invariants:
@@ -509,22 +522,37 @@ func (e Entry) validateProvenance() error {
 }
 
 // validateTagRefs checks that final_tag (already verified non-empty by
-// validateFormat's required loop) and the optional moving/candidate tags
+// validateFormat's required loop) and the optional moving and candidate tags
 // are registry paths carrying a tag.
 func (e Entry) validateTagRefs() error {
-	for _, tag := range []struct{ name, val string }{
-		{finalTagField, e.FinalTag}, {movingTagField, e.MovingTag}, {candidateTagField, e.CandidateTag},
-	} {
-		if tag.val == "" {
-			continue
+	for _, tag := range []struct{ name, val string }{{finalTagField, e.FinalTag}, {candidateTagField, e.CandidateTag}} {
+		if tag.val != "" && !container.ValidTaggedRef(tag.val) {
+			return untaggedRefError(tag.name, tag.val)
 		}
+	}
 
-		if !container.ValidTaggedRef(tag.val) {
-			return fmt.Errorf("imageledger: %s must be a registry path with a tag: %q: %w", tag.name, tag.val, errs.ErrValidation)
+	for _, tag := range e.MovingTags {
+		if !container.ValidTaggedRef(tag) {
+			return untaggedRefError(movingTagField, tag)
 		}
 	}
 
 	return nil
+}
+
+func untaggedRefError(field, ref string) error {
+	return fmt.Errorf("imageledger: %s must be a registry path with a tag: %q: %w", field, ref, errs.ErrValidation)
+}
+
+// tags returns every tag the entry names: final, candidate when set, and
+// each moving tag.
+func (e Entry) tags() []string {
+	tags := []string{e.FinalTag}
+	if e.CandidateTag != "" {
+		tags = append(tags, e.CandidateTag)
+	}
+
+	return append(tags, e.MovingTags...)
 }
 
 // ValidateAll validates every entry against the release tag, reporting
@@ -548,7 +576,7 @@ func Parse(data []byte) ([]Entry, error) {
 	// foreign ledger, not something to pass through silently. A repeated
 	// member is refused for the same reason: encoding/json keeps the last
 	// value, so a second "digest" would replace the recorded one unseen.
-	if err := rejectDuplicateMembers(data); err != nil {
+	if err := rejectDuplicateMembers(data, false); err != nil {
 		return nil, fmt.Errorf("imageledger: parse ledger: %w", err)
 	}
 
@@ -653,8 +681,9 @@ func Append(ledgerJSON []byte, entry Entry, releaseTag string) ([]byte, bool, er
 // rejectDuplicateMembers walks a JSON document's tokens and refuses any object
 // that names a member twice. encoding/json accepts the duplicate and keeps the
 // last value, which at a trust boundary means a later member silently replaces
-// an earlier one.
-func rejectDuplicateMembers(data []byte) error {
+// an earlier one. With structsOnly, every object decodes into a struct, as a
+// journal record and its moving tags do, so each is checked in any letter case.
+func rejectDuplicateMembers(data []byte, structsOnly bool) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 
 	// One member set per open object; arrays push nil so depth stays aligned.
@@ -672,7 +701,7 @@ func rejectDuplicateMembers(data []byte) error {
 			return fmt.Errorf("%w: %w", err, errs.ErrMalformedInput)
 		}
 
-		stack, expectKey, err = walkMemberToken(stack, expectKey, token)
+		stack, expectKey, err = walkMemberToken(stack, expectKey, structsOnly, token)
 		if err != nil {
 			return err
 		}
@@ -683,7 +712,7 @@ func rejectDuplicateMembers(data []byte) error {
 // reports whether the next token is an object key. Inside an object tokens
 // alternate key, value; a delimiter opens or closes a scope, after which the
 // enclosing object (if any) expects a key again.
-func walkMemberToken(stack []map[string]bool, expectKey bool, token json.Token) ([]map[string]bool, bool, error) {
+func walkMemberToken(stack []map[string]bool, expectKey, structsOnly bool, token json.Token) ([]map[string]bool, bool, error) {
 	if delim, isDelim := token.(json.Delim); isDelim {
 		switch delim {
 		case '{':
@@ -705,7 +734,7 @@ func walkMemberToken(stack []map[string]bool, expectKey bool, token json.Token) 
 	name, _ := token.(string)
 
 	members := stack[len(stack)-1]
-	if members[name] || recordObject(stack) && seenInAnotherCase(members, name) {
+	if members[name] || (structsOnly || recordObject(stack)) && seenInAnotherCase(members, name) {
 		return nil, false, fmt.Errorf("member %q appears twice: %w", name, errs.ErrMalformedInput)
 	}
 

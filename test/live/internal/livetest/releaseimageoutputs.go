@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/domain/container"
@@ -123,7 +124,7 @@ func admitReleaseImageOutputs(in ReleaseImageOutputs) ([]imageledger.Entry, erro
 		}
 
 		entry, found := byTag[image.ImageRepository+":"+image.FinalTagName]
-		if !found || !releaseOutputEntryMatches(image, entry) {
+		if !found || !releaseOutputEntryMatches(image, entry, in.Tag) {
 			return nil, fmt.Errorf("release receipt differs from independently planned output %s: %w", image.Name, errs.ErrValidation)
 		}
 	}
@@ -139,12 +140,17 @@ func standardReleaseOutput(image pipeline.ReleaseImage) bool {
 	return image.ImageKind != string(imageledger.ImageKindBase) && image.BaseRef == "" && image.BaseInputID == "" && image.MovingTagName == "" && image.ProvenanceJSON == ""
 }
 
-func releaseOutputEntryMatches(image pipeline.ReleaseImage, entry imageledger.Entry) bool {
+func releaseOutputEntryMatches(image pipeline.ReleaseImage, entry imageledger.Entry, releaseTag string) bool {
+	moving := make([]string, 0, 2)
+	for _, name := range image.MovingTags(releaseTag) {
+		moving = append(moving, image.ImageRepository+":"+name)
+	}
+
 	return entry.Ref == image.ImageRepository+"@"+entry.Digest &&
 		entry.CandidateTag == image.ImageRepository+":"+image.CandidateTag &&
 		entry.Role == cmp.Or(image.Role, image.Name) && entry.Flavor == image.Flavor &&
 		cmp.Or(string(entry.ImageKind), "release") == cmp.Or(image.ImageKind, "release") &&
-		entry.BaseRef == "" && entry.BaseInputID == "" && entry.MovingTag == ""
+		entry.BaseRef == "" && entry.BaseInputID == "" && slices.Equal(entry.MovingTags, moving)
 }
 
 // PromotionJournalFindings holds the promotion journal a release run kept to
@@ -190,9 +196,9 @@ func PromotionJournalFindings(journal, ledger []byte) []string {
 			findings = append(findings, fmt.Sprintf("the promotion journal has %s promoted from %s, and the release published %s", entry.FinalTag, record.SourceRef, entry.Ref))
 		}
 
-		if record.Version != imageledger.PromotionJournalVersion || record.CandidateTag != entry.CandidateTag || record.MovingTag != entry.MovingTag {
-			findings = append(findings, fmt.Sprintf("the promotion journal's record of %s is version %d with candidate %q and moving tag %q, want version %d with %q and %q",
-				entry.FinalTag, record.Version, record.CandidateTag, record.MovingTag, imageledger.PromotionJournalVersion, entry.CandidateTag, entry.MovingTag))
+		if record.Version != imageledger.PromotionJournalVersion || record.CandidateTag != entry.CandidateTag || !slices.Equal(record.MovingTagRefs(), entry.MovingTags) {
+			findings = append(findings, fmt.Sprintf("the promotion journal's record of %s is version %d with candidate %q and moving tags %q, want version %d with %q and %q",
+				entry.FinalTag, record.Version, record.CandidateTag, record.MovingTagRefs(), imageledger.PromotionJournalVersion, entry.CandidateTag, entry.MovingTags))
 		}
 	}
 

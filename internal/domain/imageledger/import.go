@@ -45,8 +45,10 @@ func PlanReleaseImport(entries []Entry, releaseTag, sourceRepository, destinatio
 		}
 
 		imported.CandidateTag = destinationRepository + ":" + candidate
-		if entry.MovingTag != "" {
-			imported.MovingTag = destinationRepository + ":" + tagName(entry.MovingTag)
+
+		imported.MovingTags = nil
+		for _, tag := range entry.MovingTags {
+			imported.MovingTags = append(imported.MovingTags, destinationRepository+":"+tagName(tag))
 		}
 
 		if err := imported.Validate(releaseTag); err != nil {
@@ -83,11 +85,7 @@ func validateImportRepositories(sourceRepository, destinationRepository string) 
 }
 
 func admitImportTargets(entry Entry, index int, owners map[string]int) error {
-	for _, target := range []string{entry.CandidateTag, entry.FinalTag, entry.MovingTag} {
-		if target == "" {
-			continue
-		}
-
+	for _, target := range entry.tags() {
 		canonical, err := canonicalPromotionTarget(target)
 		if err != nil {
 			return err

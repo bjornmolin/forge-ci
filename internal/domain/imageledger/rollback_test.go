@@ -6,6 +6,7 @@ package imageledger_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -70,11 +71,11 @@ func TestPlanReleasePromotionRollback_RecordsPrePromotionState(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	previous := "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
-		entry.CandidateTag: goodDigest,
-		entry.MovingTag:    previous,
+		entry.CandidateTag:  goodDigest,
+		entry.MovingTags[0]: previous,
 	}}
 
 	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true})
@@ -95,8 +96,8 @@ func TestPlanReleasePromotionRollback_RecordsPrePromotionState(t *testing.T) {
 		t.Error("FinalExisted = true, want false")
 	}
 
-	if record.PreviousMovingDigest != previous {
-		t.Errorf("PreviousMovingDigest = %q", record.PreviousMovingDigest)
+	if len(record.MovingTags) != 1 || record.MovingTags[0].PreviousDigest != previous {
+		t.Errorf("MovingTags = %+v", record.MovingTags)
 	}
 }
 
@@ -144,11 +145,11 @@ func TestPlanReleasePromotionRollback_StopsOnUncertainDestinationLookup(t *testi
 			t.Parallel()
 
 			entry := candidateEntry()
-			entry.MovingTag = "forge.example/examplescope/myapp:rust"
+			entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 
 			ref := entry.FinalTag
 			if field == "moving" {
-				ref = entry.MovingTag
+				ref = entry.MovingTags[0]
 			}
 
 			reg := &fakePromotionRollbackRegistry{
@@ -168,20 +169,19 @@ func TestRollbackReleasePromotion_RestoresMovingAndDeletesNewFinal(t *testing.T)
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	previous := "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 	record := imageledger.PromotionRecord{
-		Version:              imageledger.PromotionJournalVersion,
-		SourceRef:            entry.CandidateTag + "@" + goodDigest,
-		FinalTag:             entry.FinalTag,
-		MovingTag:            entry.MovingTag,
-		CandidateTag:         entry.CandidateTag,
-		FinalExisted:         false,
-		PreviousMovingDigest: previous,
+		Version:      imageledger.PromotionJournalVersion,
+		SourceRef:    entry.CandidateTag + "@" + goodDigest,
+		FinalTag:     entry.FinalTag,
+		MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0], PreviousDigest: previous}},
+		CandidateTag: entry.CandidateTag,
+		FinalExisted: false,
 	}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
-		entry.FinalTag:  goodDigest,
-		entry.MovingTag: goodDigest,
+		entry.FinalTag:      goodDigest,
+		entry.MovingTags[0]: goodDigest,
 		"forge.example/examplescope/myapp@" + previous: previous,
 	}}
 
@@ -189,7 +189,7 @@ func TestRollbackReleasePromotion_RestoresMovingAndDeletesNewFinal(t *testing.T)
 		t.Fatalf("RollbackReleasePromotion: %v", err)
 	}
 
-	if !slices.Equal(reg.copied, []string{"forge.example/examplescope/myapp@" + previous + "->" + entry.MovingTag}) {
+	if !slices.Equal(reg.copied, []string{"forge.example/examplescope/myapp@" + previous + "->" + entry.MovingTags[0]}) {
 		t.Errorf("restored moving tag copy mismatch: %v", reg.copied)
 	}
 
@@ -197,7 +197,7 @@ func TestRollbackReleasePromotion_RestoresMovingAndDeletesNewFinal(t *testing.T)
 		t.Errorf("expected new final tag deleted, got %v", reg.deleted)
 	}
 
-	if got := reg.digests[entry.MovingTag]; got != previous {
+	if got := reg.digests[entry.MovingTags[0]]; got != previous {
 		t.Errorf("moving tag digest after rollback = %q, want %q", got, previous)
 	}
 }
@@ -206,18 +206,18 @@ func TestRollbackReleasePromotion_DeletesNewMovingAndKeepsExistingFinal(t *testi
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	record := imageledger.PromotionRecord{
 		Version:      imageledger.PromotionJournalVersion,
 		SourceRef:    entry.CandidateTag + "@" + goodDigest,
 		FinalTag:     entry.FinalTag,
-		MovingTag:    entry.MovingTag,
+		MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0]}},
 		CandidateTag: entry.CandidateTag,
 		FinalExisted: true,
 	}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
-		entry.FinalTag:  goodDigest,
-		entry.MovingTag: goodDigest,
+		entry.FinalTag:      goodDigest,
+		entry.MovingTags[0]: goodDigest,
 	}}
 
 	if err := imageledger.RollbackReleasePromotion(t.Context(), reg, []imageledger.PromotionRecord{record}, "v1.2.3"); err != nil {
@@ -228,7 +228,7 @@ func TestRollbackReleasePromotion_DeletesNewMovingAndKeepsExistingFinal(t *testi
 		t.Errorf("no restore expected for newly-created moving tag, got %v", reg.copied)
 	}
 
-	if !slices.Equal(reg.deleted, []string{entry.MovingTag}) {
+	if !slices.Equal(reg.deleted, []string{entry.MovingTags[0]}) {
 		t.Errorf("expected only new moving tag deleted, got %v", reg.deleted)
 	}
 
@@ -269,24 +269,24 @@ func TestRollbackReleasePromotion_StopsOnUncertainDestinationLookup(t *testing.T
 			t.Parallel()
 
 			entry := candidateEntry()
-			entry.MovingTag = "forge.example/examplescope/myapp:rust"
+			entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 			record := imageledger.PromotionRecord{
 				Version:      imageledger.PromotionJournalVersion,
 				SourceRef:    entry.CandidateTag + "@" + goodDigest,
 				FinalTag:     entry.FinalTag,
-				MovingTag:    entry.MovingTag,
+				MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0]}},
 				CandidateTag: entry.CandidateTag,
 			}
 
 			ref := entry.FinalTag
 			if field == "moving" {
-				ref = entry.MovingTag
+				ref = entry.MovingTags[0]
 			}
 
 			reg := &fakePromotionRollbackRegistry{
 				digests: map[string]string{
-					entry.FinalTag:  goodDigest,
-					entry.MovingTag: goodDigest,
+					entry.FinalTag:      goodDigest,
+					entry.MovingTags[0]: goodDigest,
 				},
 				resolveErr: map[string]error{ref: errs.ErrDependencyUnavailable},
 			}
@@ -328,24 +328,14 @@ func TestRollbackReleasePromotion_ValidatesWholeJournalBeforeMutation(t *testing
 	}
 }
 
-func TestRollbackReleasePromotion_RejectsLegacyJournalBeforeMutation(t *testing.T) {
+func TestParsePromotionJournal_RejectsUnversionedJournal(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	legacy := imageledger.PromotionRecord{
-		SourceRef:    entry.CandidateTag + "@" + goodDigest,
-		FinalTag:     entry.FinalTag,
-		CandidateTag: entry.CandidateTag,
-	}
-	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.FinalTag: goodDigest}}
+	legacy := `{"source_ref":"` + entry.CandidateTag + `@` + goodDigest + `","final_tag":"` + entry.FinalTag + `","candidate_tag":"` + entry.CandidateTag + `"}` + "\n"
 
-	err := imageledger.RollbackReleasePromotion(context.Background(), reg, []imageledger.PromotionRecord{legacy}, "v1.2.3")
-	if !errors.Is(err, errs.ErrValidation) {
+	if _, err := imageledger.ParsePromotionJournal([]byte(legacy)); !errors.Is(err, errs.ErrMalformedInput) {
 		t.Fatalf("legacy unversioned journal must be refused, got %v", err)
-	}
-
-	if len(reg.copied) != 0 || len(reg.deleted) != 0 {
-		t.Fatalf("legacy journal mutated registry: copied=%v deleted=%v", reg.copied, reg.deleted)
 	}
 }
 
@@ -355,17 +345,16 @@ func TestRollbackReleasePromotion_RefusesAMalformedPreviousDigestBeforeTheRegist
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:stable"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 	record := imageledger.PromotionRecord{
-		Version:              imageledger.PromotionJournalVersion,
-		SourceRef:            entry.CandidateTag + "@" + goodDigest,
-		FinalTag:             entry.FinalTag,
-		MovingTag:            entry.MovingTag,
-		CandidateTag:         entry.CandidateTag,
-		FinalExisted:         true,
-		PreviousMovingDigest: "latest",
+		Version:      imageledger.PromotionJournalVersion,
+		SourceRef:    entry.CandidateTag + "@" + goodDigest,
+		FinalTag:     entry.FinalTag,
+		MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0], PreviousDigest: "latest"}},
+		CandidateTag: entry.CandidateTag,
+		FinalExisted: true,
 	}
-	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.FinalTag: goodDigest, entry.MovingTag: goodDigest}}
+	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.FinalTag: goodDigest, entry.MovingTags[0]: goodDigest}}
 
 	err := imageledger.RollbackReleasePromotion(t.Context(), reg, []imageledger.PromotionRecord{record}, "v1.2.3")
 	if !errors.Is(err, errs.ErrValidation) {
@@ -383,23 +372,23 @@ func TestRollbackReleasePromotion_LeavesAMovingTagThatServesAnotherDigest(t *tes
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:stable"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 	record := imageledger.PromotionRecord{
 		Version:      imageledger.PromotionJournalVersion,
 		SourceRef:    entry.CandidateTag + "@" + goodDigest,
 		FinalTag:     entry.FinalTag,
-		MovingTag:    entry.MovingTag,
+		MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0]}},
 		CandidateTag: entry.CandidateTag,
 		FinalExisted: true,
 	}
-	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.FinalTag: goodDigest, entry.MovingTag: otherDigest}}
+	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.FinalTag: goodDigest, entry.MovingTags[0]: otherDigest}}
 
 	if err := imageledger.RollbackReleasePromotion(t.Context(), reg, []imageledger.PromotionRecord{record}, "v1.2.3"); err != nil {
 		t.Fatalf("a moving tag serving another digest must not fail the rollback: %v", err)
 	}
 
-	if len(reg.copied) != 0 || len(reg.deleted) != 0 || reg.digests[entry.MovingTag] != otherDigest {
-		t.Fatalf("the moved tag was touched: copied=%v deleted=%v now=%s", reg.copied, reg.deleted, reg.digests[entry.MovingTag])
+	if len(reg.copied) != 0 || len(reg.deleted) != 0 || reg.digests[entry.MovingTags[0]] != otherDigest {
+		t.Fatalf("the moved tag was touched: copied=%v deleted=%v now=%s", reg.copied, reg.deleted, reg.digests[entry.MovingTags[0]])
 	}
 }
 
@@ -439,7 +428,7 @@ func TestRollbackReleasePromotion_PreflightsEveryRestoreSourceBeforeMutation(t *
 	second.Ref = "forge.example/examplescope/myapp-static@" + goodDigest
 	second.CandidateTag = "forge.example/examplescope/myapp-static:staging-v1.2.3"
 	second.FinalTag = "forge.example/examplescope/myapp-static:v1.2.3"
-	second.MovingTag = "forge.example/examplescope/myapp-static:stable"
+	second.MovingTags = []string{"forge.example/examplescope/myapp-static:stable"}
 	previous := "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 
 	records := []imageledger.PromotionRecord{
@@ -450,19 +439,18 @@ func TestRollbackReleasePromotion_PreflightsEveryRestoreSourceBeforeMutation(t *
 			CandidateTag: first.CandidateTag,
 		},
 		{
-			Version:              imageledger.PromotionJournalVersion,
-			SourceRef:            second.CandidateTag + "@" + goodDigest,
-			FinalTag:             second.FinalTag,
-			MovingTag:            second.MovingTag,
-			CandidateTag:         second.CandidateTag,
-			FinalExisted:         true,
-			PreviousMovingDigest: previous,
+			Version:      imageledger.PromotionJournalVersion,
+			SourceRef:    second.CandidateTag + "@" + goodDigest,
+			FinalTag:     second.FinalTag,
+			MovingTags:   []imageledger.MovedTag{{Tag: second.MovingTags[0], PreviousDigest: previous}},
+			CandidateTag: second.CandidateTag,
+			FinalExisted: true,
 		},
 	}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
-		first.FinalTag:   goodDigest,
-		second.FinalTag:  goodDigest,
-		second.MovingTag: goodDigest,
+		first.FinalTag:       goodDigest,
+		second.FinalTag:      goodDigest,
+		second.MovingTags[0]: goodDigest,
 	}}
 
 	err := imageledger.RollbackReleasePromotion(context.Background(), reg, records, "v1.2.3")
@@ -479,22 +467,21 @@ func TestRollbackReleasePromotion_RechecksMovingTargetLast(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:stable"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 	previous := "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 	source := "forge.example/examplescope/myapp@" + previous
 	record := imageledger.PromotionRecord{
-		Version:              imageledger.PromotionJournalVersion,
-		SourceRef:            entry.CandidateTag + "@" + goodDigest,
-		FinalTag:             entry.FinalTag,
-		MovingTag:            entry.MovingTag,
-		CandidateTag:         entry.CandidateTag,
-		FinalExisted:         true,
-		PreviousMovingDigest: previous,
+		Version:      imageledger.PromotionJournalVersion,
+		SourceRef:    entry.CandidateTag + "@" + goodDigest,
+		FinalTag:     entry.FinalTag,
+		MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0], PreviousDigest: previous}},
+		CandidateTag: entry.CandidateTag,
+		FinalExisted: true,
 	}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
-		entry.FinalTag:  goodDigest,
-		entry.MovingTag: goodDigest,
-		source:          previous,
+		entry.FinalTag:      goodDigest,
+		entry.MovingTags[0]: goodDigest,
+		source:              previous,
 	}}
 
 	if err := imageledger.RollbackReleasePromotion(t.Context(), reg, []imageledger.PromotionRecord{record}, "v1.2.3"); err != nil {
@@ -503,9 +490,9 @@ func TestRollbackReleasePromotion_RechecksMovingTargetLast(t *testing.T) {
 
 	wantTail := []string{
 		"resolve:" + source,
-		"resolve:" + entry.MovingTag,
-		"copy:" + source + "->" + entry.MovingTag,
-		"resolve:" + entry.MovingTag,
+		"resolve:" + entry.MovingTags[0],
+		"copy:" + source + "->" + entry.MovingTags[0],
+		"resolve:" + entry.MovingTags[0],
 	}
 	if len(reg.events) < len(wantTail) || !slices.Equal(reg.events[len(reg.events)-len(wantTail):], wantTail) {
 		t.Fatalf("restore source must be checked before the final target check, copy, and post-copy verification\nevents: %v\nwant tail: %v", reg.events, wantTail)
@@ -516,30 +503,30 @@ func TestRollbackReleasePromotion_RejectsOverlappingTargetsBeforeMutation(t *tes
 	t.Parallel()
 
 	first := candidateEntry()
-	first.MovingTag = "forge.example/examplescope/myapp:stable"
+	first.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 	second := candidateEntry()
 	second.Ref = "forge.example/examplescope/myapp@" + goodDigest
 	second.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-static"
 	second.FinalTag = "forge.example/examplescope/myapp:v1.2.3-static"
-	second.MovingTag = first.MovingTag
+	second.MovingTags = []string{first.MovingTags[0]}
 
 	records := []imageledger.PromotionRecord{
 		{
 			Version:      imageledger.PromotionJournalVersion,
 			SourceRef:    first.CandidateTag + "@" + goodDigest,
 			FinalTag:     first.FinalTag,
-			MovingTag:    first.MovingTag,
+			MovingTags:   []imageledger.MovedTag{{Tag: first.MovingTags[0]}},
 			CandidateTag: first.CandidateTag,
 		},
 		{
 			Version:      imageledger.PromotionJournalVersion,
 			SourceRef:    second.CandidateTag + "@" + goodDigest,
 			FinalTag:     second.FinalTag,
-			MovingTag:    second.MovingTag,
+			MovingTags:   []imageledger.MovedTag{{Tag: second.MovingTags[0]}},
 			CandidateTag: second.CandidateTag,
 		},
 	}
-	reg := &fakePromotionRollbackRegistry{digests: map[string]string{first.MovingTag: goodDigest}}
+	reg := &fakePromotionRollbackRegistry{digests: map[string]string{first.MovingTags[0]: goodDigest}}
 
 	err := imageledger.RollbackReleasePromotion(context.Background(), reg, records, "v1.2.3")
 	if !errors.Is(err, errs.ErrValidation) {
@@ -553,8 +540,8 @@ func TestRollbackReleasePromotion_RejectsOverlappingTargetsBeforeMutation(t *tes
 	// Two records that each created the same final tag overlap as well: the
 	// first rollback would delete the tag the second one still checks.
 	records[1] = records[0]
-	records[1].MovingTag = ""
-	reg = &fakePromotionRollbackRegistry{digests: map[string]string{first.FinalTag: goodDigest, first.MovingTag: goodDigest}}
+	records[1].MovingTags = nil
+	reg = &fakePromotionRollbackRegistry{digests: map[string]string{first.FinalTag: goodDigest, first.MovingTags[0]: goodDigest}}
 
 	err = imageledger.RollbackReleasePromotion(t.Context(), reg, records, "v1.2.3")
 	if !errors.Is(err, errs.ErrValidation) || len(reg.events) != 0 {
@@ -566,12 +553,12 @@ func TestPlanReleasePromotionRollback_RejectsOverlappingTargets(t *testing.T) {
 	t.Parallel()
 
 	first := candidateEntry()
-	first.MovingTag = "forge.example/examplescope/myapp:stable"
+	first.MovingTags = []string{"forge.example/examplescope/myapp:stable"}
 	second := candidateEntry()
 	second.Ref = "forge.example/examplescope/myapp@" + goodDigest
 	second.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-static"
 	second.FinalTag = "forge.example/examplescope/myapp:v1.2.3-static"
-	second.MovingTag = first.MovingTag
+	second.MovingTags = []string{first.MovingTags[0]}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
 		first.CandidateTag:  goodDigest,
 		second.CandidateTag: goodDigest,
@@ -593,9 +580,13 @@ func TestPromotionJournal_RoundTripJSONL(t *testing.T) {
 	t.Parallel()
 
 	records := []imageledger.PromotionRecord{{
-		Version:      imageledger.PromotionJournalVersion,
-		SourceRef:    "forge.example/examplescope/myapp:staging-v1.2.3@" + goodDigest,
-		FinalTag:     "forge.example/examplescope/myapp:v1.2.3",
+		Version:   imageledger.PromotionJournalVersion,
+		SourceRef: "forge.example/examplescope/myapp:staging-v1.2.3@" + goodDigest,
+		FinalTag:  "forge.example/examplescope/myapp:v1.2.3",
+		MovingTags: []imageledger.MovedTag{
+			{Tag: "forge.example/examplescope/myapp:v1", PreviousDigest: otherDigest},
+			{Tag: "forge.example/examplescope/myapp:v1.2"},
+		},
 		CandidateTag: "forge.example/examplescope/myapp:staging-v1.2.3",
 	}}
 
@@ -609,7 +600,7 @@ func TestPromotionJournal_RoundTripJSONL(t *testing.T) {
 		t.Fatalf("ParsePromotionJournal: %v", err)
 	}
 
-	if !slices.Equal(got, records) {
+	if !reflect.DeepEqual(got, records) {
 		t.Errorf("round trip = %#v, want %#v", got, records)
 	}
 }
@@ -621,16 +612,16 @@ func TestValidatePromotionRecordRepository_RejectsRecordsOutsideTheRepository(t 
 		Version:      imageledger.PromotionJournalVersion,
 		SourceRef:    "forge.example/examplescope/myapp@" + goodDigest,
 		FinalTag:     "forge.example/examplescope/myapp:v1.2.3",
-		MovingTag:    "forge.example/examplescope/myapp:latest",
+		MovingTags:   []imageledger.MovedTag{{Tag: "forge.example/examplescope/myapp:latest"}},
 		CandidateTag: "forge.example/examplescope/myapp:staging-v1.2.3",
 	}
 
-	if err := imageledger.ValidatePromotionRecordRepository(record, "forge.example/examplescope/myapp"); err != nil {
+	if err := imageledger.ValidatePromotionRecordRepository(record, "forge.example/examplescope/myapp", "forge.example/examplescope/myapp"); err != nil {
 		t.Fatalf("expected repository accepted: %v", err)
 	}
 
-	record.MovingTag = "forge.example/evil/myapp:latest"
-	if err := imageledger.ValidatePromotionRecordRepository(record, "forge.example/examplescope/myapp"); !errors.Is(err, errs.ErrValidation) {
+	record.MovingTags = []imageledger.MovedTag{{Tag: "forge.example/evil/myapp:latest"}}
+	if err := imageledger.ValidatePromotionRecordRepository(record, "forge.example/examplescope/myapp", "forge.example/examplescope/myapp"); !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("unexpected repository should be validation error, got %v", err)
 	}
 }
@@ -706,13 +697,13 @@ func TestValidatePromotionJournalIntent_RefusesAJournalThatDoesNotDescribeThisRu
 	t.Parallel()
 
 	entry := candidateEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
 	record := imageledger.PromotionRecord{
 		Version:      imageledger.PromotionJournalVersion,
 		SourceRef:    entry.CandidateTag + "@" + goodDigest,
 		FinalTag:     entry.FinalTag,
-		MovingTag:    entry.MovingTag,
+		MovingTags:   []imageledger.MovedTag{{Tag: entry.MovingTags[0]}},
 		CandidateTag: entry.CandidateTag,
 	}
 
@@ -725,9 +716,10 @@ func TestValidatePromotionJournalIntent_RefusesAJournalThatDoesNotDescribeThisRu
 		extra  bool
 		want   string
 	}{
-		"extra record":       {extra: true, want: "unexpected entr"},
-		"legacy version":     {mutate: func(r *imageledger.PromotionRecord) { r.Version = 0 }, want: "journal version must be"},
-		"moving tag differs": {mutate: func(r *imageledger.PromotionRecord) { r.MovingTag = "forge.example/examplescope/myapp:stable" }, want: "tags differ"},
+		"extra record": {extra: true, want: "unexpected entr"},
+		"moving tag differs": {mutate: func(r *imageledger.PromotionRecord) {
+			r.MovingTags = []imageledger.MovedTag{{Tag: "forge.example/examplescope/myapp:stable"}}
+		}, want: "tags differ"},
 		// A candidate tag is the staging counterpart of its final tag, so the
 		// two differ together; the source stays this run's.
 		"final and candidate tags differ": {mutate: func(r *imageledger.PromotionRecord) {
@@ -761,7 +753,7 @@ func TestValidatePromotionJournalIntent_RefusesAJournalThatDoesNotDescribeThisRu
 	second := entry
 	second.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-static"
 	second.FinalTag = "forge.example/examplescope/myapp:v1.2.3-static"
-	second.MovingTag = ""
+	second.MovingTags = nil
 
 	err := imageledger.ValidatePromotionJournalIntent([]imageledger.PromotionRecord{record}, []imageledger.Entry{entry, second}, "v1.2.3", stage)
 	if !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "is missing entry 1") {
@@ -800,14 +792,15 @@ func TestParsePromotionJournal_RefusesUnknownAndRepeatedMembers(t *testing.T) {
 	t.Parallel()
 
 	e := candidateEntry()
-	prefix := `{"version":1,"source_ref":"` + e.CandidateTag + `@` + goodDigest + `","final_tag":"` + e.FinalTag + `","candidate_tag":"` + e.CandidateTag + `"`
+	prefix := `{"version":2,"source_ref":"` + e.CandidateTag + `@` + goodDigest + `","final_tag":"` + e.FinalTag + `","candidate_tag":"` + e.CandidateTag + `"`
 
 	for name, line := range map[string]string{
 		"misspelt member": prefix + `,"finalExisted":true}`,
 		"repeated member": prefix + `,"final_existed":true,"final_existed":false}`,
 		// encoding/json matches a field name in any letter case, so this is
 		// the same member twice and the second value would win.
-		"member repeated in another case": prefix + `,"final_existed":false,"FINAL_EXISTED":true}`,
+		"member repeated in another case":            prefix + `,"final_existed":false,"FINAL_EXISTED":true}`,
+		"moving tag member repeated in another case": prefix + `,"moving_tags":[{"tag":"` + e.FinalTag + `","TAG":"forge.example/examplescope/myapp:v1"}]}`,
 	} {
 		records, err := imageledger.ParsePromotionJournal([]byte(line + "\n"))
 		if !errors.Is(err, errs.ErrMalformedInput) || records != nil {
@@ -828,7 +821,7 @@ func TestParsePromotionJournal_RefusesASecondRecordOnOneLine(t *testing.T) {
 	t.Parallel()
 
 	e := candidateEntry()
-	record := `{"version":1,"source_ref":"` + e.CandidateTag + `@` + goodDigest + `","final_tag":"` + e.FinalTag + `","candidate_tag":"` + e.CandidateTag + `","final_existed":false}`
+	record := `{"version":2,"source_ref":"` + e.CandidateTag + `@` + goodDigest + `","final_tag":"` + e.FinalTag + `","candidate_tag":"` + e.CandidateTag + `","final_existed":false}`
 
 	records, err := imageledger.ParsePromotionJournal([]byte(record + "\n" + record + "\n"))
 	if err != nil || len(records) != 2 {
@@ -846,10 +839,86 @@ func TestParsePromotionJournal_RefusesASecondRecordOnOneLine(t *testing.T) {
 func TestParsePromotionJournal_ClassifiesAnOverlongLineAsMalformed(t *testing.T) {
 	t.Parallel()
 
-	line := `{"version":1,"source_ref":"` + strings.Repeat("a", 1024*1024) + `"}`
+	line := `{"version":2,"source_ref":"` + strings.Repeat("a", 1024*1024) + `"}`
 
 	records, err := imageledger.ParsePromotionJournal([]byte(line + "\n"))
 	if !errors.Is(err, errs.ErrMalformedInput) || records != nil {
 		t.Fatalf("an over-long line: %d records, %v; want ErrMalformedInput and no records", len(records), err)
+	}
+}
+
+// Each alias is journalled with the digest it served before the release and
+// rolled back on its own: an alias that existed returns to its old digest, a
+// new one is deleted, and one that has since moved elsewhere is left alone.
+func TestRollbackReleasePromotion_RestoresEachAliasToItsOwnPreviousDigest(t *testing.T) {
+	t.Parallel()
+
+	const repository = "forge.example/examplescope/myapp"
+
+	third := "sha256:" + strings.Repeat("c", 64)
+	entry := candidateEntry()
+	entry.MovingTags = []string{repository + ":v1", repository + ":v1.2", repository + ":latest"}
+	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
+		entry.CandidateTag:                    goodDigest,
+		entry.CandidateTag + "@" + goodDigest: goodDigest,
+		repository + ":v1":                    otherDigest,
+		repository + ":latest":                otherDigest,
+		repository + "@" + otherDigest:        otherDigest,
+	}}
+
+	records, err := imageledger.PlanReleasePromotionRollback(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", stage)
+	if err != nil {
+		t.Fatalf("PlanReleasePromotionRollback: %v", err)
+	}
+
+	want := []imageledger.MovedTag{
+		{Tag: repository + ":v1", PreviousDigest: otherDigest},
+		{Tag: repository + ":v1.2"},
+		{Tag: repository + ":latest", PreviousDigest: otherDigest},
+	}
+	if len(records) != 1 || !reflect.DeepEqual(records[0].MovingTags, want) {
+		t.Fatalf("journal = %+v, want moving tags %+v", records, want)
+	}
+
+	if copied, err := imageledger.PromoteToStage(t.Context(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil || copied != 4 {
+		t.Fatalf("PromoteToStage copied %d: %v", copied, err)
+	}
+
+	reg.digests[repository+":latest"] = third
+	reg.copied, reg.deleted = nil, nil
+
+	if err := imageledger.RollbackReleasePromotion(t.Context(), reg, records, "v1.2.3"); err != nil {
+		t.Fatalf("RollbackReleasePromotion: %v", err)
+	}
+
+	if got := reg.digests[repository+":v1"]; got != otherDigest {
+		t.Errorf("v1 after rollback = %q, want its previous %q", got, otherDigest)
+	}
+
+	if !slices.Equal(reg.deleted, []string{repository + ":v1.2", entry.FinalTag}) {
+		t.Errorf("deleted = %v, want the new alias and the new final tag", reg.deleted)
+	}
+
+	if got := reg.digests[repository+":latest"]; got != third || len(reg.copied) != 1 {
+		t.Errorf("latest = %q after copies %v, want it left at %q", got, reg.copied, third)
+	}
+}
+
+// A journal another engine wrote is named as such, not reported as an unknown
+// field.
+func TestParse_NamesJournalsFromAnotherEngine(t *testing.T) {
+	t.Parallel()
+
+	e := candidateEntry()
+	journal := `{"version":1,"source_ref":"` + e.CandidateTag + `@` + goodDigest + `","moving_tag":"` + e.FinalTag + `","previous_moving_digest":"` + otherDigest + `"}` + "\n"
+
+	if _, err := imageledger.ParsePromotionJournal([]byte(journal)); !errors.Is(err, errs.ErrMalformedInput) || !strings.Contains(err.Error(), "promotion journal v1 from an older engine") {
+		t.Errorf("v1 journal: %v", err)
+	}
+
+	newer := strings.Replace(journal, `"version":1`, `"version":3`, 1)
+	if _, err := imageledger.ParsePromotionJournal([]byte(newer)); !errors.Is(err, errs.ErrMalformedInput) || !strings.Contains(err.Error(), "written by a newer engine") {
+		t.Errorf("v3 journal: %v", err)
 	}
 }

@@ -24,10 +24,15 @@ func ValidateEntryRepository(entry Entry, expectedRepository string) error {
 	}{
 		{"ref", entry.Ref},
 		{finalTagField, entry.FinalTag},
-		{movingTagField, entry.MovingTag},
 		{candidateTagField, entry.CandidateTag},
 	} {
 		if err := ValidateRefUnderRepository(ref.field, ref.value, expectedRepository); err != nil {
+			return err
+		}
+	}
+
+	for _, tag := range entry.MovingTags {
+		if err := ValidateRefUnderRepository(movingTagField, tag, expectedRepository); err != nil {
 			return err
 		}
 	}
@@ -49,22 +54,25 @@ func ValidateEntryRepositories(entries []Entry, expectedRepository string) error
 
 // ValidatePromotionRecordRepository applies the same repository constraint to a
 // rollback journal record. Journals are a signer-boundary artifact, so the
-// rollback command rechecks them before deleting/restoring tags.
-func ValidatePromotionRecordRepository(record PromotionRecord, expectedRepository string) error {
-	if expectedRepository == "" {
-		return nil
+// rollback command rechecks them before deleting/restoring tags. The source
+// and candidate stay in sourceRepository; the final and moving tags are in
+// destinationRepository, which differs from it only for a promotion to a
+// stage in another repository. An empty repository disables its check.
+func ValidatePromotionRecordRepository(record PromotionRecord, sourceRepository, destinationRepository string) error {
+	for _, ref := range []struct {
+		field, value, repository string
+	}{
+		{"source_ref", record.SourceRef, sourceRepository},
+		{finalTagField, record.FinalTag, destinationRepository},
+		{candidateTagField, record.CandidateTag, sourceRepository},
+	} {
+		if err := ValidateRefUnderRepository(ref.field, ref.value, ref.repository); err != nil {
+			return err
+		}
 	}
 
-	for _, ref := range []struct {
-		field string
-		value string
-	}{
-		{"source_ref", record.SourceRef},
-		{finalTagField, record.FinalTag},
-		{movingTagField, record.MovingTag},
-		{candidateTagField, record.CandidateTag},
-	} {
-		if err := ValidateRefUnderRepository(ref.field, ref.value, expectedRepository); err != nil {
+	for _, moved := range record.MovingTags {
+		if err := ValidateRefUnderRepository(movingTagField, moved.Tag, destinationRepository); err != nil {
 			return err
 		}
 	}
@@ -73,11 +81,10 @@ func ValidatePromotionRecordRepository(record PromotionRecord, expectedRepositor
 }
 
 // ValidatePromotionRecordRepositories applies ValidatePromotionRecordRepository
-// to every journal record and names the first one that leaves the expected
-// repository.
-func ValidatePromotionRecordRepositories(records []PromotionRecord, expectedRepository string) error {
+// to every journal record and names the first one that leaves its repository.
+func ValidatePromotionRecordRepositories(records []PromotionRecord, sourceRepository, destinationRepository string) error {
 	for idx, record := range records {
-		if err := ValidatePromotionRecordRepository(record, expectedRepository); err != nil {
+		if err := ValidatePromotionRecordRepository(record, sourceRepository, destinationRepository); err != nil {
 			return fmt.Errorf("imageledger: promotion journal entry %d: %w", idx, err)
 		}
 	}

@@ -50,10 +50,14 @@
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)+:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$",
         "description": "Immutable release tag ref; must be scoped to the release tag (enforced at signing time)."
       },
-      "moving_tag": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)+:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$",
-        "description": "Optional moving tag ref (e.g. latest) in final_tag's repository; must not be a staging or release-scoped tag."
+      "moving_tags": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)+:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+        },
+        "description": "Optional moving tag refs in final_tag's repository that release promotion moves to the digest: a channel such as latest, or major/minor aliases such as v1 and v1.2 of v1.2.3. None on a prerelease; none may be a staging, final or release-scoped tag."
       },
       "candidate_tag": {
         "type": "string",

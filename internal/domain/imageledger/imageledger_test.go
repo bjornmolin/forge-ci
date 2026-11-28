@@ -81,13 +81,13 @@ func TestValidate_Accepts(t *testing.T) {
 		t.Errorf("valid candidate_tag rejected: %v", err)
 	}
 
-	// moving_tag is accepted when it is a stable pointer, not a staging or
+	// A moving tag is accepted when it is a stable pointer, not a staging or
 	// immutable release tag.
 	entry = validEntry()
 
-	entry.MovingTag = "forge.example/examplescope/myapp:rust"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	if err := entry.Validate("v1.2.3"); err != nil {
-		t.Errorf("valid moving_tag rejected: %v", err)
+		t.Errorf("valid moving tag rejected: %v", err)
 	}
 
 	// The strict OCI parser accepts bracketed IPv6 registries, which the old
@@ -112,7 +112,7 @@ func TestValidate_Accepts(t *testing.T) {
 
 // TestValidate_Rejects pins each rule to the message it produces, not just to
 // "some validation error". Several of these mutations could plausibly trip a
-// neighbouring rule -- a moving_tag that is also out of the repository, a
+// neighbouring rule -- a moving tag that is also out of the repository, a
 // candidate that is also unparsable -- and a bare errors.Is would accept that,
 // leaving the rule the row is named for untested.
 func TestValidate_Rejects(t *testing.T) {
@@ -182,23 +182,23 @@ func TestValidate_Rejects(t *testing.T) {
 			"provenance keys must be non-empty",
 		},
 		"bad_moving_ref": {
-			func(e *imageledger.Entry) { e.MovingTag = "not-a-tag" },
-			"moving_tag must be a registry path with a tag",
+			func(e *imageledger.Entry) { e.MovingTags = []string{"not-a-tag"} },
+			"moving_tags must be a registry path with a tag",
 		},
 		"malformed_final_path": {
 			func(e *imageledger.Entry) { e.FinalTag = "forge.example/examplescope/BadName:v1.2.3" },
 			"final_tag must be a registry path with a tag",
 		},
 		"moving_staging": {
-			func(e *imageledger.Entry) { e.MovingTag = "forge.example/examplescope/myapp:staging-v1.2.3" },
-			"must not be a staging or immutable release tag",
+			func(e *imageledger.Entry) { e.MovingTags = []string{"forge.example/examplescope/myapp:staging-v1.2.3"} },
+			"must not be a staging or final tag",
 		},
 		"moving_release": {
-			func(e *imageledger.Entry) { e.MovingTag = "forge.example/examplescope/myapp:v1.2.3-rust" },
-			"must not be a staging or immutable release tag",
+			func(e *imageledger.Entry) { e.MovingTags = []string{"forge.example/examplescope/myapp:v1.2.3-rust"} },
+			"must not be an immutable release tag",
 		},
 		"moving_foreign_repo": {
-			func(e *imageledger.Entry) { e.MovingTag = "ghcr.io/other/repo:rust" },
+			func(e *imageledger.Entry) { e.MovingTags = []string{"ghcr.io/other/repo:rust"} },
 			`must share final_tag's repository`,
 		},
 		// A dash separates the release tag from a suffix; a longer version is
@@ -208,8 +208,8 @@ func TestValidate_Rejects(t *testing.T) {
 			`must be scoped to release tag "v1.2.3"`,
 		},
 		"moving_equals_release": {
-			func(e *imageledger.Entry) { e.MovingTag = "forge.example/examplescope/myapp:v1.2.3" },
-			"must not be a staging or immutable release tag",
+			func(e *imageledger.Entry) { e.MovingTags = []string{"forge.example/examplescope/myapp:v1.2.3"} },
+			"must not be an immutable release tag",
 		},
 	}
 	for name, tc := range cases {
@@ -335,9 +335,9 @@ func TestValidate_BaseEntryRejections(t *testing.T) {
 	}
 
 	entry = baseEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp-base:staging-latest"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp-base:staging-latest"}
 
-	if err := entry.Validate(""); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "moving_tag") {
+	if err := entry.Validate(""); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "moving tag") {
 		t.Errorf("staging moving tag should fail, got %v", err)
 	}
 
@@ -345,7 +345,7 @@ func TestValidate_BaseEntryRejections(t *testing.T) {
 	// repository the entry never named, or rehomed by a cross-registry
 	// promotion; base entries follow the release rule.
 	entry = baseEntry()
-	entry.MovingTag = "ghcr.io/other/project:latest"
+	entry.MovingTags = []string{"ghcr.io/other/project:latest"}
 
 	if err := entry.Validate(""); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "must share final_tag's repository") {
 		t.Errorf("foreign moving tag on a base entry should fail, got %v", err)
@@ -364,7 +364,7 @@ func TestValidateEntryRepository_AcceptsTagsWithinTheRepository(t *testing.T) {
 	t.Parallel()
 
 	entry := validEntry()
-	entry.MovingTag = "forge.example/examplescope/myapp:latest"
+	entry.MovingTags = []string{"forge.example/examplescope/myapp:latest"}
 	entry.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3"
 
 	if err := imageledger.ValidateEntryRepository(entry, "forge.example/examplescope/myapp"); err != nil {
@@ -666,5 +666,35 @@ func TestValidate_StrictCandidateAndMovingRules(t *testing.T) {
 	wrong.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-arm64"
 	if err := wrong.Validate("v1.2.3"); !errors.Is(err, errs.ErrValidation) {
 		t.Errorf("mismatched candidate suffix should be rejected, got %v", err)
+	}
+}
+
+// A stable release may move major/minor aliases besides a channel; a
+// prerelease moves none, and an alias is named once.
+func TestValidate_MovingTagAliases(t *testing.T) {
+	t.Parallel()
+
+	const repository = "forge.example/examplescope/myapp"
+
+	stable := validEntry()
+	stable.MovingTags = []string{repository + ":v1", repository + ":v1.2", repository + ":latest"}
+
+	if err := stable.Validate("v1.2.3"); err != nil {
+		t.Fatalf("stable aliases rejected: %v", err)
+	}
+
+	prerelease := stable
+	prerelease.FinalTag = repository + ":v1.2.3-rc.1"
+	prerelease.MovingTags = []string{repository + ":v1"}
+
+	if err := prerelease.Validate("v1.2.3-rc.1"); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "prerelease") {
+		t.Errorf("a prerelease alias must be refused, got %v", err)
+	}
+
+	repeated := stable
+	repeated.MovingTags = []string{repository + ":v1", repository + ":v1"}
+
+	if err := repeated.Validate("v1.2.3"); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "twice") {
+		t.Errorf("a repeated alias must be refused, got %v", err)
 	}
 }

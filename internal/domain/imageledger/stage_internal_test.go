@@ -19,8 +19,8 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 
 	base := "ghcr.io/owner/repo"
 	entry := Entry{
-		FinalTag:  base + ":v1.2.3",
-		MovingTag: base + ":rust",
+		FinalTag:   base + ":v1.2.3",
+		MovingTags: []string{base + ":rust"},
 	}
 
 	for _, tc := range []struct {
@@ -34,7 +34,7 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 		{"dev → <base>:dev pointer", Stage{Name: "dev"}, entry, []stageDest{{Ref: base + ":dev"}}},
 		{"stage → <base>:stage pointer", Stage{Name: "stage"}, entry, []stageDest{{Ref: base + ":stage"}}},
 		{
-			"release with ledger tags → immutable final_tag + moving_tag",
+			"release with ledger tags → immutable final_tag + moving_tags",
 			Stage{Name: "release", UseEntryReleaseTags: true},
 			entry,
 			[]stageDest{{Ref: base + ":v1.2.3", Immutable: true}, {Ref: base + ":rust"}},

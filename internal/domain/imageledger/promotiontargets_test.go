@@ -15,7 +15,7 @@ import (
 func promotionTargetEntry(repository, flavor, digest string) imageledger.Entry {
 	return imageledger.Entry{
 		Ref: repository + "@" + digest, Digest: digest,
-		FinalTag: repository + ":v1.2.3-" + flavor, MovingTag: repository + ":stable",
+		FinalTag: repository + ":v1.2.3-" + flavor, MovingTags: []string{repository + ":stable"},
 		CandidateTag: repository + ":staging-v1.2.3-" + flavor,
 	}
 }
@@ -102,7 +102,7 @@ func TestPromotionTargets_RegistryAliasesCannotOwnTheSameTag(t *testing.T) {
 	for _, entry := range entries {
 		records = append(records, imageledger.PromotionRecord{
 			Version: imageledger.PromotionJournalVersion, SourceRef: entry.CandidateTag + "@" + entry.Digest,
-			CandidateTag: entry.CandidateTag, FinalTag: entry.FinalTag, MovingTag: entry.MovingTag,
+			CandidateTag: entry.CandidateTag, FinalTag: entry.FinalTag, MovingTags: []imageledger.MovedTag{{Tag: entry.MovingTags[0]}},
 		})
 	}
 
@@ -118,8 +118,8 @@ func TestPromotionTargets_RegistryAliasesCannotOwnTheSameTag(t *testing.T) {
 		t.Parallel()
 
 		reg := &fakePromotionRollbackRegistry{digests: map[string]string{
-			first.FinalTag: first.Digest, first.MovingTag: first.Digest,
-			second.FinalTag: second.Digest, second.MovingTag: second.Digest,
+			first.FinalTag: first.Digest, first.MovingTags[0]: first.Digest,
+			second.FinalTag: second.Digest, second.MovingTags[0]: second.Digest,
 		}}
 
 		if err := imageledger.RollbackReleasePromotion(t.Context(), reg, records, "v1.2.3"); !errors.Is(err, errs.ErrValidation) || len(reg.events) != 0 {

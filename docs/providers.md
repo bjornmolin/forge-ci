@@ -371,8 +371,8 @@ Forge-independent commands remain available on a laptop.
 
 GitLab keeps a manifest reachable by digest after its last tag moves away;
 Forgejo drops it at once. This decides whether a release can be rolled back:
-`container release-images rollback --journal` restores a moving tag
-(`:stable`) to the digest it held before, and on Forgejo that image survives only while another
+`container release-images rollback --journal` restores each moving tag
+(`:stable`, an alias such as `:v1`) to the digest it held before, and on Forgejo that image survives only while another
 tag, in practice its own `:<version>` tag, still names it. Keep version tags
 for as long as you may want to roll back to them. When the previous image is
 gone, rollback says so and fails for good, without asking CI to retry.
@@ -381,6 +381,36 @@ Tag deletion in `cleanup` and `rollback` goes through the forge's own package
 API, because staging and final tags share one manifest and a plain OCI
 manifest delete would remove the promoted image. GitHub and local have no
 such API, so these commands refuse there.
+
+## Promotion stages
+
+`container release-images promote` promotes to the `release` stage by
+default: each image's final and moving tags. `--stage <name>`, a DNS label
+such as `dev` or `staging`, moves `<repository>:<name>` to the image's digest
+instead, on every forge. A stage is never named `latest` or after a tag the
+release writes (an image's final or candidate tag, or any of its moving tags
+and aliases). `--stage-repo <registry>[/<namespace>]` puts a
+named stage elsewhere, the image's path kept beneath it. The release stage
+stays in the build repository, which the ledger, provenance and release
+notes name, and refuses `--stage-repo` and the stage registry credential
+flags; it never reads `PROMOTE_STAGE_REPO`, `STAGE_REGISTRY_USER` or
+`STAGE_REGISTRY_PASSWORD`, so a
+workflow may set them once for its named-stage jobs:
+
+| Destination | What moves |
+| --- | --- |
+| The build repository (no `--stage-repo`) | the tag only; no blob or signature is copied |
+| Another repository on the same registry | the image and its signatures, every blob mounted from the build repository |
+| Another registry | the image and its signatures, every blob copied once; logs in with `--stage-registry-username` and `--stage-registry-password-file` |
+
+`rollback` takes the same `--stage` and `--stage-repo`. Each stage keeps its
+own promotion journal, and rollback deletes on the destination registry,
+through its own deleter. `cleanup` takes the release stage only: it deletes
+candidates once the final and moving tags serve their digest, since the
+immutable final tag then keeps the digest in the build repository. A named
+stage's tag moves on with the next release, so cleanup after it would leave
+the digest untagged, and a registry that drops untagged manifests would lose
+it before `promote --stage release`; cleanup refuses a named stage.
 
 ## Forge-agnostic commands worth knowing
 

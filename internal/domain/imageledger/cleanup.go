@@ -34,15 +34,21 @@ type CleanupResult struct {
 }
 
 // Cleanup deletes each entry's staging candidate tag after a successful
-// promotion. The safety contract:
+// release promotion. Only the release stage in the build repository qualifies:
+// there the immutable final tag keeps the digest referenced. A named stage's
+// tag moves on to the next release, and a stage in another repository leaves
+// nothing in the build repository, so either would leave the digest untagged
+// for a registry that drops untagged manifests; both are refused. The safety
+// contract:
 //
-//   - Pre-check: the promoted final_tag must already serve the recorded
-//     digest. If it can't be verified, the candidate is LEFT IN PLACE
-//     (deleting it would be unsafe — the promotion may not have landed).
+//   - Pre-check: every tag the release promotes the entry to (its final_tag
+//     and every moving tag) must already serve the recorded digest. If it can't
+//     be verified, the candidate is LEFT IN PLACE (deleting it would be
+//     unsafe — the promotion may not have landed).
 //   - Only the candidate *tag* is removed; the digest and its signatures
-//     remain, referenced by the promoted final tag.
-//   - Post-check: after deletion, the promoted final_tag must still serve
-//     the digest, so a botched delete that disturbs the release is caught.
+//     remain, referenced by the promoted tags.
+//   - Post-check: after deletion, the promoted tags must still serve the
+//     digest, so a botched delete that disturbs the release is caught.
 //
 // Entries without a candidate_tag are skipped (nothing to clean up).
 // A registry that does not delete tags at all (errs.ErrUnsupported, such as
@@ -50,8 +56,16 @@ type CleanupResult struct {
 // the release itself is complete and only a tag remains to be removed by hand.
 // The result counts the candidate tags deleted, including deletions completed
 // before an error. Absent candidates and unpromoted entries count zero.
-func Cleanup(ctx context.Context, reg CleanupRegistry, entries []Entry, releaseTag string) (CleanupResult, error) {
+func Cleanup(ctx context.Context, reg CleanupRegistry, entries []Entry, releaseTag string, stage Stage) (CleanupResult, error) {
 	var result CleanupResult
+
+	if err := stage.Validate(); err != nil {
+		return result, err
+	}
+
+	if !stage.IsRelease() || stage.TargetRepo != "" {
+		return result, fmt.Errorf("imageledger: cleanup takes the release stage in the build repository only, where the final tag keeps the digest (stage %q, stage repo %q): %w", stage.Name, stage.TargetRepo, errs.ErrUsage)
+	}
 
 	for idx, entry := range entries {
 		if err := entry.Validate(releaseTag); err != nil {
@@ -62,7 +76,7 @@ func Cleanup(ctx context.Context, reg CleanupRegistry, entries []Entry, releaseT
 			continue
 		}
 
-		removed, err := cleanupEntry(ctx, reg, entry)
+		removed, err := cleanupEntry(ctx, reg, entry, stage.destinations(entry))
 		if removed {
 			result.Deleted++
 		}
@@ -81,13 +95,13 @@ func Cleanup(ctx context.Context, reg CleanupRegistry, entries []Entry, releaseT
 	return result, nil
 }
 
-func cleanupEntry(ctx context.Context, reg CleanupRegistry, entry Entry) (bool, error) {
+func cleanupEntry(ctx context.Context, reg CleanupRegistry, entry Entry, promoted []stageDest) (bool, error) {
 	candidatePresent, err := refServesDigestIfPresent(ctx, reg, entry.CandidateTag, entry.Digest)
 	if err != nil {
 		return false, fmt.Errorf("candidate tag %s: %w", entry.CandidateTag, err)
 	}
 
-	promotedReady, err := promotedTagsServeDigest(ctx, reg, entry)
+	promotedReady, err := promotedTagsServeDigest(ctx, reg, entry.Digest, promoted)
 	if err != nil {
 		return false, err
 	}
@@ -104,44 +118,32 @@ func cleanupEntry(ctx context.Context, reg CleanupRegistry, entry Entry) (bool, 
 		return false, fmt.Errorf("delete candidate %s: %w", entry.CandidateTag, err)
 	}
 
-	return true, verifyPromotedTagsAfterCleanup(ctx, reg, entry)
+	return true, verifyPromotedTagsAfterCleanup(ctx, reg, entry.Digest, promoted)
 }
 
-// promotedTagsServeDigest is the pre-delete safety check: the promoted
-// final tag — and the moving tag, when the entry has one — must serve
-// the recorded digest before the candidate may be deleted.
-func promotedTagsServeDigest(ctx context.Context, reg CleanupRegistry, entry Entry) (bool, error) {
-	finalReady, err := refServesDigestIfPresent(ctx, reg, entry.FinalTag, entry.Digest)
-	if err != nil {
-		return false, fmt.Errorf("promoted final tag %s: %w", entry.FinalTag, err)
+// promotedTagsServeDigest is the pre-delete safety check: every promoted tag
+// must serve the recorded digest before the candidate may be deleted.
+func promotedTagsServeDigest(ctx context.Context, reg CleanupRegistry, digest string, promoted []stageDest) (bool, error) {
+	for _, dest := range promoted {
+		ready, err := refServesDigestIfPresent(ctx, reg, dest.Ref, digest)
+		if err != nil {
+			return false, fmt.Errorf("promoted tag %s: %w", dest.Ref, err)
+		}
+
+		if !ready {
+			return false, nil
+		}
 	}
 
-	if !finalReady {
-		return false, nil
-	}
-
-	if entry.MovingTag == "" {
-		return true, nil
-	}
-
-	movingReady, err := refServesDigestIfPresent(ctx, reg, entry.MovingTag, entry.Digest)
-	if err != nil {
-		return false, fmt.Errorf("promoted moving tag %s: %w", entry.MovingTag, err)
-	}
-
-	return movingReady, nil
+	return true, nil
 }
 
 // verifyPromotedTagsAfterCleanup is the post-delete check: deleting the
-// candidate must not have disturbed the promoted final (and moving) tag.
-func verifyPromotedTagsAfterCleanup(ctx context.Context, reg CleanupRegistry, entry Entry) error {
-	if err := verifyRefDigest(ctx, reg, entry.FinalTag, entry.Digest); err != nil {
-		return fmt.Errorf("after candidate cleanup, promoted final tag %s no longer serves %s: %w", entry.FinalTag, entry.Digest, err)
-	}
-
-	if entry.MovingTag != "" {
-		if err := verifyRefDigest(ctx, reg, entry.MovingTag, entry.Digest); err != nil {
-			return fmt.Errorf("after candidate cleanup, promoted moving tag %s no longer serves %s: %w", entry.MovingTag, entry.Digest, err)
+// candidate must not have disturbed a promoted tag.
+func verifyPromotedTagsAfterCleanup(ctx context.Context, reg CleanupRegistry, digest string, promoted []stageDest) error {
+	for _, dest := range promoted {
+		if err := verifyRefDigest(ctx, reg, dest.Ref, digest); err != nil {
+			return fmt.Errorf("after candidate cleanup, promoted tag %s no longer serves %s: %w", dest.Ref, digest, err)
 		}
 	}
 
