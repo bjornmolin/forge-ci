@@ -84,7 +84,11 @@ func VerifyReleaseImageOutputs(ctx context.Context, in ReleaseImageOutputs, reso
 }
 
 func admitReleaseImageOutputs(in ReleaseImageOutputs) ([]imageledger.Entry, error) {
-	if !releaseOutputIdentityPresent(in) {
+	return admitDeclaredReleaseImageOutputs(in, false)
+}
+
+func admitDeclaredReleaseImageOutputs(in ReleaseImageOutputs, hosted bool) ([]imageledger.Entry, error) {
+	if !releaseOutputIdentityPresent(in, !hosted) {
 		return nil, fmt.Errorf("release image readback requires verified source identity and key: %w", errs.ErrValidation)
 	}
 
@@ -123,7 +127,12 @@ func admitReleaseImageOutputs(in ReleaseImageOutputs) ([]imageledger.Entry, erro
 	for _, image := range plan.Images {
 		// This bounded oracle covers release outputs, not content-addressed
 		// bases or custom policy lineage (which have separate owners).
-		if !standardReleaseOutput(image) {
+		standard := image
+		if hosted {
+			standard.MovingTagName = ""
+		}
+
+		if !standardReleaseOutput(standard) {
 			return nil, fmt.Errorf("release image readback requires standard declarative release policy: %w", errs.ErrValidation)
 		}
 
@@ -136,8 +145,8 @@ func admitReleaseImageOutputs(in ReleaseImageOutputs) ([]imageledger.Entry, erro
 	return entries, nil
 }
 
-func releaseOutputIdentityPresent(in ReleaseImageOutputs) bool {
-	return fixtureObjectID(in.Commit) && in.Source != "" && in.Workflow != "" && in.PublicKey != ""
+func releaseOutputIdentityPresent(in ReleaseImageOutputs, requireKey bool) bool {
+	return fixtureObjectID(in.Commit) && in.Source != "" && in.Workflow != "" && (!requireKey || in.PublicKey != "")
 }
 
 func standardReleaseOutput(image pipeline.ReleaseImage) bool {
