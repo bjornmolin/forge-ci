@@ -20,14 +20,50 @@
 - `fixtures/services`: installed-package oracle and inputs.
 - `fixtures/development/rust-development`: four-role development receipt fixture.
 - `fixtures/development/maven-reactor`: parent POM, library and application reactor.
-- `fixtures/libraries/gradle-jvm`: Gradle library producer and its fresh downstream consumer build.
+- `fixtures/libraries/gradle-jvm`: Gradle library producer and its fresh
+  downstream consumer build.
 - `evidence.txt`: the hand-maintained evidence overlay of the testing matrices.
 
 Ordinary `go test ./...` runs untagged support and fixture tests; the `live` tag
 gates scenarios. To compile tagged owners without executing their TestMain or
-scenarios, use `go test -tags=live -exec=/bin/true ./test/live/internal/livetest/... ./test/live/conformance ./test/live/githubconsumer ./test/live/fixtures/adapters/generic-cli/...`
-from the repository root. This is compilation evidence, not live proof.
+scenarios, use this command from the repository root:
+
+```sh
+go test -tags=live -exec=/bin/true ./test/live/internal/livetest/... \
+  ./test/live/conformance ./test/live/githubconsumer \
+  ./test/live/fixtures/adapters/generic-cli/...
+```
+
+This is compilation evidence, not live proof.
 
 Live execution stays behind the guarded launcher in `scripts/ci`; see
 [testing](../../docs/testing.md) and [live runs](../../docs/live-runs.md).
 Production planners, adapters and CLI remain under `internal` and `cmd/forge-ci`.
+
+## Blob acceptance fixtures
+
+The `internal/livetest/githubblob*` tests cover blob reuse, exact restored bytes,
+retention, bounded failure evidence and staged repository lifetime guards.
+From the repository root, run the provider-free regressions with:
+
+```sh
+node --test .github/actions/upload-blob-store/*.test.cjs
+go test -race ./internal/adapters/github -run 'TestBlobActionRetention|TestUploadRunArtifact_Retention'
+go test -race ./test/live/internal/livetest -run 'Test.*Blob'
+```
+
+The staged fixture binds only engine
+`4dd846a274b6134e729bb130865e8a692de8c87d`, its recorded canonical checksums and
+reviewed workflow event inventory. Its fixed canonical builder is
+`ghcr.io/hanklankorg/cp2-forge-ci/forge-ci-runtime-go-1.27@sha256:af3cbd457e4ede021b83f67fc085f1fda6d591698501041fdc29bbc8fd34c7a3`.
+This d02-derived tool image reproduced both final canonical files offline; it is
+not a final-source runtime image. Live execution still requires public image
+availability, fresh authenticated cold-module preparation for the exact root
+locks, native artifact delivery, hosted lane release and parent launch approval.
+No host-cache shortcut or engine/builder override is admitted. These offline
+checks do not authorize a launch or establish hosted acceptance.
+
+Historical hosted run `45961091699` proves its own f30 engine/action/controller
+snapshot and requested one-day retention, not final4dd blob acceptance or hosted
+repository-cap enforcement. The approved builder binding does not admit a later
+live run; the compile-only command above is not a launch.
