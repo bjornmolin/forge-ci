@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
+// The release file signing tests, the only callers, run on Linux alone.
+
+//go:build linux
+
 package gpgkey
 
 import (
