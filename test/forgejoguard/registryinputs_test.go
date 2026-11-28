@@ -12,7 +12,7 @@ import (
 // in a job of its own and build from it in another: the download of the
 // fetched layouts in the build job, and the build that consumes them.
 var registryInputWorkflows = []struct{ file, download, build string }{
-	{releaseImagesWorkflow, `-inputs-${IMAGE_NAME:?}-${IMAGE_ARCH:?}`, "release-images build-prepared"},
+	{releaseImagesWorkflow, `-inputs-${IMAGE_NAME:?}-${IMAGE_ARCH:?}`, "release-images build"},
 }
 
 const (
@@ -71,7 +71,7 @@ func TestPrivateRegistryFetchIsSeparatedFromConsumerBuild(t *testing.T) {
 
 		for _, step := range fetch.steps() {
 			run := scalarString(mappingValue(step, "run"))
-			for _, forbidden := range []string{"platform checkout", "build-arch", "build-prepared", "base-images", "container build", "git -C source", "source/"} {
+			for _, forbidden := range []string{"platform checkout", "build-arch", "base-images", "container build", "git -C source", "source/"} {
 				if strings.Contains(run, forbidden) {
 					t.Errorf("%s: credential fetch job executes consumer build/source: %s", tc.file, forbidden)
 				}
@@ -102,16 +102,18 @@ func TestPrivateRegistryFetchIsSeparatedFromConsumerBuild(t *testing.T) {
 			if strings.Contains(run, tc.download) {
 				restored = true
 
-				if tc.file == releaseImagesWorkflow && !strings.Contains(run, `--blob-store "${IMAGE_ARTIFACT_NAMESPACE}-input-blob"`) {
-					t.Error("prepared input downloads must restore their upload blob store")
+				if tc.file == releaseImagesWorkflow && (!strings.Contains(run, `--blob-store "${IMAGE_ARTIFACT_NAMESPACE}-blob"`) ||
+					!strings.Contains(run, `/registry-inputs/${IMAGE_NAME}-arch-${IMAGE_ARCH}"`)) {
+					t.Error("prepared input downloads must restore their upload blob store into the build's own input directory")
 				}
 			}
 
+			// The engine checks the builder against the planned identity.
 			if strings.Contains(run, tc.build) {
 				prepared = true
 
-				if tc.file == releaseImagesWorkflow && !strings.Contains(run, "container builder-identity") {
-					t.Error("prepared builds must preserve native builder identity checks")
+				if !strings.Contains(run, "--inputs-dir registry-inputs") {
+					t.Error("the build must read the prepared inputs root")
 				}
 			}
 		}

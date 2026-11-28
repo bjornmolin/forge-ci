@@ -17,16 +17,20 @@
 #
 #   plan     reads artifacts.yml at release-sha, or without one takes the
 #            repository's image from its root Containerfile, and refuses what
-#            this workflow does not carry out, before any build starts.
+#            this workflow does not carry out, before any build starts. Its
+#            plan file is the one the later jobs read.
+#   fetch-inputs  fetches the pinned private parents a build names, in a job
+#            of their own that runs no consumer code.
 #   build    one job per container and architecture, native to it. It builds
 #            to an OCI layout, uploads nothing to a registry and holds no
 #            secret, so the caller's Containerfile never runs beside a token.
-#   publish  one job per container. It scans every staged architecture,
-#            refuses publication on a finding the gate blocks, uploads only
-#            after all of them passed, and records the index in a ledger.
-#   collect  merges the ledgers into the release-images artifact: the
-#            ledger, original scans, inventories and pinned index SBOMs, unpacked
+#   publish  one job for the release. It scans every staged layout, refuses
+#            publication on a finding the gate blocks, pushes only after all
+#            of them passed, and writes the ledger, scans, inventories and
+#            pinned index SBOMs into the release-images artifact, unpacked
 #            into the dist/ directory the signer takes.
+#
+# GitLab's image stage runs the same verbs in the same order.
 #
 name: Release images (reusable)
 
@@ -128,7 +132,7 @@ on:
     outputs:
       ledger-json:
         description: Checked published-image ledger; consumers retain their own release policy.
-        value: ${{ jobs.collect.outputs.ledger_json }}
+        value: ${{ jobs.publish.outputs.ledger_json }}
 
 env:
   FORGEJO_SERVER: ${{ forgejo.server_url }}
@@ -236,9 +240,8 @@ jobs:
       fetch-matrix: ${{ steps.plan.outputs.fetch-matrix }}
       fetch-required: ${{ steps.plan.outputs.fetch-required }}
       builds-by-name: ${{ steps.plan.outputs.builds-by-name }}
-      image-matrix: ${{ steps.plan.outputs.image-matrix }}
-      images-by-name: ${{ steps.plan.outputs.images-by-name }}
-      image-names: ${{ steps.plan.outputs['image-names'] }}
+      layouts: ${{ steps.plan.outputs.layouts }}
+      image-repository: ${{ steps.plan.outputs['image-repository'] }}
       registry-user: ${{ steps.plan.outputs['registry-user'] }}
     env:
       FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
@@ -337,12 +340,27 @@ jobs:
             --runner-input "build-runs-on-linux-amd64=${BUILD_RUNS_ON_LINUX_AMD64}" \
             --runner-input "build-runs-on-linux-arm64=${BUILD_RUNS_ON_LINUX_ARM64}" \
             --server-url "${FORGEJO_SERVER:?}" \
-            --repository "${FORGEJO_REPO:?}"
+            --repository "${FORGEJO_REPO:?}" \
+            --output "${GITHUB_WORKSPACE}/plan.json"
 
-  # The matrix jobs' rows hold only an image's name and, for a build, its
-  # architecture: Forgejo appends a row's values to the job's name, so
-  # "Build: image" reads "Build: image (amd64, <image>)". Each reads the rest
-  # of its row from builds-by-name or images-by-name.
+      - name: Upload the plan
+        env:
+          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=.engine/bin/lib-forge-ci.sh
+          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
+          run_forge_ci artifact upload \
+            --name "${IMAGE_ARTIFACT_NAMESPACE:?}-plan" \
+            --file "${GITHUB_WORKSPACE:?}/plan.json" \
+            --retention-days 1 \
+            --if-no-files error
+
+  # The matrix jobs' rows hold only an image's name and architecture: Forgejo
+  # appends a row's values to the job's name, so "Build: image" reads
+  # "Build: image (amd64, <image>)". The build reads the rest from the plan
+  # file. One fetch job per architecture fetches every build of it that has
+  # registry inputs, as GitLab's build job does.
   fetch-inputs:
     name: "Fetch: registry inputs"
     needs: [coordinates, plan]
@@ -388,8 +406,10 @@ jobs:
           fetch_forge_ci
       - name: Fetch admitted parent layouts
         env:
-          BUILD_JSON: ${{ toJSON(fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]) }}
-          IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['image-repository'] }}
+          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+          IMAGE_REPOSITORY: ${{ needs.plan.outputs['image-repository'] }}
+          RELEASE_TAG: ${{ inputs['release-tag'] }}
           RELEASE_SHA: ${{ inputs['release-sha'] }}
           REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
           REGISTRY_USER: ${{ needs.plan.outputs['registry-user'] }}
@@ -406,24 +426,29 @@ jobs:
             --registry-username "${REGISTRY_USER:?}" \
             --registry-password-file - --auth-file "${auth_file}"
           unset registry_token
+          run_forge_ci artifact download --name "${IMAGE_ARTIFACT_NAMESPACE:?}-plan" --dir plan
           run_forge_ci container release-images fetch-inputs \
-            --build-json "${BUILD_JSON:?}" --release-sha "${RELEASE_SHA:?}" \
+            --plan plan/plan.json --arch "${IMAGE_ARCH:?}" \
+            --image-repository "${IMAGE_REPOSITORY:?}" --release-tag "${RELEASE_TAG:?}" --release-sha "${RELEASE_SHA:?}" \
             --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}" \
             --inputs-dir registry-inputs --auth-file "${auth_file}"
+      # One artifact per build, so each build job downloads only its own.
       - name: Upload registry input layouts
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          IMAGE_NAME: ${{ matrix.name }}
           IMAGE_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          run_forge_ci artifact upload \
-            --name "${IMAGE_ARTIFACT_NAMESPACE:?}-inputs-${IMAGE_NAME:?}-${IMAGE_ARCH:?}" \
-            --dir "${GITHUB_WORKSPACE:?}/registry-inputs/" \
-            --blob-store "${IMAGE_ARTIFACT_NAMESPACE}-input-blob" \
-            --retention-days 1 --if-no-files error --include-hidden
+          for dir in "${GITHUB_WORKSPACE:?}/registry-inputs/"*-arch-"${IMAGE_ARCH:?}"/; do
+            name=$(basename -- "${dir}")
+            run_forge_ci artifact upload \
+              --name "${IMAGE_ARTIFACT_NAMESPACE:?}-inputs-${name%-arch-"${IMAGE_ARCH}"}-${IMAGE_ARCH}" \
+              --dir "${dir}" \
+              --blob-store "${IMAGE_ARTIFACT_NAMESPACE}-blob" \
+              --retention-days 1 --if-no-files error --include-hidden
+          done
 
   build:
     name: "Build: image"
@@ -525,73 +550,6 @@ jobs:
       - name: Prepare the image builder
         uses: ./forge-ci-layer/.forgejo/actions/setup-image-builder
 
-      - name: Build ${{ matrix.arch }} layout
-        if: ${{ !fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
-        env:
-          IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_ARCH: ${{ matrix.arch }}
-          IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['image-repository'] }}
-          CANDIDATE_TAG: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['candidate-tag'] }}
-          FINAL_TAG_NAME: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['final-tag-name'] }}
-          CONTAINER_FILE: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['container-file'] }}
-          BUILD_CONTEXT: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch].context }}
-          BUILD_TARGET: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch].target }}
-          BUILD_ARGS: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['build-args'] }}
-          PLANNED_IMAGE_LABELS: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch].labels }}
-          EXPECTED_BUILDER_MATERIAL_ID: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['builder-material-id'] }}
-          RELEASE_TAG: ${{ inputs['release-tag'] }}
-          RELEASE_SHA: ${{ inputs['release-sha'] }}
-        run: |
-          set -euo pipefail
-          # shellcheck source=.engine/bin/lib-forge-ci.sh
-          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          if [ -n "${EXPECTED_BUILDER_MATERIAL_ID:-}" ]; then
-            actual_builder_material_id=$(run_forge_ci container builder-identity)
-            if [ "${actual_builder_material_id}" != "${EXPECTED_BUILDER_MATERIAL_ID}" ]; then
-              echo "ERROR: selected builder material differs from the planned native identity" >&2
-              exit 1
-            fi
-          fi
-          # The standard labels a release image carries beside the source,
-          # revision, title and version the engine sets. The created time is
-          # the release commit's, so it names the source, not the build. The
-          # plan admits additional labels without replacing this provenance.
-          source_url="${FORGEJO_SERVER:?}/${FORGEJO_REPO:?}"
-          created=$(TZ=UTC0 git -C "${GITHUB_WORKSPACE:?}/source" show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
-          args=(
-            --label "org.opencontainers.image.url=${source_url}"
-            --label "org.opencontainers.image.documentation=${source_url}#readme"
-            --label "org.opencontainers.image.ref.name=${FINAL_TAG_NAME:?}"
-            --label "org.opencontainers.image.created=${created}"
-          )
-          while IFS= read -r line; do
-            [ -z "${line}" ] || args+=(--build-arg "${line}")
-          done <<<"${BUILD_ARGS}"
-          while IFS= read -r line; do
-            [ -z "${line}" ] || args+=(--label "${line}")
-          done <<<"${PLANNED_IMAGE_LABELS:-}"
-          # No registry write: the layout waits for publish, which uploads only
-          # after every architecture of the image is built and scanned. The
-          # metadata directory is relative to the workspace and outside the
-          # checkout, so it never enters a build context.
-          cd "${GITHUB_WORKSPACE:?}"
-          run_forge_ci container multiarch-image build-arch \
-            --stage \
-            --arch "${IMAGE_ARCH:?}" \
-            --name "${IMAGE_NAME:?}" \
-            --title "${IMAGE_NAME}" \
-            --image-repository "${IMAGE_REPOSITORY:?}" \
-            --tag "${CANDIDATE_TAG:?}" \
-            --source-sha "${RELEASE_SHA:?}" \
-            --server-url "${FORGEJO_SERVER:?}" \
-            --repository "${FORGEJO_REPO:?}" \
-            --containerfile "source/${CONTAINER_FILE:?}" \
-            --context "source/${BUILD_CONTEXT:?}" \
-            --target "${BUILD_TARGET}" \
-            --label "org.opencontainers.image.version=${RELEASE_TAG:?}" \
-            --metadata-dir "staged/${IMAGE_NAME}-arch-${IMAGE_ARCH}" \
-            "${args[@]}"
-
       - name: Download prepared registry inputs
         if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
         env:
@@ -604,32 +562,44 @@ jobs:
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           run_forge_ci artifact download \
             --name "${IMAGE_ARTIFACT_NAMESPACE:?}-inputs-${IMAGE_NAME:?}-${IMAGE_ARCH:?}" \
-            --dir "${GITHUB_WORKSPACE:?}/registry-inputs" \
-            --blob-store "${IMAGE_ARTIFACT_NAMESPACE}-input-blob"
-      - name: Build with secret-free prepared inputs
-        if: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['registry-inputs'] }}
+            --dir "${GITHUB_WORKSPACE:?}/registry-inputs/${IMAGE_NAME}-arch-${IMAGE_ARCH}" \
+            --blob-store "${IMAGE_ARTIFACT_NAMESPACE}-blob"
+
+      # The engine reads the build from the plan, checks the builder against
+      # its planned identity, builds from the prepared inputs a build with
+      # registry inputs has and labels the image. No registry write: the
+      # layout waits for publish. The metadata directory is relative to the
+      # workspace and outside the checkout, so it never enters a build context.
+      - name: Build ${{ matrix.arch }} layout
         env:
-          BUILD_JSON: ${{ toJSON(fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]) }}
+          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
+          IMAGE_NAME: ${{ matrix.name }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+          IMAGE_REPOSITORY: ${{ needs.plan.outputs['image-repository'] }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
           RELEASE_SHA: ${{ inputs['release-sha'] }}
-          EXPECTED_BUILDER_MATERIAL_ID: ${{ fromJSON(needs.plan.outputs.builds-by-name)[matrix.name][matrix.arch]['builder-material-id'] }}
         run: |
           set -euo pipefail
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          if [ -n "${EXPECTED_BUILDER_MATERIAL_ID:-}" ]; then
-            actual_builder_material_id=$(run_forge_ci container builder-identity)
-            if [ "${actual_builder_material_id}" != "${EXPECTED_BUILDER_MATERIAL_ID}" ]; then
-              echo "ERROR: selected builder material differs from the planned native identity" >&2
-              exit 1
-            fi
-          fi
-          created=$(TZ=UTC0 git -C "${GITHUB_WORKSPACE:?}/source" show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
-          run_forge_ci container release-images build-prepared \
-            --build-json "${BUILD_JSON:?}" --inputs-dir registry-inputs \
-            --release-sha "${RELEASE_SHA:?}" --release-tag "${RELEASE_TAG:?}" \
-            --created "${created}" --source-dir source --metadata-dir staged \
-            --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}"
+          cd "${GITHUB_WORKSPACE:?}"
+          run_forge_ci artifact download --name "${IMAGE_ARTIFACT_NAMESPACE:?}-plan" --dir plan
+          # The created label is the release commit's time, so it names the
+          # source, not the build.
+          created=$(TZ=UTC0 git -C source show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
+          run_forge_ci container release-images build \
+            --plan plan/plan.json \
+            --arch "${IMAGE_ARCH:?}" \
+            --image "${IMAGE_NAME:?}" \
+            --image-repository "${IMAGE_REPOSITORY:?}" \
+            --release-tag "${RELEASE_TAG:?}" \
+            --release-sha "${RELEASE_SHA:?}" \
+            --server-url "${FORGEJO_SERVER:?}" \
+            --repository "${FORGEJO_REPO:?}" \
+            --created "${created}" \
+            --source-dir source \
+            --metadata-dir staged \
+            --inputs-dir registry-inputs
 
       - name: Upload ${{ matrix.arch }} layout
         env:
@@ -651,15 +621,17 @@ jobs:
             --if-no-files error \
             --include-hidden
 
+  # One job publishes every image, all or nothing, as on GitLab. Its
+  # timeout is the per-image job's it replaced; the scans run one after
+  # another, so a many-image release may need more.
   publish:
-    name: "Publish: image candidate"
+    name: "Publish: image candidates"
     needs: [coordinates, plan, build]
     if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.image-matrix) }}
+    outputs:
+      ledger_json: ${{ steps.publish.outputs.ledger-json }}
     defaults:
       run:
         shell: bash
@@ -727,25 +699,30 @@ jobs:
             --sparse .forge-ci \
             --path source
 
-      - name: Download the staged layouts
+      # Each architecture's layouts in a root of their own, outside the
+      # checkout, as publish admits them: exactly the planned
+      # <name>-arch-<arch> layouts. Every blob a layout left in the blob store
+      # is restored and checked against its digest.
+      - name: Download the plan and the staged layouts
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_ARCHS: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].archs }}
+          IMAGE_LAYOUTS: ${{ needs.plan.outputs.layouts }}
         run: |
           set -euo pipefail
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          publish_dir="${GITHUB_WORKSPACE:?}/source"
-          echo "PUBLISH_DIR=${publish_dir}" >>"${FORGEJO_ENV}"
-          # Every blob the layout left in the blob store is restored and
-          # checked against its digest before the layout is used.
-          while IFS= read -r arch; do
+          cd "${GITHUB_WORKSPACE:?}"
+          run_forge_ci artifact download --name "${IMAGE_ARTIFACT_NAMESPACE:?}-plan" --dir plan
+          # One <name>-<arch> per planned build, on one line with a space
+          # between them; read splits the line into words and expands nothing.
+          read -r -a layouts <<<"${IMAGE_LAYOUTS:?}"
+          for layout in "${layouts[@]}"; do
+            arch=${layout##*-}
             run_forge_ci artifact download \
-              --name "${IMAGE_ARTIFACT_NAMESPACE:?}-layout-${IMAGE_NAME:?}-${arch}" \
-              --dir "${publish_dir}/${IMAGE_NAME}-arch-${arch}" \
+              --name "${IMAGE_ARTIFACT_NAMESPACE}-layout-${layout}" \
+              --dir "layouts-${arch}/${layout%-*}-arch-${arch}" \
               --blob-store "${IMAGE_ARTIFACT_NAMESPACE}-blob"
-          done <<<"${IMAGE_ARCHS:?}"
+          done
 
       # The scanner is the layer's, pinned by version and checksum in its
       # install script; the gate's verdict does not depend on the caller's
@@ -767,19 +744,15 @@ jobs:
           install_syft
 
       # The only step that holds the registry token. It runs nothing of the
-      # caller's: the layouts are data, verified against their records and
-      # required labels before the first upload.
-      - name: Scan and publish ${{ matrix.name }}
-        id: assemble
+      # caller's: the layouts are data, admitted against the plan and
+      # verified against their records and required labels before the first
+      # upload. Every image is scanned; the administrator policy in the
+      # engine decides whether findings block.
+      - name: Scan and publish the image candidates
+        id: publish
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_ARCHS: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].archs }}
-          IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['image-repository'] }}
-          CANDIDATE_TAG: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['candidate-tag'] }}
-          IMAGE_ROLE: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].role }}
-          IMAGE_FLAVOR: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].flavor }}
-          REQUIRED_IMAGE_LABELS: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['required-labels'] }}
+          IMAGE_REPOSITORY: ${{ needs.plan.outputs['image-repository'] }}
           RELEASE_SHA: ${{ inputs['release-sha'] }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
           RELEASE_IMAGES_ADMIN_VULNERABILITIES: ${{ inputs['enforce-vulnerabilities'] }}
@@ -792,186 +765,45 @@ jobs:
           unset REGISTRY_TOKEN
           # shellcheck source=.engine/bin/lib-forge-ci.sh
           source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          cd "${PUBLISH_DIR:?}"
           auth_file=$(mktemp "${RUNNER_TEMP:?}/registry-auth.XXXXXX")
           trap 'rm -f -- "${auth_file}"' EXIT
-          # The token logs in to the registry this image is published on.
           printf '%s' "${registry_token}" | run_forge_ci container login \
             --registry "${IMAGE_REPOSITORY%%/*}" \
             --registry-username "${REGISTRY_USER:?}" \
             --registry-password-file - \
             --auth-file "${auth_file}"
-          ledger_dir="${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}-ledger-${IMAGE_NAME:?}"
-          mkdir -p "${ledger_dir}"
-          # Every published image is scanned; the administrator policy in
-          # the engine decides whether findings block. The SBOMs are named as
-          # every SBOM in the release's SBOM bundle:
-          # <name>-<version>-<sha>-analyzed-container-<platform|index>-sbom.
-          evidence_id=${IMAGE_FLAVOR:-${IMAGE_ROLE:-${IMAGE_NAME}}}
-          : "${RELEASE_TAG:?}" "${RELEASE_SHA:?}"
-          image_sbom="${evidence_id}-${RELEASE_TAG#v}-${RELEASE_SHA:0:7}-analyzed-container"
-          scan=(--scan-output-template "${ledger_dir}/trivy-results-${IMAGE_NAME}-{arch}.json"
-            --sbom-output-template "${ledger_dir}/${image_sbom}-linux-{arch}-sbom.cyclonedx.json"
-            --index-sbom-output "${ledger_dir}/${image_sbom}-index-sbom.cyclonedx.json")
-          echo "image-sbom=dist/${image_sbom}-index-sbom.cyclonedx.json" >>"${FORGEJO_OUTPUT:?}"
-          required=()
-          while IFS= read -r line; do
-            [ -z "${line}" ] || required+=(--require-label "${line}")
-          done <<<"${REQUIRED_IMAGE_LABELS:-}"
-          run_forge_ci container multiarch-image assemble \
+          unset registry_token
+          workspace="${GITHUB_WORKSPACE:?}"
+          out="${workspace}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}"
+          cd "${workspace}/source"
+          run_forge_ci container release-images publish \
             --enforce-vulnerabilities="${RELEASE_IMAGES_ADMIN_VULNERABILITIES:?}" \
-            --from-layouts \
-            --auth-file "${auth_file}" \
-            --name "${IMAGE_NAME}" \
-            --archs "${IMAGE_ARCHS:?}" \
+            --plan "${workspace}/plan/plan.json" \
             --image-repository "${IMAGE_REPOSITORY:?}" \
-            --tag "${CANDIDATE_TAG:?}" \
-            --source-sha "${RELEASE_SHA:?}" \
+            --release-tag "${RELEASE_TAG:?}" \
+            --release-sha "${RELEASE_SHA:?}" \
             --server-url "${FORGEJO_SERVER:?}" \
             --repository "${FORGEJO_REPO:?}" \
-            --require-label "org.opencontainers.image.revision=${RELEASE_SHA}" \
-            --metadata-dir "${IMAGE_NAME}-index" \
-            --manifest-output "${ledger_dir}/index-${IMAGE_NAME}.json" \
-            "${required[@]}" "${scan[@]}"
-
-      - name: Record ${{ matrix.name }} in the ledger
-        env:
-          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          IMAGE_NAME: ${{ matrix.name }}
-          IMAGE_REPOSITORY: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['image-repository'] }}
-          IMAGE_DIGEST: ${{ steps.assemble.outputs.image-digest }}
-          IMAGE_SBOM: ${{ steps.assemble.outputs.image-sbom }}
-          IMAGE_SBOM_SHA256: ${{ steps.assemble.outputs.image-sbom-sha256 }}
-          FINAL_TAG_NAME: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['final-tag-name'] }}
-          IMAGE_KIND: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['image-kind'] }}
-          IMAGE_ROLE: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].role }}
-          IMAGE_FLAVOR: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name].flavor }}
-          BASE_REF: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['base-ref'] }}
-          BASE_INPUT_ID: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['base-input-id'] }}
-          MOVING_TAG_NAME: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['moving-tag-name'] }}
-          IMAGE_PROVENANCE_JSON: ${{ fromJSON(needs.plan.outputs.images-by-name)[matrix.name]['provenance-json'] }}
-          RELEASE_TAG: ${{ inputs['release-tag'] }}
-        run: |
-          set -euo pipefail
-          # shellcheck source=.engine/bin/lib-forge-ci.sh
-          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          # The signer promotes the staging candidate to the final tag and
-          # attests the exact pre-publication inventories through the index BOM.
-          policy=(--sbom "${IMAGE_SBOM:?scanned release image requires its index SBOM}"
-            --sbom-sha256 "${IMAGE_SBOM_SHA256:?scanned release image requires its index SBOM pin}")
-          if [ -n "${IMAGE_KIND:-}" ]; then policy+=(--image-kind "${IMAGE_KIND}"); fi
-          if [ -n "${IMAGE_FLAVOR:-}" ]; then policy+=(--flavor "${IMAGE_FLAVOR}"); fi
-          if [ -n "${BASE_REF:-}" ]; then policy+=(--base-ref "${BASE_REF}"); fi
-          if [ -n "${BASE_INPUT_ID:-}" ]; then policy+=(--base-input-id "${BASE_INPUT_ID}"); fi
-          if [ -n "${MOVING_TAG_NAME:-}" ]; then policy+=(--moving-tag-name "${MOVING_TAG_NAME}"); fi
-          if [ -n "${IMAGE_PROVENANCE_JSON:-}" ]; then policy+=(--provenance-json "${IMAGE_PROVENANCE_JSON}"); fi
-          run_forge_ci container ledger add \
-            --ledger "${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}-ledger-${IMAGE_NAME:?}/release-images.json" \
-            --role "${IMAGE_ROLE:-${IMAGE_NAME}}" \
-            --image-name "${IMAGE_REPOSITORY:?}" \
-            --digest "${IMAGE_DIGEST:?assemble emitted no image-digest}" \
-            --final-tag-name "${FINAL_TAG_NAME:?}" \
-            --derive-candidate-tag \
-            --default-sbom \
-            --tag "${RELEASE_TAG:?}" "${policy[@]}"
-
-      - name: Upload the ${{ matrix.name }} ledger
-        env:
-          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          IMAGE_NAME: ${{ matrix.name }}
-        run: |
-          set -euo pipefail
-          # shellcheck source=.engine/bin/lib-forge-ci.sh
-          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          run_forge_ci artifact upload \
-            --name "${IMAGE_ARTIFACT_NAMESPACE:?}-ledger-${IMAGE_NAME:?}" \
-            --dir "${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}-ledger-${IMAGE_NAME}/" \
-            --retention-days 1 \
-            --if-no-files error
-
-  collect:
-    name: Summary
-    needs: [coordinates, plan, publish]
-    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.publish.result == 'success' }}
-    runs-on: ${{ fromJSON(inputs['runs-on']) }}
-    timeout-minutes: 10
-    outputs:
-      ledger_json: ${{ steps.collect.outputs.ledger-json }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
-    steps:
-      - name: Checkout layer helpers
-        env:
-          EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
-        run: |
-          set -euo pipefail
-          if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
-            echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
-            exit 1
-          fi
-          # In the workspace, the one directory that survives a kaniko build,
-          # which replaces the job container's own filesystem.
-          helpers_dir="${GITHUB_WORKSPACE:?}/forge-ci-layer"
-          echo "HELPERS_DIR=${helpers_dir}" >>"${FORGEJO_ENV}"
-          git init --quiet "${helpers_dir}"
-          git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
-          # Direct unadvertised SHA fetches can be refused.
-          # Retry advertised branches/tags without assuming a default branch.
-          # Disable credential prompts, retain both failures for diagnostics,
-          # and verify the exact pin below with detach + rev-parse.
-          helpers_fetch_log=$(mktemp)
-          if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers_dir}" -c protocol.version=2 fetch --quiet --no-tags --depth=1 --no-recurse-submodules origin "${EXPECTED_HELPERS_SHA}" 2>"${helpers_fetch_log}"; then
-            if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers_dir}" -c protocol.version=2 fetch --quiet --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>>"${helpers_fetch_log}"; then
-              echo "ERROR: cannot fetch layer helpers ${EXPECTED_HELPERS_SHA} from $(git -C "${helpers_dir}" remote get-url origin)" >&2
-              echo "  (git may report 'could not read Username': this forge answers the same way for a repository that is absent and one this run cannot read, so it is not necessarily a missing credential)" >&2
-              cat -- "${helpers_fetch_log}" >&2
-              rm -f -- "${helpers_fetch_log}"
-              exit 1
-            fi
-          fi
-          rm -f -- "${helpers_fetch_log}"
-          git -C "${helpers_dir}" checkout --quiet --detach "${EXPECTED_HELPERS_SHA}"
-          actual_sha=$(git -C "${helpers_dir}" rev-parse HEAD)
-          if [ "${actual_sha}" != "${EXPECTED_HELPERS_SHA}" ]; then
-            echo "ERROR: helper checkout resolved to unexpected commit" >&2
-            echo "  expected: ${EXPECTED_HELPERS_SHA}" >&2
-            echo "  actual:   ${actual_sha}" >&2
-            exit 1
-          fi
-          # shellcheck source=.engine/bin/lib-forge-ci.sh
-          source "${helpers_dir}/.engine/bin/lib-forge-ci.sh"
-          fetch_forge_ci
-
-      # One artifact for the signer's dist/: the merged release-images.json
-      # and every original scan, platform and index SBOM and index beside it.
-      - name: Merge and upload the release-images artifact
-        id: collect
-        env:
-          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
-          # A JSON array; a planned name holds no space.
-          IMAGE_NAMES: ${{ join(fromJSON(needs.plan.outputs['image-names']), ' ') }}
-        run: |
-          set -euo pipefail
-          # shellcheck source=.engine/bin/lib-forge-ci.sh
-          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
-          ledgers="${GITHUB_WORKSPACE:?}/ledgers"
-          out="${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE:?}"
-          read -r -a names <<<"${IMAGE_NAMES:?}"
-          for name in "${names[@]}"; do
-            run_forge_ci artifact download --name "${IMAGE_ARTIFACT_NAMESPACE}-ledger-${name}" --dir "${ledgers}/${name}"
-          done
-          mkdir -p "${out}"
-          run_forge_ci container ledger merge --ledger "${out}/release-images.json" "${ledgers}"
+            --layout-source "amd64=${workspace}/layouts-amd64" \
+            --layout-source "arm64=${workspace}/layouts-arm64" \
+            --prepublication-sboms \
+            --output-dir "${out}" \
+            --auth-file "${auth_file}"
           # JSON outputs are single-line, as `platform dependency` admits them;
           # the indented ledger holds newlines only between tokens.
           printf 'ledger-json=%s\n' "$(tr -d '\n' <"${out}/release-images.json")" >>"${FORGEJO_OUTPUT:?}"
-          find "${ledgers}" -type f -name 'trivy-results-*.json' -exec cp -- {} "${out}/" \;
-          find "${ledgers}" -type f \( -name '*-analyzed-container-*-sbom.cyclonedx.json' -o -name 'index-*.json' \) -exec cp -- {} "${out}/" \;
+
+      # One artifact for the signer's dist/: release-images.json and every
+      # original scan, platform and index SBOM and index beside it.
+      - name: Upload the release-images artifact
+        env:
+          IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=.engine/bin/lib-forge-ci.sh
+          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
           run_forge_ci artifact upload \
-            --name "${IMAGE_ARTIFACT_NAMESPACE}" \
-            --dir "${out}/" \
+            --name "${IMAGE_ARTIFACT_NAMESPACE:?}" \
+            --dir "${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/" \
             --retention-days 1 \
             --if-no-files error

@@ -300,7 +300,7 @@ the caller passes them by name. Never use `secrets: inherit`.
 | `base-image-lifecycle.yml` | Executes one cold flavor through native build, scan/staging publication, signing, promotion and exact-reference authentication as direct jobs. The consumer owns reuse and graph ordering; authentication removes the staging candidate. | Pull-only token in parent fetch; registry token in publication/signing/promotion/authentication; Cosign key in signing only |
 | `verify-base-container-images.yml` | Verifies existing base images against the trusted key; optional explicit registry authentication supports private bases. Only missing images (or anonymous access refusal) are cache misses. With the token, `parent-bases-json` names every found base as a parent. With `expected-ref` it authenticates exactly one published base as a parent instead, and a missing base is a failure. | optional `RELEASE_REGISTRY_TOKEN`, `registry-user` for external registries; required with `expected-ref` |
 | `promote-base-container-images.yml` | Verifies base-image signatures, then moves the final tags. | `RELEASE_REGISTRY_TOKEN` |
-| `release-images.yml` | Builds the release images `artifacts.yml` declares, one native job per container and architecture, with the organization's image builder; scans each, publishes it under its staging tag and records it for the signer. See [Release images](#release-images). | `RELEASE_REGISTRY_TOKEN`, in the publish job only |
+| `release-images.yml` | Builds the release images `artifacts.yml` declares, one native build job per container and architecture, with the organization's image builder, then one publish job that scans every image, publishes each under its staging tag and records them for the signer. See [Release images](#release-images). | `RELEASE_REGISTRY_TOKEN`, in the fetch-inputs and publish jobs only |
 | `snapshot-images.yml` | Builds and publishes the unsigned snapshot images of a branch. See [Snapshots](#snapshots). | `SNAPSHOT_REGISTRY_PASSWORD` |
 | `package-retention.yml` | Previews which old GHCR package versions a retention rule would delete, and deletes them only with `dry-run: false`. See [GHCR package retention](#ghcr-package-retention). | `RELEASE_REGISTRY_TOKEN` |
 | `runtime-images.yml` | Publishes the runtime images from a fork. See [Forgejo runtime publication](runtime-images.md#forgejo-runtime-publication). | `RELEASE_REGISTRY_TOKEN`, Cosign, optional `CI_RUNNER_LENDER_TOKEN` |
@@ -349,7 +349,7 @@ alone. Each `action.yml` documents its own inputs and outputs.
 | `publish-forge-packages` | The publish step of a consumer's own job after the release is signed and published: a Maven project, the packed npm tarball or exported Gradle publications to the owner's package registry. See [Maven, npm and Gradle packages in the owner's registry](#maven-npm-and-gradle-packages-in-the-owners-registry). |
 | `upload-dist`, `assemble-release-dist` | Hand `dist/` to the signer with its digest, from one producer or several. |
 | `registry-login`, `setup-buildah`, `record-release-image` | Registry login, Buildah preparation and ledger recording for a custom image job that builds with `forge-ci container build-push-oci-image`, Buildah only. That command scans as it publishes, so it needs `--scan-output-template` and Trivy on the runner. `record-release-image` records the image's CycloneDX SBOM with its SHA-256, so the job writes that file first. |
-| `setup-image-builder` | Prepares Buildah, or checks the kaniko job image, before `multiarch-image build-arch` or `container build`; the job's `container:` is `CI_IMAGE_BUILDER_JOB_IMAGE`, empty for Buildah. |
+| `setup-image-builder` | Prepares Buildah, or checks the kaniko job image, before an image build; the job's `container:` is `CI_IMAGE_BUILDER_JOB_IMAGE`, empty for Buildah. |
 | `prune-base-images` | Base-image maintenance on a schedule: deletes promoted base images that no supported release image's attestation names. A dry run unless told otherwise. |
 | `verify-forgejo-token` | Checks a release token before it is needed. |
 
@@ -980,39 +980,46 @@ admitted builder job image on the ordinary runner pool instead.
   the workflow does not do: `build-secrets`, `extract`, a `scan-severity`
   other than its default `CRITICAL` gate, a platform other than `linux/amd64` and
   `linux/arm64`, two containers publishing the same tag, and a build
-  of a platform whose `build-runs-on-linux-<arch>` input is empty.
+  of a platform whose `build-runs-on-linux-<arch>` input is empty. It hands
+  its plan file to the later jobs as the run artifact `<artifact-name>-plan`.
 - **build** runs once per container and architecture, on a runner of that
   architecture. It checks the release commit out, unpacks `context-artifact`
   over it when one is named (binaries built in an earlier job, for example;
   see [Use the built artifact in the image](ecosystems.md#use-the-built-artifact-in-the-image)),
-  and builds to an OCI layout with `build-arch --stage`, labelled with the
+  and builds its row of the plan to an OCI layout with
+  `container release-images build --image`, labelled with the
   source, revision, title, version, url, documentation, ref.name (the final
   tag) and created (the release commit's time), then the labels admitted by
-  the plan. Custom labels cannot replace those provenance labels. It
-  writes nothing to a
-  registry and receives no secret, so the Containerfile never runs beside a
-  token. Its pulls are anonymous, whatever login the runner keeps, so the
-  bases must be public. It hands the layout to publish as run artifacts
-  through the namespace's blob store, below.
-- **publish** runs once per container. It verifies every staged architecture
-  against its record and scans each with the layer's pinned Trivy. Findings
-  are reported; with `enforce-vulnerabilities: true` a `CRITICAL` finding not
-  approved in the release commit's `.trivyignore.yaml` blocks publication (see
-  [Administrator check enforcement](admin-policy.md)). Then it uploads the
-  index under `staging-<final tag>` and records it in the ledger.
-- **collect** merges the ledgers into one artifact, `release-images`: a
-  `release-images.json` and the Trivy results. Unpack it into the `dist/` the
-  consumer hands to `sign-and-publish-release.yml`, which signs the images,
-  attests their SBOMs and promotes the staging tags to the final ones. The
-  artifact also holds each image's index SBOM and platform inventories,
-  which the ledger pins, named as the SBOM bundle names them
+  the plan. Custom labels cannot replace those provenance labels. The engine
+  checks the builder against the plan's builder identity first. It writes
+  nothing to a registry and receives no secret, so the Containerfile never
+  runs beside a token. Its pulls are anonymous, whatever login the runner
+  keeps; a private parent a resolved plan names is fetched beforehand by
+  `fetch-inputs`, one job per architecture that runs no consumer code. The
+  build hands its layout to publish as run artifacts through the namespace's blob store, below.
+- **publish** runs once for the release, after every build, as GitLab's
+  `Images: publish` does: `container release-images publish` takes each
+  architecture's layouts, verifies every one against its record and scans
+  each with the layer's pinned Trivy. Findings are reported; with
+  `enforce-vulnerabilities: true` a `CRITICAL` finding not approved in the
+  release commit's `.trivyignore.yaml` blocks publication (see
+  [Administrator check enforcement](admin-policy.md)). Only when every image
+  passed does it upload each index under `staging-<final tag>`. One image's
+  finding publishes none. It writes one artifact, `release-images`: a
+  `release-images.json` ledger and the Trivy results. Unpack it into the
+  `dist/` the consumer hands to `sign-and-publish-release.yml`, which signs
+  the images, attests their SBOMs and promotes the staging tags to the final
+  ones. The artifact also holds each image's index SBOM and platform
+  inventories, which the ledger pins, named as the SBOM bundle names them
   (`<flavor>-<version>-<short-sha>-analyzed-container-index-sbom.cyclonedx.json`
-  and `…-analyzed-container-linux-<arch>-sbom.cyclonedx.json`).
+  and `…-analyzed-container-linux-<arch>-sbom.cyclonedx.json`). The scans run
+  one after another within the job's 45 minutes.
 
-The layouts travel between the jobs as run artifacts, which Forgejo counts
-against the repository owner's storage quota for a day. A layer shared by
-several images is stored once per run. An upload refused with HTTP 413 means
-the quota is spent.
+The layouts and fetched parents travel between the jobs as run artifacts,
+which Forgejo counts against the repository owner's storage quota for a day.
+A layer shared by several images is stored once per run, in the one blob
+store `<artifact-name>-blob`. An upload refused with HTTP 413 means the quota
+is spent.
 
 Images go to `image-repository`, for example `ghcr.io/owner/app`, which you
 pass to the signer too, or to this forge's own registry,
@@ -1057,9 +1064,8 @@ job graph you write yourself.
 #### Resolved consumer image policy
 
 A consumer that computes its release image selection itself passes
-`image-plan-json` instead of `artifacts-config`: the
-`builds`/`images` JSON that `container release-images plan` emits. Each build
-names its image, native architecture, Containerfile, context, target, build
+`image-plan-json` instead of `artifacts-config`: the `builds`/`images` JSON
+that `container release-images plan --output` writes. Each build names its image, native architecture, Containerfile, context, target, build
 arguments and optional labels; each image its destination, staging and final
 tags, architectures and optional ledger fields (kind, release only, flavor,
 base ref and input ID, moving tag, `required-labels`). The engine refuses unknown fields, a base image,

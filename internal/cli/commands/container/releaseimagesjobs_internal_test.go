@@ -102,8 +102,8 @@ func TestReleaseImagesPlan_WritesTheFileAndOutputsInOneRun(t *testing.T) {
 	lines := strings.Split(string(outputs), "\n")
 	require.Contains(t, lines, "image-repository=forge.example/group/app")
 	require.Contains(t, lines, "registry-user=bot")
-	require.Contains(t, lines, `image-names=["app"]`)
-	require.Contains(t, string(outputs), "\nbuild-matrix=")
+	require.Contains(t, lines, "layouts=app-amd64 app-arm64")
+	require.True(t, strings.HasPrefix(string(outputs), "build-matrix="))
 }
 
 // A container whose architecture has no image build runner stops at the plan,
@@ -220,19 +220,6 @@ func TestReleaseImagesResolvedNativePlansPreserveIdentityAndBasePolicy(t *testin
 			require.ErrorContains(t, err, "native builder material ID differs")
 		}
 
-		require.NoDirExists(t, "never-staged")
-
-		buildJSON, err := json.Marshal(admitted.Builds[0])
-		require.NoError(t, err)
-		err = releaseImagesBuildPreparedCmd().Run(t.Context(), []string{
-			"build-prepared", "--build-json", string(buildJSON), "--inputs-dir", "never-inputs",
-			"--release-tag", "v1.2.3", "--release-sha", strings.Repeat("b", 40),
-			"--server-url", "https://gitlab.example", "--repository", "group/app",
-			"--created", "2026-01-02T03:04:05Z", "--metadata-dir", "never-staged",
-			"--image-builder", "kaniko", "--kaniko-executor", executable,
-		})
-		require.ErrorIs(t, err, errs.ErrValidation)
-		require.ErrorContains(t, err, "native builder material ID differs")
 		require.NoDirExists(t, "never-staged")
 		require.NoError(t, os.WriteFile(executable, []byte("#!/bin/sh\nexit 99\n"), 0o700))
 	}

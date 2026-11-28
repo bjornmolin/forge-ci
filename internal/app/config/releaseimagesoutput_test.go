@@ -40,5 +40,5 @@ func TestEmitReleaseImagesPlan_OutputsCrossGitLabDotenv(t *testing.T) {
 	require.NoError(t, err)
 	transport, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.Contains(t, strings.Split(string(transport), "\n"), `IMAGE_NAMES=["steady","changing"]`)
+	require.Contains(t, strings.Split(string(transport), "\n"), "LAYOUTS=steady-amd64 changing-amd64")
 }

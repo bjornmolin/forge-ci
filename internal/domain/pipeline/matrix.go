@@ -5,6 +5,7 @@ package pipeline
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -42,27 +43,38 @@ func (plan ReleaseImagesPlan) BuildMatrix() Matrix[BuildRow] {
 	return Matrix[BuildRow]{Include: rows}
 }
 
-// FetchMatrix contains only builds that require credential-isolated registry
-// preparation. Checkout-only builds have no input artifact to fetch or upload.
-func (plan ReleaseImagesPlan) FetchMatrix() Matrix[BuildRow] {
-	rows := make([]BuildRow, 0, len(plan.Builds))
+// ArchRow is one architecture's matrix row.
+type ArchRow struct {
+	Arch string `json:"arch"`
+}
+
+// FetchMatrix is one row, in plan order, per architecture with a build that
+// has registry inputs: one fetch job prepares every such build of its
+// architecture. Checkout-only builds have no input artifact to fetch.
+func (plan ReleaseImagesPlan) FetchMatrix() Matrix[ArchRow] {
+	rows := []ArchRow{}
 	for _, build := range plan.Builds {
-		if len(build.RegistryInputs) > 0 {
-			rows = append(rows, BuildRow{Name: build.Name, Arch: build.Arch})
+		if row := (ArchRow{Arch: build.Arch}); len(build.RegistryInputs) > 0 && !slices.Contains(rows, row) {
+			rows = append(rows, row)
 		}
 	}
 
-	return Matrix[BuildRow]{Include: rows}
+	return Matrix[ArchRow]{Include: rows}
 }
 
-// ImageMatrix is the plan's images as matrix rows, in plan order.
-func (plan ReleaseImagesPlan) ImageMatrix() Matrix[ImageRow] {
-	rows := make([]ImageRow, 0, len(plan.Images))
+// Layouts names each planned build's layout as <name>-<arch>, on one line
+// with a space between them, for the job that collects them: one line is
+// what every forge's output takes, and a name holds no space.
+func (plan ReleaseImagesPlan) Layouts() string {
+	var layouts []string
+
 	for _, image := range plan.Images {
-		rows = append(rows, ImageRow{Name: image.Name})
+		for arch := range strings.FieldsSeq(image.Archs) {
+			layouts = append(layouts, image.Name+"-"+arch)
+		}
 	}
 
-	return Matrix[ImageRow]{Include: rows}
+	return strings.Join(layouts, " ")
 }
 
 // BuildsByName is the plan's builds keyed by image name and then by
@@ -96,28 +108,6 @@ func (plan ReleaseImagesPlan) BuildsByName() (map[string]map[string]ReleaseImage
 	}
 
 	return builds, nil
-}
-
-// ImagesByName is the plan's images keyed by name, the key of an ImageMatrix
-// row. Two images of one name, or of names that differ only by case, are
-// refused.
-func (plan ReleaseImagesPlan) ImagesByName() (map[string]ReleaseImage, error) {
-	images := map[string]ReleaseImage{}
-	names := map[string]string{}
-
-	for _, image := range plan.Images {
-		if _, taken := images[image.Name]; taken {
-			return nil, fmt.Errorf("the plan publishes image %s twice: %w", image.Name, errs.ErrInvalidConfig)
-		}
-
-		if err := admitRowKey(names, image.Name, "image"); err != nil {
-			return nil, err
-		}
-
-		images[image.Name] = image
-	}
-
-	return images, nil
 }
 
 // admitRowKey records key in seen by its lower-case form, the form Forgejo

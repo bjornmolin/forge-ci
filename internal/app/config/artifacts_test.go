@@ -163,8 +163,8 @@ func TestEmitReleaseImagesPlan_ContainersWithoutArtifacts(t *testing.T) {
 		t.Fatalf("images = %+v, want one scanned ghcr.io/acme/app", plan.Images)
 	}
 
-	if sink.Single("images") == "" || sink.Single("builds") == "" {
-		t.Fatalf("outputs = %v, want builds and images", sink.Keys())
+	if sink.Single("build-matrix") == "" || sink.Single("layouts") == "" {
+		t.Fatalf("outputs = %v, want build-matrix and layouts", sink.Keys())
 	}
 }
 
@@ -182,7 +182,6 @@ func TestEmitReleaseImagesPlan_ScansEveryImageAndRefusesTheOptOut(t *testing.T) 
 	})
 	require.NoError(t, err)
 	require.True(t, plan.Images[0].Scan, "a published release image skipped its scan")
-	require.Contains(t, sink.Single("images"), `"scan":true`)
 
 	refused := fakeoutputsink.New(t)
 	_, err = emitReleaseImagesPlan(context.Background(), refused, appconfig.EmitReleaseImagesPlanInput{
@@ -226,22 +225,16 @@ func TestEmitReleaseImagesPlan_ResolvedPolicyUsesTheSameOutputContract(t *testin
 	})
 	require.NoError(t, err)
 	require.Equal(t, want, got)
-	require.NotEmpty(t, sink.Single("builds"))
-	require.NotEmpty(t, sink.Single("images"))
 
 	// The matrix rows hold the keys alone, and the keyed outputs the rest.
 	require.JSONEq(t, `{"include":[{"name":"app","arch":"amd64"}]}`, sink.Single("build-matrix"))
 	require.JSONEq(t, `{"include":[]}`, sink.Single("fetch-matrix"))
 	require.Equal(t, "false", sink.Single("fetch-required"))
-	require.JSONEq(t, `{"include":[{"name":"app"}]}`, sink.Single("image-matrix"))
+	require.Equal(t, "app-amd64", sink.Single("layouts"))
 
 	build, err := json.Marshal(map[string]map[string]pipeline.ReleaseImageBuild{"app": {"amd64": want.Builds[0]}})
 	require.NoError(t, err)
 	require.JSONEq(t, string(build), sink.Single("builds-by-name"))
-
-	image, err := json.Marshal(map[string]pipeline.ReleaseImage{"app": want.Images[0]})
-	require.NoError(t, err)
-	require.JSONEq(t, string(image), sink.Single("images-by-name"))
 
 	invalid := fakeoutputsink.New(t)
 	_, err = emitReleaseImagesPlan(t.Context(), invalid, appconfig.EmitReleaseImagesPlanInput{

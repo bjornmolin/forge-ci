@@ -168,11 +168,8 @@ type planOutput struct{ key, value string }
 // the matrix a layer schedules its native build jobs from, as release-images
 // plan emits it; build-matrix and builds-by-name are the same builds as
 // matrix rows, whose values Forgejo shows in the job names, and by those
-// values (see pipeline.Matrix). layouts names each build's layout as
-// <name>-<arch>, on one line with a space between them, for the job that
-// collects them. A name is held to the flavor rule and has no space. One
-// line is what every forge's output takes: a GitLab dotenv report has no
-// value of several lines.
+// values (see pipeline.Matrix); layouts is pipeline's Layouts. A name is held
+// to the flavor rule and has no space.
 func baseStagePlanOutputs(plan pipeline.ReleaseImagesPlan) ([]planOutput, error) {
 	byName, err := plan.BuildsByName()
 	if err != nil {
@@ -193,15 +190,7 @@ func baseStagePlanOutputs(plan pipeline.ReleaseImagesPlan) ([]planOutput, error)
 		outputs = append(outputs, planOutput{output.key, string(body)})
 	}
 
-	var layouts []string
-
-	for _, image := range plan.Images {
-		for arch := range strings.FieldsSeq(image.Archs) {
-			layouts = append(layouts, image.Name+"-"+arch)
-		}
-	}
-
-	return append(outputs, planOutput{"layouts", strings.Join(layouts, " ")}), nil
+	return append(outputs, planOutput{"layouts", plan.Layouts()}), nil
 }
 
 func rootBasePublishCmd() *cli.Command {

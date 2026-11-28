@@ -278,14 +278,18 @@ esac`,
 			},
 		},
 		{
-			workflow: "release-images.yml", job: "collect", step: "Merge and upload the release-images artifact",
+			workflow: "release-images.yml", job: "publish", step: "Scan and publish the image candidates",
 			engine: `case "$1 $2" in
-'artifact download') mkdir -p "$6" ;;
-'artifact upload') ;;
-'container ledger') printf '%s' "${LEDGER}" >"$5" ;;
+'container login') cat >/dev/null ;;
+'container release-images')
+  while (($#)); do if [ "$1" = --output-dir ]; then mkdir -p "$2" && printf '%s' "${LEDGER}" >"$2/release-images.json"; fi; shift; done
+  ;;
 *) exit 99 ;;
 esac`,
-			env: []string{"IMAGE_ARTIFACT_NAMESPACE=forge-ci-layer", "IMAGE_NAMES=core"},
+			env: []string{
+				"IMAGE_ARTIFACT_NAMESPACE=forge-ci-layer", "IMAGE_REPOSITORY=registry.example/owner/app", "RELEASE_SHA=cccc", "RELEASE_TAG=v1.2.3",
+				"REGISTRY_TOKEN=fixture-token", "REGISTRY_USER=owner", "RELEASE_IMAGES_ADMIN_VULNERABILITIES=true",
+			},
 		},
 	} {
 		t.Run(tc.workflow, func(t *testing.T) {

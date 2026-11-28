@@ -212,36 +212,8 @@ func validateParentPullScope(build pipeline.ReleaseImageBuild, repository, usern
 	return nil
 }
 
-func releaseImagesBuildPreparedCmd() *cli.Command {
-	return &cli.Command{
-		Name: "build-prepared", Usage: "import verified parents and build using only secret-free prepared registry inputs",
-		Flags: append(append(releaseBuildInputFlags(), imageBuilderFlags()...),
-			&cli.StringFlag{Name: flagReleaseTag, Required: true, Usage: "prepared release tag"},
-			&cli.StringFlag{Name: flagCreated, Required: true, Usage: "source commit timestamp"},
-			&cli.StringFlag{Name: flagSourceDir, Value: "source", Usage: "consumer checkout"},
-			&cli.StringFlag{Name: flagMetadataDir, Value: ".", Usage: "relative architecture layout parent directory"}),
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			build, err := releaseBuildFromJSON(cmd)
-			if err != nil {
-				return err
-			}
-
-			builder, err := imageBuilderFromCmd(cmd)
-			if err != nil {
-				return err
-			}
-
-			if err := validateReleaseImageBuilder(builder, build, true); err != nil {
-				return err
-			}
-
-			return stagePreparedReleaseImageBuild(ctx, cmd, builder, build, cmd.String(flagInputsDir))
-		},
-	}
-}
-
-// Both job verbs use the same selected-builder policy. The native batch calls
-// this for its whole share before executing any build; the app rechecks identity
+// validateReleaseImageBuilder is the selected-builder policy: build calls it
+// for its whole share before executing any build; the app rechecks identity
 // at the actual build boundary.
 func validateReleaseImageBuilder(builder imageBuilder, build pipeline.ReleaseImageBuild, prepared bool) error {
 	if err := appcontainer.CheckSignerImageBuilderIdentity(signerImageTool{builder}, build.BuilderMaterialID); err != nil {

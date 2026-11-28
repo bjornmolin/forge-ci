@@ -1873,24 +1873,6 @@ EXAMPLE:
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
 
-#### `forge-ci container release-images build-prepared`
-
-import verified parents and build using only secret-free prepared registry inputs
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--build-json` | one build entry from the admitted release image plan | string | `""` | n/a |
-| `--release-sha` | prepared release source commit (required) | string | `""` | n/a |
-| `--server-url` | source forge URL (required) | string | `""` | n/a |
-| `--repository` | source owner/repository (required) | string | `""` | n/a |
-| `--inputs-dir` | relative run-scoped directory holding only fetched build inputs (required) | string | `""` | n/a |
-| `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
-| `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
-| `--release-tag` | prepared release tag (required) | string | `""` | n/a |
-| `--created` | source commit timestamp (required) | string | `""` | n/a |
-| `--source-dir` | consumer checkout | string | `"source"` | n/a |
-| `--metadata-dir` | relative architecture layout parent directory | string | `"."` | n/a |
-
 #### `forge-ci container release-images cleanup`
 
 delete release candidate tags after verified final/moving promotion; on Forgejo, link the promoted images to the repository first
@@ -1965,14 +1947,15 @@ copy unsigned release-image digests to a separate publication repository and wri
 plan the release images artifacts.yml declares: one build per container and architecture, one publication per container
 
 ```
-Reads the containers: section of artifacts.yml and writes these outputs:
-builds, a JSON array with one entry per container and architecture for the
-native build jobs; images, one entry per container for the job that scans,
-assembles and records it; image-repository, the one repository they publish
-to; and registry-user, the user the registry token logs in as there.
-build-matrix and image-matrix hold the same as matrix include rows of the name
-and architecture alone, which Forgejo shows in a job's name, and
-builds-by-name and images-by-name the rest of each row by those keys.
+Reads the containers: section of artifacts.yml and plans one build per
+container and architecture and one publication per container; --output
+writes that plan, the file the build and publish jobs read. The outputs:
+build-matrix holds the builds as matrix include rows of the name and
+architecture alone, which Forgejo shows in a job's name, fetch-matrix the
+architectures of builds with registry inputs, and builds-by-name the rest of
+each row by those keys; layouts names each build's layout as <name>-<arch>,
+for the publish job; image-repository is the one repository they publish to,
+and registry-user the user the registry token logs in as there.
 Each image is published under staging-<final tag>
 for the signer to promote; the final tag is the release tag followed by the
 container's tag-suffix. A release publishes to one repository, the one its

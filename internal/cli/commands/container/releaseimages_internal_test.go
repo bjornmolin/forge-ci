@@ -38,7 +38,7 @@ func TestReleaseImagesGroupExposesBoundaryCommands(t *testing.T) {
 		require.Empty(t, cmd.Aliases)
 	}
 
-	require.ElementsMatch(t, []string{"plan", "build", "fetch-inputs", "build-prepared", "publish", "import", "sign", "promote", "rollback", "cleanup"}, found)
+	require.ElementsMatch(t, []string{"plan", "build", "fetch-inputs", "publish", "import", "sign", "promote", "rollback", "cleanup"}, found)
 }
 
 // Only the verbs that act on every ledger entry can be told that a release

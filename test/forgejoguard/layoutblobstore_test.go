@@ -31,6 +31,12 @@ func TestLayoutHandoffsShareBlobsThroughTheRunsBlobStore(t *testing.T) {
 		for name, job := range parsed.jobs {
 			for _, step := range job.steps() {
 				run := scalarString(mappingValue(step, "run"))
+				// One store per run: fetched parents and built layouts share
+				// their blobs.
+				if strings.Count(run, "--blob-store") != strings.Count(run, blobStore) {
+					t.Errorf("%s job %s: a blob store other than %s", file, name, blobStore)
+				}
+
 				if !strings.Contains(run, "-layout-") {
 					continue
 				}

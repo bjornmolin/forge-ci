@@ -58,7 +58,7 @@ type PublishReleaseImagesInput struct {
 // ledger is built in memory: nothing under LayoutSources is appended to or
 // trusted beyond the planned layouts. With PrepublicationSBOMs the platform
 // inventories come from these local layouts, not a later signer rescan. The
-// release index BOM binds them to the exact served index, as in Forgejo.
+// release index BOM binds them to the exact served index.
 func PublishReleaseImages(ctx context.Context, registry StagedSignerRegistry, summary ci.SummarySink, out io.Writer, in PublishReleaseImagesInput) error {
 	if err := validateReleaseImagePublication(in); err != nil {
 		return err

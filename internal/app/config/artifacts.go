@@ -127,30 +127,16 @@ type EmitReleaseImagesPlanInput struct {
 	Runners *runners.Inputs
 }
 
-// EmitReleaseImagesOutputs writes a resolved plan's release-images build and
-// publication matrices as the builds and images outputs, and the same as
-// matrix rows and by name; see emitImageMatrices.
+// EmitReleaseImagesOutputs writes a resolved plan's builds as matrix rows
+// and by name (see emitImageMatrices), and the layouts the publish job
+// collects. Each is on one line: GitLab's dotenv outputs take no multiline
+// value, and the plan job emits these on every forge.
 func EmitReleaseImagesOutputs(ctx context.Context, sink ci.OutputSink, images pipeline.ReleaseImagesPlan) error {
-	if err := emitValueOutput(ctx, sink, "builds", images.Builds); err != nil {
-		return err
-	}
-
-	if err := emitValueOutput(ctx, sink, "images", images.Images); err != nil {
-		return err
-	}
-
 	if err := emitImageMatrices(ctx, sink, images); err != nil {
 		return err
 	}
 
-	names := make([]string, 0, len(images.Images))
-	for _, image := range images.Images {
-		names = append(names, image.Name)
-	}
-
-	// A JSON array, as every output here: GitLab's dotenv outputs take no
-	// multiline value, and the plan job emits these on every forge.
-	return emitValueOutput(ctx, sink, "image-names", names)
+	return sink.Set(ctx, "layouts", images.Layouts())
 }
 
 // ResolveReleaseImagesPlan resolves the release-images plan of the declared
@@ -346,16 +332,11 @@ func readArtifactsFile(in EmitConfigPlanInput) ([]byte, error) {
 }
 
 // emitImageMatrices writes a release-images plan as a layer's matrix jobs
-// read it: build-matrix and image-matrix hold the rows, whose values Forgejo
-// shows in the job names, and builds-by-name and images-by-name the rest of
-// each row by those values.
+// read it: build-matrix and fetch-matrix hold the rows, whose values Forgejo
+// shows in the job names, and builds-by-name the rest of each row by those
+// values.
 func emitImageMatrices(ctx context.Context, sink ci.OutputSink, plan pipeline.ReleaseImagesPlan) error {
 	builds, err := plan.BuildsByName()
-	if err != nil {
-		return err
-	}
-
-	images, err := plan.ImagesByName()
 	if err != nil {
 		return err
 	}
@@ -369,8 +350,6 @@ func emitImageMatrices(ctx context.Context, sink ci.OutputSink, plan pipeline.Re
 		{"fetch-matrix", fetches},
 		{"fetch-required", len(fetches.Include) > 0},
 		{"builds-by-name", builds},
-		{"image-matrix", plan.ImageMatrix()},
-		{"images-by-name", images},
 	} {
 		if err := emitValueOutput(ctx, sink, output.key, output.value); err != nil {
 			return err

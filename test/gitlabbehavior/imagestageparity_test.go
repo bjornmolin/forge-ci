@@ -54,8 +54,11 @@ func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
 		"fetch-inputs": {"coordinates", "plan"},
 		"build":        {"coordinates", "plan", "fetch-inputs"},
 		"publish":      {"coordinates", "plan", "build"},
-		"collect":      {"coordinates", "plan", "publish"},
 	}
+	if len(forgejo.needs) != len(wantForgejo) {
+		t.Fatalf("Forgejo runs jobs %v after coordinates, want %v", forgejo.needs, wantForgejo)
+	}
+
 	for name, needs := range wantForgejo {
 		if !reflect.DeepEqual(forgejo.needs[name], needs) {
 			t.Fatalf("Forgejo %s needs %v, want %v", name, forgejo.needs[name], needs)

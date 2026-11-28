@@ -48,8 +48,9 @@ func TestFetchMatrixIncludesOnlyRegistryPreparation(t *testing.T) {
 
 	checkout := pipeline.ReleaseImageBuild{Name: "checkout", Arch: "amd64"}
 	parent := pipeline.ReleaseImageBuild{Name: "child", Arch: "amd64", RegistryInputs: map[string]string{"BASE": "parent"}}
-
+	sibling := pipeline.ReleaseImageBuild{Name: "sibling", Arch: "amd64", RegistryInputs: parent.RegistryInputs}
 	other := pipeline.ReleaseImageBuild{Name: "other", Arch: "arm64", RegistryInputs: parent.RegistryInputs}
+
 	for _, tc := range []struct {
 		name   string
 		builds []pipeline.ReleaseImageBuild
@@ -57,8 +58,8 @@ func TestFetchMatrixIncludesOnlyRegistryPreparation(t *testing.T) {
 	}{
 		{"empty", nil, `{"include":[]}`},
 		{"checkout only", []pipeline.ReleaseImageBuild{checkout}, `{"include":[]}`},
-		{"mixed", []pipeline.ReleaseImageBuild{checkout, parent}, `{"include":[{"name":"child","arch":"amd64"}]}`},
-		{"all required", []pipeline.ReleaseImageBuild{parent, other}, `{"include":[{"name":"child","arch":"amd64"},{"name":"other","arch":"arm64"}]}`},
+		{"mixed", []pipeline.ReleaseImageBuild{checkout, parent}, `{"include":[{"arch":"amd64"}]}`},
+		{"one row per arch", []pipeline.ReleaseImageBuild{parent, other, sibling}, `{"include":[{"arch":"amd64"},{"arch":"arm64"}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

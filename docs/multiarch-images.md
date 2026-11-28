@@ -111,8 +111,9 @@ operation scans the staged
 bytes before any upload and uses their recorded child digests and the checked
 served index to compose the index BOM without re-pulling images. It emits
 `image-sbom-sha256` for the ledger pin. Evidence destinations must be distinct
-and must not overwrite authentication or staged image inputs. The shared
-`release-images.yml` uses this path for every release image.
+and must not overwrite authentication or staged image inputs.
+`container release-images publish`, which `release-images.yml` and GitLab's
+image stage run, uses this path for every release image.
 
 For evidence produced separately, use the offline command below.
 

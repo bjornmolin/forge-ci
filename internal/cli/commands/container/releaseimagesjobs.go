@@ -26,11 +26,10 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
 
-// The release-images job verbs a forge without a build matrix runs: one job
-// per architecture builds every planned image of it, and one job publishes
-// them all. They carry out what the Forgejo release-images workflow's build
-// and publish steps do, with the same engine use cases, from the plan file
-// `release-images plan --output` wrote.
+// The release-images job verbs every forge runs, from the plan file
+// `release-images plan --output` wrote: a build job per architecture (GitLab)
+// or per image and architecture (Forgejo, with --image) stages layouts, and
+// one job publishes them all.
 const (
 	flagReleaseSHA = "release-sha"
 	flagReleaseTag = "release-tag"
@@ -133,8 +132,8 @@ func releaseImageBuildsOf(plan pipeline.ReleaseImagesPlan, arch string) []pipeli
 	return builds
 }
 
-// releaseImageBuildInput is the build-arch --stage call the Forgejo workflow's
-// build step makes for one planned build.
+// releaseImageBuildInput is the staged build of one planned build, as
+// multiarch-image build-arch --stage takes it.
 func releaseImageBuildInput(cmd *cli.Command, build pipeline.ReleaseImageBuild) appcontainer.SignerImageBuildArchInput {
 	source := cmd.String(flagSourceDir)
 	sourceURL := strings.TrimRight(cmd.String(flagServerURL), "/") + "/" + cmd.String(flagRepository)
