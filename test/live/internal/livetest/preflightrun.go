@@ -34,8 +34,9 @@ func PreflightRun() bool {
 // RegisterAdmittedScenario is RegisterLiveScenario for a scenario that ends
 // its admission with Admitted. Only such a scenario runs in a preflight run;
 // it runs there until Admitted.
-func RegisterAdmittedScenario(t interface{ Name() string }) {
+func RegisterAdmittedScenario(t interface{ Name() string }, options ...ScenarioOption) {
 	fmt.Printf("%s%s\n", liveScenarioPrefix, t.Name())
+	refuseColdBaseUnlessBuilt(t, options)
 }
 
 // Admitted ends a scenario's admission: every check it makes before any

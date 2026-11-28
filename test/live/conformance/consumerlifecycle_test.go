@@ -43,7 +43,7 @@ const lifecycleBranch = "development"
 // release phase; the development phase gets the development registry
 // credential alone, and the pull request none but the caller's.
 func TestForgejoLayer_ConsumerLifecycle(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	forEachConsumerCheckout(t, provider.ForgeForgejo, "just test-live-consumer forgejo <checkout> lifecycle", func(t *testing.T, root string) {
 		t.Helper()
@@ -107,11 +107,12 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 
 	repoName := livetest.ScratchRepo(name)
 	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}}
-	keys := trialReleaseFacts(t, target, repoName, &facts)
+	trialReleaseFacts(t, target, repoName, &facts)
 	requester := livetest.NewRequestSigner(t, t.TempDir())
 	external := externalRegistry(t, settings)
 	useExternalRegistry(t, external, &facts)
 	useLabRegistry(t, target, repoName, external, &facts)
+	route := newBaseRoute(t, facts.Inputs["base-repository"], "")
 
 	source := livetest.OpenConsumer(t, target, root)
 	consumer := livetest.NewServiceDevelopmentFixture(t, source, config).WithRequestTrust(t, trialRequestSigners, requester.AllowedSigners)
@@ -122,6 +123,9 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 			t.Fatalf("the consumer has no workflow %s, which a lifecycle runs", workflow)
 		}
 	}
+
+	keys := trialReleaseKeys(t, target, &facts)
+	route.apply(t, target)
 
 	// The layer is the consumer trial's, as for its other events: a kaniko
 	// job image is labelled for that repository, and a run admits it for no

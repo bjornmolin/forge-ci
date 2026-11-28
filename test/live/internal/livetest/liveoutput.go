@@ -49,8 +49,10 @@ const (
 // RegisterLiveScenario identifies a real live-test entrypoint, including its
 // subtests. Registration alone is not execution: a passing leaf is still required.
 // Keep this explicit in scenarios; guard helpers are also used by offline tests.
-func RegisterLiveScenario(t interface{ Name() string }) {
+// A scenario that may build base images says so with BuildsBases.
+func RegisterLiveScenario(t interface{ Name() string }, options ...ScenarioOption) {
 	fmt.Printf("%s%s\n", liveScenarioPrefix, t.Name())
+	refuseColdBaseUnlessBuilt(t, options)
 	skipUnadmittedInPreflight(t)
 }
 

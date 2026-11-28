@@ -67,7 +67,7 @@ All notable changes to this acceptance fixture will be documented in this file.
 // skips. The fixture's first job is the layer's setup-buildah alone, so that
 // a failed build can say the runner refused it.
 func TestForgejoLayer_RegistrySignerSmoke(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	for _, visibility := range livetest.ConsumerVisibilities(t) {
 		t.Run(visibility.Name, func(t *testing.T) { runLayerRegistrySignerSmoke(t, visibility.Private) })
@@ -94,6 +94,7 @@ func runLayerRegistrySignerSmoke(t *testing.T, private bool) {
 		t.Skip("no SSH route, so the release commit cannot be pushed")
 	}
 
+	route := newBaseRoute(t, "", "the smoke deletes its packages after every run")
 	scenario := newLayerScenario(t, name, private, "sha1")
 	target, repo := scenario.target, scenario.repo
 
@@ -105,11 +106,12 @@ func runLayerRegistrySignerSmoke(t *testing.T, private bool) {
 	// Both images are the owner's packages, and only the first is named as
 	// the repository is.
 	livetest.SweepPackagesAfter(t, target, repo)
+	route.apply(t, target)
 
 	image := registry + "/" + strings.ToLower(livetest.RepoSlug(target, repo))
 	baseImage := image + "-base"
 
-	keys := newReleaseKeys(t)
+	keys := newReleaseKeys(t, target)
 	requester := livetest.NewRequestSigner(t, t.TempDir())
 	livetest.AddDeployKey(t, target, repo, "livetest release bot", keys.sshPublic)
 	livetest.SetRepoVariable(t, target, repo, containerRunnerVariable, runnerLabelsJSON(t, privileged))

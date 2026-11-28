@@ -34,7 +34,7 @@ var forgejoPublishJobs = []string{"Publish: images", "Publish: packages", "Publi
 // no release and the owner no new package. The release commit and the final
 // tag exist: on Forgejo prepare-release.yml pushes both before the build.
 func TestForgejoRelease_RejectsPreseededProvenance(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	forScenarioConsumer(t, provider.ForgeForgejo, "the refused hand-off requires a reviewed native release consumer or a prepared directory", func(t *testing.T, root string) {
 		t.Helper()
@@ -69,7 +69,7 @@ func TestForgejoRelease_RejectsPreseededProvenance(t *testing.T) {
 // to. The interrupted version keeps its tag and has no release and no
 // package, and the new release offers nothing named for it.
 func TestForgejoRelease_InterruptedRecovery(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	forScenarioConsumer(t, provider.ForgeForgejo, "the interrupted recovery requires a reviewed native release consumer or a prepared directory", func(t *testing.T, root string) {
 		t.Helper()
@@ -102,7 +102,7 @@ func TestForgejoRelease_InterruptedRecovery(t *testing.T) {
 // release, the two tags of one request, and the packages the release
 // publishes, and no other.
 func TestForgejoRelease_RerunAfterInterruption(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	if livetest.Selected(t, provider.ForgeForgejo) && !livetest.Requires(t, provider.ForgeForgejo, livetest.NeedsForgejo17Actions) {
 		t.Skip("this Forgejo cannot rerun a job over its API; the logged SKIP names its version")

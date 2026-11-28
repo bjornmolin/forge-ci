@@ -47,7 +47,7 @@ func TestGitLabRelease_MinimalSignedArtifacts(t *testing.T) {
 }
 
 func TestGitLabRelease_ConsumerTrial(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	// A full run keeps its coverage requirement: only a focused one may skip.
 	if os.Getenv(consumerCheckoutEnv) == "" && os.Getenv(livetest.PreparedEnv) == "" {
@@ -485,6 +485,8 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 
 	target := livetest.Accept(t, provider.ForgeGitLab)
 
+	gitlabBaseRoute(t, target, bases)
+
 	var consumer *livetest.Consumer
 
 	gpgFiles := false
@@ -532,7 +534,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	ctx, cancel := context.WithTimeout(livetest.Context(t), 75*time.Minute)
 	defer cancel()
 
-	keys := newReleaseKeys(t)
+	keys := newReleaseKeys(t, target)
 	livetest.RetainGitLabJobLogsAfter(t, target, repo, map[string]string{
 		"ssh": keys.sshPrivate, "cosign": keys.cosignPrivate, "passphrase": keys.passphrase,
 	})

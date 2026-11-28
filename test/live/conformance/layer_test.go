@@ -251,6 +251,10 @@ func (s layerScenario) logJobs(t *testing.T, jobs []livetest.RunJob, secrets ...
 		}
 	}
 
+	if summary := livetest.BaseRouteSummary(jobs); summary != "" {
+		t.Log(summary)
+	}
+
 	// After the evidence: a run the lab failed ends here as infrastructure.
 	livetest.StopOnInfrastructure(t, livetest.ForgejoJobFailures(jobs))
 }

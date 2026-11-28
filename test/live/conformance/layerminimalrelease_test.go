@@ -182,7 +182,7 @@ func runLayerRelease(t *testing.T, name string, private bool, objectFormat, adve
 	enforced := livetest.AdminInputs(t, nil)["enforce-application-tests"].(bool)
 	blocked := adverseTest != "" && (enforced || adverseTest == consumerPRCompileError)
 
-	keys := newReleaseKeys(t)
+	keys := newReleaseKeys(t, target)
 	livetest.AddDeployKey(t, target, repo, "livetest release bot", keys.sshPublic)
 
 	secrets := map[string]string{
@@ -427,13 +427,13 @@ type releaseKeys struct {
 	gpgFingerprint string
 }
 
-func newReleaseKeys(t *testing.T) releaseKeys {
+func newReleaseKeys(t *testing.T, target livetest.Target) releaseKeys {
 	t.Helper()
 
 	keys := releaseKeys{dir: t.TempDir()}
 	keys.sshPrivate, keys.sshPublic = livetest.SSHKey(t, keys.dir)
 
-	privatePath, publicPath := trialCosignKey(t, keys.dir)
+	privatePath, publicPath := trialCosignKey(t, target, keys.dir)
 	keys.cosignPublicPath = publicPath
 
 	passphrase, err := os.ReadFile(filepath.Join(filepath.Dir(privatePath), signingKeyPassphraseFile))
@@ -459,49 +459,84 @@ func newReleaseKeys(t *testing.T) releaseKeys {
 	keys.cosignPublic = strings.TrimSuffix(string(public), "\n") + "\n"
 	digest := sha256.Sum256([]byte(keys.cosignPublic))
 	keys.cosignPublicSHA256 = hex.EncodeToString(digest[:])
+	t.Logf("signing key: public key sha256 %s", keys.cosignPublicSHA256)
 
 	return keys
 }
 
-// signingKeyDirEnv names a directory whose Cosign key pair the trials reuse,
-// as an organization signs every release with one key: a second release then
-// finds and verifies the bases the first one signed. Unset, each trial signs
-// with a key of its own.
-const (
-	signingKeyDirEnv         = "FORGE_CI_LIVE_SIGNING_KEY_DIR"
-	signingKeyPassphraseFile = "lab-cosign.passphrase"
-)
+// signingKeyPassphraseFile holds the passphrase of a key pair beside it.
+const signingKeyPassphraseFile = "lab-cosign.passphrase"
 
-// trialCosignKey returns the passphrase-protected key pair a trial signs
-// with: the existing one in FORGE_CI_LIVE_SIGNING_KEY_DIR,
-// or a fresh pair in dir.
-func trialCosignKey(t *testing.T, dir string) (string, string) {
+// checkTrialCosignKey is trialCosignKey's refusal without its effect, for a
+// scenario to run before admission: a lab key not yet made passes.
+func checkTrialCosignKey(t *testing.T, target livetest.Target) {
 	t.Helper()
 
-	if reused := os.Getenv(signingKeyDirEnv); reused != "" {
-		if err := livetest.CheckReusedSigningInputs(reused); err != nil {
+	signing, configured, err := livetest.LabSigningKeyDir(os.Getenv, target.CAFile)
+	switch {
+	case err != nil:
+	case configured:
+		err = livetest.CheckReusedSigningInputs(signing)
+	case signing != "":
+		err = livetest.CheckLabSigningKey(signing)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// trialCosignKey returns the passphrase-protected key pair a trial signs
+// with. As an organization signs every release with one key, so a second
+// release finds and verifies the bases the first one signed, it is the
+// lab's own key, made once beside the lab's PKI (livetest.LabSigningKeyDir),
+// or the existing pair FORGE_CI_LIVE_SIGNING_KEY_DIR names. Only a lab that
+// names no CA file, and so keeps no state, gets a fresh pair in dir.
+func trialCosignKey(t *testing.T, target livetest.Target, dir string) (string, string) {
+	t.Helper()
+
+	signing, configured, err := livetest.LabSigningKeyDir(os.Getenv, target.CAFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	switch {
+	case configured:
+		if err := livetest.CheckReusedSigningInputs(signing); err != nil {
 			t.Fatal(err)
 		}
 
-		return filepath.Join(reused, "lab-cosign.key"), filepath.Join(reused, "lab-cosign.pub")
+		t.Logf("signing key: the configured pair in %s", signing)
+	case signing == "":
+		random := make([]byte, 16)
+		if _, err := rand.Read(random); err != nil {
+			t.Fatal(err)
+		}
+
+		passphrase := hex.EncodeToString(random)
+		if err := os.WriteFile(filepath.Join(dir, signingKeyPassphraseFile), []byte(passphrase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		t.Log("signing key: fresh for this run, as the lab names no CA file to keep one beside; no published base can be reused")
+
+		return livetest.CosignKeyWithPassword(t, dir, passphrase)
+	default:
+		created, err := livetest.EnsureLabSigningKey(signing, func(staging, passphrase string) {
+			livetest.CosignKeyWithPassword(t, staging, passphrase)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if created {
+			t.Logf("signing key: made the lab's key in %s; this trial builds its bases, later ones reuse them", signing)
+		} else {
+			t.Logf("signing key: the lab's key in %s", signing)
+		}
 	}
 
-	privatePath, publicPath := filepath.Join(dir, "lab-cosign.key"), filepath.Join(dir, "lab-cosign.pub")
-	if _, err := os.Stat(privatePath); err == nil {
-		return privatePath, publicPath
-	}
-
-	random := make([]byte, 16)
-	if _, err := rand.Read(random); err != nil {
-		t.Fatal(err)
-	}
-
-	passphrase := hex.EncodeToString(random)
-	if err := os.WriteFile(filepath.Join(dir, signingKeyPassphraseFile), []byte(passphrase), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	return livetest.CosignKeyWithPassword(t, dir, passphrase)
+	return filepath.Join(signing, "lab-cosign.key"), filepath.Join(signing, "lab-cosign.pub")
 }
 
 // requireReleaseJobs holds the run to the two called workflows' jobs and the

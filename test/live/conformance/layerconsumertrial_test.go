@@ -53,7 +53,7 @@ const (
 // consumer asked, offers at least one Cosign bundle and each verifies against
 // the trial's public key. Job names and asset counts are the consumer's.
 func TestForgejoLayer_ConsumerTrial(t *testing.T) {
-	livetest.RegisterAdmittedScenario(t)
+	livetest.RegisterAdmittedScenario(t, livetest.BuildsBases)
 
 	forEachConsumerCheckout(t, provider.ForgeForgejo, "just test-live-consumer forgejo <checkout> <pull-request|release>", func(t *testing.T, root string) {
 		t.Helper()
@@ -218,18 +218,28 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 		t.Fatal("release-images-config readback requires the accepted local registry, not an external registry")
 	}
 
+	var route baseRoute
+
 	if release {
-		keys = trialReleaseFacts(t, target, repoName, &facts)
+		trialReleaseFacts(t, target, repoName, &facts)
 		requester = livetest.NewRequestSigner(t, t.TempDir())
 		consumer = consumer.WithRequestTrust(t, trialRequestSigners, requester.AllowedSigners)
 		useExternalRegistry(t, external, &facts)
 		useLabRegistry(t, target, repoName, external, &facts)
+		route = newBaseRoute(t, facts.Inputs["base-repository"], "")
+	} else {
+		refuseColdBase(t, "a pull-request trial builds none")
 	}
 
 	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
 	// Settings, source, workflows, runner and release-key prerequisites have
 	// been checked. Preflight stops here, before the first repository write.
 	livetest.Admitted(t)
+
+	if release {
+		keys = trialReleaseKeys(t, target, &facts)
+		route.apply(t, target)
+	}
 
 	scenario.layer, scenario.repo = newConsumerRepos(t, target, consumer, name, private)
 	repo := scenario.repo
@@ -815,9 +825,10 @@ func requireExternalImages(t *testing.T, external *livetest.ExternalRegistry, ke
 	}
 }
 
-// trialReleaseFacts makes the keys of one release and names them as the
-// layer's inputs and secrets. It skips where a release cannot run at all.
-func trialReleaseFacts(t *testing.T, target livetest.Target, repo string, facts *livetest.ConsumerFacts) releaseKeys {
+// trialReleaseFacts names a release's inputs and secrets that are not its
+// keys, and checks the signing key it will use, before admission. It skips
+// where a release cannot run at all.
+func trialReleaseFacts(t *testing.T, target livetest.Target, repo string, facts *livetest.ConsumerFacts) {
 	t.Helper()
 
 	signer, ok := livetest.SignerImage(t)
@@ -830,28 +841,39 @@ func trialReleaseFacts(t *testing.T, target livetest.Target, repo string, facts 
 		t.Skip("no SSH route, so the release commit cannot be pushed")
 	}
 
-	keys := newReleaseKeys(t)
-	gpgPrivate, gpgFingerprint := livetest.GPGKey(t, keys.dir, keys.passphrase)
-	keys.gpgFingerprint = gpgFingerprint
+	checkTrialCosignKey(t, target)
 
 	facts.Inputs = map[string]string{
 		"signer-image":                     signer,
-		"cosign-public-key":                keys.cosignPublic,
-		"cosign-public-key-sha256":         keys.cosignPublicSHA256,
 		"release-git-url":                  gitURL,
 		"release-git-host-key-fingerprint": fingerprint,
 		"release-request-allowed-signers":  trialRequestSigners,
 	}
 	facts.Secrets = map[string]string{
+		"RELEASE_TOKEN":          target.Token,
+		"RELEASE_REGISTRY_TOKEN": target.Token,
+	}
+}
+
+// trialReleaseKeys makes or loads the release's keys, after admission, and
+// names them as the layer's inputs and secrets.
+func trialReleaseKeys(t *testing.T, target livetest.Target, facts *livetest.ConsumerFacts) releaseKeys {
+	t.Helper()
+
+	keys := newReleaseKeys(t, target)
+	gpgPrivate, gpgFingerprint := livetest.GPGKey(t, keys.dir, keys.passphrase)
+	keys.gpgFingerprint = gpgFingerprint
+
+	facts.Inputs["cosign-public-key"] = keys.cosignPublic
+	facts.Inputs["cosign-public-key-sha256"] = keys.cosignPublicSHA256
+	maps.Copy(facts.Secrets, map[string]string{
 		"RELEASE_SSH_SIGNING_KEY":    keys.sshPrivate,
 		"RELEASE_COSIGN_PRIVATE_KEY": keys.cosignPrivate,
 		"RELEASE_COSIGN_PASSPHRASE":  keys.passphrase,
 		"RELEASE_GPG_PRIVATE_KEY":    gpgPrivate,
 		"RELEASE_GPG_FINGERPRINT":    gpgFingerprint,
 		"RELEASE_GPG_PASSPHRASE":     keys.passphrase,
-		"RELEASE_TOKEN":              target.Token,
-		"RELEASE_REGISTRY_TOKEN":     target.Token,
-	}
+	})
 
 	return keys
 }

@@ -175,6 +175,56 @@ func deletePublishedPackage(target Target, repo, ecosystem, name, version string
 	return nil
 }
 
+// DeleteOwnerPackage removes every version of one owner-scoped package on a
+// Gitea-family forge before a run, and returns how many it removed. A cold
+// base route deletes the trial's base package with it, so the release finds
+// no published base. GitLab keeps images in the project's container
+// registry, not here, so it is refused.
+func DeleteOwnerPackage(tb TB, target Target, ecosystem, name string) int {
+	tb.Helper()
+	requireAccepted(tb, target)
+
+	if target.Forge == provider.ForgeGitLab {
+		tb.Fatalf("livetest: deleting the owner package %s is for the Gitea family; GitLab keeps it under the project", name)
+
+		return 0
+	}
+
+	if err := refuseDemoDeletion(target); err != nil {
+		tb.Fatalf("livetest: %v", err)
+
+		return 0
+	}
+
+	ctx, cancel := context.WithTimeout(Context(tb), timeoutAPI)
+	defer cancel()
+
+	request := packageRequests(ctx, target)
+
+	found, err := publishedPackages(target, "", ecosystem, name, request)
+	if err != nil {
+		tb.Fatalf("livetest: list %s package %s: %v", ecosystem, name, err)
+	}
+
+	for _, pkg := range found {
+		endpoint := target.BaseURL() + "/api/v1/packages/" + url.PathEscape(target.Owner) + "/" + url.PathEscape(ecosystem) + "/" + url.PathEscape(name) + "/" + url.PathEscape(pkg.Version)
+		if err := request(http.MethodDelete, endpoint, nil, http.StatusNoContent, http.StatusOK, http.StatusNotFound); err != nil {
+			tb.Fatalf("livetest: delete %s package %s: %v", ecosystem, name, err)
+		}
+	}
+
+	remaining, err := publishedPackages(target, "", ecosystem, name, request)
+	if err != nil {
+		tb.Fatalf("livetest: verify deletion of %s package %s: %v", ecosystem, name, err)
+	}
+
+	if len(remaining) != 0 {
+		tb.Fatalf("livetest: %d versions of %s package %s remain after deletion", len(remaining), ecosystem, name)
+	}
+
+	return len(found)
+}
+
 // NPMPackageName is the name a package must carry to be publishable to this
 // forge's npm registry.
 //

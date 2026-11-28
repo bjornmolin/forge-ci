@@ -29,7 +29,7 @@ import (
 // Unlike the small promotion primitive below, this interrupts a real consumer
 // after policy-owned candidate publication, then retries the canceled child.
 func TestGitLabRelease_ConsumerInterruptedRecovery(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	forScenarioConsumer(t, provider.ForgeGitLab, "consumer recovery requires a reviewed single-image policy-owned release consumer or a prepared directory", func(t *testing.T, root string) {
 		t.Helper()

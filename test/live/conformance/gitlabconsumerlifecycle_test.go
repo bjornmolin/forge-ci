@@ -82,7 +82,7 @@ const gitlabMainPushRule = `$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_NAME
 // base and the change are pushed, as the Forgejo lifecycle turns Actions on
 // then: the merge's push is the first on main the policy sees.
 func TestGitLabLayer_ConsumerLifecycle(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	const usage = "just test-live-consumer gitlab <checkout> lifecycle job-archive=<path> build-archive=<path> signer-archive=<path> lint-archive=<path>"
 
@@ -171,6 +171,7 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	buildTags := row.builder.RunnerLabels
 
 	target := livetest.Accept(t, provider.ForgeGitLab)
+	gitlabBaseRoute(t, target, profile.baseStages != "")
 
 	opened := livetest.OpenConsumer(t, target, root)
 	if !opened.HasGitLabGate(t) {
@@ -192,6 +193,7 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	publication := gitlabReleaseRepo(t, target, "lifecycle-publication", "")
 	policyRepo := gitlabReleaseRepo(t, target, "lifecycle-policy", "")
 	policyProject := livetest.RepoSlug(target, policyRepo)
+
 	repo := livetest.NewBareScratchRepo(t, target, livetest.ConsumerLifecycle, consumer.ObjectFormat, private)
 	project := livetest.RepoSlug(target, repo)
 
@@ -204,7 +206,7 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	ctx, cancel := context.WithTimeout(livetest.Context(t), 90*time.Minute)
 	defer cancel()
 
-	keys := newReleaseKeys(t)
+	keys := newReleaseKeys(t, target)
 	livetest.RetainGitLabJobLogsAfter(t, target, repo, releaseEvidenceSecrets(keys))
 	requestKeyDir := t.TempDir()
 	_, requestPublic := livetest.SSHKey(t, requestKeyDir)

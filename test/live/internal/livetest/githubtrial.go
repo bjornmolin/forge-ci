@@ -1171,6 +1171,14 @@ type TrialCosignKey struct {
 
 // NewTrialCosignKey makes the key pair with cosign itself, so the private key
 // has the encrypted form a real release secret has.
+//
+// It is made per run on purpose, unlike the lab key the Forge Lab trials
+// share (LabSigningKeyDir): a GitHub trial runs on hosted GitHub, so its
+// private key and passphrase become secrets of a repository there and sign
+// images on a hosted registry. A key that outlives the run would stay usable
+// wherever a copy of those secrets went, and a key signing into a lab only
+// is not one. GitHub trials sign keylessly unless a consumer's workflow
+// needs a key, and then a per-run key bounds that exposure to the run.
 func (trial *GitHubTrial) NewTrialCosignKey() TrialCosignKey {
 	trial.tb.Helper()
 

@@ -19,7 +19,7 @@ import (
 // The consumer writes inert provenance after declaring its release files, before
 // the normal build handoff validates dist. Reject before any signer can use it.
 func TestGitLabRelease_RejectsPreseededProvenance(t *testing.T) {
-	livetest.RegisterLiveScenario(t)
+	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
 	forScenarioConsumer(t, provider.ForgeGitLab, "requires a reviewed native consumer or a prepared directory; the harness inserts preseeded provenance in its private build wrapper", func(t *testing.T, root string) {
 		t.Helper()

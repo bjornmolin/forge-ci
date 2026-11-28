@@ -89,7 +89,7 @@ func runLayerRequestTrust(t *testing.T, private bool, refusal string, anotherKey
 	scenario := newLayerScenario(t, name, private, "sha1")
 	target, repo := scenario.target, scenario.repo
 
-	keys := newReleaseKeys(t)
+	keys := newReleaseKeys(t, target)
 	requester := livetest.NewRequestSigner(t, t.TempDir())
 	livetest.AddDeployKey(t, target, repo, "livetest release bot", keys.sshPublic)
 

@@ -2141,19 +2141,45 @@ report on this one.
   production registry coordinate. This rendering is test-harness behavior and
   does not change the engine runtime API or its recorded binary hashes.
 
-  **A reused signing key.** Each release trial signs with a key of its own,
-  so a second release cannot verify the bases the first one signed. To try
-  what an organization's second release does, set `FORGE_CI_LIVE_SIGNING_KEY_DIR`
-  to a durable directory only you can read containing the original
-  `lab-cosign.key`, `lab-cosign.pub`, and `lab-cosign.passphrase`.
-  Run `just test-live-signing-inputs` before minting a contract. It checks only
-  file metadata and requires existing nonempty inputs; configured reuse never
-  silently generates a replacement key. Launcher preflight and key use repeat
-  that check, while actual cryptographic validation remains the signer's job.
-  Keep private inputs out of temporary-file cleanup and retain only their
-  protected directory and the public fingerprint in evidence. Unset the
-  variable only for scenarios intentionally using fresh ephemeral authority,
-  not for a trial claiming reuse of already-signed bases.
+  **One lab signing key.** Forge Lab release trials sign with one Cosign
+  key, as an organization signs every release with one key, so a release
+  finds and verifies the bases an earlier trial published and does not
+  build them again. After admission, the first trial makes the key in
+  `forge-ci-live-signing/` in the lab's data directory, the parent of the
+  directory holding the contract's `ca_file` (`~/.local/share/forge-lab/`
+  by default). The directory is 0700, the private key and passphrase 0600.
+  Later trials refuse a missing or exposed file, or a public key that is
+  not one PEM block, rather than make a new key; to rekey, remove the
+  directory, and the next trial builds its bases cold. Uninstalling one
+  road keeps the key; only a full Forge Lab uninstall, which removes the
+  data directory, removes it. SSH and GPG keys stay per run. Only a lab
+  whose contract names no `ca_file` gets a fresh key per run. GitHub trials
+  also make one per run: they run on hosted GitHub, where the key becomes a
+  repository secret and signs into a hosted registry, so a key that
+  outlived the run would stay usable wherever those secrets went. To sign
+  with a pair of your own, set `FORGE_CI_LIVE_SIGNING_KEY_DIR` to a durable
+  directory only you can read containing `lab-cosign.key`,
+  `lab-cosign.pub`, and `lab-cosign.passphrase`; `just
+  test-live-signing-inputs` checks its file metadata, and configured reuse
+  never generates a replacement key. Cryptographic validation remains the
+  signer's job.
+
+  **Reused or cold bases.** By default the release's own discovery decides:
+  a base whose input ID matches and that verifies against the lab key is
+  reused, anything else is built. A change to a base's inputs therefore
+  still builds that base. `FORGE_CI_LIVE_COLD_BASE=true` deletes the
+  trial's `-base` package after admission, so every selected base is
+  built, which is how to test the cold route on purpose. Scenarios whose
+  base registry starts empty every run (the registry signer smoke, GitLab
+  releases and lifecycles) are always cold; a GitLab demo keeps its
+  publication project, so it reuses and refuses the setting. Scenarios
+  that build no bases, and cases that build none (a pull-request trial, a
+  consumer without a base graph), refuse it before their first effect.
+  Every scenario that builds bases logs the route it set up
+  (`base route: reuse allowed` or `base route: cold`), and the Forgejo runs
+  log the route taken (`base route: reused` or `base route: cold, N base
+  publish job(s) ran`). Private trials still rebuild, because the anonymous
+  base check cannot see private bases.
 
 **Release-file retention** has a separate, short live scenario that needs no
 container-building workflow:
@@ -2215,7 +2241,9 @@ export FORGE_CI_LIVE_SIGNER_IMAGE="$(just test-live-image signer /absolute/forge
 #    (forgeci for the default contract); pass what it prints as CI_JOB_IMAGE=.
 just publish-image --account <account> <package> <local image>
 
-# 3. The trial, using a consumer checkout prepared for the lab.
+# 3. The trial, using a consumer checkout prepared for the lab. It signs with
+#    the lab key and reuses the bases earlier trials published; add
+#    FORGE_CI_LIVE_COLD_BASE=true in front to build every base again.
 just test-live-consumer forgejo /absolute/consumer release
 # For a consumer whose workflow supports platform selection:
 just test-live-consumer forgejo /absolute/consumer release RELEASE_PLATFORMS=linux/amd64
