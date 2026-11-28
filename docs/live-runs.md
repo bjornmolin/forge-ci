@@ -2919,6 +2919,59 @@ What the caller brings:
 - **A committed checkout.** Both checkouts are read at `HEAD`, never the
   working tree. The engine's `main` in the organization is overwritten.
 
+### Final hosted runtime and release
+
+`TestGitHubLayer_FinalRuntimeRelease` publishes the engine's runtime images
+from a fresh `fci-final-runtime-<session>` repository, then runs the ordinary
+consumer release trial against them. It runs only as a child of the
+acknowledged Forge Lab hosted session (organization ID `341275058`, prefix
+`fci-`) and admits only the engine commit pinned in
+`test/live/internal/livetest/githubfinal_source.go`. Supply:
+
+- `FORGE_CI_LIVE_ENGINE_CHECKOUT`: a clean checkout of that commit.
+- `FORGE_CI_LIVE_CONSUMER`: the clean exported demo consumer.
+- `FORGE_CI_LIVE_GITHUB_ORG_ID=341275058`.
+- `FORGE_CI_LIVE_GITHUB_RELEASE_TOKEN_FILE`: the consumer release credential.
+- `FORGE_CI_LIVE_GITHUB_PACKAGE_TOKEN_FILE`: a Packages read/delete
+  credential, used only for the exact package cleanup.
+- `FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR`: a fresh absolute evidence directory.
+
+Keep the `FORGE_CI_LIVE_ADMIN_*` overrides, the engine mode and keep-scratch
+unset. Compile the live test binary outside the session with Go 1.27.4 and run
+it under the session with `-test.timeout=6h
+-test.run='^TestGitHubLayer_FinalRuntimeRelease$'`; the session needs
+`--consumer-cleanup-grace 9m`. Classify the exit status and log with
+`test/live/internal/livetest/preflight classify-run`. Native job diagnostics
+and the run's evidence archives are kept before teardown. Cleanup shares one
+eight-minute budget and deletes nothing whose identity it cannot confirm; a
+cleanup failure fails the run.
+
+### Hosted recovery primitive
+
+`TestGitHubPrimitive_PostWriteRecoveryRollback` promotes two fixture images
+with the real `release-images promote` command, fails the job after the
+write, reruns only that job, then rolls back from the original checkpoint and
+journal. It tests the promotion and rollback commands, not recovery through
+the shared release workflow, which still requires whole-chain retries. Run it
+inside the guarded hosted session with Go 1.27.4:
+
+```sh
+go test -tags=live ./test/live/internal/livetest \
+  -run '^TestGitHubPrimitive_PostWriteRecoveryRollback$' -count=1 -timeout=90m -v
+```
+
+It needs the hosted context with matching `FORGE_CI_LIVE_GITHUB_ORG_ID` and
+`FORGE_CI_LIVE_GITHUB_ORG_LOGIN`, an absolute
+`FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR` outside the checkouts, and host `cosign`
+and Git. `FORGE_CI_LIVE_ENGINE_CHECKOUT` selects the engine source (default:
+this checkout's HEAD). To consume a runtime image another run kept, set both
+`FORGE_CI_LIVE_RECOVERY_ENGINE_REPOSITORY` and
+`FORGE_CI_LIVE_RECOVERY_RUNTIME_IMAGE` (a digest reference). The credential
+needs repository, workflow, job-rerun and GHCR write/delete authority; all
+administrator overrides stay unset. The combined
+`TestGitHubLayer_FinalHostedSequence` runs this and the image variants after
+the final consumer; `FORGE_CI_LIVE_SEQUENCE_CELLS` selects its steps.
+
 ### Lint image for hosted GitHub runs
 
 GitHub's runners pull the lint image themselves, so a hosted pull-request

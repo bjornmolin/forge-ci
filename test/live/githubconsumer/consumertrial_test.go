@@ -46,6 +46,12 @@ const (
 func openHostedConsumer(t *testing.T, events string) (string, int64, livetest.GitHubTrialSettings, string) {
 	t.Helper()
 
+	if os.Getenv(livetest.HostedImageVariantEnv) != "" {
+		if err := livetest.AdmitHostedImageEvidence(); err != nil {
+			t.Fatalf("hosted image evidence admission: %v", err)
+		}
+	}
+
 	root := os.Getenv(checkoutEnv)
 	if root == "" {
 		t.Skipf("no consumer checkout is named; run `just test-live-consumer github <checkout> %s org=<org-id>`", events)
@@ -199,6 +205,10 @@ func runVisibilities(t *testing.T, root, fixtures string, settings livetest.GitH
 func hostedEngine(t *testing.T, trial *livetest.GitHubTrial, settings livetest.GitHubTrialSettings) (livetest.GitHubEngine, bool) {
 	t.Helper()
 
+	if os.Getenv(livetest.HostedImageVariantEnv) != "" && os.Getenv("FORGE_CI_LIVE_ENGINE_MODE") != "reuse" {
+		t.Fatal("hosted image variants require the parent-prepared frozen engine in reuse mode")
+	}
+
 	engineRoot := os.Getenv("FORGE_CI_LIVE_ENGINE_CHECKOUT")
 	if engineRoot == "" {
 		engineRoot = reporoot.Path(t)
@@ -345,8 +355,36 @@ func checkImages(t *testing.T, trial *livetest.GitHubTrial, repo string, setting
 func runTrial(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubEngine, root, fixtures string, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, releaseToken string) {
 	t.Helper()
 
+	imageVariant := os.Getenv(livetest.HostedImageVariantEnv)
+	if imageVariant != "" {
+		if err := livetest.AdmitHostedImageEvidence(); err != nil {
+			t.Fatalf("hosted image evidence admission: %v", err)
+		}
+	}
+
 	trial, signing := prepareSigning(t, trial, engine, root, fixtures, settings)
 	demo := livetest.DemoName()
+
+	if imageVariant != "" {
+		if engine.Commit != livetest.FinalGitHubCommit {
+			t.Fatal("hosted image variants require the frozen f30 engine")
+		}
+
+		if settings.Event != livetest.TrialRelease || visibility.Private || demo != "" || settings.Platforms != "linux/amd64" {
+			t.Fatal("hosted image variants require a disposable public linux/amd64 release")
+		}
+
+		trial = trial.WithHostedImageVariant(root, fixtures, settings.Workflow, imageVariant)
+
+		if signing.overrides == nil {
+			signing.overrides = map[string]string{}
+		}
+
+		signing.overrides["release-sign-artifacts"] = "true"
+		if imageVariant == "unsigned" {
+			signing.overrides["release-sign-artifacts"] = "false"
+		}
+	}
 
 	var repo string
 
@@ -439,14 +477,25 @@ func runTrial(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubE
 	}
 
 	trial.PushReleaseRequest(repo, tree, key, request, settings.Version)
-	judge(t, trial, repo, settings.Workflow, "push", tree.Main)
+
+	run := judge(t, trial, repo, settings.Workflow, "push", tree.Main)
+	if imageVariant != "" {
+		trial.CheckHostedImageOutputs(repo, tree, settings.Workflow, final, settings.Platforms, imageVariant, run.GetID(), signing.trust)
+		// This selected case judges image policy. The ordinary signed release
+		// case below remains the file-signature acceptance oracle.
+		if imageVariant == "unsigned" {
+			return
+		}
+	}
 
 	assets := trial.CheckRelease(repo, tree, settings.Workflow, final, signing.trust, key)
 	if visibility.Private {
 		trial.CheckPrivateReleaseAssets(repo, assets)
 	}
 
-	checkImages(t, trial, repo, settings, final, engine, signing.trust, visibility.Private)
+	if imageVariant == "" && !trial.CheckFinalConsumerImageOutputs(repo, tree, settings.Workflow, final, settings.Platforms, run.GetID(), signing.trust) {
+		checkImages(t, trial, repo, settings, final, engine, signing.trust, visibility.Private)
+	}
 
 	// A demo then shows a pull request, judged by the consumer's own
 	// pull-request workflow. It starts at main as the release left it: a
