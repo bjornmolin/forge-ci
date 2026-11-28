@@ -99,16 +99,16 @@ A trial answers one of two questions; keep them apart.
 
 ## Running it
 
-The tests need one input: a live-target contract, version 6, for this suite's
-lab account, `forgeci`. Forge Lab writes it to
+The tests need one input: a live-target contract for this suite's lab account,
+`forgeci`, in the version the pinned contract module reads. Forge Lab writes it to
 `$XDG_STATE_HOME/forge-lab/targets/forgeci.json` (`~/.local/state` when
 unset), owner-only. Everything else is read from it. `LAB_TARGETS_FILE`
 overrides the path.
 
 1. Prepare the lab with Forge Lab's README and
    `docs/modules/ROOT/pages/how-to.adoc`: providers, fixtures, runners, the
-   opt-in Sigstore profile, and the contract (`just targets --account forgeci
-   gitlab forgejo` in Forge Lab). Fixtures and runners belong to a road
+   opt-in Sigstore profile, and the contract (`forge-labctl lab prepare
+   --account forgeci gitlab forgejo`; `arbinel` too for Arbinel runs). Fixtures and runners belong to a road
    (Compose or k3s) and are prepared once per road. A contract names one road's
    hosts, and minting one replaces and revokes the one at its path: to keep one
    per road, give each its own `LAB_TARGETS_FILE`, both when minting and when
