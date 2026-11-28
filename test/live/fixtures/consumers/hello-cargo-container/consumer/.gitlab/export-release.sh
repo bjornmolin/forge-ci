@@ -2,11 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
 
-# extract.binary, run by the pinned release policy's export jobs: once per
-# selected platform, natively, with the image builder the policy selects,
-# Buildah or kaniko, in its job image. The Containerfile's export-binary
-# stage is exported as files, its binary renamed <name>-linux-<arch>, into
-# dist/, which the build job declares.
+# One native build retains the runtime layout and its executable release asset.
+# Layouts travel separately from dist/ and are admitted by the publisher.
 set -euo pipefail
 
 : "${EXPORT_PLATFORM:?}" "${EXPORT_ARCH:?}" "${RELEASE_SHA:?}"
@@ -14,10 +11,9 @@ set -euo pipefail
 # with it.
 test "$(git rev-parse HEAD)" = "${RELEASE_SHA}"
 
-name=hello-cargo-container
-
-forge-ci container build --mode local --target export-binary \
-  --file Containerfile --context . --platform "${EXPORT_PLATFORM}" \
-  --output-dir "dist/linux-${EXPORT_ARCH}"
-forge-ci container suffix-extracted-binaries \
-  --binaries-dir "dist/linux-${EXPORT_ARCH}" --arch "${EXPORT_ARCH}" --expected-names "${name}"
+created=$(git show -s --format=%cI HEAD)
+forge-ci container release-images plan --file .forge-ci/release-images.yml \
+  --image-repository "${EXPORT_IMAGE_REPOSITORY:?}" --release-tag "${RELEASE_TAG:?}" --output .git/native-plan.json
+forge-ci container release-images build --plan .git/native-plan.json \
+  --image-repository "$EXPORT_IMAGE_REPOSITORY" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+  --arch "$EXPORT_ARCH" --created "$created" --metadata-dir .forge-ci-native-layouts --binaries-dir "dist/linux-$EXPORT_ARCH"

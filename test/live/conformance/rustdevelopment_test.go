@@ -183,7 +183,7 @@ func (roles rustRoles) requireRegistry(t *testing.T, files map[string][]byte, co
 			"container", "image", "usable-digest", "--ref", imageRef+"@"+record.Digest,
 			"--arch", "amd64", "--auth-file", auth,
 			"--require-label", "org.opencontainers.image.revision="+commit,
-			"--require-label", "org.opencontainers.image.version="+version)
+			"--require-label", "org.opencontainers.image.version=v"+version)
 		if readback.ExitCode != 0 || strings.TrimSpace(readback.Stdout) != record.Digest {
 			t.Fatalf("%s registry readback failed: exit=%d stdout=%s stderr=%s", role, readback.ExitCode, readback.Stdout, readback.Stderr)
 		}

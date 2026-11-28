@@ -49,7 +49,7 @@ func TestWorkspaceReadbackUsesThePublishingDeclaration(t *testing.T) {
 		Images: pipeline.ReleaseImagesInput{ImageRepository: "registry.example/owner/workspace", Repository: "owner/workspace", ReleaseTag: "v0.2.0", ReleasePlatforms: "linux/amd64"},
 	}
 	_, err := appconfig.ResolveReleaseImagesPlan(input, output.Annotator{})
-	require.ErrorContains(t, err, "declares extract")
+	require.Error(t, err, "the generic declaration lacks the publication tag variants")
 	input.Config.Path = filepath.Join(reporoot.Path(t), consumer, declaration)
 	plan, err := appconfig.ResolveReleaseImagesPlan(input, output.Annotator{})
 	require.NoError(t, err)

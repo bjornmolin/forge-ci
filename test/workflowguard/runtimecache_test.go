@@ -42,7 +42,7 @@ func TestSelfRuntimeCacheIsRepositoryScoped(t *testing.T) {
 					require.Empty(t, step.Env["BUILD_CACHE_PUSH"])
 				} else {
 					require.Equal(t, "${{ needs.image-coordinates.outputs.build-cache-repo }}", cache)
-					require.Equal(t, "true", step.Env["BUILD_CACHE_PUSH"])
+					require.Empty(t, step.Env["BUILD_CACHE_PUSH"], "layout builds import cache without publication authority")
 				}
 			}
 
@@ -57,8 +57,12 @@ func TestSelfRuntimeCacheIsRepositoryScoped(t *testing.T) {
 		require.Equal(t, 1, logins, id)
 	}
 
-	// The repository-scoped cache, lowercased once for every job.
-	require.Contains(t, string(reporoot.ReadFile(t, ".github/workflows/self-runtime-container.yml")), `printf 'build-cache-repo=ghcr.io/%s-buildcache\n' "${GITHUB_REPOSITORY,,}"`)
+	// A fresh installation has no remote cache dependency. Only an explicit
+	// administrator-selected repository is passed to anonymous admission.
+	body := string(reporoot.ReadFile(t, ".github/workflows/self-runtime-container.yml"))
+	require.Contains(t, body, `REQUESTED_CACHE_REPO: ${{ vars.FORGE_CI_RUNTIME_BUILD_CACHE_REPO }}`)
+	require.Contains(t, body, `printf 'build-cache-repo=%s\n' "$REQUESTED_CACHE_REPO"`)
+	require.NotContains(t, body, `build-cache-repo=ghcr.io/`)
 	require.Equal(t, "read", workflow.Jobs["verify"].Permissions["packages"])
-	require.Equal(t, "write", workflow.Jobs["publish-arch"].Permissions["packages"])
+	require.Equal(t, "read", workflow.Jobs["publish-arch"].Permissions["packages"])
 }

@@ -23,5 +23,4 @@ containers:
     platforms: linux/amd64,linux/arm64
     extract:
       binary:
-        target: export-binary
-        names: [hello-cargo-container]
+        paths: [/usr/local/bin/hello-cargo-container]

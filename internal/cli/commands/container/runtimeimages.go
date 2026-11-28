@@ -20,43 +20,7 @@ import (
 func runtimeImagesCmd() *cli.Command {
 	return &cli.Command{
 		Name: "runtime-images", Usage: "source-bound native runtime publication",
-		Commands: []*cli.Command{runtimeMatrixCmd(), runtimeDigestsCmd(), runtimeImagesPlanCmd(), runtimeImagesCollectCmd(), runtimeImagesSignCmd(), runtimeImagesPromoteCmd(), runtimeImagesVerifySmokeCmd(), runtimeImagesVerifyCLICmd()},
-	}
-}
-
-func runtimeMatrixCmd() *cli.Command {
-	return &cli.Command{
-		Name: "matrix", Usage: "select native build and nonempty image matrices without publication authority",
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "roster", Value: "containers/runtime/images.json", Usage: "product-owned runtime roster JSON"},
-			&cli.StringFlag{Name: flagPlatforms, Value: "linux/amd64,linux/arm64", Usage: "declared native platforms"},
-			&cli.StringFlag{Name: flagReleasePlatforms, Usage: "optional subset of the declared platforms"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
-				return appcontainer.PlanRuntimeMatrix(ctx, dep.OutputSink, cmd.String("roster"), cmd.String(flagPlatforms), cmd.String(flagReleasePlatforms))
-			})
-		},
-	}
-}
-
-func runtimeDigestsCmd() *cli.Command {
-	return &cli.Command{
-		Name: "download-digests", Usage: "require each selected architecture's exact runtime digest artifact before merge",
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "image-json", Required: true, Usage: "one image-matrix row from runtime-images matrix"},
-			&cli.StringFlag{Name: "dir", Required: true, Usage: "new directory for the complete digest marker set"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
-				downloader, err := dep.RequireRunArtifactDownloader()
-				if err != nil {
-					return err
-				}
-
-				return appcontainer.DownloadRuntimeDigests(ctx, downloader, cmd.String("image-json"), cmd.String("dir"))
-			})
-		},
+		Commands: []*cli.Command{runtimeImagesPlanCmd(), runtimeImagesCollectCmd(), runtimeImagesSignCmd(), runtimeImagesPromoteCmd(), runtimeImagesVerifySmokeCmd(), runtimeImagesVerifyCLICmd()},
 	}
 }
 
@@ -80,10 +44,17 @@ func runtimeImagesPlanCmd() *cli.Command {
 	return &cli.Command{
 		Name: "plan", Usage: "validate the complete product roster and emit native build/image matrices",
 		Flags: append(runtimeImagesFlags(),
+			&cli.StringFlag{Name: flagOutput, Usage: "write a source/run-bound shared native plan for release-images build/publish --runtime-target"},
 			&cli.StringFlag{Name: flagTarget, Usage: "project one admitted target as JSON instead of emitting workflow matrices"},
 			&cli.StringFlag{Name: flagArch, Usage: "with target: require and select one declared native architecture"},
 			&cli.StringFlag{Name: "metadata-root", Usage: "with target: validate all selected native metadata under this directory before emitting candidate refs"}),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if output := cmd.String(flagOutput); output != "" {
+				if err := appcontainer.WriteRuntimeNativePlan(ctx, runtimeImagesInput(cmd), output); err != nil {
+					return err
+				}
+			}
+
 			if cmd.String(flagTarget) != "" {
 				return appcontainer.PlanRuntimeTarget(ctx, os.Stdout, runtimeImagesInput(cmd), cmd.String(flagTarget), cmd.String(flagArch), cmd.String("metadata-root"))
 			}
@@ -119,7 +90,7 @@ func runtimeImagesCollectCmd() *cli.Command {
 func runtimeImagesFlags() []cli.Flag {
 	return []cli.Flag{
 		&cli.StringFlag{Name: "roster", Value: "containers/runtime/images.json", Usage: "product-owned runtime roster JSON"},
-		&cli.StringFlag{Name: "platform-matrix", Required: true, Usage: "matrix-json from container platform-plan"},
+		&cli.StringFlag{Name: "platform-matrix", Required: true, Usage: "matrix-json from release-images plan --runtime-roster"},
 		&cli.StringFlag{Name: "image-namespace", Required: true, Usage: "destination registry/owner namespace"},
 		&cli.StringFlag{Name: flagSourceSHA, Required: true, Usage: "expected full product source commit"},
 		&cli.StringFlag{Name: "checked-out-sha", Required: true, Usage: "observed checkout commit"},

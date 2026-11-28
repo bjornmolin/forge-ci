@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -45,13 +44,9 @@ func checkedIndexFixture(t *testing.T) (appcontainer.SignerImageAssembleInput, *
 	return in, registry
 }
 
-func TestMultiarchReleaseTagAndReadOnlyVerification(t *testing.T) {
+func TestMultiarchReleaseTagAndExactRetainedIndex(t *testing.T) {
 	in, registry := checkedIndexFixture(t)
 	in.RequiredLabels = []string{"org.example.revision=" + in.SourceSHA}
-	ref := in.ImageRepository + "@" + manifestTestDigest(registry.raw)
-	require.NoError(t, appcontainer.VerifyMultiarchImageManifest(t.Context(), registry, nil, ref, in))
-	require.NoDirExists(t, "widget-dist")
-	require.False(t, slices.Contains(registry.events, "merge"))
 
 	in.ManifestOutput = "index.json"
 	meta, err := appcontainer.AssembleSignerImageManifest(t.Context(), registry, nil, nil, io.Discard, in)
@@ -62,19 +57,6 @@ func TestMultiarchReleaseTagAndReadOnlyVerification(t *testing.T) {
 	snapshot, err := os.ReadFile(in.ManifestOutput)
 	require.NoError(t, err)
 	require.Equal(t, registry.raw, snapshot, "manifest bytes must not gain whitespace")
-	require.NoError(t, os.Remove(in.ManifestOutput))
-
-	registry.events = nil
-	require.NoError(t, appcontainer.VerifyMultiarchImageManifest(t.Context(), registry, nil, meta.Ref, in))
-	snapshot, err = os.ReadFile(in.ManifestOutput)
-	require.NoError(t, err)
-	require.Equal(t, registry.raw, snapshot)
-	require.False(t, slices.Contains(registry.events, "merge"))
-	require.Error(t, appcontainer.VerifyMultiarchImageManifest(t.Context(), registry, nil, in.ImageRepository+":latest", in))
-	wrong := in.ImageRepository + "@sha256:" + strings.Repeat("0", 64)
-	require.NoError(t, os.Remove(in.ManifestOutput))
-	require.Error(t, appcontainer.VerifyMultiarchImageManifest(t.Context(), registry, nil, wrong, in))
-	require.NoFileExists(t, in.ManifestOutput)
 }
 
 func TestMultiarchBuildExplicitTagPreservesSourceIdentity(t *testing.T) {

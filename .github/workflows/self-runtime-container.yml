@@ -1,50 +1,16 @@
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
-#
-# Internal workflow — builds, smoke-tests, and publishes the shared
-# forge-ci runtime container image.
-#
-# A family of images is produced from the same Containerfile:
-#   ghcr.io/<owner>/forge-ci-runtime-base — base stage
-#   ghcr.io/<owner>/forge-ci-runtime      — full stage (with security/SBOM tools)
-#
-# Triggers:
-#   pull_request — verify only (build + smoke-test, no push)
-#   push         — to the pre-release branch (FORGE_CI_PRERELEASE_BRANCH,
-#                  default main): verify + publish; other branches skip
-#   release published — verify + publish the tagged commit with semver tags
-#   schedule     — weekly rebuild using the committed base/tool pins
-#   dispatch     — manual, opt-in publish via `publish` input
-#
-# Signing is Sigstore keyless, and keyless writes every signature to the
-# public transparency log, permanently, with the repository's name in it. The
-# repository variable FORGE_CI_COSIGN_TRANSPARENCY, the engine's own setting,
-# chooses: unset or `public` signs; `none` writes nothing there, so the images
-# and the CLI are built and published unsigned, and the rolling pre-release
-# CLI, a channel for people who verify it, is not published.
-#
-# Every published image is scanned and its reports are kept. Whether a
-# blocking finding refuses the image is the repository administrator's:
-# the repository variable FORGE_CI_RUNTIME_VULNERABILITIES, unset, reports
-# the findings and publishes; `enforce` refuses the image before its first
-# push. Any other value fails the run.
+# Branch builds and releases share native layout build/publication. Signing is
+# keyless unless the administrator explicitly selects transparency=none.
 name: Self Runtime Container
 on:
   pull_request:
     paths:
       - containers/runtime/**
-      - scripts/bootstrap/install-yq.sh
-      - scripts/bootstrap/install-syft.sh
-      - scripts/bootstrap/install-trivy.sh
-      - scripts/bootstrap/install-git-cliff.sh
-      - scripts/bootstrap/install-gh.sh
-      - scripts/bootstrap/install-glab.sh
-      - scripts/bootstrap/install-mise.sh
-      - scripts/bootstrap/install-publiccode-parser.sh
-      - scripts/ci/runtime-smoke.sh
+      - scripts/bootstrap/**
+      - scripts/ci/runtime-*.sh
       - scripts/ci/engine-binary.sh
       - .engine/bin/**
-      - containers/runtime/images.json
       - cmd/forge-ci/**
       - internal/**
       - go.mod
@@ -52,32 +18,23 @@ on:
       - .github/workflows/self-runtime-container.yml
       - .github/workflows/build-cli.yml
   push:
-    # Every branch triggers so the pre-release branch can be a variable; build-cli
-    # skips the whole run for pushes to any other branch.
-    branches:
-      - "**"
+    branches: ['**']
   release:
-    # The generated release commit has [skip ci], which can suppress a tag
-    # push run. The published GitHub Release supplies the final tag and SHA.
     types: [published]
   schedule:
-    - cron: "30 2 * * 1"
+    - cron: '30 2 * * 1'
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish runtime images (only from the configured publication branch)"
+        description: Publish runtime images from the configured publication branch
         required: false
         default: false
         type: boolean
 permissions:
   contents: read
 jobs:
-  # The image coordinates derived from the repository, once for every job.
-  # GitHub keeps the owner's and repository's capitals, which an OCI
-  # repository path cannot hold, and expressions cannot lowercase.
   image-coordinates:
     name: Resolve image coordinates
-    # Ignore the rolling CLI prerelease and unrelated releases.
     if: >-
       github.event_name != 'release' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '.') && !endsWith(github.ref_name, '-pre'))
     runs-on: ubuntu-26.04
@@ -90,141 +47,41 @@ jobs:
       on-publication-branch: ${{ steps.coordinates.outputs.on-publication-branch }}
     steps:
       - name: Validate the transparency setting
-        # Every signing job waits for this one: a misspelt `none` must not
-        # sign to the permanent public log by reading as unset.
         env:
           TRANSPARENCY: ${{ vars.FORGE_CI_COSIGN_TRANSPARENCY }}
         run: |
-          case "${TRANSPARENCY}" in
+          case "$TRANSPARENCY" in
             '' | public | none) ;;
-            *)
-              printf 'ERROR: FORGE_CI_COSIGN_TRANSPARENCY is %s; set public or none, or leave it unset.\n' "${TRANSPARENCY}" >&2
-              exit 1
-              ;;
+            *) echo 'ERROR: FORGE_CI_COSIGN_TRANSPARENCY must be public or none, or unset' >&2; exit 1 ;;
           esac
       - name: Resolve the runtime vulnerability setting
-        # Whoever set the variable meant to enforce: a misspelt `enforce`
-        # must not publish report-only by reading as unset.
         id: vulnerabilities
         env:
           SETTING: ${{ vars.FORGE_CI_RUNTIME_VULNERABILITIES }}
         run: |
-          case "${SETTING}" in
+          case "$SETTING" in
             '') enforce=false ;;
             enforce) enforce=true ;;
-            *)
-              printf 'ERROR: FORGE_CI_RUNTIME_VULNERABILITIES is %s; set enforce, or leave it unset to report.\n' "${SETTING}" >&2
-              exit 1
-              ;;
+            *) echo 'ERROR: FORGE_CI_RUNTIME_VULNERABILITIES must be enforce or unset' >&2; exit 1 ;;
           esac
-          printf 'enforce-vulnerabilities=%s\n' "${enforce}" >>"$GITHUB_OUTPUT"
+          printf 'enforce-vulnerabilities=%s\n' "$enforce" >>"$GITHUB_OUTPUT"
       - name: Derive the image namespace and build cache
         id: coordinates
         env:
           IMAGE_NAMESPACE: ${{ vars.FORGE_CI_IMAGE_NAMESPACE }}
+          REQUESTED_CACHE_REPO: ${{ vars.FORGE_CI_RUNTIME_BUILD_CACHE_REPO }}
           PUBLICATION_BRANCH: ${{ vars.FORGE_CI_PRERELEASE_BRANCH || 'main' }}
         run: |
           set -euo pipefail
-          # Actions expressions compare strings case-insensitively; Git refs do not.
           on_publication_branch=false
-          if [[ "$GITHUB_REF" == "refs/heads/$PUBLICATION_BRANCH" ]]; then
-            on_publication_branch=true
-          fi
+          if [[ "$GITHUB_REF" == "refs/heads/$PUBLICATION_BRANCH" ]]; then on_publication_branch=true; fi
           {
             printf 'on-publication-branch=%s\n' "$on_publication_branch"
             printf 'image-namespace=%s\n' "${IMAGE_NAMESPACE:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}}"
-            printf 'build-cache-repo=ghcr.io/%s-buildcache\n' "${GITHUB_REPOSITORY,,}"
+            printf 'build-cache-repo=%s\n' "$REQUESTED_CACHE_REPO"
           } >>"$GITHUB_OUTPUT"
-  verify:
-    name: Build And Verify
-    needs: [image-coordinates, build-cli, platforms]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.platforms.outputs.build-matrix) }}
-    permissions:
-      contents: read
-      packages: read # read-only import of the forge-neutral build cache (publish-arch writes it)
-    steps:
-      - name: Harden runner
-        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
-        with:
-          egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Download canonical delivery CLIs
-        # Bootstrap the exact checksum-recorded binaries, not stamped releases.
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: engine-cli
-          path: engine-cli
-      - name: Stage prebuilt forge-ci
-        run: |
-          set -euo pipefail
-          mkdir -p cli-prebuilt
-          bash scripts/ci/engine-binary.sh stage '${{ matrix.arch }}' engine-cli cli-prebuilt/forge-ci
-      # Make the buildah/podman dependency explicit + forge-portable: a fast
-      # no-op on GitHub runners (pre-installed), installs them elsewhere.
-      - name: Ensure buildah + podman
-        run: bash scripts/bootstrap/install-buildah.sh
-      # Read-only login so the build below can IMPORT the forge-neutral registry
-      # build cache that publish-arch writes. Gated to trusted contexts only:
-      # NOT pull_request, because a fork PR's token cannot read the upstream
-      # org's packages (a 401 the cache import couldn't recover from).
-      - name: Log in to GHCR (read build cache)
-        if: ${{ github.event_name != 'pull_request' }}
-        env:
-          CONTAINER_REGISTRY: ghcr.io
-          REGISTRY_USER: ${{ github.actor }}
-          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: ./cli-prebuilt/forge-ci container login
-        # Build into local container storage with buildah (daemonless, node-less,
-        # forge-neutral) — replaces docker/setup-buildx-action + docker/build-push-action.
-        # The build-once CLI staged above drives it; podman reads buildah's storage
-        # for the smoke tests below. buildah tags a bare name under localhost/, so
-        # the image is referenced as localhost/<tag>. Imports the forge-neutral
-        # registry cache read-only (no --cache-push; best-effort — a miss just
-        # builds from scratch). BUILD_CACHE_REPO is empty (no cache) on
-        # pull_request, matching the login gate. Only the publish jobs WRITE the
-        # cache. Each verification leg runs on its selected native architecture.
-      - name: Build runtime image
-        env:
-          BUILD_CONTEXT: .
-          CONTAINER_FILE: containers/runtime/Containerfile
-          BUILD_TARGET: ${{ matrix.target }}
-          BUILD_PLATFORM: linux/${{ matrix.arch }}
-          BUILD_MODE: load
-          IMAGE_REF: localhost/${{ matrix.name }}:verify
-          BUILD_CACHE_REPO: ${{ github.event_name != 'pull_request' && needs.image-coordinates.outputs.build-cache-repo || '' }}
-        run: ./cli-prebuilt/forge-ci container build
-      - name: Smoke-test runtime image
-        # podman reads buildah's container storage (no docker daemon), so the
-        # image built above runs without a load into dockerd.
-        env:
-          RUNTIME_TAG: ${{ matrix.name }}:verify
-          RUNTIME_TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          go_version=$(sed -n 's/^ARG GOLANG_IMAGE=\([0-9][0-9.]*\)-.*/\1/p' containers/runtime/Containerfile)
-          podman run --rm -i "localhost/$RUNTIME_TAG" bash -s -- "$RUNTIME_TARGET" "$go_version" < scripts/ci/runtime-smoke.sh
-      - name: Verify baked forge-ci runs
-        # SDK readiness requires the actual image bytes to match delivery policy,
-        # not just a recognizable version string from a different build recipe.
-        env:
-          RUNTIME_TAG: ${{ matrix.name }}:verify
-        run: |
-          set -euo pipefail
-          podman run --rm "localhost/$RUNTIME_TAG" cat /usr/local/bin/forge-ci >"$RUNNER_TEMP/baked-forge-ci"
-          bash scripts/ci/engine-binary.sh verify '${{ matrix.arch }}' "$RUNNER_TEMP/baked-forge-ci"
-          podman run --rm "localhost/$RUNTIME_TAG" forge-ci --version
-  # Build canonical runtime CLIs and separately stamped release archives once.
-  # publish-cli uploads only the latter to the rolling pre-release.
-  # version-tag: the real tag on a published release, else the rolling pre-release tag.
   build-cli:
     name: Build CLI
-    # verify and the publish jobs all consume the single binary it builds, so a
-    # push to a branch other than the pre-release branch skips the whole run.
-    # PRs build only (sign=false → no cosign/syft/OIDC).
     needs: [image-coordinates]
     if: >-
       github.event_name != 'push' || github.ref_type == 'tag' || needs.image-coordinates.outputs.on-publication-branch == 'true'
@@ -235,18 +92,7 @@ jobs:
     with:
       version-tag: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.90.0-pre' }}
       artifact-name: cli-dist
-      # Published releases build the runtime images only; the signed CLI release is
-      # release-binary.yml's job (it creates the reproducibility reference
-      # that sign-reproducible-release.sh requires for non-pre tags).
-      # The pre-release branch signs because its -pre tag skips the
-      # reproducibility comparison.
       sign: ${{ needs.image-coordinates.outputs.on-publication-branch == 'true' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && vars.FORGE_CI_COSIGN_TRANSPARENCY != 'none' }}
-
-  # The runtime images' platforms, declared once in RUNTIME_PLATFORMS and
-  # selected by the RELEASE_PLATFORMS repository variable: unset builds both
-  # declared architectures; a repository may select just one. The engine refuses an
-  # undeclared, duplicated or malformed entry before anything is built, and
-  # names each leg's suffix, so the jobs below name no architecture.
   platforms:
     name: Plan Platforms
     needs: [build-cli]
@@ -261,10 +107,8 @@ jobs:
         uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
         with:
           egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Download canonical delivery CLIs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: engine-cli
           path: engine-cli
@@ -272,232 +116,136 @@ jobs:
         id: plan
         env:
           RUNTIME_PLATFORMS: linux/amd64,linux/arm64
-          # Empty selects the declared set; an explicit value narrows it.
           RELEASE_PLATFORMS: ${{ vars.RELEASE_PLATFORMS }}
         run: |
           set -euo pipefail
           mkdir -p cli-prebuilt
           bash scripts/ci/engine-binary.sh stage amd64 engine-cli cli-prebuilt/forge-ci
-          cli-prebuilt/forge-ci container runtime-images matrix --platforms "${RUNTIME_PLATFORMS}" --release-platforms "${RELEASE_PLATFORMS}"
-  # Publish phase 1: build each (target, platform) leg natively on a runner of
-  # its architecture; no QEMU emulation. Each leg pushes by digest only; tags
-  # are applied later by publish-merge.
-  publish-arch:
-    name: Publish (${{ matrix.name }} - linux/${{ matrix.arch }})
-    needs: [image-coordinates, verify, build-cli, platforms]
-    if: >-
-      (github.event_name == 'release' && github.ref_type == 'tag') || (needs.image-coordinates.outputs.on-publication-branch == 'true' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)))
-    # GitHub's hosted runner label for the leg's architecture.
+          cli-prebuilt/forge-ci container release-images plan --runtime-roster containers/runtime/images.json --platforms "$RUNTIME_PLATFORMS" --release-platforms "$RELEASE_PLATFORMS"
+  verify:
+    name: Build And Verify
+    needs: [image-coordinates, build-cli, platforms]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     strategy:
       fail-fast: false
-      # The product roster excludes Android/arm64, including its merge leg.
       matrix: ${{ fromJSON(needs.platforms.outputs.build-matrix) }}
     permissions:
       contents: read
-      packages: write
-      # id-token: keyless cosign signing of the per-arch CycloneDX SBOM
-      # attestation (`container attest`). Provenance + image signature are
-      # attested on the merged index in publish-merge. No GitHub attestation API.
-      id-token: write
-      # security-events lets the trivy SARIF upload below land on
-      # the Security tab (per-(target, arch) category).
-      security-events: write
+      packages: read
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
         with:
           egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Install syft, cosign and trivy
-        # Scan and attest the per-arch SBOM with the runtime image's own pins.
-        run: |
-          set -euo pipefail
-          source scripts/bootstrap/install-syft.sh
-          install_syft
-          source scripts/bootstrap/install-cosign.sh
-          install_cosign
-          source scripts/bootstrap/install-trivy.sh
-          install_trivy
-      - name: Download canonical delivery CLIs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: engine-cli
           path: engine-cli
-      - name: Stage prebuilt forge-ci (bake + runner tool)
-        # Verify the per-arch canonical binary built once by build-cli in the build
-        # context (cli-prebuilt/forge-ci, copied by the Containerfile) and
-        # also install it as the runner-side CLI tool used by write-digest-marker
-        # below — one binary, no on-runner compile. The native-runner arch
-        # matches matrix.arch, so the extracted binary is correct for
-        # both uses.
-        env:
-          SUFFIX: ${{ matrix.arch }}
+      - name: Stage prebuilt forge-ci
         run: |
           set -euo pipefail
           mkdir -p cli-prebuilt
-          bash scripts/ci/engine-binary.sh stage "$SUFFIX" engine-cli cli-prebuilt/forge-ci
-          sudo install -m0755 cli-prebuilt/forge-ci /usr/local/bin/forge-ci
-          forge-ci --version
-      - name: Validate runtime image namespace
-        env:
-          NAMESPACE: ${{ needs.image-coordinates.outputs.image-namespace }}
-        run: |
-          forge-ci container validate namespace --image-name "$NAMESPACE/forge-ci-runtime" \
-            --expected-image-repository "$NAMESPACE/forge-ci-runtime" --repository "$GITHUB_REPOSITORY" \
-            --registry ghcr.io --enforce-namespace "$GITHUB_REPOSITORY_OWNER"
-      - name: Compute build metadata
-        id: meta
-        run: |
-          source_date_epoch="$(git log -1 --format=%ct HEAD)"
-          commit_date="$(date -u -d "@$source_date_epoch" +%Y-%m-%dT%H:%M:%SZ)"
-          {
-            printf 'source-date-epoch=%s\n' "$source_date_epoch"
-            printf 'commit-date=%s\n' "$commit_date"
-          } >> "$GITHUB_OUTPUT"
-      - name: Log in to GHCR
+          bash scripts/ci/engine-binary.sh stage '${{ matrix.arch }}' engine-cli cli-prebuilt/forge-ci
+      - name: Ensure buildah + podman
+        run: bash scripts/bootstrap/install-buildah.sh
+      - name: Log in to GHCR (read build cache)
+        if: ${{ github.event_name != 'pull_request' }}
         env:
           CONTAINER_REGISTRY: ghcr.io
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: forge-ci container login
-      - name: Ensure buildah + podman
-        # Explicit + forge-portable: no-op on GitHub runners, installs elsewhere.
-        run: bash scripts/bootstrap/install-buildah.sh
-      # buildah builds the single-platform image; the ggcr adapter pushes it
-      # TAGLESS by digest (PUT manifest by digest) — the daemonless equivalent of
-      # build-push's push-by-digest=true, with no tag to create or clean up.
-      # No BuildKit in-index attestations (provenance/sbom): every piece of
-      # evidence is a SIGNED cosign in-toto attestation (SLSA provenance on the
-      # merged index in publish-merge, CycloneDX SBOM per-arch below). publish-merge
-      # applies the real tags from `forge-ci container metadata` via
-      # `forge-ci container manifest merge` once both arches' digests exist.
-      # Emits digest=<sha256> consumed by the steps below + publish-merge.
-      - name: Build and push by digest
-        id: build
+        run: ./cli-prebuilt/forge-ci container login
+      - name: Build runtime image
         env:
           BUILD_CONTEXT: .
           CONTAINER_FILE: containers/runtime/Containerfile
           BUILD_TARGET: ${{ matrix.target }}
           BUILD_PLATFORM: linux/${{ matrix.arch }}
-          BUILD_MODE: push-by-digest
-          IMAGE_REF: ${{ needs.image-coordinates.outputs.image-namespace }}/${{ matrix.name }}
-          # Forge-neutral registry layer cache (replaces type=gha): one dedicated
-          # cache package per repository, shared by every image and arch (Buildah
-          # keys layers by content and takes no tag). Include the repository name:
-          # another repo's GITHUB_TOKEN cannot write an org-shared package merely
-          # because both repositories have the same owner. Read-write
-          # here (--cache-push; trusted push, packages:write + logged in above).
-          BUILD_CACHE_REPO: ${{ needs.image-coordinates.outputs.build-cache-repo }}
-          BUILD_CACHE_PUSH: "true"
-          # OCI labels so each image self-identifies via `docker inspect` / GHCR
-          # even after tags are pruned. (licenses is intentionally omitted — a
-          # runtime image bundles many differently-licensed tools.)
-          LABELS: |
-            org.opencontainers.image.title=${{ matrix.name }}
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.url=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ github.ref_name }}
-            org.opencontainers.image.created=${{ steps.meta.outputs.commit-date }}
-          # true only when the repository variable says enforce: a blocking
-          # finding then refuses the image before its first push. Otherwise
-          # the scan reports its findings and the image is published.
-          RUNTIME_ADMIN_VULNERABILITIES: ${{ needs.image-coordinates.outputs.enforce-vulnerabilities }}
-        run: forge-ci container build --enforce-vulnerabilities="${RUNTIME_ADMIN_VULNERABILITIES:?}"
-      - name: Export digest
+          BUILD_MODE: load
+          IMAGE_REF: localhost/${{ matrix.name }}:verify
+          BUILD_CACHE_REPO: ${{ github.event_name != 'pull_request' && needs.image-coordinates.outputs.build-cache-repo || '' }}
+        run: ./cli-prebuilt/forge-ci container build
+      - name: Smoke-test runtime image
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: forge-ci container write-digest-marker
-      - name: Verify baked CLI == published binary (build-once gate)
-        # Make "build once" machine-checked: the binary inside the just-pushed
-        # image must be byte-identical to this run's canonical delivery binary. They are
-        # the same artifact by construction (COPY of cli-prebuilt/forge-ci),
-        # so this is a regression guard against the prebuilt path being bypassed.
-        env:
-          IMAGE_REF: ${{ needs.image-coordinates.outputs.image-namespace }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}
-          SUFFIX: ${{ matrix.arch }}
+          RUNTIME_TAG: ${{ matrix.name }}:verify
+          RUNTIME_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          want="$(sha256sum cli-prebuilt/forge-ci | awk '{print $1}')"
-          cid="$(docker create "$IMAGE_REF")"
-          docker cp "$cid:/usr/local/bin/forge-ci" /tmp/baked-forge-ci
-          docker rm "$cid" >/dev/null
-          got="$(sha256sum /tmp/baked-forge-ci | awk '{print $1}')"
-          bash scripts/ci/engine-binary.sh verify "$SUFFIX" /tmp/baked-forge-ci
-          if [ "$got" != "$want" ]; then
-            echo "::error::baked CLI ($got) != published binary ($want) — build-once violated"; exit 1
-          fi
-          printf 'build-once OK: baked CLI matches published binary (%s)\n' "$want"
-      - name: Upload digest
-        # JS action (not `forge-ci artifact upload`): the v4 artifact API
-        # needs ACTIONS_RESULTS_URL/ACTIONS_RUNTIME_TOKEN, which GitHub exposes
-        # only to actions, not to `run:` steps.
+          go_version=$(sed -n 's/^ARG GOLANG_IMAGE=\([0-9][0-9.]*\)-.*/\1/p' containers/runtime/Containerfile)
+          podman run --rm -i "localhost/$RUNTIME_TAG" bash -s -- "$RUNTIME_TARGET" "$go_version" <scripts/ci/runtime-smoke.sh
+      - name: Verify baked forge-ci runs
+        env:
+          RUNTIME_TAG: ${{ matrix.name }}:verify
+        run: |
+          set -euo pipefail
+          podman run --rm "localhost/$RUNTIME_TAG" cat /usr/local/bin/forge-ci >"$RUNNER_TEMP/baked-forge-ci"
+          bash scripts/ci/engine-binary.sh verify '${{ matrix.arch }}' "$RUNNER_TEMP/baked-forge-ci"
+          podman run --rm "localhost/$RUNTIME_TAG" forge-ci --version
+  publish-arch:
+    name: Build publication layout (${{ matrix.name }} - ${{ matrix.arch }})
+    needs: [image-coordinates, verify, build-cli, platforms]
+    if: >-
+      (github.event_name == 'release' && github.ref_type == 'tag') || (needs.image-coordinates.outputs.on-publication-branch == 'true' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)))
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.platforms.outputs.build-matrix) }}
+    permissions:
+      contents: read
+      packages: read
+    env:
+      RUNTIME_IMAGE_NAMESPACE: ${{ needs.image-coordinates.outputs.image-namespace }}
+      RUNTIME_PUBLICATION_BRANCH: ${{ vars.FORGE_CI_PRERELEASE_BRANCH || 'main' }}
+      RUNTIME_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      RUNTIME_WEEKLY: ${{ github.event_name == 'schedule' }}
+      RUNTIME_CHANNEL: ${{ github.ref_type != 'tag' && 'v0.90.0-pre' || '' }}
+      RUNTIME_TARGET: ${{ matrix.target }}
+      RUNTIME_ARCH: ${{ matrix.arch }}
+      RELEASE_PLATFORMS: ${{ vars.RELEASE_PLATFORMS }}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: engine-cli
+          path: engine-cli
+      - name: Stage canonical delivery CLI
+        run: |
+          set -euo pipefail
+          mkdir -p cli-prebuilt
+          bash scripts/ci/engine-binary.sh stage '${{ matrix.arch }}' engine-cli cli-prebuilt/forge-ci
+          sudo install -m0755 cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+      - name: Ensure buildah + podman
+        run: bash scripts/bootstrap/install-buildah.sh
+      - name: Log in to GHCR (read build cache)
+        env:
+          CONTAINER_REGISTRY: ghcr.io
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: forge-ci container login
+      - name: Build and smoke-test the exact publication layout
+        env:
+          BUILD_CACHE_REPO: ${{ needs.image-coordinates.outputs.build-cache-repo }}
+        run: bash scripts/ci/runtime-github.sh build
+      - name: Upload native layout
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: digests-${{ matrix.target }}-${{ matrix.arch }}
-          path: /tmp/digests/*
+          name: runtime-layout-${{ matrix.target }}-${{ matrix.arch }}
+          path: .git/runtime-layouts/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      - name: Generate analyzed-container SBOM (CycloneDX)
-        # syft scans the just-pushed per-arch image. The CycloneDX output is
-        # signed as a cosign attestation in the next step; provenance is attested
-        # on the merged index in publish-merge.
-        env:
-          IMAGE_NAME: ${{ needs.image-coordinates.outputs.image-namespace }}/${{ matrix.name }}
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          PLATFORM: linux/${{ matrix.arch }}
-        run: forge-ci sbom assemble
-      - name: Attest SBOM (cosign keyless)
-        if: ${{ vars.FORGE_CI_COSIGN_TRANSPARENCY != 'none' }}
-        # Signed in-toto CycloneDX attestation attached to THIS per-arch image
-        # digest: each arch has its own SBOM, while provenance is the one
-        # attestation on the index, whose digest pins every arch. Verify:
-        #   cosign verify-attestation --type cyclonedx \
-        #     --certificate-identity-regexp '^https://github.com/diggsweden/forge-ci/\.github/workflows/self-runtime-container\.yml@.*' \
-        #     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-        #     --certificate-github-workflow-repository diggsweden/forge-ci \
-        #     ghcr.io/diggsweden/<runtime>@sha256:<per-arch-digest>
-        env:
-          SIGN_METHOD: sigstore
-          IMAGE_REF: ${{ needs.image-coordinates.outputs.image-namespace }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          pred="$(find . -maxdepth 1 -name '*-analyzed-container-*-sbom.cyclonedx.json' | head -1)"
-          forge-ci container attest \
-            --type cyclonedx \
-            --predicate "$pred" \
-            "$IMAGE_REF"
-      # The engine scanned the exact local layout before the first push.
-      # Preserve those reports whether the scan reported or refused the image.
-      - name: Save runtime scan reports
-        if: ${{ always() && hashFiles('trivy-results.json') != '' }}
+      - name: Upload exact-digest smoke receipt
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: runtime-scan-${{ matrix.target }}-${{ matrix.arch }}
-          path: |
-            trivy-results.json
-            trivy-results.sarif
-            gl-container-scanning-report.json
-          if-no-files-found: ignore
-          retention-days: 5
-      - name: Upload trivy SARIF to Code Scanning
-        if: ${{ always() && hashFiles('trivy-results.sarif') != '' }}
-        # forge-ci's own upload-sarif (no JS codeql-action): it stamps the
-        # category into each SARIF run's automationDetails.id — the field Code
-        # Scanning keys analyses on — so the per-(target, arch) legs stay
-        # distinct instead of silently overwriting one another. GITHUB_TOKEN is
-        # mapped to the CLI's CODE_SCANNING_TOKEN (this job has
-        # security-events: write).
-        env:
-          SARIF_FILE: trivy-results.sarif
-          SARIF_CATEGORY: runtime-${{ matrix.target }}-${{ matrix.arch }}
-          CODE_SCANNING_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: forge-ci security report upload-sarif
-
-  # Publish phase 2: assemble each target's per-arch digests into a single
-  # multi-arch manifest list and apply tags from forge-ci metadata.
+          name: runtime-smoke-${{ matrix.target }}-${{ matrix.arch }}
+          path: runtime-smoke/
+          if-no-files-found: error
+          retention-days: 1
   publish-merge:
     name: Publish Manifest (${{ matrix.name }})
     needs: [image-coordinates, publish-arch, build-cli, platforms]
@@ -511,85 +259,70 @@ jobs:
       actions: read
       contents: read
       packages: write
-      # Job-level OIDC grant for keyless signing and attestation below.
-      # Other steps in this job can also request a token.
       id-token: write
+      security-events: write
+    env:
+      RUNTIME_IMAGE_NAMESPACE: ${{ needs.image-coordinates.outputs.image-namespace }}
+      RUNTIME_PUBLICATION_BRANCH: ${{ vars.FORGE_CI_PRERELEASE_BRANCH || 'main' }}
+      RUNTIME_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      RUNTIME_WEEKLY: ${{ github.event_name == 'schedule' }}
+      RUNTIME_CHANNEL: ${{ github.ref_type != 'tag' && 'v0.90.0-pre' || '' }}
+      RUNTIME_TARGET: ${{ matrix.target }}
+      RELEASE_PLATFORMS: ${{ vars.RELEASE_PLATFORMS }}
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
         with:
           egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Install cosign
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: engine-cli
+          path: engine-cli
+      - name: Stage canonical delivery CLI
         run: |
           set -euo pipefail
+          mkdir -p cli-prebuilt
+          bash scripts/ci/engine-binary.sh stage amd64 engine-cli cli-prebuilt/forge-ci
+          sudo install -m0755 cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+      - name: Validate runtime image namespace
+        env:
+          NAMESPACE: ${{ needs.image-coordinates.outputs.image-namespace }}
+        run: |
+          forge-ci container validate namespace --image-name "$NAMESPACE/forge-ci-runtime" \
+            --expected-image-repository "$NAMESPACE/forge-ci-runtime" --repository "$GITHUB_REPOSITORY" \
+            --registry ghcr.io --enforce-namespace "$GITHUB_REPOSITORY_OWNER"
+      - name: Install publication tools
+        run: |
+          set -euo pipefail
+          source scripts/bootstrap/install-syft.sh
+          install_syft
+          source scripts/bootstrap/install-trivy.sh
+          install_trivy
           source scripts/bootstrap/install-cosign.sh
           install_cosign
-      - name: Download CLI dist
-        # JS action (bootstrap): this download OBTAINS the engine binary —
-        # cli-dist is the CLI built this run — so no engine exists yet to run
-        # `forge-ci artifact download`.
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: cli-dist
-          path: cli-dist
-      - name: Stage prebuilt forge-ci (runner tool)
-        # Use the CLI built once by build-cli as the runner-side tool for
-        # metadata / manifest-merge / sign — no on-runner Go compile. This
-        # job runs on ubuntu-26.04 (amd64).
-        env:
-          VERSION: ${{ needs.build-cli.outputs.version }}
-        run: |
-          set -euo pipefail
-          tarball="$(find cli-dist -name "forge-ci_${VERSION}_linux_amd64.tar.gz" | head -1)"
-          if [ -z "$tarball" ]; then
-            echo "::error::CLI tarball for ${VERSION} linux/amd64 not found in cli-dist/"; ls -R cli-dist; exit 1
-          fi
-          tmp="$(mktemp -d)"
-          tar -xzf "$tarball" -C "$tmp" forge-ci
-          sudo install -m0755 "$tmp/forge-ci" /usr/local/bin/forge-ci
-          forge-ci --version
-      - name: Download digests
-        # Engine verb, run by the CLI built this run (installed above). Only
-        # UPLOADS must stay on the JS action (see Upload digest): the v4
-        # upload API needs ACTIONS_RUNTIME_TOKEN, which GitHub injects only
-        # into JS action contexts. Downloads use the public REST zip endpoint
-        # with the ordinary token.
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUNTIME_IMAGE_JSON: ${{ toJSON(matrix) }}
-        run: forge-ci container runtime-images download-digests --image-json "$RUNTIME_IMAGE_JSON" --dir /tmp/digests
-      - name: Log in to GHCR
+      - name: Authenticate publication
         env:
           CONTAINER_REGISTRY: ghcr.io
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: forge-ci container login
-      - name: Compute build stamp
-        id: stamp
-        # Tag-safe build stamp derived from the commit timestamp (not
-        # wall-clock), so re-runs of the same commit produce the same tag.
         run: |
-          epoch="$(git log -1 --format=%ct HEAD)"
-          printf 'value=%s\n' "$(date -u -d "@$epoch" +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
-          # Reproducible timestamp for the provenance attestation below.
-          printf 'SOURCE_DATE_EPOCH=%s\n' "$epoch" >> "$GITHUB_ENV"
-      - name: Compute image metadata
-        id: metadata
+          set -euo pipefail
+          export DOCKER_CONFIG="$RUNNER_TEMP/runtime-docker"
+          install -d -m 700 "$DOCKER_CONFIG"
+          forge-ci container login
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >>"$GITHUB_ENV"
+      - name: Scan and publish layouts, verify baked CLIs and smoke receipts
         env:
-          IMAGE_NAME: ${{ needs.image-coordinates.outputs.image-namespace }}/${{ matrix.name }}
-          FLAVOR: latest=false
-          TAG_RULES: |
-            type=raw,value=weekly,enable=${{ github.event_name == 'schedule' }}
-            type=raw,value=v0.90.0-pre,enable=${{ needs.image-coordinates.outputs.on-publication-branch == 'true' }}
-            type=raw,value=v0.90.0-pre-${{ steps.stamp.outputs.value }},enable=${{ needs.image-coordinates.outputs.on-publication-branch == 'true' }}
-            type=ref,event=branch
-            type=sha,prefix=sha-,enable=${{ github.event_name != 'schedule' && github.ref_type != 'tag' }}
-            type=semver,pattern=v{{version}},enable=${{ github.ref_type == 'tag' }}
-            type=semver,pattern=v{{major}}.{{minor}},enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
-            type=semver,pattern=v{{major}},enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
-        run: forge-ci container metadata
+          GH_TOKEN: ${{ github.token }}
+          RUNTIME_ADMIN_VULNERABILITIES: ${{ needs.image-coordinates.outputs.enforce-vulnerabilities }}
+        run: bash scripts/ci/runtime-github.sh publish
+      - name: Sign image and attest retained inventories and source provenance
+        if: ${{ vars.FORGE_CI_COSIGN_TRANSPARENCY != 'none' }}
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/runtime-github.sh sign
       - name: Verify mutable source ref is still current
         if: ${{ github.ref_type == 'branch' }}
         run: |
@@ -599,56 +332,28 @@ jobs:
             printf 'Refusing stale publication: %s now resolves to %s, run built %s\n' "$GITHUB_REF" "$remote_sha" "$GITHUB_SHA" >&2
             exit 1
           fi
-      - name: Create manifest list and push
+      - name: Apply tags to the exact admitted index
+        run: bash scripts/ci/runtime-github.sh promote
+      - name: Save runtime evidence and scan reports
+        if: ${{ always() && hashFiles('dist/trivy-results-*.json') != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: runtime-evidence-${{ matrix.target }}
+          path: |
+            dist/
+            !dist/gl-container-scanning-*.json
+          if-no-files-found: ignore
+          retention-days: 5
+      - name: Upload trivy SARIF to Code Scanning
+        if: ${{ always() && hashFiles('dist/*.sarif') != '' }}
         env:
-          IMAGE_NAME: ${{ needs.image-coordinates.outputs.image-namespace }}/${{ matrix.name }}
-          TAGS: ${{ steps.metadata.outputs.tags }}
-          DIGESTS_DIR: /tmp/digests
-        run: forge-ci container manifest merge
-      - name: Inspect manifest
-        id: inspect
-        env:
-          TAGS: ${{ steps.metadata.outputs.tags }}
-        run: forge-ci container manifest inspect
-      - name: Sign image (cosign keyless)
-        if: ${{ vars.FORGE_CI_COSIGN_TRANSPARENCY != 'none' }}
-        # Sigstore-keyless signing of the runtime image. Signs the
-        # manifest list digest + every per-arch child (--recursive
-        # default). The signature lives in GHCR next to the image;
-        # consumers verify with:
-        #   forge-ci validate container-signature \
-        #     ghcr.io/diggsweden/forge-ci-runtime-base@sha256:... \
-        #     --method sigstore \
-        #     --cert-identity-regexp '^https://github.com/diggsweden/forge-ci/\.github/workflows/self-runtime-container\.yml@.*' \
-        #     --cert-oidc-issuer https://token.actions.githubusercontent.com \
-        #     --cert-github-workflow-repository diggsweden/forge-ci
-        env:
-          SIGN_METHOD: sigstore
+          CODE_SCANNING_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          forge-ci container sign "${{ steps.inspect.outputs.image-digest-ref }}"
-      - name: Attest SLSA provenance (cosign keyless)
-        if: ${{ vars.FORGE_CI_COSIGN_TRANSPARENCY != 'none' }}
-        # Signed in-toto SLSA v1.0 provenance attached to the manifest-list
-        # digest, which pins every per-arch child. The predicate is
-        # generated by `container attest` from the CI environment. Portable
-        # replacement for actions/attest-build-provenance; verify on any forge:
-        #   forge-ci container attest --help  /  cosign verify-attestation \
-        #     --type slsaprovenance1 \
-        #     --certificate-identity-regexp '^https://github.com/diggsweden/forge-ci/\.github/workflows/self-runtime-container\.yml@.*' \
-        #     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-        #     --certificate-github-workflow-repository diggsweden/forge-ci \
-        #     ghcr.io/diggsweden/forge-ci-runtime-base@sha256:...
-        env:
-          SIGN_METHOD: sigstore
-        run: |
-          forge-ci container attest --type slsaprovenance1 "${{ steps.inspect.outputs.image-digest-ref }}"
+          for report in dist/*.sarif; do
+            forge-ci security report upload-sarif --sarif-file "$report" --category "${report##*/}"
+          done
       - name: Prune old image versions
-        # Every publish adds a version per commit and nothing else removes
-        # them; GHCR deletes only through the Packages API. Opt in with the
-        # repository variable RUNTIME_IMAGE_RETENTION, the number of newest
-        # commit images to keep. Release and pre-release tags, and everything
-        # a kept image lists or is signed with, stay.
-        if: ${{ vars.RUNTIME_IMAGE_RETENTION != '' }}
+        if: ${{ success() && vars.RUNTIME_IMAGE_RETENTION != '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REGISTRY_USER: ${{ github.actor }}
@@ -656,15 +361,10 @@ jobs:
           RECENT_COUNT: ${{ vars.RUNTIME_IMAGE_RETENTION }}
         run: |
           forge-ci container package-retention --repository "${RUNTIME_IMAGE,,}" \
-            --recent-count "${RECENT_COUNT}" --max-delete 0 --dry-run=false
-
-  # Publish the CLI tarballs (built once by build-cli) to the rolling pre-release
-  # v0.90.0-pre. Tagged releases currently rebuild and publish through
-  # release-binary.yml. Runs after publish-merge so
-  # the pre-release CLI and pre-release images advance together. The
-  # workflows no longer install from these assets (Linux jobs receive the
-  # canonical CLI of the run, macOS jobs build from the engine checkout); the
-  # channel serves people who download the CLI and verify it with cosign.
+            --recent-count "$RECENT_COUNT" --max-delete 0 --dry-run=false
+      - name: Remove registry credentials
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/runtime-docker/config.json"
   publish-cli:
     name: Publish CLI (pre-release)
     needs: [image-coordinates, build-cli, publish-merge]
@@ -676,38 +376,23 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
-      contents: write # create/update the pre-release + its tag
+      contents: write
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
         with:
           egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
-      - name: Download CLI dist
-        # JS action (bootstrap): this download OBTAINS the engine binary —
-        # cli-dist is the CLI built this run — so no engine exists yet to run
-        # `forge-ci artifact download`.
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cli-dist
           path: cli-dist
       - name: Publish rolling pre-release
-        # Bootstrap the CLI from this run's checksum-verified linux/amd64
-        # archive, then let the repository-private typed use case update the
-        # pre-provisioned mutable -pre release in place: payloads first, the
-        # signature bundle next, and checksums.sha256 last as the commit point.
-        # Readers can briefly see mixed/missing payloads, but the old or absent
-        # checksum makes installers fail closed; the channel tag moves only
-        # after the complete asset set verifies. The moved tag is excluded from this workflow's and
-        # self-release.yml's tag triggers, so it never re-enters the release path.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.build-cli.outputs.version }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
-          # Read by publish-self-runtime-cli: the repository and branch allowed to
-          # own the rolling channel, matching the installer's pre-release signer.
           FORGE_CI_REPOSITORY: ${{ vars.FORGE_CI_REPOSITORY || github.repository }}
           FORGE_CI_PRERELEASE_BRANCH: ${{ vars.FORGE_CI_PRERELEASE_BRANCH || 'main' }}
         run: |
@@ -726,5 +411,4 @@ jobs:
           mkdir -p cli-publish
           tar -xzf "$archive" -C cli-publish forge-ci
           ./cli-publish/forge-ci release publish-self-runtime-cli \
-            --repository "$REPO" --source-ref "${GITHUB_REF}" --commit "$SHA" \
-            --assets-dir "$assets_dir"
+            --repository "$REPO" --source-ref "$GITHUB_REF" --commit "$SHA" --assets-dir "$assets_dir"

@@ -19,13 +19,6 @@ runtime_images() {
     --run-id "${RUNTIME_RUN_ID:?}" --publication-ref "${PUBLICATION_REF:?}"
 }
 
-download_metadata() {
-  local target=$1 arch archs=$2
-  while read -r arch; do
-    forge-ci artifact download --name "runtime-$target-arch-$arch" --dir "runtime-$target-arch-$arch/"
-  done <<<"$archs"
-}
-
 # The Go owner inspects retained bytes without running candidate tools and
 # owns its temporary files independently of the scanner's authentication.
 verify_runtime_cli() {
@@ -62,7 +55,7 @@ verify-smoke)
   ;;
 build)
   target=${2:?} arch=${3:?}
-  image=$(runtime_images plan --target "$target" --arch "$arch")
+  image=$(runtime_images plan --target "$target" --arch "$arch" --output .git/runtime-plan.json)
   repo=$(jq -er .repository <<<"$image")
   tag=$(jq -er .tag <<<"$image")
   created=$(git show -s --format=%cI "$SOURCE_SHA")
@@ -76,64 +69,39 @@ build)
     install -m 0700 "$engine" "$control_dir/forge-ci"
     engine=$control_dir/forge-ci
   fi
-  "$engine" container multiarch-image build-arch \
-    --auth-file "${REGISTRY_AUTH_FILE:?}" --arch "$arch" \
-    --source-sha "$SOURCE_SHA" --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}" \
-    --image-repository "$repo" --tag "$tag" --name "runtime-$target" \
-    --title "$(jq -r .name <<<"$image")" --containerfile containers/runtime/Containerfile --target "$target" \
-    --label "org.opencontainers.image.url=$FORGEJO_SERVER/$FORGEJO_REPO" \
-    --label "org.opencontainers.image.version=sha-$SOURCE_SHA" \
-    --label "org.opencontainers.image.created=$created"
-  "$engine" artifact upload --name "runtime-$target-arch-$arch" --dir "runtime-$target-arch-$arch/" --retention-days 1 --if-no-files error
+  "$engine" container release-images build \
+    --plan .git/runtime-plan.json --runtime-target "$target" --arch "$arch" \
+    --release-sha "$SOURCE_SHA" --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}" \
+    --image-repository "$repo" --release-tag "${tag#staging-}" \
+    --created "$created" --metadata-dir .git/runtime-layouts
+  "$engine" artifact upload --name "runtime-layouts-$target-$arch" --dir .git/runtime-layouts/ --retention-days 1 --if-no-files error
   ;;
 assemble)
   target=${2:?}
-  image=$(runtime_images plan --target "$target")
+  image=$(runtime_images plan --target "$target" --output .git/runtime-plan.json)
   repo=$(jq -er .repository <<<"$image")
   tag=$(jq -er .tag <<<"$image")
   archs=$(jq -er '.archs[]' <<<"$image")
-  # Syft and Trivy use Docker's keychain, not the containers-auth variable.
-  # Bridge the same isolated login without putting credentials in argv or
-  # artifacts. The engine operations below still take the explicit auth file.
-  DOCKER_CONFIG=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/runtime-registry.XXXXXX")
-  export DOCKER_CONFIG
-  trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
-  install -m 0600 "${REGISTRY_AUTH_FILE:?}" "$DOCKER_CONFIG/config.json"
-  download_metadata "$target" "$archs"
-  image=$(runtime_images plan --target "$target" --metadata-root "$PWD")
-  # Check every architecture before scanning or publishing a combined index.
+  sources=()
   while read -r arch; do
-    ref=$(jq -er --arg arch "$arch" '.candidates[] | select(.arch == $arch) | .ref' <<<"$image")
-    verify_smoke "$target" "$arch" "$ref"
+    forge-ci artifact download --name "runtime-layouts-$target-$arch" --dir "layouts-$arch"
+    sources+=(--layout-source "$arch=layouts-$arch")
   done <<<"$archs"
-  mkdir -p evidence
-  scan_status=0
-  while read -r arch; do
-    ref=$(jq -er --arg arch "$arch" '.candidates[] | select(.arch == $arch) | .ref' <<<"$image")
-    verify_runtime_cli "$arch" "$ref"
-    # Scan the native digest, not a tag or a default platform of an index.
-    syft "registry:$ref" -o "cyclonedx-json=evidence/sbom-$arch.json"
-    # The engine's policy, threshold and the approvals in .trivyignore.yaml.
-    # The caller's enforce-vulnerabilities input decides whether a finding
-    # blocks; false reports it. Scan every architecture before stopping, so
-    # one run lists all blocking findings.
-    forge-ci security scan container --enforce-vulnerabilities="${RUNTIME_IMAGES_ADMIN_VULNERABILITIES:?}" --image-ref "$ref" \
-      --json-file "evidence/trivy-$arch.json" --sarif-file "evidence/trivy-$arch.sarif" \
-      --gitlab-report-file "evidence/gl-container-scanning-$arch.json" || scan_status=$?
-    cp -r "runtime-$target-arch-$arch" evidence/
-  done <<<"$archs"
-  if [ "$scan_status" -ne 0 ]; then
-    # Nothing is assembled or signed; keep the reports of the refused scan.
+  status=0
+  forge-ci container release-images publish \
+    --plan .git/runtime-plan.json --runtime-target "$target" \
+    --image-repository "$repo" --release-tag "${tag#staging-}" --release-sha "$SOURCE_SHA" \
+    --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}" \
+    "${sources[@]}" --output-dir evidence --auth-file "${REGISTRY_AUTH_FILE:?}" \
+    --prepublication-sboms --enforce-vulnerabilities="${RUNTIME_IMAGES_ADMIN_VULNERABILITIES:?}" || status=$?
+  if [ "$status" -ne 0 ]; then
     bash scripts/ci/runtime-evidence.sh "runtime-scan-$target" evidence/ ||
       printf 'runtime-images: the reports of the refused scan were not uploaded\n' >&2
-    exit "$scan_status"
+    exit "$status"
   fi
-  forge-ci container multiarch-image assemble --auth-file "${REGISTRY_AUTH_FILE:?}" \
-    --source-sha "$SOURCE_SHA" --server-url "${FORGEJO_SERVER:?}" --repository "${FORGEJO_REPO:?}" \
-    --image-repository "$repo" --tag "$tag" --name "runtime-$target" --archs "$archs" \
-    --manifest-output evidence/index.json
-  cp "runtime-$target-dist/runtime-$target.json" evidence/image.json
-  (cd evidence && sha256sum sbom-*.json >sboms.sha256)
+  # The collector sees only publisher-admitted metadata. Native smoke jobs run
+  # the published digests; their receipts must succeed before the signer starts.
+  cp .git/runtime-plan.json evidence/runtime-plan.json
   bash scripts/ci/runtime-evidence.sh "runtime-evidence-$target" evidence/
   ;;
 *) fail 'expected plan, stage-cli, verify-cli, verify-smoke, build, collect or assemble' ;;

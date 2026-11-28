@@ -22,6 +22,8 @@ type runtimePromotionRegistry interface {
 // RuntimePublicationPromoteInput binds the verified index to its source commit
 // and trusted public key. Promotion creates only the same-repository sha tag.
 type RuntimePublicationPromoteInput struct {
+	PlanPath          string
+	Target            string
 	PublicationBranch string
 	Manifest          SignerImageAssembleInput
 	PublicKey         string
@@ -45,7 +47,12 @@ func PromoteRuntimePublication(ctx context.Context, registry runtimePromotionReg
 		return "", err
 	}
 
-	meta, final, err := verifyRuntimePromotionInput(ctx, registry, verifier, out, in)
+	finals, err := runtimePromotionDestinations(in, branch)
+	if err != nil {
+		return "", err
+	}
+
+	meta, _, err := verifyRuntimePromotionInput(ctx, registry, verifier, out, in)
 	if err != nil {
 		return "", err
 	}
@@ -63,12 +70,14 @@ func PromoteRuntimePublication(ctx context.Context, registry runtimePromotionReg
 		return "", err
 	}
 
-	if err := promoteRuntimeTag(ctx, registry, meta, final); err != nil {
-		return "", err
-	}
+	for _, destination := range finals {
+		if err := promoteRuntimeTag(ctx, registry, meta, destination); err != nil {
+			return "", err
+		}
 
-	if err := verifyRuntimePromotedBytes(ctx, registry, final, meta.Digest); err != nil {
-		return "", err
+		if err := verifyRuntimePromotedBytes(ctx, registry, destination, meta.Digest); err != nil {
+			return "", err
+		}
 	}
 
 	return meta.Ref, nil
@@ -87,7 +96,7 @@ func verifyRuntimePromotionInput(ctx context.Context, registry SignerManifestReg
 		return meta, "", err
 	}
 
-	if err := VerifyMultiarchImageManifest(ctx, registry, nil, meta.Ref, in.Manifest); err != nil {
+	if err := verifyRuntimeIndex(ctx, registry, meta.Ref, in.Manifest); err != nil {
 		return meta, "", err
 	}
 
@@ -126,7 +135,7 @@ func verifyRuntimeImageEvidence(ctx context.Context, verifier imageEvidenceVerif
 	}
 
 	for _, arch := range derived.Archs {
-		child, err := signerArchRef(in.Manifest.LayoutsDir, arch, derived.ImageRepository, derived.Name, derived.ManifestTag+"-"+arch)
+		child, err := runtimeNativeRef(in.Manifest.LayoutsDir, arch, derived.ImageRepository, derived.Name, derived.ManifestTag)
 		if err != nil {
 			return err
 		}

@@ -13,10 +13,45 @@ import (
 	"testing"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 	"github.com/stretchr/testify/require"
 )
+
+func writeRuntimeIndexFixture(t *testing.T, root, repository, name, candidate, arch, field, value string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(root, 0o750))
+
+	if field == "arch" {
+		arch = value
+	}
+
+	architectures := strings.Split(arch, ",")
+
+	descriptors := make([]string, 0, len(architectures))
+	for i, a := range architectures {
+		descriptors = append(descriptors, `{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:`+strings.Repeat(string(rune('b'+i)), 64)+`","size":100,"platform":{"os":"linux","architecture":"`+a+`"}}`)
+	}
+
+	raw := []byte(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[` + strings.Join(descriptors, ",") + `]}`)
+	digest := manifestTestDigest(raw)
+	entry := imageledger.Entry{Role: name, ImageKind: imageledger.ImageKindRelease, Ref: repository + "@" + digest, Digest: digest, CandidateTag: candidate, FinalTag: repository + ":final"}
+
+	switch field {
+	case "ref":
+		entry.Ref = value
+	case "digest":
+		entry.Digest = value
+	case "tag":
+		entry.CandidateTag = value
+	}
+
+	body, err := json.Marshal([]imageledger.Entry{entry})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "release-images.json"), body, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "index-"+name+".json"), raw, 0o600))
+}
 
 type runtimeDownloadFunc func(context.Context, provider.RunArtifactDownload) (provider.RunArtifactInfo, error)
 
@@ -58,20 +93,8 @@ func TestRuntimeCollectBindsCandidateMetadataBeforeSchedulingSmoke(t *testing.T)
 			workspace, in := runtimeCollectInput(t)
 			sink := fakeoutputsink.New(t)
 			download := runtimeDownloadFunc(func(_ context.Context, request provider.RunArtifactDownload) (provider.RunArtifactInfo, error) {
-				require.Equal(t, "runtime-go-arch-amd64", request.Name)
-				require.NoError(t, os.MkdirAll(request.Dir, 0o750))
-
-				metadata := map[string]string{
-					"arch": "amd64", "tag": in.Namespace + "/runtime-go:staging-123-1-aaaaaaaaaaaa-amd64",
-					"digest": "sha256:" + strings.Repeat("b", 64), "ref": in.Namespace + "/runtime-go@sha256:" + strings.Repeat("b", 64),
-				}
-				if test.field != "" {
-					metadata[test.field] = test.value
-				}
-
-				body, err := json.Marshal(metadata)
-				require.NoError(t, err)
-				require.NoError(t, os.WriteFile(filepath.Join(request.Dir, "runtime-go-amd64.json"), body, 0o600))
+				require.Equal(t, "runtime-evidence-go", request.Name)
+				writeRuntimeIndexFixture(t, request.Dir, in.Namespace+"/runtime-go", "runtime-go", in.Namespace+"/runtime-go:staging-123-1-aaaaaaaaaaaa", "amd64", test.field, test.value)
 
 				return provider.RunArtifactInfo{}, nil
 			})
@@ -167,26 +190,13 @@ func TestRuntimeCollectNeverEmitsAPartialNativeSet(t *testing.T) {
 
 	download := runtimeDownloadFunc(func(_ context.Context, request provider.RunArtifactDownload) (provider.RunArtifactInfo, error) {
 		calls = append(calls, request.Name)
-		require.NoError(t, os.MkdirAll(request.Dir, 0o750))
-		arch := strings.TrimPrefix(request.Name, "runtime-go-arch-")
-
-		metadata := appcontainer.SignerImageArchMetadata{
-			Arch: arch, Tag: in.Namespace + "/runtime-go:staging-123-1-aaaaaaaaaaaa-" + arch,
-			Digest: "sha256:" + strings.Repeat("b", 64), Ref: in.Namespace + "/runtime-go@sha256:" + strings.Repeat("b", 64),
-		}
-		if arch == "arm64" {
-			metadata.Ref = "unrelated bytes"
-		}
-
-		body, err := json.Marshal(metadata)
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(filepath.Join(request.Dir, "runtime-go-"+arch+".json"), body, 0o600))
+		writeRuntimeIndexFixture(t, request.Dir, in.Namespace+"/runtime-go", "runtime-go", in.Namespace+"/runtime-go:staging-123-1-aaaaaaaaaaaa", "amd64", "", "")
 
 		return provider.RunArtifactInfo{}, nil
 	})
 	err := appcontainer.CollectRuntimePublication(t.Context(), download, sink, workspace, in)
 	require.Error(t, err)
-	require.Equal(t, []string{"runtime-go-arch-amd64", "runtime-go-arch-arm64"}, calls)
+	require.Equal(t, []string{"runtime-evidence-go"}, calls)
 	require.Empty(t, sink.Keys())
 }
 

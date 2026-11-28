@@ -521,6 +521,7 @@ rc_export_prepare() {
   fi
   rc_image_builder || return
   rc_release_checkout || return
+  export EXPORT_IMAGE_REPOSITORY="${RC_REGISTRY_IMAGE:-}"
   # kaniko deletes the root filesystem after a build; the kaniko job image's
   # tools under /kaniko take over then, as its own PATH has them.
   if [ "${CI_IMAGE_BUILDER}" = kaniko ]; then export PATH="${PATH}:/kaniko/tools:/kaniko"; fi
@@ -532,6 +533,9 @@ rc_export_handoff() {
   local handoff="${CI_PROJECT_DIR}/_release-export-$1"
   rc_new_handoff "${handoff}" || return
   rc_engine release gather-exports --source dist --path "${handoff}/dist" || return
+  if [ -e .forge-ci-native-layouts ] || [ -L .forge-ci-native-layouts ]; then
+    rc_engine release gather-exports --source .forge-ci-native-layouts --path "${handoff}/layouts" || return
+  fi
   # A kaniko build leaves no shell at the paths after_script is run with;
   # make the hand-off readable for the uploader here.
   find "${handoff}" \( -type d -o -type f \) -exec chmod u=rwX,go=rX -- {} +
@@ -706,6 +710,15 @@ rc_images_build() {
     fi
   ) || return
   unset pull_token
+  local retained="${CI_PROJECT_DIR}/_release-export-${arch}/layouts"
+  if [ -e "${retained}" ] || [ -L "${retained}" ]; then
+    # Transport only: the central publisher independently admits the complete
+    # inventory against its trusted plan. A malformed handoff must not rebuild.
+    if [ -n "${rc_build_secrets_fd}" ]; then exec {rc_build_secrets_fd}<&-; fi
+    rc_new_handoff "${handoff}" || return
+    rc_engine release gather-exports --source "${retained}" --path "${handoff}" || return
+    return
+  fi
   (
     cd -- "${RC_WORK}" || exit
     # The engine and the build get no credential of the job. That is not
@@ -907,8 +920,8 @@ rc_check_signing_access() {
 # rc_sign_release_files signs the checksums, the release files and the
 # provenance statement the way $1 says. gpg signs them with the GPG key,
 # which the engine refuses unless its fingerprint is
-# RELEASE_GPG_FINGERPRINT and refuses to load while the runner has swap
-# on, and writes an .asc beside each, dated at the release commit
+# RELEASE_GPG_FINGERPRINT and warns while the runner has swap on, and
+# writes an .asc beside each, dated at the release commit
 # so the signatures are reproducible. The engine then holds the GPG key, its
 # passphrase and its fingerprint, and no other signing or publishing secret
 # of the job, as the Forgejo step does. cosign signs them with the Cosign key.

@@ -44,7 +44,7 @@ func TestForgejoPlatformPlansAdmitTheirBuildRunners(t *testing.T) {
 				t.Errorf("%s: a hand-written step guards the arm64 runner; platform-plan admits it", relative)
 			}
 
-			if !strings.Contains(body, "container platform-plan") {
+			if !strings.Contains(body, "container release-images plan") {
 				return nil
 			}
 
@@ -53,7 +53,7 @@ func TestForgejoPlatformPlansAdmitTheirBuildRunners(t *testing.T) {
 			for _, target := range workflow.jobs {
 				for _, step := range target.steps() {
 					run := scalarString(mappingValue(step, "run"))
-					if !strings.Contains(run, "container platform-plan") {
+					if !strings.Contains(run, "container release-images plan") || !strings.Contains(run, "--runner-input") {
 						continue
 					}
 

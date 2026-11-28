@@ -32,6 +32,14 @@ func TestRuntimeImagesUseCanonicalDeliveryArtifacts(t *testing.T) {
 		downloads, stageChecks, bakedChecks := 0, 0, 0
 
 		for _, step := range workflow.Jobs[job].Steps {
+			if step.Run == "bash scripts/ci/runtime-github.sh build" {
+				helper := string(reporoot.ReadFile(t, "scripts/ci/runtime-github.sh"))
+				require.Contains(t, helper, `cat /usr/local/bin/forge-ci`)
+				require.Contains(t, helper, `bash scripts/ci/engine-binary.sh verify "$RUNTIME_ARCH"`)
+
+				bakedChecks++
+			}
+
 			if strings.HasPrefix(step.Uses, "actions/download-artifact@") {
 				require.Equal(t, "engine-cli", step.With["name"], job)
 
@@ -95,12 +103,15 @@ func TestRuntimeNativeSubsetsDriveVerificationBuildsAndMerge(t *testing.T) {
 	require.Contains(t, workflow.Jobs["publish-merge"].Needs, "platforms")
 	require.Equal(t, "${{ fromJSON(needs.platforms.outputs.image-matrix) }}", workflow.Jobs["publish-merge"].Strategy.Matrix)
 	require.Empty(t, workflow.Jobs["platforms"].If, "verification also needs a plan on PR and verify-only dispatch")
-	require.Contains(t, string(body), "container runtime-images matrix")
+	require.Contains(t, string(body), "container release-images plan --runtime-roster")
 	require.Contains(t, string(body), "BUILD_PLATFORM: linux/${{ matrix.arch }}")
 	require.Contains(t, string(body), "engine-binary.sh verify '${{ matrix.arch }}'")
 	require.NotContains(t, string(body), "matrix.runtime")
 	require.NotContains(t, string(body), "matrix.platform")
-	require.Contains(t, string(body), "RUNTIME_IMAGE_JSON: ${{ toJSON(matrix) }}")
-	require.Contains(t, string(body), "container runtime-images download-digests")
+	require.Contains(t, string(body), "RUNTIME_TARGET: ${{ matrix.target }}")
+	helper := string(reporoot.ReadFile(t, "scripts/ci/runtime-github.sh"))
+	require.Contains(t, helper, `.plan.builds[].arch`)
+	require.Contains(t, helper, `--layout-source "$arch=layouts-$arch"`)
+	require.Contains(t, helper, `container runtime-images verify-smoke`)
 	require.NotContains(t, string(body), "--pattern")
 }

@@ -1,11 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
 
-# The binary is exported by the release's own export jobs; this declaration
-# builds only the runtime image from the same prepared release source, one
-# native build per platform the release selects.
-# The artifact is the release plan's: the GitLab release bumps its
-# Cargo version from it. Built container-first, it adds no build job.
+# Preserve the release's image evidence policy independently of the hosted
+# artifact declaration. One native build retains the layout and binary asset.
 artifacts:
   - name: hello-cargo-container
     project-type: cargo
@@ -18,3 +15,6 @@ containers:
     context: .
     target: runtime
     platforms: linux/amd64,linux/arm64
+    extract:
+      binary:
+        paths: [/usr/local/bin/hello-cargo-container]

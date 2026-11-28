@@ -648,11 +648,6 @@ func verifyRetainedImageSBOM(ctx context.Context, stderr io.Writer, entry imagel
 	return ensureImageSBOMAt(ctx, nil, stderr, "", entry, "")
 }
 
-// ensureImageSBOM makes the entry's SBOM ready for attestation in the workspace.
-func ensureImageSBOM(ctx context.Context, sbom ImageEvidenceSyft, stderr io.Writer, imageRef string, entry imageledger.Entry) error {
-	return ensureImageSBOMAt(ctx, sbom, stderr, imageRef, entry, "")
-}
-
 // ensureImageSBOMAt makes the entry's SBOM ready for attestation. A pinned
 // entry (sbom_sha256 set) carries a PREMADE document: verify the file
 // hashes to exactly the pin and attest it as-is — regenerating would

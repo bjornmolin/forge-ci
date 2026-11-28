@@ -1453,6 +1453,11 @@
         "type": "string",
         "default": ""
       },
+      "layout-artifact-prefix": {
+        "required": false,
+        "type": "string",
+        "default": ""
+      },
       "registry-user": {
         "required": false,
         "type": "string",

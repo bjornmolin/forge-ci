@@ -95,17 +95,13 @@
   "self-runtime-container.yml jobs.build-cli": [
     "id-token: write"
   ],
-  "self-runtime-container.yml jobs.publish-arch": [
-    "id-token: write",
-    "packages: write",
-    "security-events: write"
-  ],
   "self-runtime-container.yml jobs.publish-cli": [
     "contents: write"
   ],
   "self-runtime-container.yml jobs.publish-merge": [
     "id-token: write",
-    "packages: write"
+    "packages: write",
+    "security-events: write"
   ],
   "slsa-attestor.yml jobs.attest": [
     "packages: write"

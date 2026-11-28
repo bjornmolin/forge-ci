@@ -5,15 +5,50 @@ package container_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/stretchr/testify/require"
 )
+
+func runtimePromotionFixture(t *testing.T, in appcontainer.RuntimePublicationSignInput, branch string) appcontainer.RuntimePublicationPromoteInput {
+	t.Helper()
+
+	plan, err := pipeline.PlanRuntimeImages(pipeline.RuntimeImagesInput{Images: []domaincontainer.RuntimeImage{{Target: "widget", Name: "widget", Archs: in.Manifest.Archs}}, Architectures: in.Manifest.Archs, Namespace: "registry.example/acme", SourceSHA: in.Manifest.SourceSHA, CheckedOutSHA: in.Manifest.SourceSHA, RunID: "123-1", Ref: "refs/heads/" + branch, PublicationBranch: branch})
+	require.NoError(t, err)
+	body, err := json.Marshal(plan)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile("plan.json", body, 0o600))
+
+	oldName := in.Manifest.Name
+	in.Manifest.Name = plan.Publications[0].Plan.Images[0].Name
+	in.Manifest.TagName = plan.Publications[0].Plan.Images[0].CandidateTag
+	body, err = os.ReadFile("release-images.json")
+	require.NoError(t, err)
+
+	var entries []imageledger.Entry
+	require.NoError(t, json.Unmarshal(body, &entries))
+	entries[0].Role = in.Manifest.Name
+	entries[0].CandidateTag = in.Manifest.ImageRepository + ":" + in.Manifest.TagName
+	body, err = json.Marshal(entries)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile("release-images.json", body, 0o600))
+
+	if oldName != in.Manifest.Name {
+		require.NoError(t, os.Rename("index-"+oldName+".json", "index-"+in.Manifest.Name+".json"))
+	}
+
+	return appcontainer.RuntimePublicationPromoteInput{PlanPath: "plan.json", Target: "widget", Manifest: in.Manifest, PublicKey: "cosign.pub", PublicationBranch: branch}
+}
 
 type runtimePromotionRegistry struct {
 	*fakeSignerImageTool
@@ -77,7 +112,7 @@ func TestRuntimePromotionVerifiesAllEvidenceBeforeFreshnessAndCopy(t *testing.T)
 		return in.Manifest.SourceSHA, nil
 	})
 	ref, err := appcontainer.PromoteRuntimePublication(t.Context(), registry, verifier, source, io.Discard,
-		appcontainer.RuntimePublicationPromoteInput{Manifest: in.Manifest, PublicKey: "cosign.pub", PublicationBranch: "master"})
+		runtimePromotionFixture(t, in, "master"))
 	require.NoError(t, err)
 
 	final := in.Manifest.ImageRepository + ":sha-" + in.Manifest.SourceSHA
@@ -121,7 +156,7 @@ func TestRuntimePromotionRefusesUnsafePublicationAndNeverRetriesCopies(t *testin
 				return in.Manifest.SourceSHA, nil
 			})
 			ref, err := appcontainer.PromoteRuntimePublication(t.Context(), registry, verifier, source, io.Discard,
-				appcontainer.RuntimePublicationPromoteInput{Manifest: in.Manifest, PublicKey: "cosign.pub"})
+				runtimePromotionFixture(t, in, "main"))
 			require.Error(t, err)
 			require.Empty(t, ref, "failure cannot report a published pin")
 
@@ -144,7 +179,7 @@ func TestRuntimePromotionPreservesTheSourceTagPointerBehavior(t *testing.T) {
 	registry := &runtimePromotionRegistry{fakeSignerImageTool: image, tags: map[string]string{final: "sha256:" + strings.Repeat("f", 64)}}
 	source := runtimeBranchReader(func(context.Context, string, string, string) (string, error) { return in.Manifest.SourceSHA, nil })
 	ref, err := appcontainer.PromoteRuntimePublication(t.Context(), registry, &fakeReleaseImageVerifier{}, source, io.Discard,
-		appcontainer.RuntimePublicationPromoteInput{Manifest: in.Manifest, PublicKey: "cosign.pub"})
+		runtimePromotionFixture(t, in, "main"))
 	require.NoError(t, err)
 	require.NotEmpty(t, ref)
 	require.Len(t, registry.copies, 1)

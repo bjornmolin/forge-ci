@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 
 	appconfig "github.com/diggsweden/forge-ci/internal/app/config"
 	"github.com/diggsweden/forge-ci/internal/domain/config"
@@ -37,9 +38,9 @@ const GitLabDedicatedReleaseImagesConfig = ".forge-ci/release-images.yml"
 //
 // The default comes first: a consumer whose artifacts.yml declares containers
 // releases them with an empty input. A dedicated file is admitted only beside
-// an artifacts.yml that cannot be the release-image declaration; beside one
-// that can, or one that declares no containers, the consumer has two
-// declarations for one release and is refused.
+// an artifacts.yml that cannot be the release-image declaration or projects a
+// different image/evidence policy. Equivalent declarations, and a dedicated
+// file beside a default with no containers, are refused.
 func GitLabReleaseImages(consumerRoot string) (bool, string, error) {
 	if consumerRoot == "" {
 		return false, "", nil
@@ -66,12 +67,24 @@ func GitLabReleaseImages(consumerRoot string) (bool, string, error) {
 			DefaultArtifactsConfig, GitLabDedicatedReleaseImagesConfig, errs.ErrInvalidConfig)
 	}
 
-	if _, planErr := appconfig.ResolveReleaseImagesPlan(appconfig.EmitReleaseImagesPlanInput{
+	if defaultPlan, planErr := appconfig.ResolveReleaseImagesPlan(appconfig.EmitReleaseImagesPlanInput{
 		Config: appconfig.EmitConfigPlanInput{Path: defaultPath},
 		Images: pipeline.ReleaseImagesInput{
-			ImageRepository: "registry.example/owner/app", Repository: "owner/app", ReleaseTag: "v0.0.0",
+			ImageRepository: "registry.example/owner/app", Repository: "owner/app", ReleaseTag: fixtureInitialTag,
 		},
 	}, output.Annotator{}); planErr == nil {
+		dedicatedPlan, err := appconfig.ResolveReleaseImagesPlan(appconfig.EmitReleaseImagesPlanInput{
+			Config: appconfig.EmitConfigPlanInput{Path: filepath.Join(consumerRoot, GitLabDedicatedReleaseImagesConfig)},
+			Images: pipeline.ReleaseImagesInput{ImageRepository: "registry.example/owner/app", Repository: "owner/app", ReleaseTag: "v0.0.0"},
+		}, output.Annotator{})
+		if err != nil {
+			return false, "", err
+		}
+
+		if !reflect.DeepEqual(defaultPlan, dedicatedPlan) {
+			return true, GitLabDedicatedReleaseImagesConfig, nil
+		}
+
 		return false, "", fmt.Errorf("%s and %s both declare the release images; the default serves, so delete %s: %w",
 			DefaultArtifactsConfig, GitLabDedicatedReleaseImagesConfig, GitLabDedicatedReleaseImagesConfig, errs.ErrInvalidConfig)
 	}

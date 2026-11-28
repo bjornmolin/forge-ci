@@ -119,7 +119,7 @@ var rollingImageTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-pre$`)
 func TestSelfPullRequestUsesThePublishedRollingImageTag(t *testing.T) {
 	t.Parallel()
 
-	published := regexp.MustCompile(`type=raw,value=(v[0-9]+\.[0-9]+\.[0-9]+-pre),`).FindStringSubmatch(
+	published := regexp.MustCompile(`RUNTIME_CHANNEL:.*'(v[0-9]+\.[0-9]+\.[0-9]+-pre)'`).FindStringSubmatch(
 		string(reporoot.ReadFile(t, ".github/workflows/self-runtime-container.yml")))
 	require.Len(t, published, 2, "self-runtime-container.yml publishes no rolling vX.Y.Z-pre tag")
 

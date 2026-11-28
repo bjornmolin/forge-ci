@@ -128,7 +128,7 @@ func PlanRuntimeTarget(ctx context.Context, out io.Writer, in RuntimePublication
 		projection := runtimeTargetProjection{RuntimeImage: image, Repository: in.Namespace + "/" + image.Name, Tag: plan.CandidateTag}
 		if metadataRoot != "" {
 			for _, selected := range image.Archs {
-				ref, err := signerArchRef(metadataRoot, selected, projection.Repository, "runtime-"+target, projection.Repository+":"+projection.Tag+"-"+selected)
+				ref, err := runtimeNativeRef(metadataRoot, selected, projection.Repository, "runtime-"+target, projection.Repository+":"+projection.Tag)
 				if err != nil {
 					return err
 				}

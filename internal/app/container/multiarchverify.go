@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
-	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
@@ -129,39 +128,6 @@ func matchMultiarchLabels(actual map[string]string, required []string) error {
 		if value, present := actual[want.key]; !present || value != want.value {
 			return fmt.Errorf("image label %s does not match required value: %w", want.key, errs.ErrValidation)
 		}
-	}
-
-	return nil
-}
-
-// VerifyMultiarchImageManifest checks an immutable existing index against the
-// same architecture records used for publication. It performs no registry writes;
-// ManifestOutput optionally retains the checked bytes. Config checks work on any host.
-func VerifyMultiarchImageManifest(ctx context.Context, registry SignerManifestRegistry, sink ci.OutputSink, ref string, in SignerImageAssembleInput) error {
-	if !domaincontainer.ValidDigestPinnedRef(ref) {
-		return fmt.Errorf("verify requires a tag-free digest-pinned reference: %w", errs.ErrUsage)
-	}
-
-	derived, err := prepareSignerImageManifest(ctx, registry, in)
-	if err != nil {
-		return err
-	}
-
-	raw, err := verifyIndexContent(ctx, registry, ref, derived)
-	if err != nil {
-		return err
-	}
-
-	if err = writeVerifiedIndex(in.ManifestOutput, raw); err != nil {
-		return err
-	}
-
-	if sink != nil {
-		if err := sink.Set(ctx, "image-ref", ref); err != nil {
-			return err
-		}
-
-		return sink.Set(ctx, "image-digest", strings.TrimPrefix(ref, derived.ImageRepository+"@"))
 	}
 
 	return nil

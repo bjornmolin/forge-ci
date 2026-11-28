@@ -218,10 +218,10 @@ func TestRuntimePublicationInstallsScannerBeforeItsScan(t *testing.T) {
 				install = index
 			}
 
-			if step.Env["BUILD_MODE"] == "push-by-digest" && strings.Contains(step.Run, "forge-ci container build") {
+			if strings.Contains(step.Run, "runtime-github.sh publish") {
 				build = index
 
-				if !strings.Contains(step.Run, `--enforce-vulnerabilities="${RUNTIME_ADMIN_VULNERABILITIES:?}"`) ||
+				if !strings.Contains(string(reporoot.ReadFile(t, "scripts/ci/runtime-github.sh")), `--enforce-vulnerabilities="${RUNTIME_ADMIN_VULNERABILITIES:?}"`) ||
 					step.Env["RUNTIME_ADMIN_VULNERABILITIES"] != "${{ needs.image-coordinates.outputs.enforce-vulnerabilities }}" {
 					t.Fatal("runtime publication does not scan under its administrator's setting")
 				}
@@ -231,7 +231,7 @@ func TestRuntimePublicationInstallsScannerBeforeItsScan(t *testing.T) {
 				t.Fatal("runtime publication has a second advisory scan outside the engine policy")
 			}
 
-			if step.Name == "Save runtime scan reports" || step.Name == "Upload trivy SARIF to Code Scanning" {
+			if step.Name == "Save runtime evidence and scan reports" || step.Name == "Upload trivy SARIF to Code Scanning" {
 				if !strings.Contains(step.If, "always()") {
 					t.Fatalf("runtime gate failures lose evidence at %s", step.Name)
 				}

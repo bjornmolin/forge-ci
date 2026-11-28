@@ -102,6 +102,7 @@ func TestGitLabReleaseImagesPicksOneDeclaration(t *testing.T) {
 		"default with containers":     {def: plain, images: true},
 		"dedicated beside extract":    {def: extracted, dedicated: plain, images: true, config: GitLabDedicatedReleaseImagesConfig},
 		"dedicated beside a default":  {def: plain, dedicated: plain, refused: true},
+		"distinct evidence policy":    {def: plain, dedicated: "containers:\n  - name: app\n    enable-slsa: false\n", images: true, config: GitLabDedicatedReleaseImagesConfig},
 		"dedicated beside no images":  {def: noImages, dedicated: plain, refused: true},
 		"dedicated without a default": {dedicated: plain, refused: true},
 	} {

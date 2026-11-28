@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+# SPDX-License-Identifier: CC0-1.0
+containers:
+  - name: worker
+    container-file: Containerfile
+    context: .
+    target: worker
+    tag-suffix: -worker
+    platforms: linux/amd64
+    extract:
+      binary:
+        paths: [/worker, /usr/local/bin/key-tool]
+  - name: api-service
+    container-file: Containerfile
+    context: .
+    target: api-service
+    tag-suffix: -api-service
+    platforms: linux/amd64
+    extract:
+      binary:
+        paths: [/api-service]
+  - name: load-generator
+    container-file: Containerfile
+    context: .
+    target: load-generator
+    tag-suffix: -load-generator
+    platforms: linux/amd64
+    extract:
+      binary:
+        paths: [/usr/local/bin/load-generator]

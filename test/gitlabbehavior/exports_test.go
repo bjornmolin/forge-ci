@@ -15,9 +15,59 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/testutil/gitlabrender"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
+	"github.com/stretchr/testify/require"
 )
 
 const pinnedBuilderImage = "registry.example/kaniko-job@sha256:" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func TestExportLayoutsTravelSeparatelyAndAreReusedWithoutBuild(t *testing.T) {
+	t.Parallel()
+
+	for _, broken := range []bool{false, true} {
+		t.Run(strconv.FormatBool(broken), func(t *testing.T) {
+			t.Parallel()
+
+			project := t.TempDir()
+			work := filepath.Join(project, "consumer")
+			require.NoError(t, os.MkdirAll(filepath.Join(work, "dist"), 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(work, "dist", "app-linux-amd64"), []byte("binary"), 0o700))
+			layout := filepath.Join(work, ".forge-ci-native-layouts", "app-arch-amd64", "layout")
+			require.NoError(t, os.MkdirAll(layout, 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(layout, "index.json"), []byte("retained layout"), 0o600))
+
+			env := []string{"CI_PROJECT_DIR=" + project, "OWNER_CLI_BINARY=" + os.Args[0], "RC_WORK=" + work, "RC_IMAGE_PLAN=", "RC_REGISTRY_IMAGE=registry.example/acme/app", "RELEASE_TAG=v1.2.3", "RELEASE_SHA=" + strings.Repeat("a", 40), "RC_SERVER_URL=https://forge.example", "CI_PROJECT_PATH=acme/app"}
+			out, err := runReleaseFunction(t, work, ownerCLI+"rc_export_handoff amd64", env...)
+			require.NoError(t, err, out)
+			_, err = os.Stat(filepath.Join(project, "_release-export-amd64", "dist", "app-arch-amd64"))
+			require.True(t, os.IsNotExist(err))
+
+			retained := filepath.Join(project, "_release-export-amd64", "layouts", "app-arch-amd64", "layout", "index.json")
+			if broken {
+				require.NoError(t, os.Remove(retained))
+				require.NoError(t, os.Symlink("/etc/passwd", retained))
+			}
+
+			script := ownerCLI + `rc_image_builder() { :; }
+rc_release_checkout() { :; }
+git() { printf '2026-11-26T00:00:00Z\n'; }
+rc_images_build amd64 buildah ''
+`
+
+			out, err = runReleaseFunction(t, work, script, env...)
+			if broken {
+				require.Error(t, err)
+				require.Contains(t, out, "regular files")
+
+				return
+			}
+
+			require.NoError(t, err, out)
+			body, err := os.ReadFile(filepath.Join(project, "_release-images-amd64", "app-arch-amd64", "layout", "index.json"))
+			require.NoError(t, err)
+			require.Equal(t, "retained layout", string(body))
+		})
+	}
+}
 
 // The request check refuses, before Prepare pushes anything, an export the
 // export jobs would not carry out, and export commands without export-files,

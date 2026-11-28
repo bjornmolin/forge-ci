@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/adapters/kaniko"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
@@ -29,6 +31,20 @@ const releaseJobsArtifacts = `containers:
     context: .
     platforms: linux/amd64,linux/arm64
 `
+
+func TestDigestOnlyRefusesConflictingPublicationModesBeforeReadingInputs(t *testing.T) {
+	for _, flags := range [][]string{{"--validate-only"}, {"--split-ledgers"}, {"--prepublication-sboms"}, {"--runtime-target", "signer"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			output := filepath.Join(t.TempDir(), "images")
+			args := make([]string, 0, 12+len(flags))
+			args = append(args, "publish", "--plan", "absent-plan.json", "--image-repository", "registry.example/org/app", "--release-tag", "v1.2.3", "--release-sha", strings.Repeat("a", 40), "--output-dir", output, "--digest-only")
+			err := releaseImagesPublishCmd().Run(t.Context(), append(args, flags...))
+			require.ErrorIs(t, err, errs.ErrUsage)
+			require.ErrorContains(t, err, "digest-only conflicts")
+			require.NoDirExists(t, output)
+		})
+	}
+}
 
 func releaseJobsPlanArgs(extra ...string) []string {
 	return append([]string{
@@ -239,6 +255,7 @@ func releaseImageBuildInputFor(t *testing.T, build pipeline.ReleaseImageBuild) a
 			&cli.StringFlag{Name: flagSourceDir, Value: "."},
 			&cli.StringFlag{Name: flagCreated},
 			&cli.StringFlag{Name: flagMetadataDir},
+			&cli.StringFlag{Name: "binaries-dir", Value: "assets"},
 		),
 		Action: func(_ context.Context, cmd *cli.Command) error {
 			input = releaseImageBuildInput(cmd, build)
@@ -261,6 +278,7 @@ func TestReleaseImageBuildInput_IsTheForgejoBuildStep(t *testing.T) {
 	build := pipeline.ReleaseImageBuild{
 		Name: "app", Arch: "amd64", ContainerFile: "Containerfile", Context: ".", Target: "runtime",
 		BuildArgs: "A=1\nB=2", Labels: "org.opencontainers.image.licenses=MIT",
+		BinaryPaths:     []string{"/usr/bin/app"},
 		ImageRepository: "registry.example/group/app", CandidateTag: "staging-v1.2.3", FinalTagName: "v1.2.3",
 	}
 
@@ -271,6 +289,8 @@ func TestReleaseImageBuildInput_IsTheForgejoBuildStep(t *testing.T) {
 	require.Equal(t, filepath.Join("consumer", "Containerfile"), in.Containerfile)
 	require.Equal(t, "consumer", in.Context)
 	require.Equal(t, filepath.Join("staged", "app-arch-amd64"), in.MetadataDir)
+	require.Equal(t, "assets", in.BinariesDir)
+	require.Equal(t, build.BinaryPaths, in.BinaryPaths)
 	require.Equal(t, []string{"A=1", "B=2"}, in.BuildArgs)
 	require.Equal(t, []string{
 		"org.opencontainers.image.version=v1.2.3",
@@ -300,6 +320,33 @@ func TestReleaseImageBuildsOf_IsTheArchitecturesShareOfThePlan(t *testing.T) {
 	require.Empty(t, releaseImageBuildsOf(plan, "arm64"))
 }
 
+func TestArchitectureExportMatrixSchedulesEachNativeBuildExactlyOnce(t *testing.T) {
+	plan := pipeline.ReleaseImagesPlan{Builds: []pipeline.ReleaseImageBuild{
+		{Name: "worker", Arch: "amd64"}, {Name: "worker", Arch: "arm64"},
+		{Name: "keytool", Arch: "amd64"}, {Name: "keytool", Arch: "arm64"},
+	}}
+	matrix := plan.ArchitectureMatrix()
+	require.Len(t, matrix.Include, 2)
+
+	seen := map[string]int{}
+
+	for _, row := range matrix.Include {
+		builds := releaseImageBuildsOf(plan, row.Arch)
+		require.Len(t, builds, 2)
+
+		for _, build := range builds {
+			require.Equal(t, row.Arch, build.Arch)
+			seen[build.Name+"/"+build.Arch]++
+		}
+	}
+
+	require.Len(t, seen, 4)
+
+	for _, count := range seen {
+		require.Equal(t, 1, count)
+	}
+}
+
 // loadedBuilder holds parents loaded for a build and records their discard.
 type loadedBuilder struct {
 	imageBuilder
@@ -308,6 +355,57 @@ type loadedBuilder struct {
 }
 
 func (b *loadedBuilder) DiscardRegistryInputs() { b.discarded = true }
+
+type failingSecretBuilder struct {
+	imageBuilder
+
+	paths []string
+	seen  []string
+	fault error
+}
+
+func (b *failingSecretBuilder) BuildSignerImage(_ context.Context, req domaincontainer.SignerImageBuildToolRequest, _ io.Writer) error {
+	for _, mount := range req.Secrets {
+		_, path, _ := strings.Cut(mount, ",src=")
+
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		b.paths = append(b.paths, path)
+		b.seen = append(b.seen, string(body))
+	}
+
+	return b.fault
+}
+
+// The shared caller, rather than a workflow cleanup step, owns the mounts'
+// lifetime. Exercise its defer after a builder has actually read the files.
+func TestStageReleaseImageBuild_RemovesSecretsAfterBuilderFailure(t *testing.T) {
+	writeReleaseJobsArtifacts(t)
+	parent := t.TempDir()
+	t.Setenv("CI_TEMP_DIR", parent)
+
+	builder := &failingSecretBuilder{fault: errors.New("build failed after reading mounts")}
+	cmd := releaseImagesBuildCmd()
+	cmd.Action = func(ctx context.Context, cmd *cli.Command) error {
+		return stageReleaseImageBuild(ctx, cmd, builder, pipeline.ReleaseImageBuild{
+			Name: "app", Arch: runtime.GOARCH, Context: ".", ContainerFile: "Containerfile", BuildSecrets: []string{"PRIVATE_TOKEN"},
+		}, "", `{"PRIVATE_TOKEN":"secret-canary"}`)
+	}
+	err := cmd.Run(t.Context(), []string{"build", "--plan", "unused.json", "--image-repository", "registry.example/org/app", "--release-tag", "v1.2.3", "--arch", runtime.GOARCH, "--created", "2026-01-02T03:04:05Z", "--release-sha", strings.Repeat("b", 40), "--server-url", "https://forge.invalid", "--repository", "org/app", "--metadata-dir", "staged"})
+	require.ErrorIs(t, err, builder.fault)
+	require.Equal(t, []string{"secret-canary"}, builder.seen)
+
+	for _, path := range builder.paths {
+		require.NoFileExists(t, path)
+	}
+
+	entries, err := os.ReadDir(parent)
+	require.NoError(t, err)
+	require.Empty(t, entries)
+}
 
 // The parents a builder loaded for a prepared build are discarded when that
 // build fails before it runs, as when its inputs cannot be read.

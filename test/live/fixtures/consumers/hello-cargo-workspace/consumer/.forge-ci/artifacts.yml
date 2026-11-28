@@ -17,8 +17,7 @@ containers:
     platforms: linux/amd64
     extract:
       binary:
-        target: export-worker
-        names: [hello-worker]
+        paths: [/usr/local/bin/hello-worker]
   - name: hello-keytool
     from: [hello-cargo-workspace]
     container-file: Containerfile
@@ -27,5 +26,4 @@ containers:
     platforms: linux/amd64
     extract:
       binary:
-        target: export-keytool
-        names: [hello-keytool]
+        paths: [/usr/local/bin/hello-keytool]

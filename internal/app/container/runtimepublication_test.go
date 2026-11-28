@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,22 +49,16 @@ func TestRuntimeTargetProjectionReusesCompletePlanAndMetadataAdmission(t *testin
 				selected = "s390x"
 			}
 
-			for _, arch := range []string{"amd64", "arm64"} {
-				if scenario == "missing final metadata" && arch == "arm64" {
-					continue
-				}
-
-				tag := "registry.example/acme/runtime-go:staging-123-1-aaaaaaaaaaaa-" + arch
-				if scenario == "bad final metadata" && arch == "arm64" {
-					tag = "registry.example/acme/runtime-go:stale"
-				}
-
-				dir := filepath.Join(root, "runtime-go-arch-"+arch)
-				require.NoError(t, os.Mkdir(dir, 0o700))
-
-				body := fmt.Sprintf(`{"arch":%q,"tag":%q,"digest":"sha256:%s","ref":"registry.example/acme/runtime-go@sha256:%s"}`, arch, tag, strings.Repeat("b", 64), strings.Repeat("b", 64))
-				require.NoError(t, os.WriteFile(filepath.Join(dir, "runtime-go-"+arch+".json"), []byte(body), 0o600))
+			archs, field, value := "amd64,arm64", "", ""
+			if scenario == "missing final metadata" {
+				archs = "amd64"
 			}
+
+			if scenario == "bad final metadata" {
+				field, value = "tag", "registry.example/acme/runtime-go:stale"
+			}
+
+			writeRuntimeIndexFixture(t, root, "registry.example/acme/runtime-go", "runtime-go", "registry.example/acme/runtime-go:staging-123-1-aaaaaaaaaaaa", archs, field, value)
 
 			var out bytes.Buffer
 

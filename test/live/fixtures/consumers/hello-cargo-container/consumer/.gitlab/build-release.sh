@@ -8,7 +8,7 @@
 # have laid one binary per selected platform into dist/. It leaves the
 # unsigned hand-off in dist/: those binaries, release notes, checksums and
 # the manifest. The runtime image is the release policy's: its image jobs
-# build .forge-ci/release-images.yml from the release checkout alone.
+# publish the retained layouts declared by .forge-ci/release-images.yml.
 set -euo pipefail
 umask 077
 

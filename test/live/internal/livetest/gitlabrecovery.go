@@ -30,6 +30,9 @@ const (
 
 var errRecovery = errors.New("recovery contract violated")
 
+// fixtureInitialTag is the release a recovery fixture starts from.
+const fixtureInitialTag = "v0.0.0"
+
 // GitLabRecoveryObservation recognizes the current DAG's interruption boundary.
 // A running consumer build is not a checkpoint, even if it wrote a registry tag.
 func GitLabRecoveryObservation(jobs []*gitlabapi.Job) (int64, int64, error) {
@@ -225,7 +228,7 @@ func GitLabRecoveryPublicationDigests(candidate imageledger.Entry, finalTag, pre
 
 	states := map[string]GitLabRecoveryTagState{
 		finalTag: promoted,
-		"latest": latest, "v0.0.0": {Digest: previousDigest, Found: true},
+		"latest": latest, fixtureInitialTag: {Digest: previousDigest, Found: true},
 	}
 	for _, alias := range version.ReleaseAliases(finalTag, finalTag) {
 		states[alias] = promoted

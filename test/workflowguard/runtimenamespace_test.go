@@ -72,10 +72,13 @@ func TestRuntimePublicationNamespaceCoherence(t *testing.T) {
 		}
 	}
 
-	require.Equal(t, 7, count, "build-and-scan, readback, SBOM, attestation, metadata, merge and retention")
-	require.Contains(t, text, "org.opencontainers.image.source=https://github.com/${{ github.repository }}")
+	require.Equal(t, 1, count, "retention; shared jobs derive publication and promotion coordinates from the admitted runtime plan")
+	require.Equal(t, 2, strings.Count(text, "RUNTIME_IMAGE_NAMESPACE: "+namespace))
+	helper := string(reporoot.ReadFile(t, "scripts/ci/runtime-github.sh"))
+	require.Contains(t, helper, `--server-url "$GITHUB_SERVER_URL" --repository "$GITHUB_REPOSITORY"`)
+	require.Contains(t, helper, `--image-repository "$repo"`)
 	require.Contains(t, text, "BUILD_CACHE_REPO: ${{ needs.image-coordinates.outputs.build-cache-repo }}")
 	require.Contains(t, text, `"${IMAGE_NAMESPACE:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}}"`)
-	require.Contains(t, text, `"${GITHUB_REPOSITORY,,}"`)
+	require.Contains(t, text, `REQUESTED_CACHE_REPO: ${{ vars.FORGE_CI_RUNTIME_BUILD_CACHE_REPO }}`)
 	require.Contains(t, text, "forge-ci container validate namespace")
 }

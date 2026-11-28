@@ -966,6 +966,9 @@ stages: [check, prepare, build, images, sign, publish]
     name: release/parent-pull
     action: prepare
   needs:
+    - job: "Build: export amd64"
+      artifacts: true
+      optional: true
     - job: "Images: plan"
       artifacts: true
     - job: "Build: release files"
@@ -989,6 +992,9 @@ stages: [check, prepare, build, images, sign, publish]
     - if: >-
         '$[[ inputs.release-images ]]' == 'true' && '$[[ inputs.build-runner-tags-linux-arm64 ]]' != '[]'
   needs:
+    - job: "Build: export arm64"
+      artifacts: true
+      optional: true
     - job: "Images: plan"
       artifacts: true
     - job: "Build: release files"

@@ -225,7 +225,7 @@ jobs:
         # Each selected platform builds on its own input's runner or not at
         # all: the engine refuses a plan that builds one whose input has no value.
         run: |
-          forge-ci container platform-plan --platforms linux/amd64,linux/arm64 --release-platforms "$RELEASE_PLATFORMS" \
+          forge-ci container release-images plan --runtime-roster containers/runtime/images.json --platforms linux/amd64,linux/arm64 --release-platforms "$RELEASE_PLATFORMS" \
             --runner-input "runs-on=$RUNS_ON" \
             --runner-input "runs-on-linux-arm64=$RUNS_ON_LINUX_ARM64" \
             --runner-input "build-runs-on-linux-amd64=$BUILD_RUNS_ON_LINUX_AMD64" \
@@ -391,26 +391,14 @@ jobs:
         env:
           SETUP_BUILDAH_EXTRA_PACKAGES: jq
         run: bash "$RUNTIME_LAYER_ROOT/.forgejo/bin/setup-image-builder.sh"
-      - name: Authenticate the destination registry
-        env:
-          REGISTRY_USER: ${{ inputs['registry-user'] }}
-          REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$REGISTRY_TOKEN" | forge-ci container login \
-            --registry "$RUNTIME_IMAGE_NAMESPACE" --registry-username "$REGISTRY_USER" \
-            --registry-password-file - --create-auth-file --export-env
-      - name: Build and publish architecture candidate
+      - name: Build the unsigned native layout
         env:
           TARGET: ${{ matrix.target }}
           ARCH: ${{ matrix.arch }}
         run: bash "$RUNTIME_LAYER_ROOT/scripts/ci/runtime-images.sh" build "$TARGET" "$ARCH"
-      - name: Remove registry credentials
-        if: always()
-        run: test -z "${REGISTRY_AUTH_FILE:-}" || rm -f -- "$REGISTRY_AUTH_FILE"
   collect:
-    needs: [coordinates, plan, build]
-    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' }}
+    needs: [coordinates, plan, assemble]
+    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.assemble.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     container: ${{ needs.coordinates.outputs.signer_image }}
     timeout-minutes: 10
@@ -555,9 +543,9 @@ jobs:
           forge-ci artifact upload --name "runtime-smoke-$TARGET-$ARCH" \
             --dir smoke-receipt --retention-days 30 --if-no-files error
   assemble:
-    name: "Build: runtime image"
-    needs: [coordinates, plan, smoke]
-    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.smoke.result == 'success' }}
+    name: "Publish: scanned runtime candidates"
+    needs: [coordinates, plan, build]
+    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     container: ${{ needs.coordinates.outputs.signer_image }}
     timeout-minutes: 60
@@ -608,7 +596,7 @@ jobs:
           printf '%s' "$REGISTRY_TOKEN" | forge-ci container login \
             --registry "$RUNTIME_IMAGE_NAMESPACE" --registry-username "$REGISTRY_USER" \
             --registry-password-file - --create-auth-file --export-env
-      - name: Assemble tested candidates and record native evidence
+      - name: Scan layouts and publish candidates with native evidence
         env:
           TARGET: ${{ matrix.target }}
           RUNTIME_IMAGES_ADMIN_VULNERABILITIES: ${{ inputs['enforce-vulnerabilities'] }}
@@ -622,8 +610,8 @@ jobs:
         run: test -z "${REGISTRY_AUTH_FILE:-}" || rm -f -- "$REGISTRY_AUTH_FILE"
   sign:
     name: "Sign: runtime image"
-    needs: [coordinates, plan, assemble]
-    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.assemble.result == 'success' }}
+    needs: [coordinates, plan, assemble, smoke]
+    if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.assemble.result == 'success' && needs.smoke.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['signer-runs-on']) }}
     container: ${{ needs.coordinates.outputs.signer_image }}
     timeout-minutes: 30
@@ -699,7 +687,7 @@ jobs:
         run: |
           set -euo pipefail
           archs=$(jq -er '.[]' <<<"$ARCHS_JSON")
-          forge-ci container runtime-images sign --auth-file "$REGISTRY_AUTH_FILE" \
+          forge-ci container runtime-images sign --require-smoke --auth-file "$REGISTRY_AUTH_FILE" \
             --source-sha "$SOURCE_SHA" --server-url "$FORGEJO_SERVER" --repository "$FORGEJO_REPO" \
             --image-repository "$IMAGE_REPOSITORY" --tag "$CANDIDATE_TAG" \
             --name "runtime-$TARGET" --archs "$archs" --flavor "$TARGET" \
@@ -773,6 +761,7 @@ jobs:
           printf '%s\n' "$public_key" >cosign.pub
           archs=$(jq -r '.[]' <<<"$ARCHS_JSON")
           forge-ci container runtime-images promote --auth-file "$REGISTRY_AUTH_FILE" \
+            --plan runtime-plan.json --runtime-target "$TARGET" \
             --source-sha "$SOURCE_SHA" --server-url "$FORGEJO_SERVER" --repository "$FORGEJO_REPO" \
             --image-repository "$IMAGE_REPOSITORY" --tag "$CANDIDATE_TAG" \
             --name "runtime-$TARGET" --archs "$archs" \

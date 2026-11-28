@@ -93,14 +93,20 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 5
     outputs:
-      matrix: ${{ steps.platforms.outputs['matrix-json'] }}
+      matrix: ${{ steps.platforms.outputs['architecture-matrix'] }}
       builder: ${{ steps.builder.outputs.builder }}
       builder_job_image: ${{ steps.builder.outputs.builder_job_image }}
     steps:
       - uses: https://codefloe.com/itiquette/forge-ci/.forgejo/actions/setup-forge-ci@c08b59fe61f4b926d80875ce850f6bdc695b1d9a
+      - name: Checkout prepared release
+        env:
+          CHECKOUT_REF: ${{ needs.prepare.outputs.release-sha }}
+        run: forge-ci platform checkout --path source
       - name: Plan the release platforms
         id: platforms
+        working-directory: source
         env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
           RELEASE_PLATFORMS: ${{ vars.RELEASE_PLATFORMS || 'linux/amd64' }}
           # The runners release-images builds on. Each platform builds on a
           # runner of its own architecture, never emulated: the plan is
@@ -109,7 +115,7 @@ jobs:
           BUILD_RUNS_ON_LINUX_AMD64: ${{ vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL }}
           BUILD_RUNS_ON_LINUX_ARM64: ${{ vars.CI_RUNNER_LABEL_CONTAINER_ARM64 || vars.CI_RUNNER_LABEL_ARM64 }}
         run: |
-          forge-ci container platform-plan --platforms linux/amd64,linux/arm64 --release-platforms "${RELEASE_PLATFORMS}" \
+          forge-ci container release-images plan --file .forge-ci/release-images.yml --release-tag "$RELEASE_TAG" \
             --runner-input "runs-on=${RUNS_ON}" \
             --runner-input "build-runs-on-linux-amd64=${BUILD_RUNS_ON_LINUX_AMD64}" \
             --runner-input "build-runs-on-linux-arm64=${BUILD_RUNS_ON_LINUX_ARM64}"
@@ -140,7 +146,7 @@ jobs:
   export:
     name: 'Build: export'
     needs: [prepare, export-plan]
-    runs-on: ${{ fromJSON(matrix.suffix == 'arm64' && (vars.CI_RUNNER_LABEL_CONTAINER_ARM64 || vars.CI_RUNNER_LABEL_ARM64) || (vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL)) }}
+    runs-on: ${{ fromJSON(matrix.arch == 'arm64' && (vars.CI_RUNNER_LABEL_CONTAINER_ARM64 || vars.CI_RUNNER_LABEL_ARM64) || (vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL)) }}
     # kaniko's job image, checked above; empty for Buildah, which runs in the
     # runner's own environment. A release job's image is a digest or one
     # repository variable, never a job output.
@@ -148,8 +154,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: true
-      matrix:
-        include: ${{ fromJSON(needs.export-plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.export-plan.outputs.matrix) }}
     env:
       ARTIFACT_NAME: hello-cargo-container
       BUILDAH_ISOLATION: chroot
@@ -171,22 +176,30 @@ jobs:
           CHECKOUT_REF: ${{ needs.prepare.outputs.release-sha }}
         run: forge-ci platform checkout --path source
       - uses: https://codefloe.com/itiquette/forge-ci/.forgejo/actions/setup-image-builder@c08b59fe61f4b926d80875ce850f6bdc695b1d9a
-      # Keep the container-first binary-export witness. It pulls public bases
-      # and executes without a registry or signing token. Image publication is
-      # a separate release-images job and never consumes the extract declaration.
-      - name: Export ${{ matrix.suffix }} binary
+      # One native build supplies both image layouts and executable assets.
+      # The separate publisher scans those retained layouts without rebuilding.
+      - name: Export ${{ matrix.arch }} binary
         working-directory: source
         env:
-          PLATFORM: ${{ matrix.platform }}
-          ARCH: ${{ matrix.suffix }}
+          PLATFORM: linux/${{ matrix.arch }}
+          ARCH: ${{ matrix.arch }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
         run: |
           set -euo pipefail
-          forge-ci container build --mode local --target export-binary --file Containerfile --context . \
-            --platform "${PLATFORM}" --output-dir "../export/linux-${ARCH}"
-          forge-ci container suffix-extracted-binaries --binaries-dir "../export/linux-${ARCH}" --arch "${ARCH}" --expected-names "${ARTIFACT_NAME}"
-      - name: Upload ${{ matrix.suffix }} binary
+          forge-ci container release-images plan --file .forge-ci/release-images.yml --release-tag "$RELEASE_TAG" --output ../native-plan.json
+          image=$(jq -er '.images[0]["image-repository"]' ../native-plan.json)
+          mkdir -p .git/native-engine
+          install -m 0700 "$(command -v forge-ci)" .git/native-engine/forge-ci
+          engine="$PWD/.git/native-engine/forge-ci"
+          printf '%s\n' "$PWD/.git/native-engine" >>"$FORGEJO_PATH"
+          "$engine" container release-images build --plan ../native-plan.json --arch "$ARCH" \
+            --image-repository "$image" --release-tag "$RELEASE_TAG" --release-sha "$RELEASE_SHA" \
+            --created "$(git show -s --format=%cI HEAD)" --metadata-dir ../native-layouts --binaries-dir "../export/linux-$ARCH"
+          "$engine" artifact upload --name "release-layouts-$ARCH" --dir ../native-layouts --include-hidden --if-no-files error --retention-days 1
+      - name: Upload ${{ matrix.arch }} binary
         env:
-          ARCH: ${{ matrix.suffix }}
+          ARCH: ${{ matrix.arch }}
         run: forge-ci artifact upload --name "release-binary-${ARCH}" --dir export/ --retention-days 1 --if-no-files error
   build:
     name: 'Build: release files'
@@ -231,7 +244,7 @@ jobs:
           path: dist/
   release-images:
     name: 'Build: release images'
-    needs: [prepare, export-plan, test]
+    needs: [prepare, export-plan, test, export]
     uses: itiquette/forge-ci/.forgejo/workflows/release-images.yml@c08b59fe61f4b926d80875ce850f6bdc695b1d9a
     with:
       runs-on: ${{ vars.CI_RUNNER_LABEL }}
@@ -241,6 +254,7 @@ jobs:
       forge-ci-sha: c08b59fe61f4b926d80875ce850f6bdc695b1d9a
       release-tag: ${{ needs.prepare.outputs.release-tag }}
       release-sha: ${{ needs.prepare.outputs.release-sha }}
+      layout-artifact-prefix: release-layouts
       artifacts-config: .forge-ci/release-images.yml
       release-platforms: ${{ vars.RELEASE_PLATFORMS || 'linux/amd64' }}
     secrets:

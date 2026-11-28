@@ -30,7 +30,7 @@ func TestRuntimeMatrixSelectsMatchingBuildAndMergeTargets(t *testing.T) {
 			sink := fakeoutputsink.New(t)
 			require.NoError(t, appcontainer.PlanRuntimeMatrix(t.Context(), sink,
 				filepath.Join(reporoot.Path(t), "containers/runtime/images.json"),
-				"linux/amd64,linux/arm64", test.selection))
+				"linux/amd64,linux/arm64", test.selection, nil))
 
 			var (
 				builds struct {
@@ -88,6 +88,6 @@ func TestRuntimeMatrixRejectsInvalidUnselectedRosterBeforeOutput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "images.json")
 	require.NoError(t, os.WriteFile(path, []byte(`[{"target":"go","name":"runtime-go","archs":["arm64"]},{"target":"bad","name":"runtime-bad","archs":["s390x"]}]`), 0600))
 	sink := fakeoutputsink.New(t)
-	require.Error(t, appcontainer.PlanRuntimeMatrix(t.Context(), sink, path, "linux/amd64,linux/arm64", "linux/arm64"))
+	require.Error(t, appcontainer.PlanRuntimeMatrix(t.Context(), sink, path, "linux/amd64,linux/arm64", "linux/arm64", nil))
 	require.Empty(t, sink.Keys())
 }

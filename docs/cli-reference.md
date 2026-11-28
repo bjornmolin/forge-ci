@@ -751,6 +751,8 @@ Requires --inputs-dir from the existing release-images fetch-inputs boundary. No
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -758,10 +760,12 @@ Requires --inputs-dir from the existing release-images fetch-inputs boundary. No
 | `--server-url` | forge server URL the source labels name | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
+| `--cache-repo` | optional anonymous-readable registry layer cache; access is checked before build, private caches require separate materialization; never exports cache layers | string | `""` | n/a |
 | `--arch` | architecture to build, the host's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
 | `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
+| `--binaries-dir` | release asset root for declared binary paths; must not overlap metadata-dir | string | `"binaries"` | n/a |
 | `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
 | `--build-secrets-file` | file holding the build-secrets envelope, a JSON object {"NAME":"value"} with every name the plan's builds declare ("-" reads stdin); the values never reach argv, a log or the layout | string | `""` | n/a |
@@ -784,6 +788,8 @@ build's directory yet. A stage with no build of --arch fetches nothing.
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -814,6 +820,8 @@ planned unchecked: without any --runner-input the plan is refused.
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -832,6 +840,8 @@ scan/gate every child layout of the stage and publish unsigned canonical evidenc
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -1010,6 +1020,8 @@ Builds a plan admitted by root-base plan using the existing native builder. Pare
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -1017,10 +1029,12 @@ Builds a plan admitted by root-base plan using the existing native builder. Pare
 | `--server-url` | forge server URL the source labels name | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
+| `--cache-repo` | optional anonymous-readable registry layer cache; access is checked before build, private caches require separate materialization; never exports cache layers | string | `""` | n/a |
 | `--arch` | architecture to build, the host's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
 | `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
+| `--binaries-dir` | release asset root for declared binary paths; must not overlap metadata-dir | string | `"binaries"` | n/a |
 | `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
 | `--build-secrets-file` | file holding the build-secrets envelope, a JSON object {"NAME":"value"} with every name the plan's builds declare ("-" reads stdin); the values never reach argv, a log or the layout | string | `""` | n/a |
@@ -1042,6 +1056,8 @@ planned unchecked: without any --runner-input the plan is refused.
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -1063,6 +1079,8 @@ Output is a new workspace containing dist/base-images.json and premade-sboms/. T
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -1869,13 +1887,18 @@ build every planned release image of one architecture to staged layouts, with no
 
 ```
 Reads the plan file release-images plan --output wrote and builds each
-build of --arch on this native runner with the selected image builder, as
-multiarch-image build-arch --stage does, into <metadata-dir>/<name>-arch-<arch>.
+build of --arch on this native runner with the selected image builder into
+<metadata-dir>/<name>-arch-<arch>.
 Nothing is pushed: release-images publish uploads the layouts once every
 architecture is built. The images carry the source, revision, title and
 version labels, the url, documentation, ref.name (the final tag) and created
 labels, then the labels the plan declares. An architecture the plan does not
 build is no error: the job has nothing to do.
+
+Declared extract.binary.paths are copied from the complete retained runtime
+layout before parent-layer omission, without another build. --binaries-dir
+(default binaries) receives <basename>-linux-<arch> executable regular files.
+Keep that root separate from --metadata-dir and upload and sign assets separately.
 
 A build whose plan names build-secrets reads their values from the
 --build-secrets-file envelope, {"NAME":"value"}, and gets each as a buildah
@@ -1891,6 +1914,8 @@ EXAMPLE:
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -1898,10 +1923,12 @@ EXAMPLE:
 | `--server-url` | forge server URL the source labels name | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
+| `--cache-repo` | optional anonymous-readable registry layer cache; access is checked before build, private caches require separate materialization; never exports cache layers | string | `""` | n/a |
 | `--arch` | architecture to build, the host's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
 | `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
+| `--binaries-dir` | release asset root for declared binary paths; must not overlap metadata-dir | string | `"binaries"` | n/a |
 | `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
 | `--build-secrets-file` | file holding the build-secrets envelope, a JSON object {"NAME":"value"} with every name the plan's builds declare ("-" reads stdin); the values never reach argv, a log or the layout | string | `""` | n/a |
@@ -1992,6 +2019,8 @@ architectures of builds with registry inputs, and builds-by-name the rest of
 each row by those keys; layouts names each build's layout as <name>-<arch>,
 for the publish job; image-repository is the one repository they publish to,
 and registry-user the user the registry token logs in as there.
+architecture-matrix has one row per native architecture for jobs that build
+all images of that architecture and upload one retained artifact set.
 Each image is published under staging-<final tag>
 for the signer to promote; the final tag is the release tag followed by the
 container's tag-suffix. A release publishes to one repository, the one its
@@ -2015,11 +2044,19 @@ secrets, and cannot be combined with an explicit artifacts file.
 When RELEASE_PLATFORMS is set, the resolved plan must already match it; the
 engine refuses a different frozen selection rather than silently rewriting it.
 
-Declared features the release-images workflow does not carry out (build
-secrets, binary extraction, platforms other than linux/amd64 and linux/arm64)
+Declared features the release-images workflow does not carry out (a separate
+binary extraction target, platforms other than linux/amd64 and linux/arm64)
 are refused here, before any runner starts, as is a scan-severity the scan
 cannot read. Each image records its threshold, CRITICAL by default, for
 publish to gate at. RELEASE_PLATFORMS narrows every container's platforms.
+Declared extract.binary.paths are copied from the retained runtime image by
+build --binaries-dir, without a second export-stage build.
+
+Each build records context-inputs using the existing producer upload names
+and relative paths. artifact download --context-inputs-json assembles these
+without executing consumer code. The image-matrix output resolves all optional
+image evidence booleans explicitly for workflow consumers; preserve it as
+trusted caller policy independently of publisher ledgers.
 
 Each --label is planned onto every build, after the standard source,
 revision, title, version, url, documentation, ref.name and created labels,
@@ -2038,6 +2075,10 @@ EXAMPLE:
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--custom-policy` | explicit engine/recipe-bound signer or kaniko-job policy JSON; requires output | string | `""` | n/a |
+| `--runtime-roster` | select runtime matrices without publication authority (including PR/verify-only runs); exclusive with runtime-policy | string | `""` | n/a |
+| `--platforms` | declared native platforms for runtime-roster selection | string | `"linux/amd64,linux/arm64"` | n/a |
+| `--runtime-policy` | explicit runtime publication policy JSON; emits a source/run-bound multi-repository plan instead of a semantic release plan; requires output | string | `""` | n/a |
 | `--context-artifact` | optional prebuilt context artifact; requires context-digest | string | `""` | `$CONTEXT_ARTIFACT` |
 | `--context-digest` | producer's release dist-digest with manifest-root .; requires context-artifact | string | `""` | `$CONTEXT_DIGEST` |
 | `--image-plan-json` | resolved consumer image policy as builds/images JSON; admitted against --image-repository instead of loading artifacts.yml; release images only | string | `""` | `$IMAGE_PLAN_JSON` |
@@ -2045,7 +2086,7 @@ EXAMPLE:
 | `--image-repository` | the one repository the release's images publish to, e.g. ghcr.io/owner/app; empty is the forge's own registry, <server host>/<owner>/<repository> | string | `""` | `$IMAGE_REPOSITORY` |
 | `--server-url` | forge server URL, whose registry an empty --image-repository names | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
 | `--repository` | owner/repo the image repositories are derived from | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
-| `--release-tag` | release tag the image tags are made of, e.g. v1.2.3 (required) | string | `""` | n/a |
+| `--release-tag` | release tag the image tags are made of, e.g. v1.2.3; required outside runtime-policy mode | string | `""` | n/a |
 | `--release-platforms` | comma-separated subset of each container's platforms to build; empty builds every declared platform, linux/amd64 when a container declares none | string | `""` | `$RELEASE_PLATFORMS` |
 | `--label` | key=value label every image carries after the standard ones, such as org.opencontainers.image.licenses=MIT (repeatable); a standard provenance label is refused | string | `""` | n/a |
 | `--output` | also write the builds/images plan to this file | string | `""` | n/a |
@@ -2089,12 +2130,19 @@ link. Into a layout whose build left out its base's layers, it puts those
 layers back, fetched from the planned base's repository and verified; it
 writes nothing else there. Then it verifies and scans every staged architecture layout of
 every image, and only when all of them pass pushes each index under its
-staging candidate tag, as multiarch-image assemble --from-layouts does, and
-records it as ledger add does. The ledger
+staging candidate tag and records its exact served digest. The ledger
 release-images.json, the Trivy results and the index manifests are written to
 --output-dir, for the signer to import. Every image is scanned and gated at
 the scan-severity threshold its plan records; the administrator policy
 decides whether findings block.
+
+--validate-only performs the same complete-set admission and scan gates without
+publishing or writing a publication ledger. It uses anonymous reads only and
+refuses auth-file and split-ledgers. Scan reports remain in output-dir.
+
+--digest-only publishes one native architecture per image without tags, index
+or ledger, retaining <name>-image.json records for unsigned development jobs.
+It uses the same complete-set scan/admission barrier and digest readback.
 
 EXAMPLE:
    forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json
@@ -2102,6 +2150,8 @@ EXAMPLE:
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
+| `--recipe-sha` | independent workflow recipe commit expectation for an explicit custom-policy plan | string | `""` | n/a |
+| `--runtime-target` | target in an explicit runtime-policy plan; still requires independent image-repository, release-tag (run tag) and release-sha expectations | string | `""` | n/a |
 | `--plan` | plan file release-images plan --output wrote (required) | string | `""` | n/a |
 | `--image-repository` | the one repository the plan publishes to; the plan is checked against it (required) | string | `""` | n/a |
 | `--release-tag` | release tag the plan was made for, e.g. v1.2.3 (required) | string | `""` | n/a |
@@ -2113,6 +2163,9 @@ EXAMPLE:
 | `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read in place, not copied | string | `""` | n/a |
 | `--output-dir` | directory for release-images.json and the scan evidence; must not exist yet (required) | string | `""` | n/a |
 | `--prepublication-sboms` | retain release-image platform inventories and pin signer-ready index SBOM bytes | bool | `false` | n/a |
+| `--split-ledgers` | after aggregate publication, bind all entries to the plan and write <name>-release-images.json per image for independent signing policies | bool | `false` | n/a |
+| `--validate-only` | admit and scan build-only layouts without registry writes, credentials or a publication ledger | bool | `false` | n/a |
+| `--digest-only` | publish one native architecture per image without tags/index/ledger; retain <name>-image.json records for unsigned development consumers | bool | `false` | n/a |
 
 #### `forge-ci container release-images rollback`
 
@@ -2179,32 +2232,13 @@ download and validate native candidate metadata before emitting the smoke matrix
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--roster` | product-owned runtime roster JSON | string | `"containers/runtime/images.json"` | n/a |
-| `--platform-matrix` | matrix-json from container platform-plan (required) | string | `""` | n/a |
+| `--platform-matrix` | matrix-json from release-images plan --runtime-roster (required) | string | `""` | n/a |
 | `--image-namespace` | destination registry/owner namespace (required) | string | `""` | n/a |
 | `--source-sha` | expected full product source commit (required) | string | `""` | n/a |
 | `--checked-out-sha` | observed checkout commit (required) | string | `""` | n/a |
 | `--run-id` | numeric run-attempt identity, for example 123-1 (required) | string | `""` | n/a |
 | `--publication-ref` | full ref of the source being built (required) | string | `""` | n/a |
 | `--publication-branch` | protected publication branch selected by the reviewed caller | string | `"main"` | `$RUNTIME_PUBLICATION_BRANCH` |
-
-#### `forge-ci container runtime-images download-digests`
-
-require each selected architecture's exact runtime digest artifact before merge
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-json` | one image-matrix row from runtime-images matrix (required) | string | `""` | n/a |
-| `--dir` | new directory for the complete digest marker set (required) | string | `""` | n/a |
-
-#### `forge-ci container runtime-images matrix`
-
-select native build and nonempty image matrices without publication authority
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--roster` | product-owned runtime roster JSON | string | `"containers/runtime/images.json"` | n/a |
-| `--platforms` | declared native platforms | string | `"linux/amd64,linux/arm64"` | n/a |
-| `--release-platforms` | optional subset of the declared platforms | string | `""` | n/a |
 
 #### `forge-ci container runtime-images plan`
 
@@ -2213,13 +2247,14 @@ validate the complete product roster and emit native build/image matrices
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--roster` | product-owned runtime roster JSON | string | `"containers/runtime/images.json"` | n/a |
-| `--platform-matrix` | matrix-json from container platform-plan (required) | string | `""` | n/a |
+| `--platform-matrix` | matrix-json from release-images plan --runtime-roster (required) | string | `""` | n/a |
 | `--image-namespace` | destination registry/owner namespace (required) | string | `""` | n/a |
 | `--source-sha` | expected full product source commit (required) | string | `""` | n/a |
 | `--checked-out-sha` | observed checkout commit (required) | string | `""` | n/a |
 | `--run-id` | numeric run-attempt identity, for example 123-1 (required) | string | `""` | n/a |
 | `--publication-ref` | full ref of the source being built (required) | string | `""` | n/a |
 | `--publication-branch` | protected publication branch selected by the reviewed caller | string | `"main"` | `$RUNTIME_PUBLICATION_BRANCH` |
+| `--output` | write a source/run-bound shared native plan for release-images build/publish --runtime-target | string | `""` | n/a |
 | `--target` | project one admitted target as JSON instead of emitting workflow matrices | string | `""` | n/a |
 | `--arch` | with target: require and select one declared native architecture | string | `""` | n/a |
 | `--metadata-root` | with target: validate all selected native metadata under this directory before emitting candidate refs | string | `""` | n/a |
@@ -2247,13 +2282,15 @@ Run from the downloaded evidence directory. Requires a provider with authenticat
 | `--cosign-public-key-sha256` | expected sha256 digest of the trusted Cosign public key | string | `""` | `$COSIGN_PUBLIC_KEY_SHA256` |
 | `--archs` | newline-separated architectures to include | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
 | `--publication-branch` | protected publication branch selected by the reviewed caller | string | `"main"` | `$RUNTIME_PUBLICATION_BRANCH` |
+| `--plan` | shared runtime plan with independent source, candidate and repository expectations (required) | string | `""` | n/a |
+| `--runtime-target` | target in the shared plan; Forgejo branch-only full-SHA policy (required) | string | `""` | n/a |
 
 #### `forge-ci container runtime-images sign`
 
 verify retained runtime evidence, recursively sign its index and attest native SBOMs and source provenance
 
 ```
-Run from the downloaded evidence directory containing image.json, sboms.sha256, sbom-<arch>.json and per-architecture metadata. All native SBOMs and the exact index are validated before the first signing mutation; no SBOM is generated here.
+Run from shared publication evidence containing release-images.json, index-<name>.json and the canonical index/native inventories. All native SBOMs and the exact index are validated before the first signing mutation; no SBOM is generated here.
 ```
 
 | Flag | Description | Type | Default | Env vars |
@@ -2275,6 +2312,7 @@ Run from the downloaded evidence directory containing image.json, sboms.sha256, 
 | `--rekor-url` | transparency log for --method=sigstore (default: public Sigstore). Where to publish, not whether: see FORGE_CI_COSIGN_TRANSPARENCY for that. Forbidden for --method=kms. | string | `""` | `$SIGN_REKOR_URL` |
 | `--archs` | newline-separated architectures to include | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
 | `--publication-branch` | protected publication branch selected by the reviewed caller | string | `"main"` | `$RUNTIME_PUBLICATION_BRANCH` |
+| `--require-smoke` | download successful native smoke receipts and require the exact source and child digests before signing | bool | `false` | n/a |
 | `--flavor` | product runtime target recorded in the source provenance (required) | string | `""` | n/a |
 
 #### `forge-ci container runtime-images verify-cli`

@@ -99,11 +99,6 @@ func TestSignerAssemblyUsesAuthenticatedRegistryWithoutBuildah(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, raw, snapshot)
 
-	before := writes.Load()
-	input.ManifestOutput = "verified-index.json"
-	require.NoError(t, appcontainer.VerifyMultiarchImageManifest(t.Context(), publisher, nil, metadata.Ref, input))
-	require.Equal(t, before, writes.Load(), "verification must not write to the registry")
-
 	var index v1.IndexManifest
 	require.NoError(t, json.Unmarshal(raw, &index))
 	require.Len(t, index.Manifests, 2)

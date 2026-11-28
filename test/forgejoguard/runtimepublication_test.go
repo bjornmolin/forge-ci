@@ -25,13 +25,16 @@ func TestRuntimePublicationBarriersAndSigningBoundary(t *testing.T) {
 	runtimeWorkflow := loadWorkflow(t, ".forgejo/workflows/runtime-images.yml")
 
 	for name, prerequisite := range map[string]string{
-		"build": "request-runner", "collect": "build", "smoke": "collect",
-		"assemble": "smoke", "sign": "assemble", "publish": "sign",
+		"build": "request-runner", "collect": "assemble", "smoke": "collect",
+		"assemble": "build", "sign": "smoke", "publish": "sign",
 	} {
 		require.Contains(t, jobNeeds(runtimeWorkflow.jobs[name]), prerequisite, "%s must wait for the entire preceding matrix", name)
 	}
 
 	require.Contains(t, jobNeeds(runtimeWorkflow.jobs["smoke"]), "request-smoke-runner")
+	require.Contains(t, jobNeeds(runtimeWorkflow.jobs["sign"]), "assemble")
+	require.NotContains(t, runtimeWorkflow.jobs["build"].node.String(), "RELEASE_REGISTRY_TOKEN", "consumer builds must not hold publication authority")
+	require.Contains(t, runtimeWorkflow.jobs["sign"].node.String(), "--require-smoke", "rerun dependencies cannot substitute for exact candidate receipts")
 	require.Contains(t, jobNeeds(runtimeWorkflow.jobs["request-smoke-runner"]), "collect")
 
 	require.Equal(t, "${{ needs.coordinates.result == 'success' }}", scalarString(mappingValue(runtimeWorkflow.jobs["plan"].node, "if")))
@@ -70,7 +73,7 @@ func TestRuntimePublicationBarriersAndSigningBoundary(t *testing.T) {
 
 	require.Equal(t, "${{ fromJSON(needs.collect.outputs.smoke-legs)[matrix.target][matrix.arch].ref }}", scalarString(mappingValue(mappingValue(runtimeWorkflow.jobs["smoke"].node, "container"), "image")))
 	require.Contains(t, runtimeWorkflow.jobs["smoke"].node.String(), "sha256sum --check --strict")
-	require.True(t, jobRunsStep(runtimeWorkflow.jobs["plan"], "container platform-plan"))
+	require.True(t, jobRunsStep(runtimeWorkflow.jobs["plan"], "container release-images plan --runtime-roster"))
 	require.True(t, jobRunsStep(runtimeWorkflow.jobs["request-runner"], "platform request-runner"))
 	require.Equal(t, "${{ needs.coordinates.outputs.builder }}", scalarString(mappingValue(mappingValue(runtimeWorkflow.jobs["build"].node, "env"), "CI_IMAGE_BUILDER")))
 	require.Contains(t, buildRunners, runtimeWorkflow.jobs["build"].runsOn())
@@ -212,6 +215,7 @@ func TestRuntimePublicationPromotionDelegatesCoordinatesAndStatus(t *testing.T) 
 			body, err := os.ReadFile(record)
 			require.NoError(t, err)
 			require.Equal(t, []string{"container", "runtime-images", "promote", "--auth-file", "auth with spaces.json",
+				"--plan", "runtime-plan.json", "--runtime-target", "go",
 				"--source-sha", strings.Repeat("a", 40), "--server-url", "https://forge.example", "--repository", "acme/widget",
 				"--image-repository", "registry.example/acme/runtime", "--tag", "staging-123-1", "--name", "runtime-go",
 				"--archs", "amd64\narm64", "--cosign-public-key-path", "cosign.pub", "--cosign-public-key-sha256", strings.Repeat("b", 64)}, strings.Split(strings.TrimSuffix(string(body), "\x00"), "\x00"))
@@ -340,7 +344,7 @@ func TestRuntimeFlavoursMatchTheGitHubPublisherAndContainerfile(t *testing.T) {
 		require.Equal(t, "${{ fromJSON(needs.platforms.outputs."+output+") }}", scalarString(matrix))
 	}
 
-	require.Contains(t, string(reporoot.ReadFile(t, ".github/workflows/self-runtime-container.yml")), "container runtime-images matrix")
+	require.Contains(t, string(reporoot.ReadFile(t, ".github/workflows/self-runtime-container.yml")), "container release-images plan --runtime-roster")
 
 	for _, image := range roster {
 		require.Contains(t, containerfile, " AS "+image.Target+"\n")

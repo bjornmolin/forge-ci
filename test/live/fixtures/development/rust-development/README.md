@@ -58,10 +58,12 @@ on the approved remote runners, not the developer machine.
 
 ## Evidence contract
 
-`ci/produce.sh` tests and compiles the binaries, builds and scans three scratch
-runtime images through `forge-ci container build --mode oci`, records each
-layout, and extracts the executable bytes from those same layouts. Only after
-all three succeed does it publish the layouts by digest, without registry tags.
+`ci/produce.sh` tests and compiles the binaries, plans three scratch runtime
+images from `.forge-ci/development-images.yml`, and uses `release-images build`
+to retain layouts and extract their declared executables. Shared publication
+scans and admits all three before its first upload. `--digest-only` publishes
+native digests without registry tags. The OCI version label is the plan's
+`v0.1.0-dev.<12-char SHA>`; binary and receipt versions omit the leading `v`.
 
 The provider retains exactly eight files under `development-artifacts/`:
 

@@ -163,7 +163,7 @@ set -eu
 case "$1 $2 $3" in
   'container runtime-images plan')
     printf '%s\n' '{"repository":"registry.example/acme/runtime","tag":"staging-test","name":"runtime"}' ;;
-  'container multiarch-image build-arch')
+  'container release-images build')
     if [ "$CI_IMAGE_BUILDER" = kaniko ]; then
       rm -- "$ORIGINAL_ENGINE"
     fi
@@ -202,7 +202,7 @@ esac
 					require.Equal(t, original, path)
 				}
 
-				require.Equal(t, "artifact\nupload\n--name\nruntime-go-arch-amd64\n--dir\nruntime-go-arch-amd64/\n--retention-days\n1\n--if-no-files\nerror\n", args)
+				require.Equal(t, "artifact\nupload\n--name\nruntime-layouts-go-amd64\n--dir\n.git/runtime-layouts/\n--retention-days\n1\n--if-no-files\nerror\n", args)
 			} else {
 				require.Error(t, err, "%s", out)
 				require.Equal(t, 78, cmd.ProcessState.ExitCode())
@@ -249,7 +249,7 @@ exit "$CLI_STATUS"
 	require.Equal(t, content, got)
 }
 
-func TestRuntimeScannerAuthIsPrivateAndRemovedOnFailure(t *testing.T) {
+func TestRuntimeSigningRequiresTheExactSuccessfulSmokeReceipt(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -269,66 +269,35 @@ func TestRuntimeScannerAuthIsPrivateAndRemovedOnFailure(t *testing.T) {
 	for name, body := range map[string]string{
 		"forge-ci": runtimeExtractDouble,
 		"git":      "#!/bin/sh\nprintf '%s\\n' \"$SOURCE_SHA\"\n",
-		"syft": `#!/bin/sh
-set -eu
-mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
-test "$(mode "$DOCKER_CONFIG")" = 700
-test "$(mode "$DOCKER_CONFIG/config.json")" = 600
-cmp "$REGISTRY_AUTH_FILE" "$DOCKER_CONFIG/config.json"
-printf '%s' "$DOCKER_CONFIG" > "$AUTH_DIR_RECORD"
-exit 42
-`,
 	} {
 		path := filepath.Join(root, "tools", name)
 		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
 		require.NoError(t, os.Chmod(path, 0o700))
 	}
 
-	record := filepath.Join(root, "auth-dir")
-	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "assemble", "go")
+	ref := repo + "@sha256:" + strings.Repeat("b", 64)
+	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "verify-smoke", "go", "amd64", ref)
 	cmd.Dir = root
 
-	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "tools")+":"+os.Getenv("PATH"), "RUNTIME_IMAGE_NAMESPACE=registry.example/acme", "SOURCE_SHA="+strings.Repeat("a", 40), "RUNTIME_RUN_ID=123-1", `PLATFORM_MATRIX=[{"platform":"linux/amd64","suffix":"amd64"}]`, "PUBLICATION_REF=refs/heads/main", "RUNNER_TEMP="+root, "REGISTRY_AUTH_FILE="+auth, "AUTH_DIR_RECORD="+record)
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "tools")+":"+os.Getenv("PATH"), "SOURCE_SHA="+strings.Repeat("a", 40), "RUNNER_TEMP="+root)
 	body, err := cmd.CombinedOutput()
-	require.Error(t, err, "%s", body)
-	require.Equal(t, 42, cmd.ProcessState.ExitCode())
-
-	privateDir, err := os.ReadFile(record)
-	require.NoError(t, err)
-	require.NoDirExists(t, string(privateDir))
-	require.NoFileExists(t, filepath.Join(root, "evidence/config.json"))
-	require.FileExists(t, auth, "the login owner, not the scanner bridge, owns the original auth file")
-
-	// A substituted binary must stop assembly before even starting the scanner.
-	require.NoError(t, os.Remove(record))
-	retry := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "assemble", "go")
-	retry.Dir = root
-	retry.Env = cmd.Env
-	retry.Env = append(retry.Env, "CLI_REFUSAL=true")
-	body, err = retry.CombinedOutput()
-	require.Error(t, err, "%s", body)
-	require.Contains(t, string(body), "CLI bytes do not match source checksum")
-	require.NoFileExists(t, record, "scanner must not run after the byte-identity refusal")
-
-	// Rebuilt bytes with a green smoke job for the old digest must not reach
-	// scanning or index publication, even though the dependency stayed green.
-	stale := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "assemble", "go")
+	require.NoError(t, err, "%s", body)
+	// An earlier green job does not authorize signing rebuilt bytes.
+	stale := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "verify-smoke", "go", "amd64", ref)
 	stale.Dir = root
 	stale.Env = append(stale.Env, cmd.Env...)
 	stale.Env = append(stale.Env, "SMOKE_REF_OVERRIDE="+repo+"@sha256:"+strings.Repeat("c", 64))
 	body, err = stale.CombinedOutput()
 	require.Error(t, err, "%s", body)
 	require.Contains(t, string(body), "does not match its successful smoke receipt")
-	require.NoFileExists(t, record, "scanner must not run for candidates without matching smoke evidence")
 
-	leftovers, err := filepath.Glob(filepath.Join(root, "runtime-registry.*"))
+	leftovers, err := filepath.Glob(filepath.Join(root, "runtime-smoke-check.*"))
 	require.NoError(t, err)
 	require.Empty(t, leftovers)
 }
 
-// The assembly scans with the caller's enforcement setting. A refused scan is
-// still run for every architecture, its reports are uploaded, and no index is
-// assembled.
+// The shared publisher owns scanning and all-before-first-upload gating. Shell
+// passes every native layout and preserves the refused publisher's reports.
 func TestRuntimeAssemblyStopsOnARefusedScanAfterKeepingItsReports(t *testing.T) {
 	t.Parallel()
 
@@ -354,9 +323,10 @@ case "$1 $2" in
 "container runtime-images")
   test "$3" != plan || printf '%s\n' "$PLAN"
   ;;
-"security scan")
-  test "$4" = --enforce-vulnerabilities=true
-  : > "$8"
+"container release-images")
+  test "$3" = publish
+  mkdir -p evidence
+  : > evidence/trivy-results-runtime-go-arm64.json
   exit 7
   ;;
 "artifact download")
@@ -376,7 +346,7 @@ esac
 	calls := filepath.Join(root, "calls")
 	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/runtime-images.sh"), "assemble", "go")
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "tools")+":"+os.Getenv("PATH"), "RUNTIME_IMAGE_NAMESPACE=registry.example/acme", "SOURCE_SHA="+strings.Repeat("a", 40), "RUNTIME_RUN_ID=123-1", `PLATFORM_MATRIX=[]`, "PUBLICATION_REF=refs/heads/main", "RUNNER_TEMP="+root, "REGISTRY_AUTH_FILE="+auth, "PLAN="+plan, "CALLS="+calls, "RUNTIME_IMAGES_ADMIN_VULNERABILITIES=true")
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "tools")+":"+os.Getenv("PATH"), "RUNTIME_IMAGE_NAMESPACE=registry.example/acme", "SOURCE_SHA="+strings.Repeat("a", 40), "RUNTIME_RUN_ID=123-1", `PLATFORM_MATRIX=[]`, "PUBLICATION_REF=refs/heads/main", "RUNNER_TEMP="+root, "REGISTRY_AUTH_FILE="+auth, "PLAN="+plan, "CALLS="+calls, "RUNTIME_IMAGES_ADMIN_VULNERABILITIES=true", "FORGEJO_SERVER=https://forge.example", "FORGEJO_REPO=acme/project")
 	body, err := cmd.CombinedOutput()
 	require.Error(t, err, "%s", body)
 	require.Equal(t, 7, cmd.ProcessState.ExitCode(), "%s", body)
@@ -384,13 +354,15 @@ esac
 	recorded, err := os.ReadFile(calls)
 	require.NoError(t, err)
 
-	for _, ref := range refs {
-		require.Contains(t, string(recorded), "security scan container --enforce-vulnerabilities=true --image-ref "+ref+" ")
+	for arch := range refs {
+		require.Contains(t, string(recorded), "--layout-source "+arch+"=layouts-"+arch)
 	}
+
+	require.Contains(t, string(recorded), "--enforce-vulnerabilities=true")
 
 	require.Contains(t, string(recorded), "artifact upload --name runtime-scan-go --dir evidence/")
 	require.NotContains(t, string(recorded), "multiarch-image assemble")
-	require.FileExists(t, filepath.Join(root, "evidence/trivy-arm64.json"))
+	require.FileExists(t, filepath.Join(root, "evidence/trivy-results-runtime-go-arm64.json"))
 }
 
 func TestRuntimeBakedCLIDelegatesToGoVerification(t *testing.T) {

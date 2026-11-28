@@ -4,23 +4,17 @@
 package container
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
-	"path/filepath"
 
-	"github.com/diggsweden/forge-ci/internal/cliio"
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/provenance"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
-// RuntimePublicationSignInput binds retained native evidence to the prepared
-// index. Signing recursively covers its children; SBOMs are never regenerated
-// in this trusted job. Signing.Image and Signing.Recursive are derived here.
+// RuntimePublicationSignInput binds retained runtime evidence to signer expectations.
 type RuntimePublicationSignInput struct {
 	PublicationBranch string
 	Manifest          SignerImageAssembleInput
@@ -28,20 +22,15 @@ type RuntimePublicationSignInput struct {
 	Provenance        provenance.Input
 }
 
-type runtimeSBOM struct {
-	ref, path string
-}
-
-// SignRuntimePublication validates all retained SBOMs, provenance and the exact
-// multiarch index before the first signing mutation. It reuses multiarch-image
-// verification, ledger prebuilt-SBOM validation and generic image sign/attest.
-func SignRuntimePublication(ctx context.Context, signer ledgerImageSigner, registry SignerManifestRegistry, out io.Writer, in RuntimePublicationSignInput) error {
+// SignRuntimeLedgerPublication admits source, exact index and native platforms
+// before the shared signer validates retained inventories and signs the ledger.
+func SignRuntimeLedgerPublication(ctx context.Context, signer ledgerImageSigner, registry SignerManifestRegistry, out io.Writer, in RuntimePublicationSignInput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
 	if signer == nil || registry == nil {
-		return fmt.Errorf("runtime signing requires image signer and registry adapters: %w", errs.ErrUsage)
+		return fmt.Errorf("runtime signing requires signer and registry: %w", errs.ErrUsage)
 	}
 
 	if err := requireRuntimePublicationRef(in.PublicationBranch, in.Provenance.Ref); err != nil {
@@ -51,12 +40,12 @@ func SignRuntimePublication(ctx context.Context, signer ledgerImageSigner, regis
 	manifest, source := runtimeSourceManifest(in.Manifest)
 	in.Manifest = manifest
 
-	derived, err := deriveSignerImageManifest(in.Manifest)
+	derived, err := deriveSignerImageManifest(manifest)
 	if err != nil {
 		return err
 	}
 
-	meta, err := runtimeIndexMetadata(in.Manifest.LayoutsDir, derived)
+	meta, err := runtimeIndexMetadata(manifest.LayoutsDir, derived)
 	if err != nil {
 		return err
 	}
@@ -66,25 +55,21 @@ func SignRuntimePublication(ctx context.Context, signer ledgerImageSigner, regis
 		return err
 	}
 
-	sboms, err := runtimeSBOMs(ctx, in.Manifest.LayoutsDir, derived, out)
-	if err != nil {
+	if err := validateRuntimeInventories(ctx, out, in, meta); err != nil {
 		return err
 	}
 
 	in.Provenance.SourceURI = "git+" + source
 	in.Provenance.ImageName = meta.Ref
-	in.Provenance.ResolvedDeps = []provenance.Dependency{provenance.SourceDependency(source, in.Provenance.Ref, in.Manifest.SourceSHA)}
-	attestation := runtimeAttestation(in.Signing, in.Provenance)
+	in.Provenance.ResolvedDeps = []provenance.Dependency{provenance.SourceDependency(source, in.Provenance.Ref, manifest.SourceSHA)}
 
-	predicatePath, predicateType, cleanup, err := resolvePredicate(attestation)
+	predicate, _, cleanup, err := resolvePredicate(runtimeAttestation(in.Signing, in.Provenance))
 	if err != nil {
 		return err
 	}
 	defer cleanup()
 
-	attestation.PredicatePath, attestation.PredicateType = predicatePath, predicateType
-
-	if err := VerifyMultiarchImageManifest(ctx, registry, nil, meta.Ref, in.Manifest); err != nil {
+	if err := verifyRuntimeIndex(ctx, registry, meta.Ref, manifest); err != nil {
 		return err
 	}
 
@@ -92,20 +77,7 @@ func SignRuntimePublication(ctx context.Context, signer ledgerImageSigner, regis
 		return err
 	}
 
-	if err := SignImage(ctx, signer, out, in.Signing); err != nil {
-		return err
-	}
-
-	for _, sbom := range sboms {
-		child := attestation
-		child.Image, child.PredicateType, child.PredicatePath = sbom.ref, domaincontainer.PredicateTypeCycloneDX, sbom.path
-
-		if err := AttestImage(ctx, signer, out, child); err != nil {
-			return err
-		}
-	}
-
-	return AttestImage(ctx, signer, out, attestation)
+	return signRuntimeLedger(ctx, signer, registry, out, in, meta, predicate)
 }
 
 func requireRuntimePublicationRef(publicationBranch, ref string) error {
@@ -122,71 +94,22 @@ func requireRuntimePublicationRef(publicationBranch, ref string) error {
 }
 
 func runtimeIndexMetadata(root string, derived signerImageManifestDerived) (SignerImageMetadata, error) {
-	var meta SignerImageMetadata
-
-	body, err := cliio.ReadRegularFile(filepath.Join(root, "image.json"))
+	meta, refs, err := readRuntimeIndex(root, derived.ImageRepository, derived.Name, derived.ManifestTag)
 	if err != nil {
 		return meta, err
 	}
 
-	if err := decodeRuntimeJSON(body, &meta); err != nil {
-		return meta, err
+	if len(refs) != len(derived.Archs) {
+		return meta, fmt.Errorf("runtime index architecture set differs: %w", errs.ErrValidation)
 	}
 
-	if meta.Tag != derived.ManifestTag || !domaincontainer.ValidDigest(meta.Digest) || meta.Ref != derived.ImageRepository+"@"+meta.Digest {
-		return meta, fmt.Errorf("runtime index metadata must match the expected tag, repository and digest: %w", errs.ErrValidation)
+	for _, arch := range derived.Archs {
+		if refs[arch] == "" {
+			return meta, fmt.Errorf("runtime index missing %s: %w", arch, errs.ErrValidation)
+		}
 	}
 
 	return meta, nil
-}
-
-func runtimeSBOMs(ctx context.Context, root string, derived signerImageManifestDerived, out io.Writer) ([]runtimeSBOM, error) {
-	body, err := cliio.ReadRegularFile(filepath.Join(root, "sboms.sha256"))
-	if err != nil {
-		return nil, err
-	}
-
-	subjects, err := provenance.ParseChecksums(bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-
-	checksums := make(map[string]string, len(subjects))
-	for _, subject := range subjects {
-		if _, duplicate := checksums[subject.Name]; duplicate {
-			return nil, fmt.Errorf("duplicate runtime SBOM checksum: %w", errs.ErrValidation)
-		}
-
-		checksums[subject.Name] = subject.SHA256
-	}
-
-	if len(checksums) != len(derived.Archs) {
-		return nil, fmt.Errorf("runtime SBOM checksums must cover exactly the selected native architectures: %w", errs.ErrValidation)
-	}
-
-	result := make([]runtimeSBOM, 0, len(derived.Archs))
-	for _, arch := range derived.Archs {
-		name := "sbom-" + arch + ".json"
-		checksum := checksums[name]
-
-		if checksum == "" {
-			return nil, fmt.Errorf("runtime SBOM checksum missing for %s: %w", arch, errs.ErrValidation)
-		}
-
-		path := filepath.Join(root, name)
-		if err := ensureImageSBOM(ctx, nil, out, "", imageledger.Entry{SBOM: path, SBOMSHA256: checksum}); err != nil {
-			return nil, err
-		}
-
-		ref, err := signerArchRef(root, arch, derived.ImageRepository, derived.Name, derived.ManifestTag+"-"+arch)
-		if err != nil {
-			return nil, err
-		}
-
-		result = append(result, runtimeSBOM{ref: ref, path: path})
-	}
-
-	return result, nil
 }
 
 func validateRuntimeSigningIdentity(in SignImageInput) error {
@@ -194,17 +117,9 @@ func validateRuntimeSigningIdentity(in SignImageInput) error {
 		return fmt.Errorf("runtime image signing requires kms or sigstore: %w", errs.ErrInvalidConfig)
 	}
 
-	return (domaincontainer.ImageSignRequest{
-		ImageRef: in.Image, Recursive: true, Keyless: in.Method == domainrelease.SignMethodSigstore,
-		KeyRef: in.KeyRef, OIDCIssuer: in.OIDCIssuer, FulcioURL: in.FulcioURL,
-		RekorURL: in.RekorURL, TrustedRootPath: in.TrustedRootPath,
-	}).Validate()
+	return (domaincontainer.ImageSignRequest{ImageRef: in.Image, Recursive: true, Keyless: in.Method == domainrelease.SignMethodSigstore, KeyRef: in.KeyRef, OIDCIssuer: in.OIDCIssuer, FulcioURL: in.FulcioURL, RekorURL: in.RekorURL, TrustedRootPath: in.TrustedRootPath}).Validate()
 }
 
 func runtimeAttestation(signing SignImageInput, prov provenance.Input) AttestImageInput {
-	return AttestImageInput{
-		Image: signing.Image, Method: signing.Method, PredicateType: domaincontainer.PredicateTypeSLSAProvenance1,
-		KeyRef: signing.KeyRef, OIDCIssuer: signing.OIDCIssuer, FulcioURL: signing.FulcioURL,
-		RekorURL: signing.RekorURL, TrustedRootPath: signing.TrustedRootPath, Provenance: prov,
-	}
+	return AttestImageInput{Image: signing.Image, Method: signing.Method, PredicateType: domaincontainer.PredicateTypeSLSAProvenance1, KeyRef: signing.KeyRef, OIDCIssuer: signing.OIDCIssuer, FulcioURL: signing.FulcioURL, RekorURL: signing.RekorURL, TrustedRootPath: signing.TrustedRootPath, Provenance: prov}
 }

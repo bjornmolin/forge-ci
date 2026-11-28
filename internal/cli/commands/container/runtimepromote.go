@@ -23,7 +23,9 @@ func runtimeImagesPromoteCmd() *cli.Command {
 	return &cli.Command{
 		Name: "promote", Usage: "verify native signatures and the publication branch head before promoting the exact runtime index",
 		Description: "Run from the downloaded evidence directory. Requires a provider with authenticated branch-head resolution (currently Forgejo). Writes published-ref.txt only after the destination serves the signed digest. No signing key is accepted.",
-		Flags:       append(append(append(signerImageSourceFlags(), multiarchImageParamFlags()...), baseImagesPublicKeyFlags()...), multiarchImageArchsFlag(), runtimeImagesBranchFlag()),
+		Flags: append(append(append(signerImageSourceFlags(), multiarchImageParamFlags()...), baseImagesPublicKeyFlags()...), multiarchImageArchsFlag(), runtimeImagesBranchFlag(),
+			&cli.StringFlag{Name: flagPlan, Required: true, Usage: "shared runtime plan with independent source, candidate and repository expectations"},
+			&cli.StringFlag{Name: "runtime-target", Required: true, Usage: "target in the shared plan; Forgejo branch-only full-SHA policy"}),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			if !domaincontainer.ValidSHA256Hex(cmd.String("cosign-public-key-sha256")) {
 				return fmt.Errorf("runtime promotion requires the reviewed Cosign public-key digest: %w", errs.ErrValidation)
@@ -42,7 +44,7 @@ func runtimeImagesPromoteCmd() *cli.Command {
 				return withReleaseImageDockerConfig(cmd.String(flagAuthFile), func() error {
 					ref, err := appcontainer.PromoteRuntimePublication(ctx,
 						ociregistry.WithAuthFile(cmd.String(flagAuthFile)), cosign.NewIsolated("DOCKER_CONFIG"), source, os.Stderr,
-						appcontainer.RuntimePublicationPromoteInput{Manifest: runtimeManifestInput(cmd), PublicKey: cmd.String("cosign-public-key-path"), PublicationBranch: cmd.String("publication-branch")})
+						appcontainer.RuntimePublicationPromoteInput{PlanPath: cmd.String(flagPlan), Target: cmd.String("runtime-target"), Manifest: runtimeManifestInput(cmd), PublicKey: cmd.String("cosign-public-key-path"), PublicationBranch: cmd.String("publication-branch")})
 					if err != nil {
 						return err
 					}

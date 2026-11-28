@@ -34,6 +34,7 @@ import (
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	"github.com/diggsweden/forge-ci/internal/archive"
 	rootcli "github.com/diggsweden/forge-ci/internal/cli"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
@@ -46,6 +47,74 @@ type releaseImagesPublishFixture struct {
 	writes *atomic.Int32
 	gated  *[]string
 	digest map[string]string // <name>-<arch> → staged digest
+}
+
+// Optional public evidence is not administrator policy. Run the real root CLI,
+// native-layout admission and scanner gate: a finding must stop all writes,
+// also for build-only and explicit unsigned/null evidence controls.
+func TestSharedPublicationCLIEnforcementIndependentOfImageControls(t *testing.T) {
+	for _, controls := range []string{"false", "null"} {
+		for _, validateOnly := range []bool{false, true} {
+			t.Run(fmt.Sprintf("controls=%s/validate-only=%t", controls, validateOnly), func(t *testing.T) {
+				fixture := newReleaseImagesPublishFixture(t)
+				require.NoError(t, os.RemoveAll(filepath.Join(fixture.in.LayoutSources["amd64"], "worker-arch-amd64")))
+				repository := fixture.in.Plan.Images[0].ImageRepository
+				plan, err := pipeline.PlanReleaseImages([]pipeline.PlannedContainer{{Name: "app", ContainerFile: "Containerfile", Context: ".", Platforms: "linux/amd64", ScanSeverity: "HIGH"}}, pipeline.ReleaseImagesInput{ImageRepository: repository, ReleaseTag: fixture.in.ReleaseTag})
+				require.NoError(t, err)
+
+				disabled := false
+				plan.Images[0].ImageEvidenceControls = domaincontainer.ImageEvidenceControls{SignImage: &disabled, EnableSLSA: &disabled, EnableAnalyzedContainerSBOM: &disabled}
+				body, err := json.Marshal(plan)
+				require.NoError(t, err)
+
+				if controls == "null" {
+					for _, key := range []string{"sign-image", "enable-slsa", "enable-analyzed-container-sbom"} {
+						body = []byte(strings.ReplaceAll(string(body), `"`+key+`":false`, `"`+key+`":null`))
+					}
+				}
+
+				root := t.TempDir()
+				planPath := filepath.Join(root, "plan.json")
+				require.NoError(t, os.WriteFile(planPath, body, 0o600))
+
+				scanner := `#!/bin/sh
+set -eu
+if [ "$1" = version ]; then
+  printf '%s' '{"VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-11-26T01:07:25Z"}}'
+  exit 0
+fi
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --output ]; then
+    shift
+    printf '%s' '{"ArtifactName":"img","Results":[{"Target":"debian","Vulnerabilities":[{"VulnerabilityID":"CVE-H","PkgName":"git","InstalledVersion":"2.47","FixedVersion":"2.48","Severity":"HIGH"}]}]}' > "$1"
+    exit 0
+  fi
+  shift
+done
+exit 99
+`
+				require.NoError(t, os.WriteFile(filepath.Join(root, "trivy"), []byte(scanner), 0o700))
+				t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+
+				args := []string{"forge-ci", "--provider", "local", "container", "release-images", "publish", "--plan", planPath, "--image-repository", repository, "--release-tag", fixture.in.ReleaseTag, "--release-sha", fixture.in.ReleaseSHA, "--layout-source", "amd64=" + fixture.in.LayoutSources["amd64"], "--output-dir", fixture.in.OutputDir, "--enforce-vulnerabilities=true"}
+
+				args = append(args, "--server-url", fixture.in.ServerURL, "--repository", fixture.in.Repository)
+				if validateOnly {
+					args = append(args, "--validate-only")
+				} else {
+					args = append(args, "--auth-file", fixture.in.AuthFile)
+				}
+
+				err = rootcli.New(rootcli.BuildInfo{Version: "test"}).Run(t.Context(), args)
+				require.ErrorIs(t, err, errs.ErrValidation)
+				require.Zero(t, fixture.writes.Load())
+				require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, "release-images.json"))
+				report, err := os.ReadFile(filepath.Join(fixture.in.OutputDir, "trivy-results-app-amd64.json"))
+				require.NoError(t, err)
+				require.Contains(t, string(report), "CVE-H")
+			})
+		}
+	}
 }
 
 func TestBuildOnlyAdmitsAndScansEveryLayoutWithoutPublication(t *testing.T) {

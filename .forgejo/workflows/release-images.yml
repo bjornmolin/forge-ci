@@ -41,6 +41,10 @@ name: Release images (reusable)
 on:
   workflow_call:
     inputs:
+      layout-artifact-prefix:
+        description: Optional current-run native layouts already built with this release plan; <prefix>-<arch> contains <name>-arch-<arch>. Publication independently admits every layout. Empty builds here.
+        type: string
+        default: ''
       runs-on:
         description: JSON array of trusted runner labels; all labels must match (for example '["ci-builder"]'). The jobs that build no image run there.
         type: string
@@ -578,6 +582,7 @@ jobs:
       # token reaches a login, and only in the job of a build that declares
       # them; without them nothing changes. The engine masks each value.
       - name: Build ${{ matrix.arch }} layout
+        if: ${{ inputs['layout-artifact-prefix'] == '' }}
         env:
           IMAGE_ARTIFACT_NAMESPACE: ${{ inputs['artifact-name'] }}
           IMAGE_NAME: ${{ matrix.name }}
@@ -614,6 +619,16 @@ jobs:
             --inputs-dir registry-inputs \
             "${secret_flags[@]}"
           unset build_secrets
+
+      - name: Download retained native layouts
+        if: ${{ inputs['layout-artifact-prefix'] != '' }}
+        env:
+          LAYOUT_ARTIFACT_PREFIX: ${{ inputs['layout-artifact-prefix'] }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
+          run_forge_ci artifact download --name "${LAYOUT_ARTIFACT_PREFIX}-${IMAGE_ARCH}" --dir "${GITHUB_WORKSPACE:?}/staged"
 
       - name: Upload ${{ matrix.arch }} layout
         env:
