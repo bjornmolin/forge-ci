@@ -276,6 +276,13 @@ Unscoped/all-provider launchers take `live.lock` exclusively. Locks remain
 held through test cleanup and are not inherited by suites or loggers. Never
 unlink a lock file or split HOME/XDG to create concurrency.
 
+Separately, every test process holds the contract's own lock, `<contract>.lock`
+beside the file, shared from its first read of the contract until it ends.
+Forge Lab takes that lock exclusively to replace or revoke a contract, so it
+refuses while any run uses the contract, and no run sees its contract change
+under it. A run started while Forge Lab holds it is refused with the
+contract's path; retry when Forge Lab is done.
+
 For GitHub, use the guarded Forge Lab hosted session recipe and its own
 organization lock; shared SDK preparation precedes parallel read-only reuse by
 independent consumers.
@@ -335,12 +342,10 @@ unused endpoint's credential is not judged and is not mentioned. A used one is
 refused when it is stale. A credential without an expiry is stale 24 hours after
 it was created. One with an expiry is stale when less than five minutes of it
 remain, or when the expiry is more than 31 days away. A stale credential stops
-the preflight, and the refusal names the safe step. Other sessions may hold the
-shared account's contract, and emitting it again in place revokes their tokens.
-Instead, mint a contract of your own beside it in Forge Lab with
-`LAB_TARGETS_FILE=/absolute/path/own.json just targets --account forgeci gitlab forgejo`,
-then point `LAB_TARGETS_FILE` at that path here. An unscoped run is also told it
-can select the other forge with `FORGE_CI_LIVE_PROVIDER`.
+the preflight, and the refusal names the step: mint the contract again in
+Forge Lab with `just targets --account forgeci gitlab forgejo` once no run holds
+it (see [Execution scopes and locks](#execution-scopes-and-locks)). An unscoped
+run is also told it can select the other forge with `FORGE_CI_LIVE_PROVIDER`.
 
 ## What the contract is, and what it is not
 
@@ -408,7 +413,7 @@ Within one scenario the per-forge subtests run in parallel; scenarios still
 run one after another. Each forge is its own instance with its own runner, and
 nothing a subtest writes is shared: scratch repositories, packages and
 registry tags live on that forge's own host and registry, the module clients
-and the contract digest are cached behind a `sync.Map` and a mutex, every
+are cached behind a `sync.Map` and the held contract locks behind a mutex, every
 product or cosign process gets its own loopback proxy, and scenario files and
 registry credentials sit under the subtest's own `t.TempDir()`. A
 scenario that compares forges collects their results under a mutex inside one

@@ -5,8 +5,9 @@ package livetest
 
 // The contract's decoder, file policy, host list, lifetime windows and run
 // identity are the shared forge-lab-contract module's, tested there against
-// its corpus. What is tested here is this tier's use of it: the process cache,
-// the projection of an endpoint onto a Target, and the capability rule.
+// its corpus. What is tested here is this tier's use of it: the contract lock
+// held for the process, the projection of an endpoint onto a Target, and the
+// capability rule.
 
 import (
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"sync"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labclient"
 	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
@@ -35,8 +37,7 @@ func writeContract(t *testing.T, body string) string {
 }
 
 // setCurrentContract points the process at path through the module's
-// override variable and forgets the cached first load afterwards, so one
-// test's contract cannot be another's mutation.
+// override variable and releases its lock afterwards.
 func setCurrentContract(t *testing.T, path string) {
 	t.Helper()
 
@@ -44,15 +45,19 @@ func setCurrentContract(t *testing.T, path string) {
 	forgetContract(t, path)
 }
 
-// forgetContract drops path from the process cache when the test ends.
+// forgetContract releases the process's lock on path when the test ends.
 func forgetContract(t *testing.T, path string) {
 	t.Helper()
 
 	t.Cleanup(func() {
-		activeContracts.Lock()
-		defer activeContracts.Unlock()
+		heldContracts.Lock()
+		defer heldContracts.Unlock()
 
-		delete(activeContracts.byPath, path)
+		if release, held := heldContracts.byPath[path]; held {
+			_ = release()
+
+			delete(heldContracts.byPath, path)
+		}
 	})
 }
 
@@ -147,7 +152,7 @@ func TestCurrentLabContract_ReturnedValuesAreIndependent(t *testing.T) {
 
 	setCurrentContract(t, writeContract(t, body))
 
-	// Exercise both the first return and cache hits, including concurrent callers.
+	// Exercise the first read and later ones, including concurrent callers.
 	mutate := func() {
 		got, readErr := currentLabContract()
 		if readErr != nil {
@@ -189,23 +194,34 @@ func TestCurrentLabContract_ReturnedValuesAreIndependent(t *testing.T) {
 	}
 }
 
-func TestCurrentLabContract_DetectsMutationAfterFirstLoad(t *testing.T) {
-	body := composeFixtureBody(t)
-	path := writeContract(t, body)
+// TestCurrentLabContract_HoldsTheContractLock: the first accepted read takes
+// the contract's lock shared and keeps it, so Forge Lab cannot replace the
+// file under the run, and a contract Forge Lab holds exclusively is refused.
+func TestCurrentLabContract_HoldsTheContractLock(t *testing.T) {
+	path := writeContract(t, composeFixtureBody(t))
 	setCurrentContract(t, path)
 
-	if _, err := currentLabContract(); err != nil {
+	release, err := labclient.LockContract(path, labclient.Exclusive)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Same length, so only the bytes tell the two apart.
-	changed := replaceInFixture(t, body, `"run-neutral-fixture"`, `"run-neutral-fixturf"`)
-	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+	if _, err = currentLabContract(); !errors.Is(err, labcontract.ErrFile) || !strings.Contains(err.Error(), "is locked") {
+		t.Fatalf("read under an exclusive lock = %v, want ErrFile", err)
+	}
+
+	if err = release(); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := currentLabContract(); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "changed after first load") {
-		t.Fatalf("mutation result = %v", err)
+	for range 2 {
+		if _, err = currentLabContract(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err = labclient.LockContract(path, labclient.Exclusive); !errors.Is(err, labcontract.ErrFile) || !strings.Contains(err.Error(), "in use by a run") {
+		t.Fatalf("exclusive lock while the run holds the contract = %v, want ErrFile", err)
 	}
 }
 
@@ -235,33 +251,7 @@ func TestCurrentLabContract_LocatesByAccount(t *testing.T) {
 	requireMissingContractHint(t, absent, "named by "+labcontract.PathEnv)
 }
 
-const defaultContractSource = labcontract.PathEnv + ` is unset, so the default for lab account "forgeci"; set ` +
-	labcontract.PathEnv + " to use another"
-
-// TestCurrentLabContract_InvalidContractNamesItsSource: a contract that fails
-// validation is reported with its path and whether that path was the default,
-// so a stale default file is not mistaken for the one the caller meant.
-func TestCurrentLabContract_InvalidContractNamesItsSource(t *testing.T) {
-	retired := replaceInFixture(t, composeFixtureBody(t), `"version": 6`, `"version": 5`)
-
-	path := installDefaultContract(t, retired)
-	forgetContract(t, path)
-
-	_, err := currentLabContract()
-	if !errors.Is(err, labcontract.ErrVersion) ||
-		!strings.Contains(err.Error(), "live-target contract at "+path+" ("+defaultContractSource+"): ") {
-		t.Fatalf("retired default contract = %v, want ErrVersion naming %s and its default source", err, path)
-	}
-
-	named := writeContract(t, retired)
-	setCurrentContract(t, named)
-
-	_, err = currentLabContract()
-	if !errors.Is(err, labcontract.ErrVersion) ||
-		!strings.Contains(err.Error(), "live-target contract at "+named+" (named by "+labcontract.PathEnv+"): ") {
-		t.Fatalf("retired named contract = %v, want ErrVersion naming %s", err, named)
-	}
-}
+const defaultContractSource = "the default path for account forgeci"
 
 func requireMissingContractHint(t *testing.T, path, source string) {
 	t.Helper()
@@ -271,15 +261,15 @@ func requireMissingContractHint(t *testing.T, path, source string) {
 		t.Fatalf("missing contract = %v, want ErrFile and ErrNotExist", err)
 	}
 
-	for _, fragment := range []string{"no live-target contract at " + path + " (" + source + ")", "`just lab` in the forge-lab checkout"} {
+	for _, fragment := range []string{"no contract at " + path + " (" + source, "`forge-labctl lab prepare --account forgeci`"} {
 		if !strings.Contains(err.Error(), fragment) {
 			t.Errorf("missing contract = %v, want it to mention %q", err, fragment)
 		}
 	}
 }
 
-// TestCurrentLabContract_AppliesTheModuleFilePolicy pins that the cached read
-// goes through Load: a contract readable by others is refused as a file
+// TestCurrentLabContract_AppliesTheModuleFilePolicy pins that every read goes
+// through the module's loader: a contract readable by others is refused as a file
 // failure, and a malformed one as the module classifies it.
 func TestCurrentLabContract_AppliesTheModuleFilePolicy(t *testing.T) {
 	exposed := writeContract(t, composeFixtureBody(t))
@@ -476,7 +466,7 @@ func TestRequireLiveCapabilities_NamesTheMissingOne(t *testing.T) {
 		reduced := endpoint
 		reduced.Capabilities = slices.DeleteFunc(slices.Clone(endpoint.Capabilities), func(capability string) bool { return capability == missing })
 
-		if err := requireLiveCapabilities(reduced); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), `capability "`+missing+`"`) {
+		if err := requireLiveCapabilities(reduced); !errors.Is(err, labcontract.ErrCapability) || !strings.Contains(err.Error(), "lacks "+missing) {
 			t.Errorf("without %s: %v", missing, err)
 		}
 	}

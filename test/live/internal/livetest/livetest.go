@@ -268,13 +268,10 @@ func acceptTarget(lab *labcontract.Contract, forge provider.ForgeAPI, now time.T
 	}
 
 	// The contract module says what is wrong with the credential; what the
-	// operator does next is this tier's to say. Other sessions may hold the
-	// account's contract, and emitting it again in place revokes their
-	// tokens, so the advice is a contract of the operator's own beside it.
+	// operator does next is this tier's to say. Forge Lab refuses to emit
+	// the contract again while any run, this one included, holds its lock.
 	if err = endpoint.Credential.CheckLifetime(now); err != nil {
-		return Target{}, fmt.Errorf("%s credential: %w; other sessions may hold this account's contract, and emitting it again in place revokes their tokens: "+
-			"mint a contract of your own beside it in Forge Lab with LAB_TARGETS_FILE=/absolute/path/own.json just targets --account %s gitlab forgejo, "+
-			"then set LAB_TARGETS_FILE to that path here",
+		return Target{}, fmt.Errorf("%s credential: %w; mint it again in Forge Lab with `just targets --account %s gitlab forgejo` once no run holds the contract",
 			forge, refused(err), labAccount)
 	}
 

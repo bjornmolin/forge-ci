@@ -80,7 +80,7 @@ func TestAcceptTarget_RefusesEachUnsafeRunForItsOwnReason(t *testing.T) {
 			r.body = fixtureBody(t, "neutral-targets-github.json")
 			r.forge = provider.ForgeGitLab
 		}},
-		{name: "missing_live_capability", sentinel: errs.ErrValidation, reason: `lacks required live capability "artifacts"`, mutate: func(t *testing.T, r *run) {
+		{name: "missing_live_capability", sentinel: labcontract.ErrCapability, reason: "lacks artifacts", mutate: func(t *testing.T, r *run) {
 			t.Helper()
 
 			r.body = replaceInFixture(t, r.body, "        \"artifacts\",\n        \"organizations\",", "        \"organizations\",")

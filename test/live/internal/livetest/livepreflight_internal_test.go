@@ -191,7 +191,7 @@ func TestCheckLiveInputs_GuardsWithoutTouchingAProvider(t *testing.T) {
 			t.Helper()
 
 			return replaceInFixture(t, composeFixtureBody(t), "        \"artifacts\",\n        \"groups\",", "        \"groups\",")
-		}, reason: `lacks required live capability "artifacts"`},
+		}, reason: "lacks artifacts"},
 		"no forge this tier drives": {body: func(t *testing.T) string {
 			t.Helper()
 
@@ -244,7 +244,7 @@ func TestCheckLiveInputs_GuardsWithoutTouchingAProvider(t *testing.T) {
 		}
 
 		_, err = CheckLiveInputs(fixtureNow())
-		if err == nil || !strings.Contains(err.Error(), "no live-target contract at "+want) || !strings.Contains(err.Error(), "`just lab`") {
+		if err == nil || !strings.Contains(err.Error(), "no contract at "+want) || !strings.Contains(err.Error(), "`forge-labctl lab prepare --account forgeci`") {
 			t.Fatalf("missing contract = %v, want the default path and how to get one", err)
 		}
 	})
@@ -281,8 +281,8 @@ func TestCheckLiveInputs_GuardsWithoutTouchingAProvider(t *testing.T) {
 
 // TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses holds the one
 // credential-age rule to the endpoints the run drives: a stale one it uses
-// refuses the run with the step that leaves other sessions' contracts
-// alone, and one it does not use is neither refused nor reported.
+// refuses the run with the step that renews it, and one it does not use is
+// neither refused nor reported.
 func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 	// At this time the fixture's Forgejo credential, which has no expiry, is
 	// stale; its GitLab one expires later and is fresh.
@@ -313,9 +313,8 @@ func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 				t.Fatalf("stale Forgejo credential = %v", err)
 			}
 
-			// The step is a contract of the operator's own; emitting the
-			// shared one in place would revoke other sessions' tokens.
-			for _, want := range []string{"revokes their tokens", "LAB_TARGETS_FILE=/absolute/path/own.json just targets --account forgeci"} {
+			// The step is to mint the contract again once no run holds it.
+			for _, want := range []string{"`just targets --account forgeci gitlab forgejo`", "once no run holds the contract"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Fatalf("the refusal lacks %q: %v", want, err)
 				}

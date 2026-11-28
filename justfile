@@ -833,11 +833,9 @@ hook-uninstall: (_require-tool "nanolinter" nanolinter_hint)
 # tests, and handed over by path. A credential-redacted log of each run is kept
 # under the XDG state directory; the script prints its path at the end.
 #
-# Credentials are the producer's to retire, and the suite refuses a stale one.
-# Other sessions may hold the shared account contract, and emitting it again in
-# place revokes their tokens: mint a contract of your own beside it in Forge Lab
-# with `LAB_TARGETS_FILE=/absolute/path/own.json just targets --account forgeci
-# gitlab forgejo` (LAB_ROAD=k3s on that road) and set LAB_TARGETS_FILE to it.
+# Credentials are the producer's to retire, and the suite refuses a stale one:
+# mint the contract again in Forge Lab with `just targets --account forgeci
+# gitlab forgejo` (LAB_ROAD=k3s on that road) once no run holds its lock.
 # Replace the recipe shell so Just forwards signals to the cleanup-aware launcher.
 [arg('scenario', help='Optional Go test-name regular expression; omit for the full live profile. Mutates disposable lab resources.')]
 [doc('Live; container, network, destructive')]

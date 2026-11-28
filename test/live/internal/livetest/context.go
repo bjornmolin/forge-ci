@@ -23,7 +23,10 @@ var (
 // Cleanup gets a separate, shared two-minute grace period, not the canceled
 // work context. The launcher runs the compiled suite directly so go test cannot
 // terminate it before those callbacks finish. Interrupted runs return 130.
+// The contract locks the suite took are released once every test has ended.
 func RunSuite(run func() int) int {
+	defer releaseContracts()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
