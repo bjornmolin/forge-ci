@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -70,4 +71,24 @@ func Context(tb TB) context.Context {
 
 func cleanupContext(timeout time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(cleanupRoot, timeout)
+}
+
+// lazyCleanupBudget starts its independent deadline at first use. Disposal is
+// registered by the owner before resource cleanup, and never starts an unused
+// budget. Like TB cleanup callbacks, creation and disposal are serialized.
+func lazyCleanupBudget(parent func() context.Context, timeout time.Duration) (func() context.Context, func()) {
+	var dispose func()
+
+	get := sync.OnceValue(func() context.Context {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(parent()), timeout)
+		dispose = func() { cancel() }
+
+		return ctx
+	})
+
+	return get, func() {
+		if dispose != nil {
+			dispose()
+		}
+	}
 }

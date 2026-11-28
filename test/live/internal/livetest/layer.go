@@ -94,7 +94,7 @@ type Layer struct {
 	admin        *workflowAdmin
 }
 
-// PushLayer makes the scratch repository serve this checkout's layer and
+// PrepareLayer makes the scratch repository serve this checkout's layer and
 // returns its coordinates.
 //
 // What is served is HEAD's tree, so anything uncommitted under .forgejo/ is
@@ -111,6 +111,35 @@ type Layer struct {
 // tree records: a job accepts no other, and a tree whose checksum is stale
 // would fail every job at its first engine call with a message about a
 // download.
+// PrepareLayer captures and validates the exact layer locally, before scratch
+// repositories or packages are created. PushLayer uses the same preparation.
+func PrepareLayer(tb TB, target Target, repo string) Layer {
+	tb.Helper()
+	requireAccepted(tb, target)
+	git := layerGit{target: target, env: ToolEnvironment(tb, target,
+		layerGitEnvironment(strings.TrimSuffix(target.endpoint.GitURL(), "/"), "", ""))}
+
+	root, err := git.run(Context(tb), "", gitRevParse, "--show-toplevel")
+	if err != nil {
+		tb.Fatalf("livetest: find layer checkout: %v", err)
+	}
+
+	commit, err := git.snapshot(Context(tb), root)
+	if err != nil {
+		tb.Fatalf("livetest: snapshot the layer: %v", err)
+	}
+
+	admin, err := newWorkflowAdmin(Context(tb), root, commit, os.Getenv)
+	if err != nil {
+		tb.Fatalf("livetest: administrator inputs: %v", err)
+	}
+
+	recorded, _ := readLayerBinary(tb, root)
+
+	return Layer{ServerURL: strings.TrimSuffix(target.endpoint.WebBaseURL, "/"), Repository: RepoSlug(target, repo), Commit: commit, BinarySHA256: recorded, admin: admin}
+}
+
+// PushLayer prepares and pushes this checkout's layer to the scratch repository.
 func PushLayer(tb TB, target Target, repo string) Layer {
 	tb.Helper()
 	requireAccepted(tb, target)
@@ -133,15 +162,8 @@ func PushLayer(tb TB, target Target, repo string) Layer {
 		tb.Fatalf("livetest: find the checkout that holds the layer: %v", err)
 	}
 
-	commit, err := git.snapshot(ctx, root)
-	if err != nil {
-		tb.Fatalf("livetest: snapshot the layer: %v", err)
-	}
-
-	admin, err := newWorkflowAdmin(Context(tb), root, commit, os.Getenv)
-	if err != nil {
-		tb.Fatalf("livetest: administrator inputs: %v", err)
-	}
+	layer := PrepareLayer(tb, target, repo)
+	commit := layer.Commit
 
 	if err = git.push(ctx, root, scratchRemote(target, repo), commit, layerBranch); err != nil {
 		tb.Fatalf("livetest: push the layer to %s/%s: %v", target.Owner, repo, err)
@@ -166,13 +188,7 @@ func PushLayer(tb TB, target Target, repo string) Layer {
 		tb.Cleanup(func() { DeletePublishedPackage(tb, target, repo, "generic", layerPackage, recorded) })
 	}
 
-	return Layer{
-		ServerURL:    strings.TrimSuffix(target.endpoint.WebBaseURL, "/"),
-		Repository:   RepoSlug(target, repo),
-		Commit:       commit,
-		BinarySHA256: recorded,
-		admin:        admin,
-	}
+	return layer
 }
 
 func readLayerBinary(tb TB, root string) (string, []byte) {
@@ -328,7 +344,7 @@ func (layer Layer) RenderReleaseExample(example string) (string, error) {
 func (layer Layer) renderAdmin(text string) (string, error) {
 	return layer.admin.render(text, map[string]string{
 		layer.workflowBase() + ".forgejo/workflows/": ".forgejo/workflows",
-		layer.actionBase() + ".forgejo/actions/":     ".forgejo/actions",
+		layer.actionBase() + ".forgejo/actions/":     forgejoActionsDirectory,
 	}, layer.Commit)
 }
 

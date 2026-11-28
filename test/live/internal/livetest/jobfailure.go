@@ -79,7 +79,7 @@ func ForgejoJobFailures(jobs []RunJob) []JobFailure {
 	var failures []JobFailure
 
 	for _, job := range jobs {
-		if job.Status == "failure" {
+		if job.Status == runFailure {
 			failures = append(failures, ClassifyForgejoJob(job))
 		}
 	}

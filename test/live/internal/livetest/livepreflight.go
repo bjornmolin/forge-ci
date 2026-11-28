@@ -80,7 +80,7 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 
 	name := string(scope)
 	if name == "" {
-		name = "all"
+		name = inputSBOMsDefault
 	}
 
 	return LivePreflightSummary{

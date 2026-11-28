@@ -447,7 +447,7 @@ func selectRun(runs []WorkflowRun, file, event string, afterID int64) (WorkflowR
 }
 
 func runMatchesEvent(run WorkflowRun, event string) bool {
-	return run.TriggerEvent == event && (run.Event == event || (event == "workflow_dispatch" && run.Event == ""))
+	return run.TriggerEvent == event && (run.Event == event || (event == EventWorkflowDispatch && run.Event == ""))
 }
 
 // The statuses Forgejo and GitLab both spell this way, for a run and for a job.

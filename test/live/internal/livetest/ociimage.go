@@ -298,7 +298,7 @@ func publishedAMD64Image(ctx context.Context, tb TB, target Target, repo, digest
 		tb.Fatalf("registry transport: %v", err)
 	}
 
-	image, err := remote.Image(ref, append(options, remote.WithContext(ctx), remote.WithPlatform(v1.Platform{OS: "linux", Architecture: "amd64"}))...)
+	image, err := remote.Image(ref, append(options, remote.WithContext(ctx), remote.WithPlatform(v1.Platform{OS: imageOSLinux, Architecture: matrixArchRow}))...)
 	if err != nil {
 		tb.Fatalf("read exact registry image: %v", err)
 	}

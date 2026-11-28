@@ -175,7 +175,7 @@ func waitForRun(ctx context.Context, tb TB, target Target, repo, name string) st
 			logWorkflowFailure(ctx, tb, target, repo, name)
 
 			return runFailure
-		case runCancelled, "canceled", runSkipped:
+		case runCancelled, runCanceled, runSkipped:
 			return status
 		}
 

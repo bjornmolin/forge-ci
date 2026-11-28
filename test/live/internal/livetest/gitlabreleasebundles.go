@@ -778,7 +778,7 @@ func stageReleaseArchive(body []byte, prefix, root string) error {
 		}
 
 		name, found := strings.CutPrefix(entry.Name, prefix)
-		if !found || (name != "digest" && !strings.HasPrefix(name, "dist/")) {
+		if !found || (name != workflowFieldDigest && !strings.HasPrefix(name, "dist/")) {
 			continue
 		}
 

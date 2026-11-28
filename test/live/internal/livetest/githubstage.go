@@ -23,7 +23,7 @@ var (
 func githubStageGit() layerGit {
 	return layerGit{env: []string{
 		"PATH=/usr/bin:/bin", "GIT_CONFIG_GLOBAL=" + os.DevNull,
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
+		gitNoSystemConfig, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
 		"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=" + os.DevNull,
 		"GIT_CONFIG_KEY_1=core.fsmonitor", "GIT_CONFIG_VALUE_1=false",
 	}}
@@ -92,7 +92,7 @@ func stageGitHubEntries(ctx context.Context, git layerGit, source, staged Consum
 			continue
 		}
 
-		if fields[1] == "commit" {
+		if fields[1] == gitCommitCommand {
 			if source.ObjectFormat != objectFormatSHA1 {
 				return fmt.Errorf("%w: %s", errSHA256Submodule, path)
 			}

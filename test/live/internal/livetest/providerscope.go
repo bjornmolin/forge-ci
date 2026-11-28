@@ -18,7 +18,7 @@ const liveProviderEnv = "FORGE_CI_LIVE_PROVIDER"
 
 func liveProviderScope() (provider.ForgeAPI, error) {
 	switch value := os.Getenv(liveProviderEnv); value {
-	case "", "all":
+	case "", inputSBOMsDefault:
 		return "", nil
 	case string(provider.ForgeGitLab), string(provider.ForgeForgejo):
 		return provider.ForgeAPI(value), nil

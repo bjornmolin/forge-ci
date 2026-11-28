@@ -287,7 +287,7 @@ func mavenReactorConsumed(children []mavenReactorPOM, version string) (mavenReac
 func mavenInheritedEdge(scope, kind, optional, classifier string) bool {
 	skipped, _ := strconv.ParseBool(strings.TrimSpace(optional))
 
-	return (scope == "" || scope == "compile" || scope == "runtime") && (kind == "" || kind == mavenPackagingJar) && !skipped && classifier == ""
+	return (scope == "" || scope == "compile" || scope == workflowRuntimeProfile) && (kind == "" || kind == mavenPackagingJar) && !skipped && classifier == ""
 }
 
 // prefix is the module's path prefix in the checkout and in the build handoff.

@@ -62,6 +62,15 @@ func (trial *GitHubTrial) RepositoryID(repo string) int64 {
 // dispatch.
 func (trial *GitHubTrial) RemoveSnapshotPackageAfter(repo string, repositoryID int64) {
 	trial.tb.Helper()
+
+	if p := trial.sequencePackages; p != nil {
+		if p.repo != repo || p.id != repositoryID {
+			trial.tb.Fatalf("sequence primitive package ownership mismatch")
+		}
+
+		return
+	}
+
 	trial.removeContainerPackageAfter("snapshot", strings.ToLower(repo), repo, repositoryID)
 }
 
@@ -123,6 +132,26 @@ func (trial *GitHubTrial) SnapshotRun(repo string, tree GitHubConsumerTree, runI
 // returns its member file.
 func (trial *GitHubTrial) runArtifactFile(repo string, runID int64, artifactName, file string) []byte {
 	trial.tb.Helper()
+	archive, id := trial.runArtifactArchive(repo, runID, artifactName)
+
+	return trial.archiveMember(archive, id, file)
+}
+
+func (trial *GitHubTrial) runArtifactArchive(repo string, runID int64, artifactName string) (string, int64) {
+	trial.tb.Helper()
+
+	selected := trial.selectRunArtifact(repo, runID, artifactName)
+	if trial.hostedImageVariant != "" && artifactName == "release-image-checkpoint" {
+		return trial.retainRunCheckpoint(repo, runID, selected), selected.GetID()
+	}
+
+	archive, _ := trial.downloadArtifact(repo, selected)
+
+	return archive, selected.GetID()
+}
+
+func (trial *GitHubTrial) selectRunArtifact(repo string, runID int64, artifactName string) *githubapi.Artifact {
+	trial.tb.Helper()
 
 	options := &githubapi.ListOptions{PerPage: 100}
 
@@ -155,9 +184,37 @@ func (trial *GitHubTrial) runArtifactFile(repo string, runID int64, artifactName
 		trial.tb.Fatalf("run %d left no artifact %s", runID, artifactName)
 	}
 
-	archive, _ := trial.downloadArtifact(repo, selected)
+	return selected
+}
 
-	return trial.archiveMember(archive, selected.GetID(), file)
+func (trial *GitHubTrial) retainRunCheckpoint(repo string, runID int64, selected *githubapi.Artifact) string {
+	trial.tb.Helper()
+
+	run, _, err := trial.api.Actions.GetWorkflowRunByID(trial.tb.Context(), trial.org, repo, runID)
+	if err != nil || run == nil {
+		trial.tb.Fatalf("could not read checkpoint native run identity")
+	}
+
+	identity := hostedCheckpointIdentity{Organization: trial.org, Repository: repo, RequestedRunID: runID,
+		RunID: run.GetID(), RunAttempt: run.GetRunAttempt(), HeadSHA: run.GetHeadSHA(), Event: run.GetEvent(), Status: run.GetStatus(), Conclusion: run.GetConclusion(), WorkflowPath: run.GetPath(),
+		ArtifactID: selected.GetID(), ArtifactRunID: selected.GetWorkflowRun().GetID(), ArtifactName: selected.GetName(), ArtifactDigest: selected.GetDigest(), ArtifactSize: selected.GetSizeInBytes(), Expired: selected.GetExpired()}
+	if run.Repository != nil {
+		identity.RepositoryID = run.Repository.GetID()
+	}
+
+	identity.ArtifactNativeRun = selected.WorkflowRun
+
+	identity.ArtifactCreatedAt, identity.ArtifactUpdatedAt, identity.ArtifactExpiresAt = selected.CreatedAt, selected.UpdatedAt, selected.ExpiresAt
+	if err := writeHostedImageJSON(trial.hostedImageEvidenceRoot, hostedEvidencePrefix(runID, selected.GetID())+"-identity.json", identity); err != nil {
+		trial.tb.Fatalf("could not retain checkpoint native identity")
+	}
+
+	archive, _ := trial.downloadArtifactRetained(repo, selected, hostedCheckpointLimit, func(file string) error { return retainHostedCheckpoint(trial.hostedImageEvidenceRoot, file, identity) })
+	if identity.RunID != runID || identity.ArtifactRunID != runID || identity.RepositoryID <= 0 {
+		trial.tb.Fatalf("retained checkpoint native identity differs from requested run")
+	}
+
+	return archive
 }
 
 // archiveMember reads one member of a downloaded artifact archive, within
@@ -277,6 +334,10 @@ func (trial *GitHubTrial) checkDevelopmentArtifact(repo string, artifact *github
 // downloadArtifact downloads an artifact archive within the 1 GiB budget,
 // checks it against GitHub's digest and returns its file and size.
 func (trial *GitHubTrial) downloadArtifact(repo string, artifact *githubapi.Artifact) (string, int64) {
+	return trial.downloadArtifactRetained(repo, artifact, maxDevelopmentArtifactBytes, nil)
+}
+
+func (trial *GitHubTrial) downloadArtifactRetained(repo string, artifact *githubapi.Artifact, limit int64, retain func(string) error) (string, int64) {
 	location, located, err := trial.api.Actions.DownloadArtifact(trial.tb.Context(), trial.org, repo, artifact.GetID(), 3)
 	if err != nil || location == nil {
 		// The status says why; the error may quote a signed location.
@@ -312,11 +373,17 @@ func (trial *GitHubTrial) downloadArtifact(repo string, artifact *githubapi.Arti
 	}
 
 	hash := sha256.New()
-	downloaded, copyErr := io.Copy(io.MultiWriter(destination, hash), io.LimitReader(response.Body, maxDevelopmentArtifactBytes+1))
+	downloaded, copyErr := io.Copy(io.MultiWriter(destination, hash), io.LimitReader(response.Body, limit+1))
 
 	closeErr := destination.Close()
-	if copyErr != nil || closeErr != nil || downloaded > maxDevelopmentArtifactBytes {
-		trial.tb.Fatalf("development artifact %d could not be downloaded completely within the 1 GiB budget", artifact.GetID())
+	if copyErr != nil || closeErr != nil || downloaded > limit {
+		trial.tb.Fatalf("development artifact %d could not be downloaded completely within the %d byte budget", artifact.GetID(), limit)
+	}
+
+	if retain != nil {
+		if err := retain(file); err != nil {
+			trial.tb.Fatalf("could not retain original checkpoint archive before validation")
+		}
 	}
 
 	if digest := artifact.GetDigest(); digest != "" && digest != "sha256:"+hex.EncodeToString(hash.Sum(nil)) {

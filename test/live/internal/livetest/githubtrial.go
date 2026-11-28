@@ -91,7 +91,10 @@ type GitHubTrial struct {
 	files map[string]string
 	// keyWorkflow is the fixture release workflow PushConsumer hands the
 	// trial's Cosign key: WithTrialKeySigning.
-	keyWorkflow string
+	keyWorkflow             string
+	hostedImageWorkflow     string
+	hostedImageVariant      string
+	hostedImageEvidenceRoot string
 	// secrets keeps scenario-owned values available for native log redaction.
 	secrets map[string]map[string]string
 	// registry is the image registry's base URL; empty is https://ghcr.io.
@@ -100,6 +103,12 @@ type GitHubTrial struct {
 	// the trial's repository at the released version; the cleanup must then
 	// remove one.
 	mavenReadBack bool
+	// Set only by the exact final-runtime prepared handoff. Ordinary trials
+	// retain their existing package lifecycle and credential contract.
+	finalPackageAPI    *github.Client
+	finalCleanup       func() context.Context
+	finalOwnedPackages *finalPackages
+	sequencePackages   *finalSequenceConsumer
 }
 
 // OpenGitHubTrial loads Forge Lab's hosted context and authorizes exactly the
@@ -372,6 +381,7 @@ func (trial *GitHubTrial) DeleteSecretsAfter(repo string, names []string) {
 // organization's sweep. The session in the name keeps a trial clear of them:
 // a package outlives its repository, and a new repository of the same name
 // is denied a push to the package the old one created.
+// The final-runtime handoff instead owns exact fresh package cleanup explicitly.
 func (trial *GitHubTrial) NewConsumerRepository(name string, private bool) string {
 	trial.tb.Helper()
 
@@ -386,7 +396,14 @@ func (trial *GitHubTrial) NewConsumerRepository(name string, private bool) strin
 	if repository != nil && repository.GetID() > 0 {
 		id := repository.GetID()
 
-		trial.tb.Cleanup(func() { trial.removeConsumer(repoName, id) })
+		switch {
+		case trial.sequencePackages != nil:
+			trial.sequencePackages.created(trial, repoName, id, err == nil, trial.client.DeleteRepository)
+		case trial.finalPackageAPI != nil:
+			trial.finalConsumerPackages(repoName, id, err == nil, trial.client.DeleteRepository)
+		default:
+			trial.tb.Cleanup(func() { trial.removeConsumer(repoName, id) })
+		}
 	}
 
 	if err != nil {
@@ -594,6 +611,14 @@ func (trial *GitHubTrial) stageFixtureWorkflows(staged Consumer, workflows map[s
 
 	for _, name := range sortedKeys(workflows) {
 		text := workflows[name]
+		if name == trial.hostedImageWorkflow {
+			var err error
+
+			text, err = HostedImageVariantWorkflow(text, trial.hostedImageVariant)
+			if err != nil {
+				trial.tb.Fatalf("hosted image fixture: %v", err)
+			}
+		}
 
 		if name == trial.keyWorkflow {
 			rekeyed, err := TrialKeyRelease(text)
@@ -826,6 +851,7 @@ func (trial *GitHubTrial) WaitRun(repo, workflow, event, headSHA string, timeout
 	started := time.Now()
 	deadline := started.Add(timeout)
 	appeared := false
+	announced := make(map[int64]bool)
 
 	for {
 		runs, _, err := trial.api.Actions.ListWorkflowRunsByFileName(trial.tb.Context(), trial.org, repo, workflow,
@@ -834,7 +860,11 @@ func (trial *GitHubTrial) WaitRun(repo, workflow, event, headSHA string, timeout
 			for _, run := range runs.WorkflowRuns {
 				appeared = true
 
-				if run.GetStatus() == "completed" {
+				announceNativeRun(run, announced, func(url string) {
+					trial.tb.Logf("GitHub Actions run: %s", url)
+				})
+
+				if run.GetStatus() == runCompleted {
 					return run
 				}
 
@@ -854,6 +884,17 @@ func (trial *GitHubTrial) WaitRun(repo, workflow, event, headSHA string, timeout
 
 		trial.sleep()
 	}
+}
+
+// Announce the provider's native URL as soon as a run is observed, including
+// queued/in-progress runs. Never reconstruct a URL from a repository name.
+func announceNativeRun(run *github.WorkflowRun, announced map[int64]bool, notify func(string)) {
+	if run.GetID() <= 0 || run.GetHTMLURL() == "" || announced[run.GetID()] {
+		return
+	}
+
+	announced[run.GetID()] = true
+	notify(run.GetHTMLURL())
 }
 
 // ReportRun prints each job's conclusion (or observed status when absent) and
@@ -1562,7 +1603,7 @@ func (trial *GitHubTrial) checkReleaseFiles(repo string, tree GitHubConsumerTree
 		trial.tb.Fatalf("livetest: the release %s offers no assets", final)
 	}
 
-	evidence, err := NewReleaseEvidence(Target{Forge: "github", Host: "github.com", Owner: trial.org, Token: trial.token}, repo, final, tree.Main, names,
+	evidence, err := NewReleaseEvidence(Target{Forge: matrixGitHub, Host: "github.com", Owner: trial.org, Token: trial.token}, repo, final, tree.Main, names,
 		map[string]string{"gpg": key.Private, "passphrase": key.Passphrase})
 	if err != nil {
 		trial.tb.Fatalf("retain GitHub release inventory: %v", err)
@@ -1624,7 +1665,7 @@ func (trial *GitHubTrial) resolveEngineDigests(engine GitHubEngine) map[string]s
 		}
 	}
 
-	for _, image := range []string{"forge-ci-runtime-base", "forge-ci-runtime-go-1.27"} {
+	for _, image := range []string{finalBaseImageName, finalGoImageName} {
 		if digests[image] == "" {
 			trial.tb.Fatalf("livetest: %s/%s:%s has no published digest; every workflow admits only digest-pinned images", engine.Registry(), image, engine.ImageTag())
 		}
@@ -2291,7 +2332,7 @@ func (trial *GitHubTrial) gitEnv() []string {
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + trial.token))
 
 	return []string{
-		"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_GLOBAL=" + os.DevNull, gitNoSystemConfig,
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader", "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic " + basic,
 	}
 }

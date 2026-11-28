@@ -224,7 +224,7 @@ func validateNPMPackage(ctx context.Context, source Consumer, library, developme
 	}
 
 	if !library {
-		if len(model.Bin) == 0 || string(model.Bin) == "null" {
+		if len(model.Bin) == 0 || string(model.Bin) == jsonNull {
 			return errNPMApplicationBin
 		}
 

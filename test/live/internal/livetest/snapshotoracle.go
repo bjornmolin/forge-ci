@@ -367,7 +367,7 @@ func snapshotManifestPlatforms(mediaType types.MediaType, raw []byte, platforms 
 	children := make([]string, 0, len(index.Manifests))
 
 	for _, child := range index.Manifests {
-		platform := "none"
+		platform := cosignTransparencyNone
 		if child.Platform != nil {
 			platform = child.Platform.OS + "/" + child.Platform.Architecture
 		}

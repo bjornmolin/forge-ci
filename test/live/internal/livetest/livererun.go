@@ -180,7 +180,7 @@ func (scan *liveRunScan) openJobLog(evidence *rerunEvidence, entry string) {
 	case gitlabJobLog.MatchString(entry):
 		scan.job = &liveJobLog{evidence: evidence}
 	case forgejoJobStatus.MatchString(entry):
-		if status := forgejoJobStatus.FindStringSubmatch(entry); status[1] == "failure" {
+		if status := forgejoJobStatus.FindStringSubmatch(entry); status[1] == runFailure {
 			evidence.failed[status[2]]++
 		}
 	case gitlabJobStatus.MatchString(entry):

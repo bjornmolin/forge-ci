@@ -30,9 +30,6 @@ const (
 
 var errRecovery = errors.New("recovery contract violated")
 
-// fixtureInitialTag is the release a recovery fixture starts from.
-const fixtureInitialTag = "v0.0.0"
-
 // GitLabRecoveryObservation recognizes the current DAG's interruption boundary.
 // A running consumer build is not a checkpoint, even if it wrote a registry tag.
 func GitLabRecoveryObservation(jobs []*gitlabapi.Job) (int64, int64, error) {
@@ -71,7 +68,7 @@ func GitLabRecoveryObservation(jobs []*gitlabapi.Job) (int64, int64, error) {
 }
 
 func checkRecoveryJob(job *gitlabapi.Job) error {
-	if job.Status == "failed" || job.Status == "canceled" {
+	if job.Status == "failed" || job.Status == runCanceled {
 		return fmt.Errorf("consumer failed before the interruption checkpoint: %s: %w", job.Name, errRecovery)
 	}
 
@@ -147,8 +144,8 @@ func GitLabRecoveryParent(parent []byte, engineSHA, policyProject, extensionRef 
 func GitLabRecoveryExtension(image string) ([]byte, error) {
 	extension, err := encodeYAML(map[string]any{
 		GitLabRecoveryCheckpoint: map[string]any{
-			"stage": "sign", "image": map[string]any{fieldName: image, "entrypoint": []string{""}},
-			"variables": map[string]string{"GIT_STRATEGY": "empty", "GIT_SUBMODULE_STRATEGY": "none"},
+			"stage": recoverySignJob, "image": map[string]any{fieldName: image, "entrypoint": []string{""}},
+			"variables": map[string]string{"GIT_STRATEGY": "empty", "GIT_SUBMODULE_STRATEGY": cosignTransparencyNone},
 			"needs":     []any{map[string]any{lendingJob: recoveryPublisher, recoveryArtifacts: false}},
 			"script": []string{`set -eu
 case "${FIXTURE_PAUSE_AFTER_CANDIDATE:?}" in

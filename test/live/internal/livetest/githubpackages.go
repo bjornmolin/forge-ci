@@ -52,7 +52,7 @@ func (engine GitHubEngine) RuntimePackageNames() ([]string, error) {
 	base := strings.TrimPrefix(engine.Registry()+"/", prefix)
 
 	var names []string
-	for _, image := range []string{"forge-ci-runtime-base", "forge-ci-runtime", "forge-ci-runtime-rust-stable", "forge-ci-runtime-go-1.27", "forge-ci-runtime-node-24", "forge-ci-runtime-java-25", "forge-ci-runtime-android-35"} {
+	for _, image := range []string{finalBaseImageName, "forge-ci-runtime", "forge-ci-runtime-rust-stable", finalGoImageName, "forge-ci-runtime-node-24", "forge-ci-runtime-java-25", "forge-ci-runtime-android-35"} {
 		names = append(names, base+image)
 	}
 
@@ -85,7 +85,16 @@ func (trial *GitHubTrial) readPackageIdentity(ctx context.Context, packageType s
 	}
 
 	// go-github v91 applies url.PathEscape once; pass the raw nested name.
-	pkg, response, err := trial.api.Organizations.GetPackage(ctx, trial.org, packageType, identity.Name)
+	api := trial.api
+	if p := trial.sequencePackages; p != nil {
+		if packageType != packageTypeContainer || identity.Name != p.repo || identity.RepositoryID != p.id {
+			return identity, errPackageRepositoryMismatch
+		}
+
+		api = p.api
+	}
+
+	pkg, response, err := api.Organizations.GetPackage(ctx, trial.org, packageType, identity.Name)
 	if response != nil && response.StatusCode == http.StatusNotFound {
 		return identity, os.ErrNotExist
 	}
@@ -125,6 +134,14 @@ func (trial *GitHubTrial) DeleteContainerPackage(ctx context.Context, acknowledg
 // deletePackage deletes the organization's package of that type and name,
 // whose identity the caller has just read, then confirms absence.
 func (trial *GitHubTrial) deletePackage(ctx context.Context, packageType, name string) error {
+	if p := trial.sequencePackages; p != nil {
+		if packageType != packageTypeContainer || name != p.repo {
+			return errPackageDeletionUnacknowledged
+		}
+
+		return deleteOrganizationPackage(ctx, p.api, trial.org, packageType, name)
+	}
+
 	return deleteOrganizationPackage(ctx, trial.api, trial.org, packageType, name)
 }
 
@@ -379,6 +396,23 @@ func (trial *GitHubTrial) RemoveReleasedPackagesAfter(repo string, tree GitHubCo
 		trial.tb.Fatalf("livetest: released packages: %v", err)
 	}
 
+	imagePackages := trial.admittedReleaseImagePackages(repo, tree, workflow, declared)
+
+	if trial.sequencePackages != nil {
+		trial.admitSequencePackages(repo, declared, names, maven)
+
+		return
+	}
+
+	if trial.finalPackageAPI != nil {
+		// The final handoff registered its sole package/repository cleanup owner
+		// at creation. Do not register the ordinary LIFO callback: it would run
+		// before quiescence, with a different credential and detached deadline.
+		trial.admitFinalPackages(repo, declared, names, maven)
+
+		return
+	}
+
 	if declared == nil || (len(names)+len(declared.Containers) == 0 && !maven) {
 		return
 	}
@@ -389,20 +423,103 @@ func (trial *GitHubTrial) RemoveReleasedPackagesAfter(repo string, tree GitHubCo
 		trial.removeMavenPackagesAfter(repo, repositoryID)
 	}
 
-	// The released images: each container's package under the repository's
-	// name, or the image-name it declares under the organization.
-	for _, released := range declared.Containers {
-		name := strings.ToLower(repo) + "/" + released.Name
-		if released.ImageName != "" {
-			name = strings.TrimPrefix(released.ImageName, strings.ToLower(trial.org)+"/")
-		}
-
+	for _, name := range imagePackages {
 		trial.removeContainerPackageAfter("release image", name, repo, repositoryID)
 	}
 
 	for _, name := range names {
 		trial.removeNPMPackageAfter(name, repo, repositoryID)
 	}
+}
+
+// admittedReleaseImagePackages is the image packages the release of
+// workflow publishes, refused unless a same-repository orchestrator
+// publishes them.
+func (trial *GitHubTrial) admittedReleaseImagePackages(repo string, tree GitHubConsumerTree, workflow string, declared *config.Config) []string {
+	trial.tb.Helper()
+
+	imagePackages, err := releasedImagePackages(trial.org, repo, declared)
+	if err != nil {
+		trial.tb.Fatalf("livetest: release image ownership: %v", err)
+	}
+
+	if len(imagePackages) > 0 {
+		body, readErr := readHostedCheckoutFile(tree.Dir, filepath.Join(".github/workflows", workflow))
+
+		inputs, inputErr := hostedImageWorkflowInputs(body)
+		if readErr != nil || inputErr != nil || inputs["promote-release-repo"] != "" {
+			trial.tb.Fatalf("release image cleanup requires an admitted same-repository orchestrator")
+		}
+	}
+
+	return imagePackages
+}
+
+func (trial *GitHubTrial) admitSequencePackages(repo string, declared *config.Config, names []string, maven bool) {
+	trial.tb.Helper()
+
+	packages := trial.sequencePackages
+	if declared == nil || len(declared.Containers) == 0 || len(declared.Containers) > 2 || len(names) != 0 || maven || packages.repo != repo || packages.id <= 0 {
+		trial.tb.Fatalf("sequence image consumer differs from its exact aggregate package contract")
+	}
+
+	for _, image := range declared.Containers {
+		if image.ImageName != "" {
+			trial.tb.Fatalf("sequence image consumer cannot publish a foreign image coordinate")
+		}
+	}
+}
+
+func (trial *GitHubTrial) admitFinalPackages(repo string, declared *config.Config, names []string, maven bool) {
+	trial.tb.Helper()
+
+	owned := trial.finalOwnedPackages
+
+	planned, err := releasedImagePackages(trial.org, repo, declared)
+	if err != nil || declared == nil || len(declared.Containers) != 1 || declared.Containers[0].Name != "my-service" || len(names) != 0 || maven || owned == nil || !owned.fresh || !owned.aggregate || owned.repository != repo || owned.repositoryID <= 0 || owned.api != trial.finalPackageAPI || !slices.Equal(owned.names, planned) {
+		trial.tb.Fatalf("final release declaration differs from its admitted owned package set")
+	}
+}
+
+// releasedImagePackages uses the producer planner, not container role names or
+// image= verification hints. The orchestrator's one run-owned GHCR repository
+// is the only admitted destination; image-name overrides are planner errors.
+func releasedImagePackages(org, repo string, declared *config.Config) ([]string, error) {
+	if declared == nil || len(declared.Containers) == 0 {
+		return nil, nil
+	}
+
+	if err := config.Validate(declared); err != nil {
+		return nil, err
+	}
+
+	if err := config.Derive(declared); err != nil {
+		return nil, err
+	}
+
+	repository := "ghcr.io/" + strings.ToLower(org+"/"+repo)
+
+	plan, err := pipeline.PlanReleaseImages(pipeline.NewConfigPlan(declared).Containers.All, pipeline.ReleaseImagesInput{ImageRepository: repository, Repository: org + "/" + repo, ReleaseTag: "v0.2.0", ReleasePlatforms: githubDefaultPlatforms})
+	if err != nil {
+		return nil, err
+	}
+
+	return admittedImagePackageNames(org, repo, plan)
+}
+
+func admittedImagePackageNames(org, repo string, plan pipeline.ReleaseImagesPlan) ([]string, error) {
+	want := "ghcr.io/" + strings.ToLower(org+"/"+repo)
+	if org == "" || repo == "" || strings.ContainsAny(org+repo, "/\\%?# \t\r\n") || len(plan.Images) == 0 {
+		return nil, errPackageIdentityInput
+	}
+
+	for _, image := range plan.Images {
+		if image.ImageRepository != want {
+			return nil, errPackageRepositoryMismatch
+		}
+	}
+
+	return []string{strings.ToLower(repo)}, nil
 }
 
 // removeNPMPackageAfter requires the organization to hold no npm package of
