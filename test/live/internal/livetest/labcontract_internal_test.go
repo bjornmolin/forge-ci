@@ -206,8 +206,8 @@ func TestCurrentLabContract_HoldsTheContractLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err = currentLabContract(); !errors.Is(err, labcontract.ErrFile) || !strings.Contains(err.Error(), "is locked") {
-		t.Fatalf("read under an exclusive lock = %v, want ErrFile", err)
+	if _, err = currentLabContract(); !errors.Is(err, labcontract.ErrLocked) {
+		t.Fatalf("read under an exclusive lock = %v, want ErrLocked", err)
 	}
 
 	if err = release(); err != nil {
@@ -220,8 +220,8 @@ func TestCurrentLabContract_HoldsTheContractLock(t *testing.T) {
 		}
 	}
 
-	if _, err = labclient.LockContract(path, labclient.Exclusive); !errors.Is(err, labcontract.ErrFile) || !strings.Contains(err.Error(), "in use by a run") {
-		t.Fatalf("exclusive lock while the run holds the contract = %v, want ErrFile", err)
+	if _, err = labclient.LockContract(path, labclient.Exclusive); !errors.Is(err, labcontract.ErrLocked) {
+		t.Fatalf("exclusive lock while the run holds the contract = %v, want ErrLocked", err)
 	}
 }
 
@@ -280,7 +280,7 @@ func TestCurrentLabContract_AppliesTheModuleFilePolicy(t *testing.T) {
 	setCurrentContract(t, exposed)
 
 	if _, err := currentLabContract(); !errors.Is(err, labcontract.ErrFile) {
-		t.Fatalf("group-readable contract = %v, want ErrFile", err)
+		t.Fatalf("group-readable contract = %v, want ErrLocked", err)
 	}
 
 	setCurrentContract(t, writeContract(t, replaceInFixture(t, composeFixtureBody(t), `"version": 6`, `"version": 3`)))
