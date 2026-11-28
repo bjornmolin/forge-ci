@@ -1,12 +1,12 @@
 {
-  "version": 6,
+  "version": 7,
   "generation": {
     "id": "run-github-fixture"
   },
   "endpoints": [
     {
       "name": "github-public",
-      "kind": "github",
+      "forge": "github",
       "web_base_url": "https://github.com",
       "api_base_url": "https://api.github.com",
       "git_base_url": "https://github.com",

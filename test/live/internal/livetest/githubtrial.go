@@ -41,7 +41,7 @@ import (
 )
 
 // GitHubContextEnv names the private context Forge Lab's hosted session
-// writes: the organization, the actor, the resource prefix and the token.
+// writes: the organization, the actor, the namespace and the token.
 const GitHubContextEnv = "FORGE_LAB_GITHUB_CONTEXT"
 
 // GitHubRunTimeout bounds the wait for a consumer's workflow run.
@@ -140,7 +140,7 @@ func OpenGitHubTrial(tb TB, organizationID int64) *GitHubTrial {
 
 	tb.Cleanup(client.Close)
 
-	return &GitHubTrial{tb: tb, client: client, api: client.API(), org: document.Organization.Login, prefix: document.Prefix,
+	return &GitHubTrial{tb: tb, client: client, api: client.API(), org: document.Organization.Login, prefix: document.Namespace,
 		session: document.Session[:8], actor: document.Actor.Login, token: document.Token}
 }
 
@@ -178,7 +178,7 @@ func GitHubKanikoJobTarget(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("hosted GitHub context %s: %w", GitHubContextEnv, err)
 	}
 
-	return githubKanikoJobTarget(document.Organization.Login, document.Prefix), nil
+	return githubKanikoJobTarget(document.Organization.Login, document.Namespace), nil
 }
 
 // githubKanikoJobTarget is GitHubKanikoJobTarget of a session's organization
@@ -251,7 +251,7 @@ func (trial *GitHubTrial) EnsureEngine(root, platforms string) GitHubEngine {
 	// trial writes nothing there (ErrPublicTransparency), so its engine's
 	// images and CLI are built unsigned; every workflow admits them by digest.
 	trial.SetVariable(name, "FORGE_CI_COSIGN_TRANSPARENCY", cosignTransparencyNone)
-	trial.push(root, "--force", trial.remote(name), "HEAD:refs/heads/main")
+	trial.forcePush(root, trial.remote(name), "HEAD:refs/heads/main")
 
 	run := trial.engineRun(name, commit, true)
 
@@ -2397,6 +2397,12 @@ func (trial *GitHubTrial) git(dir string, args ...string) string {
 func (trial *GitHubTrial) push(dir string, args ...string) {
 	trial.tb.Helper()
 	trial.gitRemote(dir, append([]string{eventPush}, args...)...)
+}
+
+// forcePush is push for refs whose remote history the trial replaces.
+func (trial *GitHubTrial) forcePush(dir string, args ...string) {
+	trial.tb.Helper()
+	trial.push(dir, append([]string{"--force"}, args...)...)
 }
 
 // gitRemote runs a git command that talks to the forge and may be run again,

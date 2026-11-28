@@ -468,6 +468,29 @@ func (git layerGit) push(ctx context.Context, root, remote, commit, branch strin
 	return git.runPush(ctx, root, append(args, remote, commit+":refs/heads/"+branch)...)
 }
 
+// initBare makes dir an empty bare repository of objectFormat.
+func (git layerGit) initBare(ctx context.Context, dir, objectFormat string) error {
+	_, err := git.run(ctx, dir, "init", gitQuiet, "--bare", "--object-format="+objectFormat)
+
+	return err
+}
+
+// initWorkTree makes dir an empty repository of objectFormat on main, with
+// no template, so no sample hook or exclude of this host reaches it.
+func (git layerGit) initWorkTree(ctx context.Context, dir, objectFormat string) error {
+	_, err := git.run(ctx, dir, "init", gitQuiet, "--template=", "--initial-branch=main", "--object-format="+objectFormat)
+
+	return err
+}
+
+// cloneBare clones remote's branches and tags into dir, in remote's object
+// format: a consumer's history may be SHA-256.
+func (git layerGit) cloneBare(ctx context.Context, dir, remote string) error {
+	_, err := git.run(ctx, dir, "clone", gitQuiet, "--bare", remote, ".")
+
+	return err
+}
+
 // gitTransportFailure is what git reports when the connection to the forge
 // broke, as against the forge refusing the push.
 var gitTransportFailure = regexp.MustCompile(`unable to access|Could not resolve host|Connection (reset|refused|timed out)|` +

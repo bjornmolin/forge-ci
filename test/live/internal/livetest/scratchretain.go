@@ -91,8 +91,8 @@ func archiveRetainedScratch(target Target, repo string, request retainedScratchR
 }
 
 func validRetainedScratch(target Target, repo string) bool {
-	return target.accepted && target.Forge == provider.ForgeForgejo && strings.HasPrefix(repo, ResourcePrefix) &&
-		repo != ResourcePrefix && url.PathEscape(repo) == repo
+	return target.accepted && target.Forge == provider.ForgeForgejo && strings.HasPrefix(repo, Namespace) &&
+		repo != Namespace && url.PathEscape(repo) == repo
 }
 
 func readRetainedScratch(slug string, request retainedScratchRequest) (retainedScratch, bool, error) {

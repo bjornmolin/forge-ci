@@ -104,7 +104,7 @@ else
   # The account Forge Lab publishes under: the owner of the contract's Forgejo
   # credential, read before anything is built. Forge Lab still checks that
   # the contract it reads is this account's.
-  account=$(cd -- "$repo_root" && FORGE_CI_LIVE_PROVIDER=forgejo "${GO:-go}" run ./test/live/internal/livetest/preflight provider-account) || exit 2
+  account=$(cd -- "$repo_root" && "${GO:-go}" run ./test/live/internal/livetest/preflight forgejo-account) || exit 2
 fi
 engine_arch=$(podman info --format '{{.Host.Arch}}') || {
   printf 'live: cannot ask podman for its host architecture\n' >&2

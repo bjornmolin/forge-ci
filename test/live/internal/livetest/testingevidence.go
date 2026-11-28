@@ -186,7 +186,7 @@ func deltaRunsBefore(runs []recordedRun, delta recordedRun) bool {
 
 		return run.at.Before(delta.at) && run.verdict.Verdict != verdictInterrupted &&
 			run.set() == delta.after() && earlier.SourceCommit == header.SourceCommit &&
-			earlier.Provider == header.Provider && earlier.Scenario == header.Scenario &&
+			earlier.Provider == header.Provider && earlier.Endpoints == header.Endpoints && earlier.Scenario == header.Scenario &&
 			run.preparedEnvHash() == delta.preparedEnvHash() && deltaRunsBefore(runs, run)
 	})
 }

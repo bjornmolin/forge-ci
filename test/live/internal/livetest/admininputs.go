@@ -388,10 +388,9 @@ var adminConsumers = map[provider.ForgeAPI][]string{
 // would read it, and the run's record would claim a check that never ran.
 // The orchestrators are read only when a check is turned on.
 func CheckAdminInputsConsumed(root string, getenv func(string) string) error {
-	forge, err := liveProviderScope()
-	// GitHub has workflow declarations but is not a local lab endpoint.
-	// Validate its administrator inputs without expanding lab provider scope.
-	if os.Getenv(liveProviderEnv) == string(provider.ForgeGitHub) {
+	forge, err := liveScope()
+	// The hosted GitHub session has workflow declarations but no lab endpoint.
+	if githubSelected() {
 		forge, err = provider.ForgeGitHub, nil
 	}
 

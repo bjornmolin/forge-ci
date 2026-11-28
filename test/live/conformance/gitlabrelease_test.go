@@ -615,7 +615,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	// The consumer's checks and build commands, every planned family job, the
 	// final release-files invocation and the image and export jobs run on
 	// build-runner-tags-linux-amd64, which is never empty: the contract's
-	// build pool, whichever builder runs, since GitLab's ordinary pool takes
+	// privileged pool, whichever builder runs, since GitLab's restricted pool takes
 	// untagged jobs and has no tag to give. A lab that cannot run the
 	// selected builder reports the scenario not covered.
 	if profile.releaseImages || len(profile.export) != 0 || bases {
@@ -624,7 +624,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 
 	buildLabel := livetest.PrivilegedRunnerLabel(t, target)
 	if buildLabel == "" {
-		livetest.NotCoveredf(t, "a GitLab release's build jobs need a tag, and the contract publishes no build runner pool to take it from")
+		livetest.NotCoveredf(t, "a GitLab release's build jobs need a tag, and the contract publishes no privileged runner pool to take it from")
 	}
 
 	buildRunnerTags := []string{buildLabel}
@@ -1375,7 +1375,7 @@ func gitLabReleaseRunnerRoles(buildTags, runnerTags []string, images, exports bo
 		expected["Build: export amd64"] = build
 	}
 
-	// A base stage's amd64 build runs on the build pool, as the amd64 image
+	// A base stage's amd64 build runs on the privileged pool, as the amd64 image
 	// build does; its other jobs, which run no Containerfile, do not.
 	stages, err := gitlabpipeline.ParseBaseStages(baseStages)
 	if err != nil {

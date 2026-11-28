@@ -5,6 +5,7 @@ package livetest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
@@ -112,21 +115,18 @@ func GroupDemos(repositories []DemoRepository) []DemoSet {
 // AcceptDemoTarget reads the demo account's contract and accepts its endpoint
 // for one lab forge, as Accept does for a scenario.
 func AcceptDemoTarget(forge provider.ForgeAPI, now time.Time) (Target, error) {
-	scope, err := liveProviderScope()
-	if err != nil {
-		return Target{}, err
-	}
-
-	if scope != "" && scope != forge {
-		return Target{}, fmt.Errorf("%s excludes %s: %w", liveProviderEnv, forge, errs.ErrValidation)
-	}
-
 	lab, err := labContractFor(demoAccount)
 	if err != nil {
 		return Target{}, err
 	}
 
+	// A demo is asked for by forge: one the run does not drive is refused,
+	// not skipped.
 	target, err := acceptTarget(lab, forge, now)
+	if errors.Is(err, labcontract.ErrNoEndpoint) {
+		return Target{}, refused(err)
+	}
+
 	if err != nil {
 		return Target{}, err
 	}

@@ -65,8 +65,12 @@ run)
     printf '%s\n' arm64
   elif [[ "${3:-}" == prepared-source ]]; then
     [[ -z "${FAKE_PREPARED_REFUSES:-}" ]] || exit 2
-  elif [[ "${3:-}" == provider-account ]]; then
-    printf '%s\n' "${FAKE_LAB_ACCOUNT:-forgeci}"
+  elif [[ "${3:-}" == run-scope ]]; then
+    case "${LAB_ENDPOINTS:-}" in
+      '' | *,*) printf 'all\n' ;;
+      gitlab) printf 'gitlab gitlab %s\n' "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
+      *) printf 'forgejo %s %s\n' "$LAB_ENDPOINTS" "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
+    esac
   elif [[ "${3:-}" == focused-rows ]]; then
     # go run gives a refusal of the program status 1, whatever its own.
     [[ -z "${FAKE_FOCUSED_ROWS_REFUSED:-}" ]] || { printf 'focused-rows: the run pattern selects no row\n' >&2; exit 1; }
@@ -385,6 +389,10 @@ const hostToolsPreflight = "run ./test/live/internal/livetest/preflight host-too
 
 const timeoutPreflight = "run ./test/live/internal/livetest/preflight test-timeout"
 
+// runScopePreflight is the launcher's Go resolution of LAB_ENDPOINTS, which
+// it locks the run by.
+const runScopePreflight = "run ./test/live/internal/livetest/preflight run-scope"
+
 // requireGoCalls requires watchdog admission, preflight, the host-tool preflight, the runner
 // architecture, four product builds, test compilation, package discovery and
 // direct suite execution, in that order.
@@ -399,6 +407,12 @@ func requireGoCalls(t *testing.T, calls []string, wantTest string) {
 
 	if len(calls) < 2 || calls[1] != hostToolsPreflight {
 		t.Fatalf("go calls do not check host tools second:\n%s", strings.Join(calls, "\n"))
+	}
+
+	calls = append(calls[:1:1], calls[2:]...)
+
+	if len(calls) < 2 || calls[1] != runScopePreflight {
+		t.Fatalf("go calls do not resolve the run's endpoints before the lock:\n%s", strings.Join(calls, "\n"))
 	}
 
 	calls = append(calls[:1:1], calls[2:]...)
@@ -999,7 +1013,7 @@ func TestRunLiveTests_RefusesWhileAnotherRunHoldsTheLock(t *testing.T) {
 		t.Fatalf("stderr does not name the held lock:\n%s", stderr)
 	}
 
-	if calls := run.goCalls(t); len(calls) != 3 || calls[0] != timeoutPreflight || calls[1] != "run ./test/live/internal/livetest/preflight" || calls[2] != hostToolsPreflight {
+	if calls := run.goCalls(t); len(calls) != 4 || calls[0] != timeoutPreflight || calls[1] != "run ./test/live/internal/livetest/preflight" || calls[2] != hostToolsPreflight || calls[3] != runScopePreflight {
 		t.Fatalf("expected only the preflight calls, got %v", calls)
 	}
 
@@ -1046,7 +1060,7 @@ func TestRunLiveTests_PreflightRunsBesideAHeldLock(t *testing.T) {
 func TestRunLiveTests_ProviderLanesOverlapAndConflictingScopesRefuse(t *testing.T) {
 	root := t.TempDir()
 	ready, release := filepath.Join(root, "ready"), filepath.Join(root, "release")
-	first := newLiveRun(t, "FORGE_CI_LIVE_PROVIDER=forgejo", "FAKE_GO_TEST_OUTPUT="+fakeSuiteOutput,
+	first := newLiveRun(t, "LAB_ENDPOINTS=forgejo", "FAKE_GO_TEST_OUTPUT="+fakeSuiteOutput,
 		"FAKE_LIVE_READY="+ready, "FAKE_LIVE_RELEASE="+release)
 
 	script, err := filepath.Abs("run-live-tests.sh")
@@ -1104,14 +1118,15 @@ func TestRunLiveTests_ProviderLanesOverlapAndConflictingScopesRefuse(t *testing.
 		t.Fatalf("first provider lane did not reach its held scenario: %v\n%s\n%s", err, out.String(), errOut.String())
 	}
 
-	// Another provider overlaps, and so does the same provider as another
-	// lab account; the same account and an all-provider run are refused.
+	// Another endpoint overlaps, a second Forgejo among them, and so does
+	// the same endpoint as another lab account; the same account and a run
+	// of both forges are refused.
 	for _, lane := range []struct {
 		scope, account string
 		want           int
-	}{{"gitlab", "forgeci", 0}, {"forgejo", "forgeci2", 0}, {"forgejo", "forgeci", 2}, {"all", "forgeci", 2}} {
+	}{{"gitlab", "forgeci", 0}, {"arbinel", "forgeci", 0}, {"forgejo", "forgeci2", 0}, {"forgejo", "forgeci", 2}, {"", "forgeci", 2}, {"gitlab,forgejo", "forgeci", 2}} {
 		scope, want := lane.scope, lane.want
-		second := newLiveRun(t, "FORGE_CI_LIVE_PROVIDER="+scope, "FAKE_LAB_ACCOUNT="+lane.account, "FAKE_GO_TEST_OUTPUT="+fakeSuiteOutput,
+		second := newLiveRun(t, "LAB_ENDPOINTS="+scope, "FAKE_LAB_ACCOUNT="+lane.account, "FAKE_GO_TEST_OUTPUT="+fakeSuiteOutput,
 			"XDG_STATE_HOME="+first.stateHome)
 		stdout, stderr, status := second.exec(t, "focused", "TestFake")
 

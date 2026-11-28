@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"codefloe.com/itiquette/forge-lab-contract/githubcontext"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
@@ -307,7 +308,7 @@ func TestSourceImageNativeChild(t *testing.T) {
 	original := filepath.Join(t.TempDir(), "original.json")
 	require.NoError(t, os.WriteFile(original, encoded, 0o600))
 	contextPath := filepath.Join(t.TempDir(), "inert-context.json")
-	document := map[string]any{"version": 3, "session": strings.Repeat("b", 32), "organization": map[string]any{"id": 42, "login": "example-org"}, "actor": map[string]any{"id": 7, "login": "actor"}, "prefix": "scratch-", "token": "inert-token-not-a-credential", "fixture_manifest_file": filepath.Join(out, "unused-manifest.json"), "capabilities": []string{"repositories"}, "repositories": []any{}}
+	document := map[string]any{"version": githubcontext.Version, "session": strings.Repeat("b", 32), "organization": map[string]any{"id": 42, "login": "example-org"}, "actor": map[string]any{"id": 7, "login": "actor"}, "namespace": "scratch-", "token": "inert-token-not-a-credential", "fixture_manifest_file": filepath.Join(out, "unused-manifest.json"), "capabilities": []string{"repositories"}, "repositories": []any{}}
 	contextBytes, err := json.Marshal(document)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(contextPath, contextBytes, 0o600))

@@ -89,7 +89,7 @@ var labClients sync.Map
 
 // ScratchRepo returns the name of a scratch repository for a scenario, always
 // inside the namespace this suite declared it owns.
-func ScratchRepo(scenario string) string { return ResourcePrefix + scenario }
+func ScratchRepo(scenario string) string { return Namespace + scenario }
 
 // NewScratchRepo brings an empty repository into existence at a known state and
 // registers its teardown. It is private when the run asks for private
@@ -711,7 +711,7 @@ func sweepScratchRepos(tb TB, target Target, prefix string) {
 }
 
 // scratchRepos is the prefix-bounded lifecycle for an accepted Target. Every
-// name it creates, deletes or lists sits under ResourcePrefix; the module
+// name it creates, deletes or lists sits under Namespace; the module
 // refuses anything else with labcontract.ErrOutsidePrefix.
 func scratchRepos(target Target) (*labclient.Repositories, error) {
 	if !target.accepted {
@@ -727,7 +727,7 @@ func scratchRepos(target Target) (*labclient.Repositories, error) {
 		return nil, err
 	}
 
-	return client.Repositories(ResourcePrefix)
+	return client.Repositories(Namespace)
 }
 
 // scratchClient is the module client for an accepted Target: the contract
@@ -739,7 +739,7 @@ func scratchClient(target Target) (*labclient.Client, error) {
 		return nil, errPreflightEffect
 	}
 
-	key := string(target.Forge) + "@" + target.Host + "/" + target.Owner
+	key := string(target.endpoint.Name) + "@" + target.Host + "/" + target.Owner
 
 	if cached, ok := labClients.Load(key); ok {
 		if client, isClient := cached.(*labclient.Client); isClient {

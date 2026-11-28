@@ -27,7 +27,7 @@ import (
 // are all outside the set, or all ran in the set after, is refused: the
 // launcher would otherwise run their tests whole.
 func FocusedRowRuns(run string) ([]string, error) {
-	scope, err := liveProviderScope()
+	scope, err := liveScope()
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func setName(set, after string) string {
 // Empty means nothing beside the rows, and a run where the pattern selects
 // no row and no scenario of the delta either is refused.
 func FocusedScenarioRun(run string) (string, error) {
-	scope, err := liveProviderScope()
+	scope, err := liveScope()
 	if err != nil {
 		return "", err
 	}
@@ -153,7 +153,7 @@ func FocusedScenarioRun(run string) (string, error) {
 // matches a name, even where it matches only the start of a deeper one, and
 // such a match skips nothing.
 func FocusedScenarioSkip(run string) (string, error) {
-	scope, err := liveProviderScope()
+	scope, err := liveScope()
 	if err != nil {
 		return "", err
 	}

@@ -62,7 +62,7 @@ func TestGitHubRelease_PrereleaseAPI(t *testing.T) {
 		ctx, cancel := context.WithTimeout(livetest.Context(t), 3*time.Minute)
 		defer cancel()
 
-		name := document.Prefix + "prerelease-api-" + visibility.Name + "-" + document.Session[:8]
+		name := document.Namespace + "prerelease-api-" + visibility.Name + "-" + document.Session[:8]
 
 		repo, err := client.CreateRepository(ctx, name, private)
 		if repo != nil && repo.GetID() > 0 {

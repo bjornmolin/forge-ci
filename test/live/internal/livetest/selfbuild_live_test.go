@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	githubapi "github.com/google/go-github/v91/github"
 	gitlabapi "gitlab.com/gitlab-org/api/client-go"
 
@@ -44,15 +45,19 @@ func TestForgeCI_SelfBuild(t *testing.T) {
 
 	t.Logf("self-build candidate %s; source and workflows are not rewritten", commit)
 
-	if os.Getenv("FORGE_CI_LIVE_PROVIDER") == "github" {
+	if githubSelected() {
 		selfBuildGitHub(t, root, commit)
 
 		return
 	}
 
-	forge := provider.ForgeAPI(os.Getenv("FORGE_CI_LIVE_PROVIDER"))
-	if forge != provider.ForgeForgejo && forge != provider.ForgeGitLab {
-		t.Fatal("select exactly one self-build provider: forgejo, gitlab or github")
+	forge, err := liveScope()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if forge == "" {
+		t.Fatalf("select exactly one self-build endpoint with %s: a forgejo or gitlab endpoint, or github", labcontract.EndpointsEnv)
 	}
 
 	image := os.Getenv("FORGE_CI_LIVE_SELF_BUILD_IMAGE")

@@ -75,7 +75,7 @@ func TestGitHubSecurity_SARIFUploadAPI(t *testing.T) {
 			ctx, cancel := context.WithTimeout(livetest.Context(t), 5*time.Minute)
 			defer cancel()
 
-			name := document.Prefix + "sarif-api-" + visibility.Name + "-" + document.Session[:8]
+			name := document.Namespace + "sarif-api-" + visibility.Name + "-" + document.Session[:8]
 
 			repo, err := client.CreateRepository(ctx, name, visibility.Private)
 			if repo != nil && repo.GetID() > 0 {

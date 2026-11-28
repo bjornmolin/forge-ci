@@ -61,14 +61,14 @@ For a retained demonstration, use [`just demo <forge> <name>`](#showing-a-consum
 
 `TestForgeCI_SelfBuild` runs the repository's own committed native Go gate,
 not a demo release. Set `FORGE_CI_LIVE_CONSUMER` to the absolute clean candidate
-checkout. For a local-forge trial, select `FORGE_CI_LIVE_PROVIDER=forgejo` or
-`gitlab`, set `FORGE_CI_LIVE_SELF_BUILD_IMAGE` to the approved existing native
+checkout. For a local-forge trial, select one endpoint with
+`LAB_ENDPOINTS=gitlab` or a Forgejo one such as `forgejo`, set `FORGE_CI_LIVE_SELF_BUILD_IMAGE` to the approved existing native
 amd64 Go-runtime digest, and use `just test-live-preflight '^TestForgeCI_SelfBuild$'`
 before `just test-live '^TestForgeCI_SelfBuild$'`. The selected image must meet
 the [self-build prerequisites](testing.md#in-this-repositorys-own-ci).
 
 For GitHub, run that single Go test in the ordinary guarded Forge Lab hosted
-session, with `FORGE_CI_LIVE_PROVIDER=github` and the authorised organization ID
+session, with `LAB_ENDPOINTS=github` and the authorised organization ID
 in `FORGE_CI_LIVE_GITHUB_ORG_ID`. It creates a fresh public consumer repository,
 pushes the candidate unchanged to a non-prerelease branch, and dispatches only
 the Go gate. Runtime image builds/publication and the full PR gate are not
@@ -126,7 +126,7 @@ overrides the path.
    ```
 
 The suite builds host and runner binaries for the architecture of the
-contract's ordinary runner pool, writes caches and evidence, runs containers
+contract's restricted runner pool, writes caches and evidence, runs containers
 and trusted runner jobs, may fetch modules and images, and deletes and
 recreates `fci-` resources on the lab. The launcher builds the product and the
 runner-side helpers outside the tests and hands them over by path, so a run
@@ -236,19 +236,31 @@ temporary secret are removed through the normal lab lifecycle.
 
 ## Execution scopes and locks
 
-Focused local suites support `FORGE_CI_LIVE_PROVIDER=forgejo` or `gitlab`.
+A run selects the contract endpoints it drives by name with `LAB_ENDPOINTS`,
+comma-separated, as every Forge Lab consumer does: `LAB_ENDPOINTS=arbinel`,
+`LAB_ENDPOINTS=gitlab` or `LAB_ENDPOINTS=arbinel,gitlab`. Unset, a run
+drives the contract's default endpoint of each forge, `forgejo` and `gitlab`,
+as it always has. A forge's scenarios run on the selected endpoint of the
+forge, so a run of `arbinel`, Forge Lab's second Forgejo, runs the
+Forgejo scenarios and lanes there. The tier drives gitlab and forgejo
+endpoints, at most one of each a run: a name the contract lacks, an endpoint
+of another forge (`gitea`) or two Forgejo endpoints in one run are refused
+before anything is built; run `arbinel` beside `forgejo` as a run of its own.
 Selection is checked by Go preflight, runtime provider selection and runner
-architecture selection. A single-provider run cannot claim the full profile.
-The retained report names its execution provider and preserves the complete
+architecture selection. A run of one endpoint cannot claim the full profile.
+The retained report names its execution provider and endpoint selection
+(`provider` and `endpoints` in `verdict.json`) and preserves the complete
 contract identity/provenance. Read each lane's outcome from the `verdict.json`
 beside its log; an `infrastructure` verdict is the lab's failure, not the
 product's: fix the lab and run the case again rather than counting it either way.
 
-The launcher takes `live.lock` shared and the lock of its lab account on that
-provider exclusive. Fixtures use fixed
-repository names under the run's account, so two runs on one provider conflict
-only when they act as the same account. Different providers can overlap, and
-so can runs on one provider that each hold their own account's contract:
+A run of one endpoint takes `live.lock` shared and the lock of its lab
+account on that endpoint, `live-<endpoint>-<account>.lock`, exclusive.
+Fixtures use fixed `fci-` repository names under the run's account on each
+instance, so two runs on one endpoint conflict only when they act as the
+same account. Different endpoints can overlap, `forgejo` and `arbinel`
+included, and so can runs on one endpoint that each hold their own account's
+contract:
 
 ```sh
 # In Forge Lab, once per extra account; the lab's runners serve every account.
@@ -281,7 +293,7 @@ LAB_TARGETS_FILE=/absolute/forgeci2.json \
 wait
 ```
 
-Unscoped/all-provider launchers take `live.lock` exclusively. Locks remain
+A run of both forges takes `live.lock` exclusively. Locks remain
 held through test cleanup and are not inherited by suites or loggers. Never
 unlink a lock file or split HOME/XDG to create concurrency.
 
@@ -349,7 +361,7 @@ boundary. The verdict is `admitted` (exit 0), `unadmitted`, `skipped`
 log lists the admitted scenarios.
 
 The preflight judges only the credentials of the endpoints the run uses: both
-forges' for an unscoped run, and one forge's under `FORGE_CI_LIVE_PROVIDER`. An
+forges' default endpoints for an unscoped run, and those `LAB_ENDPOINTS` names otherwise. An
 unused endpoint's credential is not judged and is not mentioned. A used one is
 refused when it is stale. A credential without an expiry is stale 24 hours after
 it was created. One with an expiry is stale when less than five minutes of it
@@ -357,7 +369,7 @@ remain, or when the expiry is more than 31 days away. A stale credential stops
 the preflight, and the refusal names the step: mint the contract again in
 Forge Lab with `just targets --account forgeci gitlab forgejo` once no run holds
 it (see [Execution scopes and locks](#execution-scopes-and-locks)). An unscoped
-run is also told it can select the other forge with `FORGE_CI_LIVE_PROVIDER`.
+run is also told it can leave the stale endpoint out with `LAB_ENDPOINTS`.
 
 ## What the contract is, and what it is not
 
@@ -659,8 +671,10 @@ of the live test of its event:
 | gitlab | lifecycle | `TestGitLabLayer_ConsumerLifecycle` |
 | gitlab | snapshot | `TestGitLabLayer_Snapshot` |
 
-`just test-live-prepared <dir> <forge> <pattern>` runs the cases a `go test
--run` pattern selects, on the demos and images of the prepared directory. It
+`just test-live-prepared <dir> <endpoint> <pattern>` runs the cases a `go test
+-run` pattern selects, on the demos and images of the prepared directory and
+the one endpoint it names (`LAB_ENDPOINTS`): `gitlab`, or `forgejo` or
+`arbinel` for the Forgejo cases. It
 refuses a checkout other than `PREPARED_COMMIT`, or one with changes on top.
 A case takes its images from `prepared.env` and its builder from its own row;
 an image variable left in the caller's environment is never taken for one. A
@@ -3114,7 +3128,7 @@ to disposable acceptance projects. Do not pass a token as a literal build settin
 or try the Forgejo-only `secret-file=` setting on GitLab.
 
 ```bash
-export FORGE_CI_LIVE_PROVIDER=gitlab
+export LAB_ENDPOINTS=gitlab
 export LAB_TARGETS_FILE=/absolute/dedicated-gitlab-targets.json
 export FORGE_CI_LIVE_CONSUMER_VISIBILITY=private
 # PREP is prepared at the accepted harness/engine commit for base-graph-gitlab.
@@ -3190,7 +3204,7 @@ even when selected from a private lane. Cross-registry coverage still requires
 both provider endpoints and its own authorized lane.
 
 ```bash
-export FORGE_CI_LIVE_PROVIDER=gitlab
+export LAB_ENDPOINTS=gitlab
 export LAB_TARGETS_FILE=/absolute/dedicated-gitlab-targets.json
 PATTERN='^(TestGitLabReports_ContainerScanningIngestion|TestGitLabPromotion_NamedStageMultiImageRollback)$'
 FORGE_CI_LIVE_EVIDENCE_ROOT=/absolute/evidence/gitlab-phase3-preflight \

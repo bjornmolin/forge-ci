@@ -17,7 +17,7 @@ import (
 )
 
 func checkoutManifestFixture() string {
-	return `{"version":1,"catalog_version":2,"provider":"forgejo","owner":"owner","reserved_prefixes":["fx-"],"fixtures":[{"name":"fx-tag-behind-head","owner":"owner","marker":"gpl-fx-aaaaaaaaaaaaaaaaaaaaaaaaaa","default_branch":"main","private":false,"archived":false,"references":[{"name":"refs/heads/main","object":"1111111111111111111111111111111111111111"},{"name":"refs/tags/v1.0.0","object":"2222222222222222222222222222222222222222","peeled":"3333333333333333333333333333333333333333"}]}]}`
+	return `{"version":2,"catalog_version":2,"forge":"forgejo","owner":"owner","reserved_prefixes":["fx-"],"fixtures":[{"name":"fx-tag-behind-head","owner":"owner","marker":"gpl-fx-aaaaaaaaaaaaaaaaaaaaaaaaaa","default_branch":"main","private":false,"archived":false,"references":[{"name":"refs/heads/main","object":"1111111111111111111111111111111111111111"},{"name":"refs/tags/v1.0.0","object":"2222222222222222222222222222222222222222","peeled":"3333333333333333333333333333333333333333"}]}]}`
 }
 
 // checkoutFixtureOf decodes a manifest through the module and binds it to the
@@ -34,7 +34,7 @@ func checkoutFixtureOf(body string, target Target) (CheckoutFixture, error) {
 func TestCheckoutFixtureUsesPublishedRefIdentities(t *testing.T) {
 	t.Parallel()
 
-	target := Target{Owner: "owner", fixtureCatalogVersion: 2, fixtureProvider: labcontract.Forgejo}
+	target := Target{Owner: "owner", fixtureCatalogVersion: 2, fixtureForge: labcontract.Forgejo}
 	fixture, err := checkoutFixtureOf(checkoutManifestFixture(), target)
 	require.NoError(t, err)
 	require.Equal(t, "fx-tag-behind-head", fixture.Repository)
@@ -44,11 +44,11 @@ func TestCheckoutFixtureUsesPublishedRefIdentities(t *testing.T) {
 	require.Equal(t, strings.Repeat("3", 40), fixture.TagCommit)
 
 	for _, change := range []struct{ old, replacement string }{
-		{`"version":1`, `"version":2`},
-		{`"version":1`, `"version":1,"version":1`},
+		{`"version":2`, `"version":1`},
+		{`"version":2`, `"version":2,"version":2`},
 		{`"catalog_version":2`, `"catalog_version":1`},
 		{`"catalog_version":2`, `"catalog_version":3`},
-		{`"provider":"forgejo"`, `"provider":"gitlab"`},
+		{`"forge":"forgejo"`, `"forge":"gitlab"`},
 		{`"owner":"owner"`, `"owner":"other"`},
 		{`"reserved_prefixes":["fx-"]`, `"reserved_prefixes":["scratch-"]`},
 		{`"name":"fx-tag-behind-head"`, `"name":"fx-plain"`},
@@ -84,7 +84,7 @@ func TestPublishedCheckoutFixture_ReadsTheEndpointManifest(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "manifest.json")
-	target := Target{Owner: "owner", fixtureCatalogVersion: 2, fixtureProvider: labcontract.Forgejo, fixtureManifestFile: path, accepted: true}
+	target := Target{Owner: "owner", fixtureCatalogVersion: 2, fixtureForge: labcontract.Forgejo, fixtureManifestFile: path, accepted: true}
 
 	recorder := &fatalRecorder{}
 	require.Equal(t, CheckoutFixture{}, PublishedCheckoutFixture(recorder, target))
@@ -131,7 +131,7 @@ func TestContractProjectsFixtureFacts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, target.fixtureCatalogVersion)
 	require.Equal(t, "/private/manifest-forgejo.json", target.fixtureManifestFile)
-	require.Equal(t, labcontract.Forgejo, target.fixtureProvider)
+	require.Equal(t, labcontract.Forgejo, target.fixtureForge)
 	require.Equal(t, "fixture-user", target.Owner)
 
 	for _, declaration := range []map[string]any{
@@ -151,7 +151,7 @@ func TestContractProjectsFixtureFacts(t *testing.T) {
 func TestCheckoutFixtureNamesTheManifestOwnerNotTheSuiteAccount(t *testing.T) {
 	t.Parallel()
 
-	target := Target{Owner: "forgeci", fixtureCatalogVersion: 2, fixtureProvider: labcontract.Forgejo}
+	target := Target{Owner: "forgeci", fixtureCatalogVersion: 2, fixtureForge: labcontract.Forgejo}
 	fixture, err := checkoutFixtureOf(checkoutManifestFixture(), target)
 	require.NoError(t, err)
 	require.Equal(t, "owner", fixture.Owner)

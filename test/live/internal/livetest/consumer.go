@@ -122,9 +122,10 @@ func ConsumerTrialLayerURL() (string, error) {
 }
 
 // consumerTrialLayer is the layer's address as PushLayer serves it: the
-// endpoint's web root, the credential's owner and the scratch repository.
+// web root of the Forgejo endpoint the run drives, the credential's owner
+// and the scratch repository.
 func consumerTrialLayer(lab *labcontract.Contract) (Layer, error) {
-	endpoint, err := lab.Endpoint(labcontract.Kind(provider.ForgeForgejo))
+	endpoint, err := liveEndpoint(lab, provider.ForgeForgejo)
 	if err != nil {
 		return Layer{}, err
 	}
@@ -1115,7 +1116,7 @@ func openConsumer(ctx context.Context, git layerGit, root, stage string) (Consum
 
 	consumer := Consumer{git: git, stage: stage, Commit: facts[0], ObjectFormat: facts[1]}
 
-	if _, err := git.run(ctx, stage, "init", gitQuiet, "--bare", "--object-format="+consumer.ObjectFormat); err != nil {
+	if err := git.initBare(ctx, stage, consumer.ObjectFormat); err != nil {
 		return Consumer{}, err
 	}
 

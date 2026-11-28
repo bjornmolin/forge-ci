@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
@@ -76,7 +78,8 @@ func TestRunSetNarrowsTheRowsOfAPattern(t *testing.T) {
 		t.Errorf("full rows %q, %v; want the lane's ten, each with both visibilities", full, err)
 	}
 
-	t.Setenv(liveProviderEnv, forgeForgejo)
+	arrangeArbinelContract(t)
+	t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
 
 	for set, refused := range map[string]bool{SetSmall: true, SetMedium: false, "": false, "tiny": true} {
 		t.Setenv(liveSetEnv, set)
@@ -103,6 +106,8 @@ func TestRunSetSelectsScenariosBesideTheRows(t *testing.T) {
 		recovery = "^TestForgejoRelease_InterruptedRecovery$"
 	)
 
+	arrangeArbinelContract(t)
+
 	for _, test := range []struct {
 		forge, set, run string
 		// rows: the pattern selects rows. contains: want is a part of what
@@ -120,12 +125,14 @@ func TestRunSetSelectsScenariosBesideTheRows(t *testing.T) {
 		// The interruption takes the operator's hand and never runs here.
 		{forge: forgeGitLab, set: SetMedium, run: "Interrupted", want: "^TestGitLabRelease_ConsumerInterruptedRecovery$"},
 		{forge: forgeForgejo, set: SetMedium, run: "Interrupted", want: recovery},
+		// Arbinel speaks Forgejo's API: a run of it runs the Forgejo scenarios.
+		{forge: string(labcontract.ArbinelEndpoint), set: SetMedium, run: "Interrupted", want: recovery},
 		{forge: forgeForgejo, set: SetSmall, run: "^TestForgejoLayer_", rows: true, want: ""},
 		{forge: forgeForgejo, set: SetMedium, run: "^TestForgejoLayer_", rows: true, want: ""},
 		{forge: forgeForgejo, set: SetSmall, run: "^TestForgejoLayer_|^TestForgejoLayer_RustDevelopment$", rows: true, want: "^TestForgejoLayer_RustDevelopment$"},
 		{forge: forgeForgejo, set: SetMedium, run: "^TestForgejo", rows: true, want: recovery + "|^TestForgejoRelease_RejectsPreseededProvenance$|^" + forgejoRerunTest + "$"},
 	} {
-		t.Setenv(liveProviderEnv, test.forge)
+		t.Setenv(labcontract.EndpointsEnv, test.forge)
 		t.Setenv(liveSetEnv, test.set)
 
 		if rows, err := FocusedRowRuns(test.run); err != nil || (len(rows) != 0) != test.rows {
@@ -138,7 +145,7 @@ func TestRunSetSelectsScenariosBesideTheRows(t *testing.T) {
 		}
 	}
 
-	t.Setenv(liveProviderEnv, forgeGitLab)
+	t.Setenv(labcontract.EndpointsEnv, forgeGitLab)
 	t.Setenv(liveSetEnv, SetSmall)
 
 	if others, err := FocusedScenarioRun("^TestGitLabCheck_"); !errors.Is(err, errs.ErrUsage) {
@@ -250,7 +257,8 @@ func TestDeltaRunSelectsTheScenariosItsSetAfterDidNot(t *testing.T) {
 		pattern = "^TestForgejo|" + rust
 	)
 
-	t.Setenv(liveProviderEnv, forgeForgejo)
+	arrangeArbinelContract(t)
+	t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
 
 	for _, test := range []struct {
 		set, after, run, skip string
@@ -292,6 +300,8 @@ func TestDeltaRunSelectsTheScenariosItsSetAfterDidNot(t *testing.T) {
 // after names a run set below the run's own, or none; anything else is a
 // usage error, of the rows and of the hosted cells alike.
 func TestDeltaRunRefusesASetAfterNotBelowItsSet(t *testing.T) {
+	arrangeArbinelContract(t)
+
 	for _, test := range []struct {
 		set, after string
 		refused    bool
@@ -308,7 +318,7 @@ func TestDeltaRunRefusesASetAfterNotBelowItsSet(t *testing.T) {
 		{set: SetMedium, after: SetFull, refused: true},
 		{set: SetFull, after: "tiny", refused: true},
 	} {
-		t.Setenv(liveProviderEnv, forgeForgejo)
+		t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
 		t.Setenv(liveSetEnv, test.set)
 		t.Setenv(liveAfterEnv, test.after)
 
@@ -340,7 +350,8 @@ func TestDeltaRunRefusesRowsItsSetAfterRan(t *testing.T) {
 
 	pattern := strings.Join(elements, "/")
 
-	t.Setenv(liveProviderEnv, forgeForgejo)
+	arrangeArbinelContract(t)
+	t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
 	t.Setenv(liveSetEnv, SetMedium)
 
 	if rows, err := FocusedRowRuns(pattern); err != nil || len(rows) != 1 {

@@ -41,7 +41,7 @@ func writeContract(t *testing.T, body string) string {
 func setCurrentContract(t *testing.T, path string) {
 	t.Helper()
 
-	t.Setenv(labcontract.PathEnv, path)
+	t.Setenv(labcontract.ContractFileEnv, path)
 	forgetContract(t, path)
 }
 
@@ -68,7 +68,7 @@ func installDefaultContract(t *testing.T, body string) string {
 	t.Helper()
 
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv(labcontract.PathEnv, "")
+	t.Setenv(labcontract.ContractFileEnv, "")
 
 	path, err := labcontract.DefaultPath(labAccount)
 	if err != nil {
@@ -247,8 +247,8 @@ func TestCurrentLabContract_LocatesByAccount(t *testing.T) {
 	requireMissingContractHint(t, path, defaultContractSource)
 
 	absent := filepath.Join(t.TempDir(), "absent.json")
-	t.Setenv(labcontract.PathEnv, absent)
-	requireMissingContractHint(t, absent, "named by "+labcontract.PathEnv)
+	t.Setenv(labcontract.ContractFileEnv, absent)
+	requireMissingContractHint(t, absent, "named by "+labcontract.ContractFileEnv)
 }
 
 const defaultContractSource = "the default path for account forgeci"
@@ -283,7 +283,7 @@ func TestCurrentLabContract_AppliesTheModuleFilePolicy(t *testing.T) {
 		t.Fatalf("group-readable contract = %v, want ErrLocked", err)
 	}
 
-	setCurrentContract(t, writeContract(t, replaceInFixture(t, composeFixtureBody(t), `"version": 6`, `"version": 3`)))
+	setCurrentContract(t, writeContract(t, replaceInFixture(t, composeFixtureBody(t), `"version": 7`, `"version": 3`)))
 
 	if _, err := currentLabContract(); !errors.Is(err, labcontract.ErrVersion) {
 		t.Fatalf("retired contract = %v, want ErrVersion", err)
@@ -291,7 +291,7 @@ func TestCurrentLabContract_AppliesTheModuleFilePolicy(t *testing.T) {
 }
 
 func TestSelected_MalformedContractCannotBecomeASkip(t *testing.T) {
-	body := replaceInFixture(t, composeFixtureBody(t), `"version": 6`, `"version": 1`)
+	body := replaceInFixture(t, composeFixtureBody(t), `"version": 7`, `"version": 1`)
 	setCurrentContract(t, writeContract(t, body))
 
 	recorder := &fatalRecorder{}
@@ -329,7 +329,7 @@ func TestSelected_AbsentForgeIsASkipNotAFailure(t *testing.T) {
 func TestTargetFromContract_ProjectsProducerFacts(t *testing.T) {
 	t.Parallel()
 
-	contract := loadFixture(t, replaceInFixture(t, composeFixtureBody(t), `"version": 6,`, `"version": 6, "fixtures": {"catalog_version": 2},`))
+	contract := loadFixture(t, replaceInFixture(t, composeFixtureBody(t), `"version": 7,`, `"version": 7, "fixtures": {"catalog_version": 2},`))
 
 	forgejoEndpoint, err := contract.Endpoint(labcontract.Forgejo)
 	if err != nil {
@@ -348,16 +348,12 @@ func TestTargetFromContract_ProjectsProducerFacts(t *testing.T) {
 		Token:              "fake-forgejo-token",
 		CredentialUsername: "fixture-user",
 		RegistryOrigin:     "https://forgejo.compose.forgelab:8443",
-		Capabilities: []string{
-			labcontract.CapabilityArtifacts, labcontract.CapabilityOrganizations, labcontract.CapabilityPackages,
-			labcontract.CapabilityRepositories, labcontract.CapabilityWorkflowRuns,
-		},
-		CAFile:     "/opt/forge-lab/certs/forge-lab-ca.crt",
-		FulcioURL:  "https://fulcio.compose.forgelab:8443",
-		OIDCIssuer: "https://forgejo.compose.forgelab:8443/api/actions",
+		CAFile:             "/opt/forge-lab/certs/forge-lab-ca.crt",
+		FulcioURL:          "https://fulcio.compose.forgelab:8443",
+		OIDCIssuer:         "https://forgejo.compose.forgelab:8443/api/actions",
 
 		fixtureCatalogVersion: 2,
-		fixtureProvider:       labcontract.Forgejo,
+		fixtureForge:          labcontract.Forgejo,
 
 		// What the module's client is built from: the contract as decoded and
 		// the endpoint as selected, carried rather than re-derived.
@@ -462,11 +458,11 @@ func TestRequireLiveCapabilities_NamesTheMissingOne(t *testing.T) {
 		t.Fatalf("complete endpoint refused: %v", err)
 	}
 
-	for _, missing := range []string{labcontract.CapabilityRepositories, labcontract.CapabilityPackages, labcontract.CapabilityArtifacts} {
+	for _, missing := range []labcontract.Capability{labcontract.CapabilityRepositories, labcontract.CapabilityPackages, labcontract.CapabilityArtifacts} {
 		reduced := endpoint
-		reduced.Capabilities = slices.DeleteFunc(slices.Clone(endpoint.Capabilities), func(capability string) bool { return capability == missing })
+		reduced.Capabilities = slices.DeleteFunc(slices.Clone(endpoint.Capabilities), func(capability labcontract.Capability) bool { return capability == missing })
 
-		if err := requireLiveCapabilities(reduced); !errors.Is(err, labcontract.ErrCapability) || !strings.Contains(err.Error(), "lacks "+missing) {
+		if err := requireLiveCapabilities(reduced); !errors.Is(err, labcontract.ErrCapability) || !strings.Contains(err.Error(), "lacks "+string(missing)) {
 			t.Errorf("without %s: %v", missing, err)
 		}
 	}

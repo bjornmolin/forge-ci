@@ -78,7 +78,7 @@ const fakeImageSettingsGo = `#!/usr/bin/env bash
 case "$*" in
 *image-build-settings*) printf '%s\n' required 3 2048 1 --cpu-period 100000 --cpu-quota 300000 --memory 2147483648 --memory-swap 2147483648 --jobs 1 --retry 0 ;;
 *runner-arch*) echo amd64 ;;
-*provider-account*) [[ $FORGE_CI_LIVE_PROVIDER == forgejo && ${FAKE_LAB_ACCOUNT:-} != refuse ]] || exit 2; echo "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
+*forgejo-account*) [[ ${FAKE_LAB_ACCOUNT:-} != refuse ]] || exit 2; echo "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
 *consumer-trial-layer*) echo https://fixture.invalid/source ;;
 *prepared-runtime-targets* | *prepared-env-check*) ;;
 *github-kaniko-job-target*) printf '%s\t%s\t%s\n' https://github.com/Example-Org/fci-forge-ci ghcr.io/example-org/forge-ci-live-kaniko-job amd64 ;;
@@ -362,7 +362,7 @@ esac
 			cmd := exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/publish-live-image.sh"), "signer", lab)
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GO="+filepath.Join(bin, "go"), "RECEIPT="+filepath.Join(root, "receipt"), "FAKE_LAB_ACCOUNT="+account,
-				"FORGE_CI_LIVE_PROVIDER=", "LAB_TARGETS_FILE=")
+				"LAB_ENDPOINTS=", "LAB_TARGETS_FILE=")
 			output, err := cmd.CombinedOutput()
 			argv, justErr := os.ReadFile(filepath.Join(root, "receipt.just"))
 

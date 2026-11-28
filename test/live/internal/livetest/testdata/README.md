@@ -1,6 +1,6 @@
 # Neutral target fixtures
 
-Two accepted live-target contracts, version 6, that this repository's tests
+Two accepted live-target contracts, version 7, that this repository's tests
 project onto targets and run the destructive guard and the preflight over:
 
 - `neutral-targets-compose.json`: Forge Lab's compose road, with the two

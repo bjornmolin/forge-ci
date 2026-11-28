@@ -432,7 +432,7 @@ func MirrorRepo(tb TB, target Target, repo string) RepoMirror {
 
 	// A clone, so the mirror takes the repository's object format: a consumer's
 	// history may be SHA-256. A bare clone fetches the branches and the tags.
-	if _, err := mirror.git.run(ctx, dir, "clone", gitQuiet, "--bare", scratchRemote(target, repo), "."); err != nil {
+	if err := mirror.git.cloneBare(ctx, dir, scratchRemote(target, repo)); err != nil {
 		tb.Fatalf("livetest: mirror %s/%s: %v", target.Owner, repo, err)
 	}
 

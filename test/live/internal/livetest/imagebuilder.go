@@ -130,16 +130,16 @@ func ImageBuilderEnv(forge provider.ForgeAPI) string {
 }
 
 // ImageBuilderChoice is where and with what a scenario's image builds run:
-// Buildah on the contract's build pool, whose runners permit user namespaces,
+// Buildah on the contract's privileged pool, whose runners permit user namespaces,
 // or kaniko in a kaniko job image.
 type ImageBuilderChoice struct {
 	// Builder is ImageBuilderBuildah or ImageBuilderKaniko.
 	Builder string
 	// RunnerLabels are the one label (GitLab tag) the image builds run on:
-	// the build pool's, except for kaniko on Forgejo, which needs no user
-	// namespaces and runs on the ordinary pool. GitLab's ordinary pool takes
+	// the privileged pool's, except for kaniko on Forgejo, which needs no user
+	// namespaces and runs on the restricted pool. GitLab's restricted pool takes
 	// untagged jobs and the product asks for a build tag, so kaniko builds
-	// there carry the build pool's too.
+	// there carry the privileged pool's too.
 	RunnerLabels []string
 
 	kanikoArchive string
@@ -166,7 +166,7 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 
 		label := PrivilegedRunnerLabel(tb, target)
 		if label == "" {
-			NotCoveredf(tb, "the run selects kaniko (%s=kaniko) on GitLab, whose build jobs need a tag, and the contract publishes no build runner pool to take it from", env)
+			NotCoveredf(tb, "the run selects kaniko (%s=kaniko) on GitLab, whose build jobs need a tag, and the contract publishes no privileged runner pool to take it from", env)
 		}
 
 		return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{label}, kanikoArchive: archive}
@@ -174,7 +174,7 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 
 	label := PrivilegedRunnerLabel(tb, target)
 	if label == "" {
-		NotCoveredf(tb, "the run selects Buildah (%s unset or buildah), whose image builds need the contract's build runner pool, whose runners permit user namespaces, and the lab publishes none; select kaniko with %s=kaniko", env, env)
+		NotCoveredf(tb, "the run selects Buildah (%s unset or buildah), whose image builds need the contract's privileged runner pool, whose runners permit user namespaces, and the lab publishes none; select kaniko with %s=kaniko", env, env)
 	}
 
 	return ImageBuilderChoice{Builder: ImageBuilderBuildah, RunnerLabels: []string{label}}
@@ -191,7 +191,7 @@ func ContainerRunnerLabel(tb TB, target Target, why string) string {
 
 	label := PrivilegedRunnerLabel(tb, target)
 	if label == "" {
-		NotCoveredf(tb, "%s, which needs the contract's build runner pool, whose runners permit user namespaces, whichever builder builds the image", why)
+		NotCoveredf(tb, "%s, which needs the contract's privileged runner pool, whose runners permit user namespaces, whichever builder builds the image", why)
 	}
 
 	return label

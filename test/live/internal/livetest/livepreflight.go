@@ -42,11 +42,6 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 		return LivePreflightSummary{}, err
 	}
 
-	scope, err := liveProviderScope()
-	if err != nil {
-		return LivePreflightSummary{}, err
-	}
-
 	if dir := os.Getenv("FORGE_CI_LIVE_SIGNING_KEY_DIR"); dir != "" {
 		if err := CheckReusedSigningInputs(dir); err != nil {
 			return LivePreflightSummary{}, err
@@ -58,16 +53,21 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 		return LivePreflightSummary{}, err
 	}
 
-	selected, err := checkSelectedLiveForges(lab, scope, now)
+	endpoints, err := liveEndpoints(lab)
 	if err != nil {
 		return LivePreflightSummary{}, err
 	}
 
+	if err := checkSelectedLiveForges(lab, endpoints, now); err != nil {
+		return LivePreflightSummary{}, err
+	}
+
+	selected := len(endpoints)
 	if selected == 0 {
 		return LivePreflightSummary{}, fmt.Errorf("the contract carries no endpoint this tier drives (gitlab or forgejo): %w", errs.ErrValidation)
 	}
 
-	if profileErr := validateLiveProfile(lab, selected); profileErr != nil {
+	if profileErr := validateLiveProfile(lab, endpoints); profileErr != nil {
 		return LivePreflightSummary{}, profileErr
 	}
 
@@ -79,44 +79,46 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 		return LivePreflightSummary{}, err
 	}
 
-	name := string(scope)
-	if name == "" {
-		name = inputSBOMsDefault
+	name := inputSBOMsDefault
+
+	if selected == 1 {
+		for forge := range endpoints {
+			name = string(forge)
+		}
 	}
 
 	return LivePreflightSummary{
 		Selected:    selected,
 		Generation:  lab.Generation.ID,
-		Explanation: "execution_provider=" + name + "\n" + ignoredEndpoints(lab) + labcontract.Explain(usedEndpoints(lab, scope), now),
+		Explanation: "execution_provider=" + name + "\n" + ignoredEndpoints(lab) + labcontract.Explain(usedEndpoints(lab, endpoints), now),
 	}, nil
 }
 
 // ignoredEndpoints says, one line each, which endpoints the contract carries
-// of a kind this tier never drives, such as gitea, so a contract minted for
+// of a forge this tier never drives, such as gitea, so a contract minted for
 // them is not taken for one this run uses.
 func ignoredEndpoints(lab *labcontract.Contract) string {
 	var lines strings.Builder
 
 	for _, endpoint := range lab.Endpoints {
-		if !slices.Contains(liveForges, provider.ForgeAPI(endpoint.Kind)) {
-			fmt.Fprintf(&lines, "ignored_endpoint=%s (%s): this tier drives gitlab and forgejo only\n", endpoint.Name, endpoint.Kind)
+		if !slices.Contains(liveForges, provider.ForgeAPI(endpoint.Forge)) {
+			fmt.Fprintf(&lines, "ignored_endpoint=%s (%s): this tier drives gitlab and forgejo only\n", endpoint.Name, endpoint.Forge)
 		}
 	}
 
 	return lines.String()
 }
 
-// usedEndpoints is the contract with only the endpoints this run drives: a
-// forge of the tier in the provider scope. The explanation then says nothing,
+// usedEndpoints is the contract with only the endpoints this run drives
+// (liveEndpoints), in contract order. The explanation then says nothing,
 // credential age included, of an endpoint the run does not use; acceptTarget
 // alone judges the age of the ones it does.
-func usedEndpoints(lab *labcontract.Contract, scope provider.ForgeAPI) *labcontract.Contract {
+func usedEndpoints(lab *labcontract.Contract, endpoints map[provider.ForgeAPI]labcontract.Endpoint) *labcontract.Contract {
 	used := *lab
 	used.Endpoints = nil
 
 	for _, endpoint := range lab.Endpoints {
-		forge := provider.ForgeAPI(endpoint.Kind)
-		if slices.Contains(liveForges, forge) && (scope == "" || scope == forge) {
+		if driven, ok := endpoints[provider.ForgeAPI(endpoint.Forge)]; ok && driven.Name == endpoint.Name {
 			used.Endpoints = append(used.Endpoints, endpoint)
 		}
 	}
@@ -124,51 +126,33 @@ func usedEndpoints(lab *labcontract.Contract, scope provider.ForgeAPI) *labcontr
 	return &used
 }
 
-func checkSelectedLiveForges(lab *labcontract.Contract, scope provider.ForgeAPI, now time.Time) (int, error) {
-	selected := 0
-
+// checkSelectedLiveForges runs the guard for each endpoint the run drives
+// exactly as Accept will.
+func checkSelectedLiveForges(lab *labcontract.Contract, endpoints map[provider.ForgeAPI]labcontract.Endpoint, now time.Time) error {
 	for _, forge := range liveForges {
-		if scope != "" && scope != forge {
+		endpoint, driven := endpoints[forge]
+		if !driven {
 			continue
 		}
 
-		accepted, err := checkLiveForge(lab, forge, scope, now)
+		_, err := acceptTarget(lab, forge, now)
+		if errors.Is(err, labcontract.ErrLifetime) && len(endpoints) > 1 {
+			return fmt.Errorf("%s destructive guard: %w; a run that does not use %s leaves it out with %s",
+				endpoint.Name, err, endpoint.Name, labcontract.EndpointsEnv)
+		}
+
 		if err != nil {
-			return 0, err
-		}
-
-		if accepted {
-			selected++
+			return fmt.Errorf("%s destructive guard: %w", endpoint.Name, err)
 		}
 	}
 
-	return selected, nil
-}
-
-// checkLiveForge runs the guard for one forge exactly as Accept will, and
-// reports whether the contract carried it at all.
-func checkLiveForge(lab *labcontract.Contract, forge, scope provider.ForgeAPI, now time.Time) (bool, error) {
-	_, err := acceptTarget(lab, forge, now)
-	if errors.Is(err, labcontract.ErrNoEndpoint) {
-		return false, nil
-	}
-
-	if errors.Is(err, labcontract.ErrLifetime) && scope == "" {
-		return false, fmt.Errorf("%s destructive guard: %w; a run that does not use %s selects the other forge with %s",
-			forge, err, forge, liveProviderEnv)
-	}
-
-	if err != nil {
-		return false, fmt.Errorf("%s destructive guard: %w", forge, err)
-	}
-
-	return true, nil
+	return nil
 }
 
 // validateLiveProfile is what makes `full` mean full: both forges present, each
 // with a deployed runner and a Fulcio issuer mapping, so a green full run
 // cannot have quietly skipped the in-runner or keyless half of the matrix.
-func validateLiveProfile(lab *labcontract.Contract, selected int) error {
+func validateLiveProfile(lab *labcontract.Contract, endpoints map[provider.ForgeAPI]labcontract.Endpoint) error {
 	profile := os.Getenv(liveProfileEnv)
 	switch profile {
 	case "", profileFocused:
@@ -178,15 +162,12 @@ func validateLiveProfile(lab *labcontract.Contract, selected int) error {
 		return fmt.Errorf("%s must be full or focused, got %q: %w", liveProfileEnv, profile, errs.ErrValidation)
 	}
 
-	if selected != len(liveForges) {
-		return fmt.Errorf("full live profile requires both gitlab and forgejo, selected %d: %w", selected, errs.ErrValidation)
+	if len(endpoints) != len(liveForges) {
+		return fmt.Errorf("full live profile requires both gitlab and forgejo, selected %d: %w", len(endpoints), errs.ErrValidation)
 	}
 
 	for _, forge := range liveForges {
-		endpoint, err := lab.Endpoint(labcontract.Kind(forge))
-		if err != nil {
-			return refused(err)
-		}
+		endpoint := endpoints[forge]
 
 		if !endpoint.HasCapability(labcontract.CapabilityWorkflowRuns) {
 			return fmt.Errorf("full live profile endpoint %q has no deployed runner (capability workflow-runs): %w", endpoint.Name, errs.ErrValidation)

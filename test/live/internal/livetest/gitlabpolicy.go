@@ -209,10 +209,10 @@ func SignGitLabRequest(tb TB, target Target, repo, commit, tag, keyPath string) 
 
 	format := objectFormatSHA1
 	if len(commit) == 64 {
-		format = "sha256"
+		format = objectFormatSHA256
 	}
 
-	if _, err := git.run(ctx, stage, "init", gitQuiet, "--bare", "--object-format="+format); err != nil {
+	if err := git.initBare(ctx, stage, format); err != nil {
 		tb.Fatalf("livetest: initialize request workspace: %v", err)
 	}
 

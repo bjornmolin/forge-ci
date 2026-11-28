@@ -37,7 +37,9 @@ and on nothing else, runs again once, after the run's other rows;
 verdict.json has both attempts. docs/live-runs.md has the rule.
 
 Environment:
-  FORGE_CI_LIVE_PROVIDER  all (default), gitlab or forgejo
+  LAB_ENDPOINTS           the endpoints to drive, by name, comma-separated:
+                          forgejo, arbinel or gitlab, at most one of a kind
+                          (default: the contract's forgejo and gitlab)
   FORGE_CI_LIVE_SET       full (default), medium or small: the table rows
                           of a prepared run, and the visibility of each,
                           that the run set has (docs/live-runs.md)
@@ -86,15 +88,6 @@ focused)
 *) usage ;;
 esac
 export FORGE_CI_LIVE_PROFILE="$profile"
-provider_scope=${FORGE_CI_LIVE_PROVIDER:-all}
-case "$provider_scope" in
-all | gitlab | forgejo) ;;
-*)
-  printf 'live: FORGE_CI_LIVE_PROVIDER must be all, gitlab or forgejo\n' >&2
-  exit 2
-  ;;
-esac
-export FORGE_CI_LIVE_PROVIDER="$provider_scope"
 # FORGE_CI_LIVE_PREFLIGHT=1 makes the run a preflight: each scenario runs its
 # admission, every check it makes before an effect, and stops there at
 # livetest.Admitted; one without that boundary is skipped at its first lab
@@ -169,16 +162,19 @@ fi
 # the resolution the scenarios use.
 (cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight host-tools) >/dev/null
 
-# An all-provider launcher owns live.lock exclusively. A provider-scoped run
-# takes it shared and the lock of its lab account on that provider
-# exclusively: a run's scratch repositories and packages all sit
-# under its account, so independent providers may overlap, and so may runs on
-# one provider under different accounts (each its own LAB_TARGETS_FILE), while
-# two runs on one account cannot.
+# A run of both forges owns live.lock exclusively. A run of one endpoint
+# (LAB_ENDPOINTS) takes it shared and the lock of its lab account on that
+# endpoint exclusively: a run's scratch repositories and packages all sit
+# under its account, so independent endpoints may overlap, Forgejo and
+# Arbinel included, and so may runs on one endpoint under different accounts
+# (each its own LAB_TARGETS_FILE), while two runs on one account cannot. Go
+# resolves the selection against the contract and says which run this is.
 # Locks stay at fixed state paths and are never unlinked. The shell alone holds
 # them through test cleanup; changing the evidence directory cannot split them.
 # A preflight writes nothing to the lab, so it takes no lock and may run beside
 # another run.
+run_scope=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight run-scope) || exit 2
+read -r provider_scope run_endpoint account <<<"$run_scope"
 lock_dir=${XDG_STATE_HOME:-$HOME/.local/state}/forge-ci
 install -d -m 0700 -- "$lock_dir"
 if [[ -n "$preflight" ]]; then
@@ -192,15 +188,14 @@ else
     exit 2
   }
   if [[ "$provider_scope" != all ]]; then
-    account=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight provider-account 9>&-)
-    [[ "$account" =~ ^[a-z0-9][a-z0-9-]*$ ]] || {
-      printf 'live: the %s lab account %q cannot name a lock\n' "$provider_scope" "$account" >&2
+    [[ "$run_endpoint-$account" =~ ^[a-z0-9][a-z0-9-]*$ ]] || {
+      printf 'live: the %s lab account %q cannot name a lock\n' "$run_endpoint" "$account" >&2
       exit 2
     }
-    account_lock=$lock_dir/live-$provider_scope-$account.lock
+    account_lock=$lock_dir/live-$run_endpoint-$account.lock
     exec 6>"$account_lock"
     flock -n 6 || {
-      printf 'live: another %s live run as %s holds %s; wait for it to finish, or run as another lab account\n' "$provider_scope" "$account" "$account_lock" >&2
+      printf 'live: another %s live run as %s holds %s; wait for it to finish, or run as another lab account\n' "$run_endpoint" "$account" "$account_lock" >&2
       exit 2
     }
   fi
@@ -290,6 +285,7 @@ source_commit=$(git -C "$repo_root" rev-parse --verify HEAD 2>/dev/null || print
   printf 'source_commit=%s\n' "$source_commit"
   printf 'profile=%s\n' "$profile"
   printf 'provider=%s\n' "$provider_scope"
+  printf 'endpoints=%s\n' "${LAB_ENDPOINTS:-}"
   printf 'scenario=%q\n' "$scenario"
   [[ -z "$preflight" ]] || printf 'preflight=1\n'
   # What a consumer recipe was given, so the run can be repeated from its
@@ -469,7 +465,7 @@ set -e
 # read from the redacted log and given the run's header as values, not as the
 # shell-quoted text the log holds.
 classification=$(cd -- "$repo_root" && FORGE_CI_LIVE_RUN_STARTED_AT="$started_at" FORGE_CI_LIVE_RUN_SOURCE_COMMIT="$source_commit" \
-  FORGE_CI_LIVE_RUN_SCENARIO="$scenario" "$go_bin" run ./test/live/internal/livetest/preflight classify-run "$status" "$log" 6>&- 9>&-) || classification='1 failed'
+  FORGE_CI_LIVE_RUN_PROVIDER="$provider_scope" FORGE_CI_LIVE_RUN_SCENARIO="$scenario" "$go_bin" run ./test/live/internal/livetest/preflight classify-run "$status" "$log" 6>&- 9>&-) || classification='1 failed'
 read -r status verdict <<<"$classification"
 if [[ "$interrupted" -ne 0 ]]; then
   status=130

@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"codefloe.com/itiquette/forge-lab-contract/githubcontext"
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
 
@@ -142,7 +143,7 @@ func TestRunTrialSigningBoundaryChild(t *testing.T) {
 
 	document := githubcontext.Context{Version: githubcontext.Version, Session: strings.Repeat("a", 32),
 		Organization: githubcontext.Identity{ID: 42, Login: "test-org"}, Actor: githubcontext.Identity{ID: 7, Login: "actor"},
-		Prefix: "ex-", Token: "INERT-test-token", FixtureManifestFile: filepath.Join(root, "manifest.json"), Capabilities: []string{"repositories"}}
+		Namespace: "ex-", Token: "INERT-test-token", FixtureManifestFile: filepath.Join(root, "manifest.json"), Capabilities: []labcontract.Capability{labcontract.CapabilityRepositories}}
 
 	body, err := json.Marshal(struct {
 		githubcontext.Context

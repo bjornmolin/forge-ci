@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	gitAdd           = "add"
-	gitCommitCommand = "commit"
-	gitCommitTree    = "commit-tree"
-	objectFormatSHA1 = "sha1"
+	gitAdd             = "add"
+	gitCommitCommand   = "commit"
+	gitCommitTree      = "commit-tree"
+	objectFormatSHA1   = "sha1"
+	objectFormatSHA256 = "sha256"
 )
 
 // ObjectFormatFixture has one annotated tag followed by one additional commit.
@@ -50,11 +51,11 @@ func SeedObjectFormatFixture(tb TB, target Target, repo, format, directory strin
 }
 
 func seedObjectFormatFixture(ctx context.Context, git layerGit, directory, format string) (ObjectFormatFixture, error) {
-	if format != objectFormatSHA1 && format != "sha256" {
+	if format != objectFormatSHA1 && format != objectFormatSHA256 {
 		return ObjectFormatFixture{}, fmt.Errorf("unsupported fixture object format %q: %w", format, errs.ErrValidation)
 	}
 
-	if _, err := git.run(ctx, directory, "init", gitQuiet, "--initial-branch=main", "--object-format="+format); err != nil {
+	if err := git.initWorkTree(ctx, directory, format); err != nil {
 		return ObjectFormatFixture{}, err
 	}
 

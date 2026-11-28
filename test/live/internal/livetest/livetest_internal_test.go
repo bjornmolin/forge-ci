@@ -74,7 +74,7 @@ func TestAcceptTarget_RefusesEachUnsafeRunForItsOwnReason(t *testing.T) {
 		}},
 		{name: "github_is_not_a_target", sentinel: errs.ErrValidation, reason: "is not a live-forge target", mutate: func(_ *testing.T, r *run) { r.forge = provider.ForgeGitHub }},
 		{name: "unknown_platform", sentinel: errs.ErrValidation, reason: "is not a live-forge target", mutate: func(_ *testing.T, r *run) { r.forge = "bitbucket" }},
-		{name: "absent_forge_is_a_skip", sentinel: labcontract.ErrNoEndpoint, reason: "no endpoint of that kind", mutate: func(t *testing.T, r *run) {
+		{name: "absent_forge_is_a_skip", sentinel: labcontract.ErrNoEndpoint, reason: "no endpoint of that forge", mutate: func(t *testing.T, r *run) {
 			t.Helper()
 
 			r.body = fixtureBody(t, "neutral-targets-github.json")

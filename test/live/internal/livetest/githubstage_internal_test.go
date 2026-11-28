@@ -15,7 +15,10 @@ func stageTestRepo(t *testing.T, format string) (string, layerGit) {
 	root := t.TempDir()
 	git := githubStageGit()
 	git.env = append(git.env, "GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@example.invalid", "GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@example.invalid")
-	mustLayerGit(t, git, root, "init", "--quiet", "--template=", "--object-format="+format)
+
+	if err := git.initWorkTree(t.Context(), root, format); err != nil {
+		t.Fatal(err)
+	}
 
 	return root, git
 }

@@ -39,7 +39,7 @@
 // Every scenario mutates a real server, so nothing runs without independent
 // agreements: the `live` build tag, and a contract for this suite's lab account
 // naming hosts this tier is compiled to accept as disposable. On those hosts
-// the compiled allowlist, the compiled resource prefix and the per-account
+// the compiled allowlist, the compiled namespace and the per-account
 // credential are the authorization: the suite cannot reach another host,
 // another account's repositories, or a name outside its prefix. A normal
 // `go test ./...` excludes tagged scenarios but intentionally runs the untagged,
@@ -80,17 +80,17 @@ type TB interface {
 	Cleanup(f func())
 }
 
-// ResourcePrefix is the namespace this suite owns on every forge it touches.
+// Namespace is the name prefix this suite owns on every forge it touches.
 //
 // It is this suite's own declaration, not something a producer tells it. The
 // neutral contract carries no namespace on purpose -- a producer that named one
 // would be authorizing a consumer it knows nothing about -- so the prefix is
 // compiled in here and every resource this tier creates or destroys is required
 // to sit under it.
-const ResourcePrefix = "fci-"
+const Namespace = "fci-"
 
 // labAccount is this suite's account on the lab. The producer writes the
-// account's contract to the module's default path; the module's PathEnv
+// account's contract to the module's default path; the module's ContractFileEnv
 // (LAB_TARGETS_FILE) overrides it.
 const labAccount = "forgeci"
 
@@ -132,7 +132,6 @@ type Target struct {
 	Token              string
 	CredentialUsername string
 	RegistryOrigin     string
-	Capabilities       []string
 	CAFile             string
 	FulcioURL          string
 	OIDCIssuer         string
@@ -140,7 +139,7 @@ type Target struct {
 
 	fixtureManifestFile   string
 	fixtureCatalogVersion int
-	fixtureProvider       labcontract.Kind
+	fixtureForge          labcontract.Forge
 
 	// contract and endpoint are what the module's client is built from. Only
 	// the projection sets them, so a hand-built Target has no lifecycle.
@@ -161,22 +160,11 @@ func (t Target) BaseURL() string { return "https://" + t.Host }
 // String names a target for test output without exposing its token.
 func (t Target) String() string { return string(t.Forge) + "@" + t.Host + "/" + t.Owner }
 
-// Selected reports whether the contract carries this forge. Scenarios use it to
-// skip cleanly rather than fail when a contract was minted for a subset of
-// providers.
+// Selected reports whether the run drives an endpoint of this forge: the
+// contract carries one and the selection (LAB_ENDPOINTS) keeps it. Scenarios
+// use it to skip cleanly rather than fail on a run of a subset of providers.
 func Selected(tb TB, forge provider.ForgeAPI) bool {
 	tb.Helper()
-
-	scope, err := liveProviderScope()
-	if err != nil {
-		tb.Fatalf("livetest: %v", err)
-
-		return false
-	}
-
-	if scope != "" && scope != forge {
-		return false
-	}
 
 	lab, err := currentLabContract()
 	if err != nil {
@@ -185,7 +173,7 @@ func Selected(tb TB, forge provider.ForgeAPI) bool {
 		return false
 	}
 
-	_, err = lab.Endpoint(labcontract.Kind(forge))
+	_, err = liveEndpoint(lab, forge)
 	if err != nil && !errors.Is(err, labcontract.ErrNoEndpoint) {
 		tb.Fatalf("livetest: %v", err)
 	}
@@ -204,7 +192,7 @@ func Accept(tb TB, forge provider.ForgeAPI) Target {
 	}
 
 	if !Selected(tb, forge) {
-		tb.Skipf("livetest: the contract carries no %s endpoint", forge)
+		tb.Skipf("livetest: the run drives no %s endpoint", forge)
 	}
 
 	lab, err := currentLabContract()
@@ -239,9 +227,10 @@ func Accept(tb TB, forge provider.ForgeAPI) Target {
 // Order matters only for the quality of the message: every rule is mandatory.
 //
 // The contract module supplies the rules any consumer shares -- the endpoint
-// of a kind, the compiled disposable-host list and credential lifetime. This
-// suite supplies what it alone knows: the forges it drives, the capabilities
-// it needs, the projection of an endpoint onto a Target, and its namespace.
+// by name or forge, the compiled disposable-host list and credential
+// lifetime. This suite supplies what it alone knows: the forges it drives,
+// the endpoint it drives each on (liveEndpoint), the capabilities it needs,
+// the projection of an endpoint onto a Target, and its namespace.
 // No typed confirmation: on lab hosts the allowlist, the prefix and the
 // per-account credential are the authorization.
 func acceptTarget(lab *labcontract.Contract, forge provider.ForgeAPI, now time.Time) (Target, error) {
@@ -250,7 +239,7 @@ func acceptTarget(lab *labcontract.Contract, forge provider.ForgeAPI, now time.T
 	}
 
 	// ErrNoEndpoint passes through untouched: to Accept it is a skip.
-	endpoint, err := lab.Endpoint(labcontract.Kind(forge))
+	endpoint, err := liveEndpoint(lab, forge)
 	if err != nil {
 		return Target{}, err
 	}
@@ -273,7 +262,7 @@ func acceptTarget(lab *labcontract.Contract, forge provider.ForgeAPI, now time.T
 	// the contract again while any run, this one included, holds its lock.
 	if err = endpoint.Credential.CheckLifetime(now); err != nil {
 		return Target{}, fmt.Errorf("%s credential: %w; mint it again in Forge Lab with `just targets --account %s gitlab forgejo` once no run holds the contract",
-			forge, refused(err), labAccount)
+			endpoint.Name, refused(err), labAccount)
 	}
 
 	target.accepted = true
@@ -325,14 +314,13 @@ func targetFromContract(lab *labcontract.Contract, endpoint labcontract.Endpoint
 		contract:            lab,
 		endpoint:            endpoint,
 		fixtureManifestFile: endpoint.FixtureManifestFile,
-		fixtureProvider:     endpoint.Kind,
+		fixtureForge:        endpoint.Forge,
 		Forge:               forge,
 		Host:                endpoint.Host(),
 		Owner:               endpoint.Owner(),
 		Token:               endpoint.Credential.Token,
 		CredentialUsername:  endpoint.Credential.Username,
 		RegistryOrigin:      endpoint.RegistryOrigin(),
-		Capabilities:        slices.Clone(endpoint.Capabilities),
 		CAFile:              caFile,
 		FulcioURL:           fulcioURL,
 		OIDCIssuer:          oidcIssuer,
@@ -367,7 +355,7 @@ func parseOrigin(value string) (string, error) {
 // validateTargetAuthorities admits the registry and Fulcio origins a target
 // may send credentials to. Each must be a disposable host: that is the whole
 // rule, and it is the same rule the forge host itself passed. The issuer is a
-// property of the forge kind, not of the lab, so it is derived from the forge.
+// property of the forge, not of the lab, so it is derived from the forge.
 func validateTargetAuthorities(target Target) error {
 	if err := validateRegistryAuthority(target); err != nil {
 		return err
@@ -411,9 +399,9 @@ func validateFulcioAuthority(target Target) error {
 		return fmt.Errorf("fulcio: %w", refused(err))
 	}
 
-	// The module held the mapping to the kind's issuer at decode; a Target
+	// The module held the mapping to the forge's issuer at decode; a Target
 	// built by hand is held to the same fact here, at the use boundary.
-	wantIssuer := labcontract.Kind(target.Forge).OIDCIssuer(target.BaseURL())
+	wantIssuer := labcontract.Forge(target.Forge).OIDCIssuer(target.BaseURL())
 	if target.OIDCIssuer != wantIssuer {
 		return fmt.Errorf("%s OIDC issuer must equal the contract endpoint mapping %q, got %q: %w",
 			target.Forge, wantIssuer, target.OIDCIssuer, errs.ErrValidation)

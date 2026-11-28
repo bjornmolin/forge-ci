@@ -5,8 +5,10 @@ package livetest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -78,17 +80,6 @@ const (
 func Requires(tb TB, forge provider.ForgeAPI, needs ...Need) bool {
 	tb.Helper()
 
-	scope, err := liveProviderScope()
-	if err != nil {
-		tb.Fatalf("livetest: %v", err)
-
-		return false
-	}
-
-	if scope != "" && scope != forge {
-		return false
-	}
-
 	contract, err := currentLabContract()
 	if err != nil {
 		tb.Fatalf("livetest: live-target contract: %v", err)
@@ -96,8 +87,21 @@ func Requires(tb TB, forge provider.ForgeAPI, needs ...Need) bool {
 		return false
 	}
 
+	// A forge the selection leaves out is not this run's; one the contract
+	// lacks is fatal where a need asks for its endpoint.
+	endpoint, endpointErr := liveEndpoint(contract, forge)
+	if errors.Is(endpointErr, labcontract.ErrNoEndpoint) && os.Getenv(labcontract.EndpointsEnv) != "" {
+		return false
+	}
+
+	if endpointErr != nil && !errors.Is(endpointErr, labcontract.ErrNoEndpoint) {
+		tb.Fatalf("livetest: %v", endpointErr)
+
+		return false
+	}
+
 	for _, need := range needs {
-		if !meetsNeed(tb, forge, contract, need) {
+		if !meetsNeed(tb, forge, contract, endpoint, endpointErr, need) {
 			return false
 		}
 	}
@@ -107,37 +111,35 @@ func Requires(tb TB, forge provider.ForgeAPI, needs ...Need) bool {
 
 // meetsNeed reports whether forge satisfies one need, logging why when it
 // does not.
-func meetsNeed(tb TB, forge provider.ForgeAPI, contract *labcontract.Contract, need Need) bool {
+func meetsNeed(tb TB, forge provider.ForgeAPI, contract *labcontract.Contract, endpoint labcontract.Endpoint, endpointErr error, need Need) bool {
 	tb.Helper()
 
 	switch need {
+	case NeedsForgejo17Actions:
+		return meetsForgejo17Actions(tb, forge)
 	case NeedsInRunner:
 		if !RunsInRunner(forge) {
 			tb.Logf("SKIP %s: the in-runner tier does not drive this forge yet", forge)
 
 			return false
 		}
+	default:
+	}
 
-		endpoint, endpointErr := contract.Endpoint(labcontract.Kind(forge))
-		if endpointErr != nil {
-			tb.Fatalf("livetest: %v", endpointErr)
+	if endpointErr != nil {
+		tb.Fatalf("livetest: %v", endpointErr)
 
-			return false
-		}
+		return false
+	}
 
+	switch need {
+	case NeedsInRunner:
 		if !endpoint.HasCapability(labcontract.CapabilityWorkflowRuns) {
 			tb.Logf("SKIP %s: the contract deployed no runner for endpoint %q (capability workflow-runs)", forge, endpoint.Name)
 
 			return false
 		}
 	case NeedsFulcio:
-		endpoint, err := contract.Endpoint(labcontract.Kind(forge))
-		if err != nil {
-			tb.Fatalf("livetest: %v", err)
-
-			return false
-		}
-
 		fulcioURL, issuer, ok := contract.FulcioFor(endpoint.Name)
 		if !ok {
 			tb.Logf("SKIP %s: contract fulcio has no issuer mapping for endpoint %q", forge, endpoint.Name)
@@ -152,20 +154,11 @@ func meetsNeed(tb TB, forge provider.ForgeAPI, contract *labcontract.Contract, n
 			return false
 		}
 	case NeedsPackages:
-		endpoint, endpointErr := contract.Endpoint(labcontract.Kind(forge))
-		if endpointErr != nil {
-			tb.Fatalf("livetest: %v", endpointErr)
-
-			return false
-		}
-
 		if !endpoint.HasCapability(labcontract.CapabilityPackages) {
 			tb.Logf("SKIP %s: endpoint %q has no packages capability", forge, endpoint.Name)
 
 			return false
 		}
-	case NeedsForgejo17Actions:
-		return meetsForgejo17Actions(tb, forge)
 	default:
 		// An unwired Need is a programming error, not a skip: silently
 		// treating it as satisfied is how a gate stops gating.

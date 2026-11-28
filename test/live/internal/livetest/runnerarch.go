@@ -4,11 +4,9 @@
 package livetest
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"runtime"
-	"slices"
 	"strings"
 
 	"codefloe.com/itiquette/forge-lab-contract/labcontract"
@@ -19,9 +17,6 @@ import (
 // releasePlatformsVariable is the consumer variable that narrows the platforms
 // a release builds.
 const releasePlatformsVariable = "RELEASE_PLATFORMS"
-
-// capabilityWorkflowRuns marks an endpoint whose jobs reach a runner.
-const capabilityWorkflowRuns = "workflow-runs"
 
 // LabRunnerArch is the architecture the current contract's runners execute,
 // for the launcher, which builds this tier's runner binaries for it.
@@ -39,7 +34,7 @@ func LabRunnerArch() (string, error) {
 // builds for one runner architecture and never emulates another. A lab with no
 // runner runs nothing there, so the host's own architecture is as good as any.
 func labRunnerArch(lab *labcontract.Contract) (string, error) {
-	scope, err := liveProviderScope()
+	endpoints, err := liveEndpoints(lab)
 	if err != nil {
 		return "", err
 	}
@@ -47,20 +42,8 @@ func labRunnerArch(lab *labcontract.Contract) (string, error) {
 	arch := ""
 
 	for _, forge := range liveForges {
-		if scope != "" && scope != forge {
-			continue
-		}
-
-		endpoint, err := lab.Endpoint(labcontract.Kind(forge))
-		if errors.Is(err, labcontract.ErrNoEndpoint) {
-			continue
-		}
-
-		if err != nil {
-			return "", err
-		}
-
-		if !slices.Contains(endpoint.Capabilities, capabilityWorkflowRuns) {
+		endpoint, driven := endpoints[forge]
+		if !driven || !endpoint.HasCapability(labcontract.CapabilityWorkflowRuns) {
 			continue
 		}
 
@@ -68,7 +51,7 @@ func labRunnerArch(lab *labcontract.Contract) (string, error) {
 
 		switch {
 		case runnerArch == "":
-			return "", fmt.Errorf("endpoint %q runs workflows but its contract publishes no ordinary runner pool; emit the contract again with a Forge Lab that publishes it: %w",
+			return "", fmt.Errorf("endpoint %q runs workflows but its contract publishes no restricted runner pool; emit the contract again with a Forge Lab that publishes it: %w",
 				endpoint.Name, errs.ErrValidation)
 		case arch == "":
 			arch = runnerArch
@@ -93,7 +76,7 @@ func RunnerArch(tb TB, target Target) string {
 
 	arch := runnerArchOf(target.endpoint)
 	if arch == "" {
-		tb.Fatalf("livetest: the contract publishes no ordinary runner pool for endpoint %q; emit it again with a Forge Lab that publishes it",
+		tb.Fatalf("livetest: the contract publishes no restricted runner pool for endpoint %q; emit it again with a Forge Lab that publishes it",
 			target.endpoint.Name)
 	}
 
@@ -112,11 +95,11 @@ func runnerPool(endpoint labcontract.Endpoint, role labcontract.Role) (labcontra
 	return labcontract.RunnerPool{}, false
 }
 
-// runnerArchOf is the architecture of the endpoint's ordinary pool, "" when
+// runnerArchOf is the architecture of the endpoint's restricted pool, "" when
 // the contract publishes none.
 func runnerArchOf(endpoint labcontract.Endpoint) string {
-	pool, _ := runnerPool(endpoint, labcontract.RoleOrdinary)
-	_, arch, _ := strings.Cut(pool.Platform, "/")
+	pool, _ := runnerPool(endpoint, labcontract.RoleRestricted)
+	_, arch, _ := strings.Cut(string(pool.Platform), "/")
 
 	return arch
 }

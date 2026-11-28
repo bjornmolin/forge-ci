@@ -14,7 +14,6 @@ import (
 
 	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
 func TestReadCAFile_AcceptsCertificatesAndRefusesEverythingElse(t *testing.T) {
@@ -64,11 +63,11 @@ func TestReadCAFile_AcceptsCertificatesAndRefusesEverythingElse(t *testing.T) {
 // TestValidateLiveProfile_FullMeansFull requires both forges, each with a
 // deployed runner and a Fulcio issuer mapping, under the full profile only.
 func TestValidateLiveProfile_FullMeansFull(t *testing.T) {
-	endpoint := func(kind labcontract.Kind) labcontract.Endpoint {
-		return labcontract.Endpoint{Name: string(kind), Kind: kind, Capabilities: []string{labcontract.CapabilityWorkflowRuns}}
+	endpoint := func(forge labcontract.Forge) labcontract.Endpoint {
+		return labcontract.Endpoint{Name: labcontract.EndpointName(forge), Forge: forge, Capabilities: []labcontract.Capability{labcontract.CapabilityWorkflowRuns}}
 	}
-	issuer := func(kind labcontract.Kind) labcontract.FulcioIssuer {
-		return labcontract.FulcioIssuer{Endpoint: string(kind), OIDCIssuer: "https://" + string(kind) + ".compose.forgelab:8443"}
+	issuer := func(forge labcontract.Forge) labcontract.FulcioIssuer {
+		return labcontract.FulcioIssuer{Endpoint: labcontract.EndpointName(forge), OIDCIssuer: "https://" + string(forge) + ".compose.forgelab:8443"}
 	}
 	complete := func() *labcontract.Contract {
 		return &labcontract.Contract{
@@ -78,30 +77,36 @@ func TestValidateLiveProfile_FullMeansFull(t *testing.T) {
 	}
 
 	for name, tc := range map[string]struct {
-		profile  string
-		selected int
-		mutate   func(*labcontract.Contract)
-		reason   string
+		profile   string
+		selection string
+		mutate    func(*labcontract.Contract)
+		reason    string
 	}{
-		"unset is focused":         {selected: 1},
-		"focused":                  {profile: "focused", selected: 1},
-		"full complete":            {profile: "full", selected: 2},
-		"unknown profile":          {profile: "partial", selected: 2, reason: liveProfileEnv + " must be full or focused"},
-		"full with one forge":      {profile: "full", selected: 1, reason: "requires both gitlab and forgejo"},
-		"full without a runner":    {profile: "full", selected: 2, mutate: func(c *labcontract.Contract) { c.Endpoints[1].Capabilities = nil }, reason: "workflow-runs"},
-		"full without an issuer":   {profile: "full", selected: 2, mutate: func(c *labcontract.Contract) { c.Fulcio.Issuers = c.Fulcio.Issuers[:1] }, reason: "Fulcio issuer mapping"},
-		"full without any fulcio":  {profile: "full", selected: 2, mutate: func(c *labcontract.Contract) { c.Fulcio = nil }, reason: "Fulcio issuer mapping"},
-		"full with a missing kind": {profile: "full", selected: 2, mutate: func(c *labcontract.Contract) { c.Endpoints[0].Kind = labcontract.Gitea }, reason: "gitlab: no endpoint of that kind"},
+		"unset is focused":          {selection: "gitlab"},
+		"focused":                   {profile: "focused", selection: "gitlab"},
+		"full complete":             {profile: "full"},
+		"unknown profile":           {profile: "partial", reason: liveProfileEnv + " must be full or focused"},
+		"full with one forge":       {profile: "full", selection: "gitlab", reason: "requires both gitlab and forgejo"},
+		"full without a runner":     {profile: "full", mutate: func(c *labcontract.Contract) { c.Endpoints[1].Capabilities = nil }, reason: "workflow-runs"},
+		"full without an issuer":    {profile: "full", mutate: func(c *labcontract.Contract) { c.Fulcio.Issuers = c.Fulcio.Issuers[:1] }, reason: "Fulcio issuer mapping"},
+		"full without any fulcio":   {profile: "full", mutate: func(c *labcontract.Contract) { c.Fulcio = nil }, reason: "Fulcio issuer mapping"},
+		"full with a missing forge": {profile: "full", mutate: func(c *labcontract.Contract) { c.Endpoints[0].Forge = labcontract.Gitea }, reason: "requires both gitlab and forgejo"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(liveProfileEnv, tc.profile)
+			t.Setenv(labcontract.EndpointsEnv, tc.selection)
 
 			lab := complete()
 			if tc.mutate != nil {
 				tc.mutate(lab)
 			}
 
-			err := validateLiveProfile(lab, tc.selected)
+			endpoints, err := liveEndpoints(lab)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = validateLiveProfile(lab, endpoints)
 
 			switch {
 			case tc.reason == "" && err != nil:
@@ -239,7 +244,7 @@ func TestCheckLiveInputs_GuardsWithoutTouchingAProvider(t *testing.T) {
 
 	t.Run("no contract at either location says where it looked", func(t *testing.T) {
 		t.Setenv("XDG_STATE_HOME", t.TempDir())
-		t.Setenv(labcontract.PathEnv, "")
+		t.Setenv(labcontract.ContractFileEnv, "")
 
 		want, err := labcontract.DefaultPath(labAccount)
 		if err != nil {
@@ -258,7 +263,7 @@ func TestCheckLiveInputs_GuardsWithoutTouchingAProvider(t *testing.T) {
 		// as a guard failure.
 		arrangePreflight(t, composeFixtureBody(t))
 
-		lab, err := labcontract.Load(os.Getenv(labcontract.PathEnv))
+		lab, err := labcontract.Load(os.Getenv(labcontract.ContractFileEnv))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +281,7 @@ func TestCheckLiveInputs_GuardsWithoutTouchingAProvider(t *testing.T) {
 		arrangePreflight(t, composeFixtureBody(t))
 
 		_, err := CheckLiveInputs(fixtureNow().Add(48 * time.Hour))
-		if err == nil || !strings.Contains(err.Error(), string(provider.ForgeForgejo)+" destructive guard") || !strings.Contains(err.Error(), "older than 24h0m0s") {
+		if err == nil || !strings.Contains(err.Error(), string(labcontract.ForgejoEndpoint)+" destructive guard") || !strings.Contains(err.Error(), "older than 24h0m0s") {
 			t.Fatalf("stale credential = %v", err)
 		}
 	})
@@ -293,7 +298,7 @@ func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 
 	t.Run("a stale endpoint the run does not use is silent", func(t *testing.T) {
 		arrangePreflight(t, composeFixtureBody(t))
-		t.Setenv(liveProviderEnv, string(provider.ForgeGitLab))
+		t.Setenv(labcontract.EndpointsEnv, string(labcontract.GitLabEndpoint))
 
 		summary, err := CheckLiveInputs(stale)
 		if err != nil {
@@ -306,10 +311,10 @@ func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 		}
 	})
 
-	for _, scope := range []string{string(provider.ForgeForgejo), "all"} {
-		t.Run("a stale endpoint the run uses refuses it, scope "+scope, func(t *testing.T) {
+	for _, selection := range []string{string(labcontract.ForgejoEndpoint), ""} {
+		t.Run("a stale endpoint the run uses refuses it, selection "+selection, func(t *testing.T) {
 			arrangePreflight(t, composeFixtureBody(t))
-			t.Setenv(liveProviderEnv, scope)
+			t.Setenv(labcontract.EndpointsEnv, selection)
 
 			_, err := CheckLiveInputs(stale)
 			if err == nil || !strings.Contains(err.Error(), "forgejo destructive guard") || !strings.Contains(err.Error(), "older than 24h0m0s") {
@@ -323,8 +328,8 @@ func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 				}
 			}
 
-			if all := strings.Contains(err.Error(), "selects the other forge with "+liveProviderEnv); all != (scope == "all") {
-				t.Fatalf("the provider hint is %t for scope %s: %v", all, scope, err)
+			if all := strings.Contains(err.Error(), "leaves it out with "+labcontract.EndpointsEnv); all != (selection == "") {
+				t.Fatalf("the selection hint is %t for selection %q: %v", all, selection, err)
 			}
 		})
 	}

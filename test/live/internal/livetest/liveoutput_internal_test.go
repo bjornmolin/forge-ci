@@ -155,6 +155,7 @@ const liveVerdictFixtureLog = `started_at=2026-11-01T10:00:00Z
 source_commit=e1166295
 profile=focused
 provider=gitlab
+endpoints=gitlab
 scenario=TestTrial\|TestOffline
 forge_ci_live_consumer=/work/consumer
 forge_ci_live_consumer_settings=''
@@ -292,7 +293,8 @@ func TestLiveRunHeaderFrom_TakesOnlyTheRecordedInputs(t *testing.T) {
 		"FORGE_CI_LIVE_RUN_STARTED_AT":    "2026-11-01T10:00:00Z",
 		"FORGE_CI_LIVE_RUN_SOURCE_COMMIT": "e1166295",
 		"FORGE_CI_LIVE_PROFILE":           "focused",
-		"FORGE_CI_LIVE_PROVIDER":          "gitlab",
+		"FORGE_CI_LIVE_RUN_PROVIDER":      "forgejo",
+		"LAB_ENDPOINTS":                   "arbinel",
 		"FORGE_CI_LIVE_RUN_SCENARIO":      "TestTrial|TestOffline $'x'",
 		"FORGE_CI_LIVE_CONSUMER":          "/work/consumer",
 		"FORGE_CI_LIVE_TEST_TIMEOUT":      "8h0m0s",
@@ -312,7 +314,7 @@ func TestLiveRunHeaderFrom_TakesOnlyTheRecordedInputs(t *testing.T) {
 
 	want := LiveRunHeader{
 		AdminPolicy: &policy,
-		StartedAt:   "2026-11-01T10:00:00Z", SourceCommit: "e1166295", Profile: "focused", Provider: "gitlab",
+		StartedAt:   "2026-11-01T10:00:00Z", SourceCommit: "e1166295", Profile: "focused", Provider: "forgejo", Endpoints: "arbinel",
 		Scenario: "TestTrial|TestOffline $'x'", Inputs: map[string]string{"forge_ci_live_consumer": "/work/consumer", "forge_ci_live_test_timeout": "8h0m0s"},
 	}
 

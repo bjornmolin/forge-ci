@@ -128,7 +128,7 @@ func printLiveInputs() {
 	}
 
 	fmt.Printf("live preflight: %d provider(s), generation %s, namespace %s\n\n%s",
-		summary.Selected, summary.Generation, livetest.ResourcePrefix, summary.Explanation)
+		summary.Selected, summary.Generation, livetest.Namespace, summary.Explanation)
 
 	policy, err := livetest.LiveAdminPolicyFrom(os.Getenv)
 	if err != nil {
@@ -459,8 +459,10 @@ func preflightFact(mode string) (string, error) {
 		return "reused signing input metadata accepted (key validity remains signer-verified)", err
 	case "runner-arch":
 		return livetest.LabRunnerArch()
-	case "provider-account":
-		return livetest.LabProviderAccount()
+	case "run-scope":
+		return livetest.LabRunScope()
+	case "forgejo-account":
+		return livetest.LabForgejoAccount()
 	case "consumer-trial-layer":
 		return livetest.ConsumerTrialLayerURL()
 	case "github-kaniko-job-target":
@@ -477,7 +479,7 @@ func preflightFact(mode string) (string, error) {
 func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight image-build-resources <default|required> <cpus-or-empty> <memory-MiB-or-empty> <compiler-jobs-or-empty> (validate requested limits; enforcement unmeasured)")
 	fmt.Fprintln(os.Stderr, "       preflight classify-run <exit-code> <retained-log>")
-	fmt.Fprintln(os.Stderr, "       preflight focused-rows <go-test-run-pattern> (the pattern of each table row it selects; reads FORGE_CI_LIVE_PROVIDER, FORGE_CI_LIVE_SET and FORGE_CI_LIVE_AFTER)")
+	fmt.Fprintln(os.Stderr, "       preflight focused-rows <go-test-run-pattern> (the pattern of each table row it selects; reads LAB_ENDPOINTS, FORGE_CI_LIVE_SET and FORGE_CI_LIVE_AFTER)")
 	fmt.Fprintln(os.Stderr, "       preflight focused-scenarios <go-test-run-pattern> (the pattern of what the run set runs beside the rows; empty for nothing)")
 	fmt.Fprintln(os.Stderr, "       preflight focused-skip <go-test-run-pattern> (the pattern of the scenarios a delta run of the full set leaves out; empty for none)")
 	fmt.Fprintln(os.Stderr, "       preflight affected-rows <forgejo|gitlab|github> <small|medium|full> (changed paths on standard input; the rows of the run set they can affect)")
@@ -488,6 +490,6 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight prepared-runtime-targets <repository> <forgejo|gitlab|lane>... [flavor=<flavor>...]")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")
-	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | provider-account | consumer-trial-layer | host-tools] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; other modes read the forgeci lab contract)")
+	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | run-scope | forgejo-account | consumer-trial-layer | host-tools] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; other modes read the forgeci lab contract)")
 	os.Exit(2)
 }

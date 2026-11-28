@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
@@ -40,7 +42,7 @@ func TestLiveLauncherWaitsForCleanupAndReleasesLock(t *testing.T) {
 				"FORGE_CI_LIVE_LAUNCHER_FIXTURE=" + root, "FORGE_CI_LIVE_FIXTURE_BINARY=" + os.Args[0], "FORGE_CI_LIVE_PACKAGE_DIR=" + packageDir,
 				"FORGE_CI_LIVE_CLEANUP_HANDSHAKE=1"}
 			if mode == "provider-scoped signal" {
-				command.Env = append(command.Env, liveProviderEnv+"=forgejo", "FORGE_CI_LIVE_TEST_TIMEOUT=8h0m0s")
+				command.Env = append(command.Env, labcontract.EndpointsEnv+"=forgejo", "FORGE_CI_LIVE_TEST_TIMEOUT=8h0m0s")
 			}
 
 			command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -236,7 +238,7 @@ case "$mode" in
   run)
     if [[ "${2:-}" = classify-run ]]; then
       if [[ "$3" = 130 ]]; then printf '130 interrupted\n'; else printf '%s failed\n' "$3"; fi
-    elif [[ "${2:-}" = provider-account ]]; then printf 'forgeci\n'
+    elif [[ "${2:-}" = run-scope ]]; then if [[ -n "${LAB_ENDPOINTS:-}" ]]; then printf 'forgejo %s forgeci\n' "$LAB_ENDPOINTS"; else printf 'all\n'; fi
     elif [[ "${2:-}" = test-timeout ]]; then printf '%s\n' "${FORGE_CI_LIVE_TEST_TIMEOUT:-3h0m0s}"
     else printf 'inert preflight\n'; fi
     ;;

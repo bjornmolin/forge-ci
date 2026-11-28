@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"gopkg.in/yaml.v3"
 
 	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
@@ -262,8 +263,10 @@ func TestSwapAdminOnlyReachesDeclaredSigningInput(t *testing.T) {
 			t.Fatalf("unsupported component input: %v", inputs)
 		}
 
+		arrangeArbinelContract(t)
+
 		for _, forge := range []string{"github", "gitlab", "forgejo"} {
-			t.Setenv("FORGE_CI_LIVE_PROVIDER", forge)
+			t.Setenv(labcontract.EndpointsEnv, forge)
 
 			err := CheckAdminInputsConsumed(root, func(key string) string {
 				if key == adminInputEnvironment(enforcement.SwapProtection) {
@@ -656,21 +659,25 @@ func TestCheckAdminInputsConsumed(t *testing.T) {
 		}
 	}
 
+	arrangeArbinelContract(t)
+
 	for _, tc := range []struct {
-		scope, root, on string
-		refused         bool
+		selection, root, on string
+		refused             bool
 	}{
 		{"forgejo", root, lint, false},
+		{"arbinel", root, lint, false},
 		{"forgejo", root, builds, true},
 		{"gitlab", root, lint, true},
 		{"forgejo", filepath.Join(root, "absent"), "", false},
-		{"all", filepath.Join(root, "absent"), builds, false},
+		{"", filepath.Join(root, "absent"), builds, false},
+		{"gitlab,forgejo", filepath.Join(root, "absent"), builds, false},
 	} {
-		t.Setenv(liveProviderEnv, tc.scope)
+		t.Setenv(labcontract.EndpointsEnv, tc.selection)
 
 		err := CheckAdminInputsConsumed(tc.root, env(tc.on))
 		if errors.Is(err, errs.ErrValidation) != tc.refused || (!tc.refused && err != nil) {
-			t.Errorf("%s with %q on: %v, refused want %t", tc.scope, tc.on, err, tc.refused)
+			t.Errorf("%q with %q on: %v, refused want %t", tc.selection, tc.on, err, tc.refused)
 		}
 	}
 }

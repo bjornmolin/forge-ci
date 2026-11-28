@@ -92,7 +92,7 @@ prepare() {
   # Every image is published under one account, the contract's, as the signer
   # image is, so a prepared directory never mixes owners.
   local account
-  account=$(FORGE_CI_LIVE_PROVIDER=forgejo preflight provider-account) || exit 2
+  account=$(preflight forgejo-account) || exit 2
   local commit
   commit=$(git -C "$repo_root" rev-parse --verify HEAD)
 

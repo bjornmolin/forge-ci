@@ -388,7 +388,7 @@ func finalRepositoryAbsent(ctx context.Context, api *sdk.Client, repo finalRepos
 // WithConsumer binds package cleanup to this preparation's explicit Packages
 // authority. It does not let ordinary trials adopt or sweep engine packages.
 func (p FinalGitHubPrepared) WithConsumer(trial *GitHubTrial) *GitHubTrial {
-	if p.runID <= 0 || p.packages == nil || p.cleanup == nil || trial.org != finalOrg || trial.prefix != ResourcePrefix {
+	if p.runID <= 0 || p.packages == nil || p.cleanup == nil || trial.org != finalOrg || trial.prefix != Namespace {
 		trial.tb.Fatalf("invalid final prepared consumer handoff")
 	}
 

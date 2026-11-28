@@ -63,7 +63,7 @@ func (trial *GitHubTrial) WithFinalGitHubRuntime(root string, url func(string), 
 	trial.tb.Helper()
 
 	ctx := trial.tb.Context()
-	if trial.org != finalOrg || trial.prefix != ResourcePrefix || url == nil || consume == nil {
+	if trial.org != finalOrg || trial.prefix != Namespace || url == nil || consume == nil {
 		trial.tb.Fatalf("final runtime requires the approved organization/prefix and callbacks")
 	}
 

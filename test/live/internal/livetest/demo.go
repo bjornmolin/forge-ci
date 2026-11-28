@@ -114,7 +114,7 @@ func runNamespace(target Target) string {
 		return demoRepoPrefix
 	}
 
-	return ResourcePrefix
+	return Namespace
 }
 
 // inRunNamespace reports whether repo is a repository of the run's namespace.

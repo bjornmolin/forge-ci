@@ -63,9 +63,9 @@ func PublishedCheckoutFixture(tb TB, target Target) CheckoutFixture {
 // the one fixture the checkout scenario reads, in the shape it depends on.
 func checkoutFixtureFrom(manifest *fixturemanifest.Manifest, target Target) (CheckoutFixture, error) {
 	if manifest.CatalogVersion != target.fixtureCatalogVersion || manifest.CatalogVersion < minimumFixtureCatalog ||
-		manifest.Provider != target.fixtureProvider || manifest.Owner == "" ||
+		manifest.Forge != target.fixtureForge || manifest.Owner == "" ||
 		!slices.Contains(manifest.ReservedPrefixes, fixtureReservedPrefix) {
-		return CheckoutFixture{}, fmt.Errorf("fixture manifest catalog, provider or owner does not match the selected target: %w", errs.ErrValidation)
+		return CheckoutFixture{}, fmt.Errorf("fixture manifest catalog, forge or owner does not match the selected target: %w", errs.ErrValidation)
 	}
 
 	seen := make(map[string]bool, len(manifest.Fixtures))

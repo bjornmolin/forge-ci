@@ -53,7 +53,7 @@ func githubStage(ctx context.Context, git layerGit, root, bare, dir string, hist
 		return Consumer{}, Consumer{}, errGitHubHistoryNeedsSHA1
 	}
 
-	if _, err = git.run(ctx, dir, "init", "--quiet", "--template=", "--object-format=sha1", "--initial-branch=main"); err != nil {
+	if err = git.initWorkTree(ctx, dir, objectFormatSHA1); err != nil {
 		return Consumer{}, Consumer{}, err
 	}
 

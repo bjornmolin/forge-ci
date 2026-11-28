@@ -342,7 +342,7 @@ esac
 			cmd := exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/prepare-live.sh"), lab, dir, "forgejo", "job-image=java:localhost/nanolinter:dev")
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GO="+filepath.Join(bin, "go"), "RECEIPT="+filepath.Join(root, "receipt"), "FAKE_LAB_ACCOUNT="+account,
-				"FORGE_CI_LIVE_PROVIDER=", "LAB_TARGETS_FILE=")
+				"LAB_ENDPOINTS=", "LAB_TARGETS_FILE=")
 			output, err := cmd.CombinedOutput()
 			calls := readLines(t, filepath.Join(root, "receipt.just"))
 

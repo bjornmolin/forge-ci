@@ -468,7 +468,7 @@ type forgejoProbeWorkflow struct {
 }
 
 // probeScript parses one generated probe and returns its only job's only
-// script, requiring the job name, pinned image and OIDC declaration its kind
+// script, requiring the job name, pinned image and OIDC declaration its forge
 // needs.
 func probeScript(t *testing.T, forge provider.ForgeAPI, body, job string, keyless bool) string {
 	t.Helper()

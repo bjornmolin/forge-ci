@@ -1532,15 +1532,20 @@ test-live-prepare forge_lab dir +lanes:
 #   just test-live-prepared ~/prepared/k3s forgejo '^TestForgejoLayer_ConsumerLifecycle$/^lifecycle$/^hello-maven-service$/^lifecycle$/^kaniko$/^public$'
 #   just test-live-prepared ~/prepared/k3s forgejo '^TestForgejoLayer_' set=small
 #   just test-live-prepared ~/prepared/k3s forgejo '^TestForgejoLayer_' set=medium after=small
+#   just test-live-prepared ~/prepared/compose arbinel '^TestForgejoLayer_' set=small
+#
+# <endpoint> is the one endpoint the run drives (LAB_ENDPOINTS): gitlab, or
+# a Forgejo endpoint such as forgejo or arbinel, whose run takes the
+# Forgejo cases.
 [arg('dir', help='Absolute prepared directory from just test-live-prepare')]
 [arg('run', help='go test -run pattern: <test>/<lane>[/<demo>/<event>/<builder>/<visibility>]')]
 [arg('set', help='set=small, set=medium or set=full: the run set whose cases run')]
 [arg('after', help='after=small or after=medium, a set below set=: run only what that set did not')]
-[arg('forge', help='forgejo or gitlab')]
+[arg('endpoint', help='the contract endpoint to drive: forgejo, arbinel or gitlab')]
 [doc('Live; run prepared demo cases from the Go tables; network, destructive')]
 [group('live')]
-test-live-prepared dir forge run set="set=full" after="":
-    @FORGE_CI_LIVE_PREPARED="$1" FORGE_CI_LIVE_PROVIDER="$2" FORGE_CI_LIVE_SET="${4#set=}" FORGE_CI_LIVE_AFTER="${5#after=}" exec bash scripts/ci/run-live-tests.sh focused "$3"
+test-live-prepared dir endpoint run set="set=full" after="":
+    @FORGE_CI_LIVE_PREPARED="$1" LAB_ENDPOINTS="$2" FORGE_CI_LIVE_SET="${4#set=}" FORGE_CI_LIVE_AFTER="${5#after=}" exec bash scripts/ci/run-live-tests.sh focused "$3"
 
 # Print the live rows the commits after <base> can affect, and run nothing:
 # for each path of `git diff <base>..HEAD`, the rows of the table

@@ -805,20 +805,20 @@ func SetRepoVariable(tb TB, target Target, repo, name, value string) {
 }
 
 // RunnerLabel is the tag the contract says a job carries to reach this
-// endpoint's ordinary runner pool.
+// endpoint's restricted runner pool.
 //
 // The probes of this tier name `ubuntu-latest` themselves and bring their own
 // image. A workflow of the layer runs in the image the tag selects, so the
-// tag is the environment's to state. GitLab's ordinary pool takes untagged
-// jobs and has none to name: a GitLab scenario leaves its ordinary jobs
+// tag is the environment's to state. GitLab's restricted pool takes untagged
+// jobs and has none to name: a GitLab scenario leaves its restricted jobs
 // untagged and never asks.
 func RunnerLabel(tb TB, target Target) string {
 	tb.Helper()
 	requireAccepted(tb, target)
 
-	pool, _ := runnerPool(target.endpoint, labcontract.RoleOrdinary)
+	pool, _ := runnerPool(target.endpoint, labcontract.RoleRestricted)
 	if len(pool.Tags) != 1 {
-		tb.Fatalf("livetest: the contract publishes the tags %q for the ordinary runner pool of endpoint %q, and a workflow of the layer schedules on one",
+		tb.Fatalf("livetest: the contract publishes the tags %q for the restricted runner pool of endpoint %q, and a workflow of the layer schedules on one",
 			pool.Tags, target.endpoint.Name)
 	}
 
@@ -826,22 +826,22 @@ func RunnerLabel(tb TB, target Target) string {
 }
 
 // PrivilegedRunnerLabel is the tag the contract says a job carries to reach
-// this endpoint's build pool, whose runners permit user namespaces, or ""
+// this endpoint's privileged pool, whose runners permit user namespaces, or ""
 // when it publishes none. Rootless Buildah needs them, and the runner under
 // RunnerLabel may deny them. A GitLab build job is tagged with it whichever
-// builder it runs: the product asks for a build tag, and the ordinary pool
+// builder it runs: the product asks for a build tag, and the restricted pool
 // has none.
 func PrivilegedRunnerLabel(tb TB, target Target) string {
 	tb.Helper()
 	requireAccepted(tb, target)
 
-	pool, published := runnerPool(target.endpoint, labcontract.RoleBuild)
+	pool, published := runnerPool(target.endpoint, labcontract.RolePrivileged)
 	if !published {
 		return ""
 	}
 
 	if len(pool.Tags) != 1 {
-		tb.Fatalf("livetest: the contract publishes the tags %q for the build runner pool of endpoint %q, and this tier schedules on one",
+		tb.Fatalf("livetest: the contract publishes the tags %q for the privileged runner pool of endpoint %q, and this tier schedules on one",
 			pool.Tags, target.endpoint.Name)
 	}
 

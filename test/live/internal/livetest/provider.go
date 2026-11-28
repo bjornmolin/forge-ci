@@ -82,7 +82,7 @@ func RepoSlug(target Target, repo string) string { return target.Owner + "/" + r
 // Reading is the target addressing another account's repositories with this
 // suite's credential, for the lab's durable fixtures, which belong to the
 // lab's fixture owner and are only read. Every mutating helper stays bound to
-// this suite's resource prefix, which no durable fixture carries.
+// this suite's namespace, which no durable fixture carries.
 func (t Target) Reading(owner string) Target {
 	t.Owner = owner
 

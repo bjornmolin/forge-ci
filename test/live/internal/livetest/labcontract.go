@@ -73,7 +73,7 @@ func currentLabContract() (*labcontract.Contract, error) {
 }
 
 // labContractFor is currentLabContract for a named account. The path is the
-// module's: PathEnv when set, otherwise the account's default under the state
+// module's: ContractFileEnv when set, otherwise the account's default under the state
 // directory, where the lab writes it. The first accepted read of a path takes
 // its lock shared, before the read, and keeps it for the process.
 func labContractFor(account string) (*labcontract.Contract, error) {

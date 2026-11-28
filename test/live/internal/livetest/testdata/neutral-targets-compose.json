@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "generation": {
     "id": "run-neutral-fixture"
   },
@@ -7,7 +7,7 @@
   "endpoints": [
     {
       "name": "forgejo",
-      "kind": "forgejo",
+      "forge": "forgejo",
       "web_base_url": "https://forgejo.compose.forgelab:8443",
       "api_base_url": "https://forgejo.compose.forgelab:8443/api/v1",
       "git_base_url": "https://forgejo.compose.forgelab:8443",
@@ -30,13 +30,13 @@
         "created_at": "2026-08-06T10:00:00Z"
       },
       "runners": [
-        {"role": "ordinary", "platform": "linux/amd64", "tags": ["ubuntu-latest"], "exclusive": false},
-        {"role": "build", "platform": "linux/amd64", "tags": ["privileged"], "exclusive": true}
+        {"role": "restricted", "platform": "linux/amd64", "tags": ["ubuntu-latest"], "exclusive": false},
+        {"role": "privileged", "platform": "linux/amd64", "tags": ["privileged"], "exclusive": true}
       ]
     },
     {
       "name": "gitea",
-      "kind": "gitea",
+      "forge": "gitea",
       "web_base_url": "https://gitea.compose.forgelab:8443",
       "api_base_url": "https://gitea.compose.forgelab:8443/api/v1",
       "git_base_url": "https://gitea.compose.forgelab:8443",
@@ -59,12 +59,12 @@
         "created_at": "2026-08-06T10:00:00Z"
       },
       "runners": [
-        {"role": "ordinary", "platform": "linux/amd64", "tags": ["ubuntu-latest"], "exclusive": false}
+        {"role": "restricted", "platform": "linux/amd64", "tags": ["ubuntu-latest"], "exclusive": false}
       ]
     },
     {
       "name": "gitlab",
-      "kind": "gitlab",
+      "forge": "gitlab",
       "web_base_url": "https://gitlab.compose.forgelab:8443",
       "api_base_url": "https://gitlab.compose.forgelab:8443/api/v4",
       "git_base_url": "https://gitlab.compose.forgelab:8443",
@@ -88,8 +88,8 @@
         "expires_at": "2026-09-05"
       },
       "runners": [
-        {"role": "ordinary", "platform": "linux/amd64", "tags": [], "exclusive": false},
-        {"role": "build", "platform": "linux/amd64", "tags": ["privileged"], "exclusive": true}
+        {"role": "restricted", "platform": "linux/amd64", "tags": [], "exclusive": false},
+        {"role": "privileged", "platform": "linux/amd64", "tags": ["privileged"], "exclusive": true}
       ]
     }
   ],

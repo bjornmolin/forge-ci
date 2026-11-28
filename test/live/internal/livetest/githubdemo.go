@@ -48,7 +48,7 @@ func OpenGitHubDemos(ctx context.Context, organizationID int64) (*GitHubDemos, e
 	}
 
 	return &GitHubDemos{
-		client: client, api: client.API(), org: document.Organization.Login, prefix: document.Prefix,
+		client: client, api: client.API(), org: document.Organization.Login, prefix: document.Namespace,
 		deleteRepository: client.DeleteRepository,
 	}, nil
 }

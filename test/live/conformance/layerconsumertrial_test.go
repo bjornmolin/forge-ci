@@ -225,7 +225,7 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 	// it before anything is created, as livetest.ChooseImageBuilder does.
 	if trialBuilder != livetest.ImageBuilderKaniko && strings.Contains(workflows[settings.Workflow], "vars."+containerRunnerVariable) &&
 		settings.Variables[containerRunnerVariable] == "" && livetest.PrivilegedRunnerLabel(t, target) == "" {
-		livetest.NotCoveredf(t, "workflow %s builds images with Buildah on the runner %s names, which needs the contract's build runner pool, whose runners permit user namespaces, and the lab publishes none; select kaniko with %s=kaniko",
+		livetest.NotCoveredf(t, "workflow %s builds images with Buildah on the runner %s names, which needs the contract's privileged runner pool, whose runners permit user namespaces, and the lab publishes none; select kaniko with %s=kaniko",
 			settings.Workflow, containerRunnerVariable, livetest.ForgejoImageBuilderEnv)
 	}
 

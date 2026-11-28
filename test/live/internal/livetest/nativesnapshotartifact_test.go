@@ -425,7 +425,7 @@ func TestGitLabSnapshotArtifactFirst(t *testing.T) {
 	}
 
 	// The snapshot builds with the run's builder: Buildah on the privileged
-	// runner in the tools image, or kaniko on the ordinary runner in the
+	// runner in the tools image, or kaniko on the restricted runner in the
 	// kaniko job image, which is then the build image too.
 	choice := ChooseImageBuilder(t, target)
 

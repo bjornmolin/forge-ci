@@ -264,7 +264,7 @@ func (s *FinalGitHubSequence) admitOwner(trial *GitHubTrial) error {
 }
 
 func (s *FinalGitHubSequence) admitOwnerIdentity(trial *GitHubTrial) error {
-	if trial.org != s.owner.org || trial.prefix != s.owner.prefix || trial.session != s.owner.session || trial.token != s.owner.token || trial.org != finalOrg || trial.prefix != ResourcePrefix || s.prepared.engine.Commit != FinalGitHubCommit || s.prepared.engine.Owner != trial.org {
+	if trial.org != s.owner.org || trial.prefix != s.owner.prefix || trial.session != s.owner.session || trial.token != s.owner.token || trial.org != finalOrg || trial.prefix != Namespace || s.prepared.engine.Commit != FinalGitHubCommit || s.prepared.engine.Owner != trial.org {
 		return errFinalSequenceHandoff
 	}
 

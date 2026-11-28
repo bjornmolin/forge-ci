@@ -144,8 +144,8 @@ func TestConsumerTrialLayer_IsTheForgejoScratchLayer(t *testing.T) {
 	t.Parallel()
 
 	lab := &labcontract.Contract{Endpoints: []labcontract.Endpoint{
-		{Name: "gitlab", Kind: "gitlab", WebBaseURL: "https://gitlab.lab.test/", Credential: labcontract.Credential{Username: "other"}},
-		{Name: "forgejo", Kind: "forgejo", WebBaseURL: "https://forgejo.lab.test/", Credential: labcontract.Credential{Username: "forgeci"}},
+		{Name: "gitlab", Forge: "gitlab", WebBaseURL: "https://gitlab.lab.test/", Credential: labcontract.Credential{Username: "other"}},
+		{Name: "forgejo", Forge: "forgejo", WebBaseURL: "https://forgejo.lab.test/", Credential: labcontract.Credential{Username: "forgeci"}},
 	}}
 
 	got, err := consumerTrialLayer(lab)
@@ -963,7 +963,9 @@ func TestConsumer_StagesTheRenderedTreeWithoutWritingToTheCheckout(t *testing.T)
 
 		// The push a trial makes, to a local remote of the same object format.
 		remote := t.TempDir()
-		mustLayerGit(t, git, remote, "init", "--quiet", "--bare", "--object-format="+objectFormat)
+		if err := git.initBare(t.Context(), remote, objectFormat); err != nil {
+			t.Fatal(err)
+		}
 
 		if err := git.push(t.Context(), consumer.stage, remote, commit, defaultBranch); err != nil {
 			t.Fatal(err)
@@ -1011,7 +1013,9 @@ func TestConsumer_SnapshotPreservesTheAdmittedTreeAndLeavesHistoryBehind(t *test
 			}
 
 			remote := t.TempDir()
-			mustLayerGit(t, git, remote, "init", "--quiet", "--bare", "--object-format="+objectFormat)
+			if err := git.initBare(t.Context(), remote, objectFormat); err != nil {
+				t.Fatal(err)
+			}
 
 			if err = git.push(t.Context(), consumer.stage, remote, commit, defaultBranch); err != nil {
 				t.Fatal(err)

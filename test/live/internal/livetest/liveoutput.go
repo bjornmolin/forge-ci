@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 )
 
 const (
@@ -104,8 +106,12 @@ type LiveRunHeader struct {
 	StartedAt    string `json:"started_at,omitempty"`
 	SourceCommit string `json:"source_commit,omitempty"`
 	Profile      string `json:"profile,omitempty"`
-	Provider     string `json:"provider,omitempty"`
-	Scenario     string `json:"scenario,omitempty"`
+	// Provider is the forge the run drove, or all for both; Endpoints the
+	// endpoint selection it was given (LAB_ENDPOINTS), empty for the
+	// default endpoints.
+	Provider  string `json:"provider,omitempty"`
+	Endpoints string `json:"endpoints,omitempty"`
+	Scenario  string `json:"scenario,omitempty"`
 	// Inputs are the consumer inputs of LiveRunInputs that were set, keyed
 	// in lower case as the log's header has them.
 	Inputs map[string]string `json:"inputs,omitempty"`
@@ -143,7 +149,8 @@ func LiveRunHeaderFrom(getenv func(string) string) (LiveRunHeader, error) {
 		StartedAt:    getenv("FORGE_CI_LIVE_RUN_STARTED_AT"),
 		SourceCommit: getenv("FORGE_CI_LIVE_RUN_SOURCE_COMMIT"),
 		Profile:      getenv("FORGE_CI_LIVE_PROFILE"),
-		Provider:     getenv("FORGE_CI_LIVE_PROVIDER"),
+		Provider:     getenv("FORGE_CI_LIVE_RUN_PROVIDER"),
+		Endpoints:    getenv(labcontract.EndpointsEnv),
 		Scenario:     getenv("FORGE_CI_LIVE_RUN_SCENARIO"),
 	}
 

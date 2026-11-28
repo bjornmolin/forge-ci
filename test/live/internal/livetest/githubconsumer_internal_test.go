@@ -915,7 +915,7 @@ func TestGitHubRepositoryNameFitsLimit(t *testing.T) {
 	t.Parallel()
 
 	fitting := "forge-ci-combined-maven-consumer-20261127-public-release-release-workflow.yml-unsigned"
-	if got := githubRepositoryName(ResourcePrefix, fitting, "1885cc71"); got != ResourcePrefix+fitting+"-1885cc71" {
+	if got := githubRepositoryName(Namespace, fitting, "1885cc71"); got != Namespace+fitting+"-1885cc71" {
 		t.Fatalf("a name that fits was changed: %q", got)
 	}
 
@@ -923,12 +923,12 @@ func TestGitHubRepositoryNameFitsLimit(t *testing.T) {
 	seen := map[string]bool{}
 
 	for _, variant := range []string{"", "-signed", "-unsigned", "-no-slsa", "-no-sbom"} {
-		name := githubRepositoryName(ResourcePrefix, base+variant, "1885cc71")
-		if len(name) > githubRepositoryNameLimit || !strings.HasPrefix(name, ResourcePrefix) || !strings.HasSuffix(name, variant+"-1885cc71") {
+		name := githubRepositoryName(Namespace, base+variant, "1885cc71")
+		if len(name) > githubRepositoryNameLimit || !strings.HasPrefix(name, Namespace) || !strings.HasSuffix(name, variant+"-1885cc71") {
 			t.Errorf("variant %q: %q (%d characters)", variant, name, len(name))
 		}
 
-		if name != githubRepositoryName(ResourcePrefix, base+variant, "1885cc71") || seen[name] {
+		if name != githubRepositoryName(Namespace, base+variant, "1885cc71") || seen[name] {
 			t.Errorf("variant %q: %q is not stable and unique", variant, name)
 		}
 

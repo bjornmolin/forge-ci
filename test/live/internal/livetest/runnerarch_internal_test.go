@@ -16,8 +16,8 @@ import (
 func TestLabRunnerArch_IsTheOneArchitectureTheRunnersPublish(t *testing.T) {
 	t.Parallel()
 
-	runner := func(kind, arch string) labcontract.Endpoint {
-		return labcontract.Endpoint{Name: kind, Kind: labcontract.Kind(kind), Capabilities: []string{capabilityWorkflowRuns}, Runners: labcontract.Runners{{Role: labcontract.RoleOrdinary, Platform: "linux/" + arch}}}
+	runner := func(forge, arch string) labcontract.Endpoint {
+		return labcontract.Endpoint{Name: labcontract.EndpointName(forge), Forge: labcontract.Forge(forge), Capabilities: []labcontract.Capability{labcontract.CapabilityWorkflowRuns}, Runners: labcontract.Runners{{Role: labcontract.RoleRestricted, Platform: labcontract.Platform("linux/" + arch)}}}
 	}
 
 	tests := []struct {
@@ -27,8 +27,8 @@ func TestLabRunnerArch_IsTheOneArchitectureTheRunnersPublish(t *testing.T) {
 		refused   bool
 	}{
 		{name: "agreeing runners", endpoints: []labcontract.Endpoint{runner("gitlab", "arm64"), runner("forgejo", "arm64")}, want: "arm64"},
-		{name: "no runner", endpoints: []labcontract.Endpoint{{Name: "gitlab", Kind: "gitlab"}}, want: runtime.GOARCH},
-		{name: "unpublished", endpoints: []labcontract.Endpoint{{Name: "gitlab", Kind: "gitlab", Capabilities: []string{capabilityWorkflowRuns}}}, refused: true},
+		{name: "no runner", endpoints: []labcontract.Endpoint{{Name: "gitlab", Forge: "gitlab"}}, want: runtime.GOARCH},
+		{name: "unpublished", endpoints: []labcontract.Endpoint{{Name: "gitlab", Forge: "gitlab", Capabilities: []labcontract.Capability{labcontract.CapabilityWorkflowRuns}}}, refused: true},
 		{name: "differing runners", endpoints: []labcontract.Endpoint{runner("gitlab", "amd64"), runner("forgejo", "arm64")}, refused: true},
 	}
 
@@ -60,18 +60,19 @@ func TestNativeReleasePlatforms_DefaultsToTheRunnerAndRefusesAnotherArchitecture
 	}
 }
 
-// A lab publishes an ordinary and a build pool. Buildah builds on the build
-// pool everywhere. Kaniko needs no user namespaces: on Forgejo it runs on the
-// ordinary pool, and on GitLab, whose ordinary pool takes untagged jobs while
-// the product asks for a build tag, on the build pool too.
+// A lab publishes a restricted and a privileged pool. Buildah builds on the
+// privileged pool everywhere. Kaniko needs no user namespaces: on Forgejo it
+// runs on the restricted pool, and on GitLab, whose restricted pool takes
+// untagged jobs while the product asks for a build tag, on the privileged pool
+// too.
 func TestChooseImageBuilder_SchedulesOnTheContractsPools(t *testing.T) {
 	t.Setenv(liveProfileEnv, profileFull)
 	t.Setenv(KanikoJobImageArchiveEnv, "/prepared/kaniko.tar")
 
-	pools := func(ordinary []string) labcontract.Runners {
+	pools := func(restricted []string) labcontract.Runners {
 		return labcontract.Runners{
-			{Role: labcontract.RoleOrdinary, Platform: "linux/amd64", Tags: ordinary},
-			{Role: labcontract.RoleBuild, Platform: "linux/amd64", Tags: []string{"privileged"}, Exclusive: true},
+			{Role: labcontract.RoleRestricted, Platform: "linux/amd64", Tags: restricted},
+			{Role: labcontract.RolePrivileged, Platform: "linux/amd64", Tags: []string{"privileged"}, Exclusive: true},
 		}
 	}
 
@@ -88,7 +89,7 @@ func TestChooseImageBuilder_SchedulesOnTheContractsPools(t *testing.T) {
 	} {
 		t.Setenv(ImageBuilderEnv(test.forge), test.builder)
 
-		target := Target{accepted: true, Forge: test.forge, endpoint: labcontract.Endpoint{Name: string(test.forge), Runners: test.runners}}
+		target := Target{accepted: true, Forge: test.forge, endpoint: labcontract.Endpoint{Name: labcontract.EndpointName(test.forge), Runners: test.runners}}
 		if got := ChooseImageBuilder(t, target); got.Builder != test.builder || !slices.Equal(got.RunnerLabels, []string{test.want}) {
 			t.Errorf("%s with %s builds on %q as %q, want on %q", test.forge, test.builder, got.RunnerLabels, got.Builder, test.want)
 		}
