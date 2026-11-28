@@ -3416,6 +3416,10 @@
         "type": "",
         "default": "buildah"
       },
+      "image-plan": {
+        "required": true,
+        "type": ""
+      },
       "job-image": {
         "required": true,
         "type": ""
@@ -3641,6 +3645,11 @@
         "required": false,
         "type": "",
         "default": "buildah"
+      },
+      "image-plan": {
+        "required": false,
+        "type": "",
+        "default": ""
       },
       "job-image": {
         "required": true,

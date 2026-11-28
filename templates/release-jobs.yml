@@ -125,6 +125,8 @@ spec:
       regex: '^$|^[a-z][a-z0-9+:-]*( [a-z][a-z0-9+:-]*)*$'
     base-plan:
       regex: '^[^''[:cntrl:]]*$'
+    image-plan:
+      regex: '^[^''[:cntrl:]]*$'
     transparency-log:
       options: [none, public]
     release-branch:
@@ -206,7 +208,7 @@ stages: [check, prepare, build, images, sign, publish]
     # image's home; every other job gets a private one.
     want_user='$[[ inputs.job-user ]]' work_parent=/tmp own_home=false
     case "${rc_job_role:?}" in
-      request | checks | changelog | release-files | base-plan) own_home=true ;;
+      request | checks | changelog | release-files | base-plan | images-plan) own_home=true ;;
       build | version | sbom) want_user= own_home=true ;;
       export)
         want_user= own_home=true
@@ -218,7 +220,7 @@ stages: [check, prepare, build, images, sign, publish]
         ;;
       signing-preflight | publish-preflight | registry-preflight | sign | promote | publish | cleanup | packages) want_user= ;;
       base-parent | base-promote) want_user= ;;
-      prepare | images-plan | images-publish | summary | base-publish | base-gate) ;;
+      prepare | images-publish | summary | base-publish | base-gate) ;;
       *)
         echo "ERROR: the release job role '${rc_job_role}' is unknown." >&2
         exit 1
@@ -285,6 +287,7 @@ stages: [check, prepare, build, images, sign, publish]
       RC_RELEASE_ASSET_RETENTION='$[[ inputs.release-asset-retention ]]' \
       RC_BASE_STAGES='$[[ inputs.base-stages ]]' \
       RC_BASE_PLAN='$[[ inputs.base-plan ]]' \
+      RC_IMAGE_PLAN='$[[ inputs.image-plan ]]' \
       RC_IMAGE_BUILDER='$[[ inputs.image-builder ]]' \
       RC_BUILDER_JOB_IMAGE='$[[ inputs.builder-job-image ]]' \
       RC_RELEASE_BRANCH_INPUT='$[[ inputs.release-branch ]]' \
@@ -928,6 +931,10 @@ stages: [check, prepare, build, images, sign, publish]
   needs:
     - job: "Prepare: release commit and tag"
       artifacts: false
+    # With base-stages, an image-plan planner reads every promoted base.
+    - job: "Base: all promoted"
+      artifacts: true
+      optional: true
   script:
     - rc_images_plan '$[[ inputs.artifacts-config ]]' '$[[ inputs.release-platforms ]]'
   artifacts:
@@ -938,6 +945,10 @@ stages: [check, prepare, build, images, sign, publish]
   before_script: [readonly rc_job_role=image-build, *forge-ci-release-start]
   retry: *forge-ci-release-retry
   after_script: [rc_handoff=_release-images-amd64, *forge-ci-release-handoff]
+  # The pull-only parent credential, as the child base build's.
+  environment:
+    name: release/parent-pull
+    action: prepare
   needs:
     - job: "Images: plan"
       artifacts: true
@@ -953,6 +964,10 @@ stages: [check, prepare, build, images, sign, publish]
   before_script: [readonly rc_job_role=image-build, *forge-ci-release-start]
   retry: *forge-ci-release-retry
   after_script: [rc_handoff=_release-images-arm64, *forge-ci-release-handoff]
+  # The pull-only parent credential, as the child base build's.
+  environment:
+    name: release/parent-pull
+    action: prepare
   tags: $[[ inputs.build-runner-tags-linux-arm64 ]]
   rules:
     - if: >-

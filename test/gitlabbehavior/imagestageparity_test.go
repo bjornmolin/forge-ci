@@ -76,7 +76,11 @@ func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
 			// job per planned build, GitLab's one job per planned architecture,
 			// each handing off the directory the next job reads.
 			want := map[string]gitlabImageJob{
-				"Images: plan":           {stage: "images", needs: []map[string]any{{"job": "Prepare: release commit and tag", "artifacts": false}}, artifacts: []string{"_release-images-plan/"}},
+				"Images: plan": {stage: "images", needs: []map[string]any{
+					{"job": "Prepare: release commit and tag", "artifacts": false},
+					// An image-plan planner reads every promoted base.
+					{"job": "Base: all promoted", "artifacts": true, "optional": true},
+				}, artifacts: []string{"_release-images-plan/"}},
 				"Images: build amd64":    {stage: "images", needs: needsOf("Images: plan", "Build: release files"), artifacts: []string{"_release-images-amd64/"}},
 				"Images: build arm64":    {stage: "images", needs: needsOf("Images: plan", "Build: release files"), artifacts: []string{"_release-images-arm64/"}},
 				"Images: publish":        {stage: "images", needs: publishNeeds, artifacts: []string{"_release-images/"}},

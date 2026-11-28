@@ -255,10 +255,14 @@ func TestReleaseRequestCheckRefusesAnImageStageThatWouldStop(t *testing.T) {
 	buildahImage := "registry.invalid/team/buildah-job@sha256:" + strings.Repeat("b", 64)
 	separate := []string{"RC_PUBLICATION_PROJECT=team/publication", "RC_PUBLICATION_IMAGE_REPOSITORY=registry.invalid/team/publication"}
 
+	noConfig := ""
+
 	for name, tc := range map[string]struct {
 		args      string
 		env       []string
 		labels    string
+		imagePlan string
+		config    *string
 		wantError string
 		planned   bool
 	}{
@@ -270,16 +274,29 @@ func TestReleaseRequestCheckRefusesAnImageStageThatWouldStop(t *testing.T) {
 		"buildah without its image": {args: "true buildah ''", env: separate, wantError: "set it to the buildah job image"},
 		"buildah with its image":    {args: "true buildah " + buildahImage, env: separate, planned: true},
 		"publication not separate":  {args: "true buildah " + buildahImage, env: []string{"RC_PUBLICATION_PROJECT=team/app", "RC_PUBLICATION_IMAGE_REPOSITORY=registry.invalid/team/app"}, wantError: "publication-project must be a separate project"},
+		// A resolved plan is checked for its policy alone: its planner needs
+		// the bases, which are promoted after the request.
+		"image-plan":                    {args: "true buildah " + buildahImage, env: separate, imagePlan: "bash image-plan.sh", config: &noConfig},
+		"image-plan without images":     {args: "false buildah ''", imagePlan: "bash image-plan.sh", config: &noConfig, wantError: "sets image-plan but release-images is false"},
+		"image-plan with labels":        {args: "true buildah " + buildahImage, env: separate, imagePlan: "bash image-plan.sh", config: &noConfig, labels: "org.opencontainers.image.licenses=MIT", wantError: "image-plan with artifacts-config or labels"},
+		"image-plan with a config":      {args: "true buildah " + buildahImage, env: separate, imagePlan: "bash image-plan.sh", wantError: "image-plan with artifacts-config or labels"},
+		"image-plan without its image":  {args: "true kaniko ''", env: separate, imagePlan: "bash image-plan.sh", config: &noConfig, wantError: "set it to the kaniko job image"},
+		"image-plan publication shared": {args: "true buildah " + buildahImage, env: []string{"RC_PUBLICATION_PROJECT=team/app", "RC_PUBLICATION_IMAGE_REPOSITORY=registry.invalid/team/app"}, imagePlan: "bash image-plan.sh", config: &noConfig, wantError: "publication-project must be a separate project"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			work := t.TempDir()
 			env := append([]string{"RC_WORK=" + work, "RELEASE_TAG=v1.2.3", "RC_REGISTRY=registry.invalid", "RC_REGISTRY_IMAGE=registry.invalid/team/app",
-				"RC_SERVER_URL=https://gitlab.invalid", "CI_PROJECT_PATH=team/app", "RC_IMAGE_LABELS=" + tc.labels,
+				"RC_SERVER_URL=https://gitlab.invalid", "CI_PROJECT_PATH=team/app", "RC_IMAGE_LABELS=" + tc.labels, "RC_IMAGE_PLAN=" + tc.imagePlan,
 				"RC_RUNNER_TAGS=[]", "RC_SIGNER_RUNNER_TAGS=[]", `RC_BUILD_RUNNER_TAGS_LINUX_AMD64=["amd64"]`, "RC_BUILD_RUNNER_TAGS_LINUX_ARM64=[]"}, tc.env...)
 
-			output, err := runReleaseFunction(t, work, "rc_check_release_images "+tc.args+" .forge-ci/artifacts.yml ''", env...)
+			config := ".forge-ci/artifacts.yml"
+			if tc.config != nil {
+				config = *tc.config
+			}
+
+			output, err := runReleaseFunction(t, work, "rc_check_release_images "+tc.args+" '"+config+"' ''", env...)
 			if (err == nil) != (tc.wantError == "") || !strings.Contains(output, tc.wantError) {
 				t.Fatalf("err = %v:\n%s", err, output)
 			}
@@ -289,10 +306,10 @@ func TestReleaseRequestCheckRefusesAnImageStageThatWouldStop(t *testing.T) {
 				labelArgs = "--label org.opencontainers.image.licenses=MIT --label org.opencontainers.image.vendor=Acme, Inc. "
 			}
 
-			plan := "engine: container release-images plan --file .forge-ci/artifacts.yml --image-plan-json  --release-tag v1.2.3 --release-platforms  " + labelArgs +
+			plan := "engine: container release-images plan --file .forge-ci/artifacts.yml --release-tag v1.2.3 --release-platforms  " + labelArgs +
 				"--image-repository registry.invalid/team/app --server-url https://gitlab.invalid --repository team/app " +
 				`--registry-username gitlab-ci-token --runner-input runner-tags=[] --runner-input signer-runner-tags=[] --runner-input build-runner-tags-linux-amd64=["amd64"] --runner-input build-runner-tags-linux-arm64=[] --output ` + work + "/release-images-plan.json"
-			if strings.Contains(output, plan) != tc.planned {
+			if strings.Contains(output, "engine: container release-images plan") != tc.planned || strings.Contains(output, plan) != tc.planned {
 				t.Fatalf("planned=%t, want %t:\n%s", strings.Contains(output, plan), tc.planned, output)
 			}
 		})
@@ -399,22 +416,29 @@ func TestReleaseImageBuildHandsOffReadableLayouts(t *testing.T) {
 
 	body := `rc_image_builder() { :; }; rc_release_checkout() { mkdir -p "${RC_WORK}/consumer"; cd "${RC_WORK}/consumer"; }; ` +
 		`git() { echo "git: $1" >&2; }; cp() { echo "cp: $*"; command cp "$@"; }; ` +
-		`rc_engine() { echo "engine: $3 token=${CI_JOB_TOKEN-unset} proxy=${CI_DEPENDENCY_PROXY_PASSWORD-unset}"; ` +
+		`rc_engine() { echo "engine: $3 token=${CI_JOB_TOKEN-unset} proxy=${CI_DEPENDENCY_PROXY_PASSWORD-unset} pull=${PARENT_REGISTRY_READ_TOKEN-unset}"; ` +
 		`mkdir -p staged/app-arch-amd64/layout; touch staged/app-arch-amd64/app-amd64.json; }; ` +
 		`umask 077; rc_images_build amd64 buildah ''`
 
 	output, err := runReleaseFunction(t, work, body, "RC_WORK="+work, "CI_PROJECT_DIR="+project,
 		"CI_JOB_TOKEN=job-token", "CI_DEPENDENCY_PROXY_PASSWORD=proxy-password", "RC_REGISTRY_IMAGE=registry.example.com/group/app",
-		"RELEASE_TAG=v1.2.3", "RELEASE_SHA="+strings.Repeat("a", 40), "RC_SERVER_URL=https://gitlab.example.com", "CI_PROJECT_PATH=group/app")
+		"RELEASE_TAG=v1.2.3", "RELEASE_SHA="+strings.Repeat("a", 40), "RC_SERVER_URL=https://gitlab.example.com", "CI_PROJECT_PATH=group/app",
+		"RC_IMAGE_PLAN=", "PARENT_REGISTRY_READ_TOKEN=read-only-fixture")
 	if err != nil {
 		t.Fatalf("image build failed: %v\n%s", err, output)
+	}
+
+	// Without image-plan nothing is fetched: the build alone runs, given no
+	// pull credential either.
+	if strings.Contains(output, "engine: fetch-inputs") || strings.Contains(output, "read-only-fixture") {
+		t.Fatalf("a build without image-plan fetched or saw the pull credential:\n%s", output)
 	}
 
 	if show, overlay := strings.Index(output, "git: show"), strings.Index(output, "cp: -R -- "+project+"/_release-build/image-context/."); show < 0 || overlay < 0 || show > overlay {
 		t.Fatalf("the created label must be read from the release commit before the overlay:\n%s", output)
 	}
 
-	if !strings.Contains(output, "engine: build token=unset proxy=unset") {
+	if !strings.Contains(output, "engine: build token=unset proxy=unset pull=unset") {
 		t.Fatalf("the build was given a job credential:\n%s", output)
 	}
 
@@ -682,6 +706,182 @@ func TestReleaseLabelsInputAdmitsKeyValueLines(t *testing.T) {
 	for _, value := range []string{"a.b=it's", "a.b=", "=x", "A.b=x", "a.b=x\n\nc.d=y", "a.b=x\r", "a.b=x' ; echo '", "a.b=x\tz", "\na.b=x"} {
 		if admit.MatchString(value) {
 			t.Errorf("labels %q admitted", value)
+		}
+	}
+}
+
+// imagePlanJobStubs replace what the image plan and build jobs reach outside
+// themselves: the checkout, the builder and an engine that prints each call
+// with the credentials it was given and a password it read from stdin.
+const imagePlanJobStubs = `rc_image_builder() { :; }; git() { echo 2026-01-01T00:00:00Z; }
+rc_release_checkout() {
+  mkdir -p "${RC_WORK}/consumer" && cd "${RC_WORK}/consumer"
+  printf '%s\n' 'echo "planner: $* token=${CI_JOB_TOKEN-unset} bases=$(cat "${FORGE_CI_BASE_IMAGES_DIR}/base.json")" >&2; printf "%s" "${PLANNER_PRINTS-}"' >image-plan.sh
+}
+rc_engine() {
+  local call="$*"
+  if [[ "${call}" = *'--parent-registry-password-file -'* ]]; then call+=" stdin=$(cat)"; fi
+  echo "engine: ${call} token=${CI_JOB_TOKEN-unset} pull=${PARENT_REGISTRY_READ_TOKEN-unset} plan-json=${IMAGE_PLAN_JSON-unset}"
+  case "$*" in *' build '*) mkdir -p staged/app-arch-amd64 ;; esac
+}
+`
+
+// runImagePlanJob runs an image job's function with the stubs, in a policy
+// of one base stage, and returns its output.
+func runImagePlanJob(t *testing.T, call string, env ...string) (string, error) {
+	t.Helper()
+
+	dir := t.TempDir()
+	project := filepath.Join(dir, "project")
+
+	for _, path := range []string{filepath.Join(project, "_release-bases"), filepath.Join(dir, "work")} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(project, "_release-bases", "base.json"), []byte(baseProjection), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return runReleaseFunction(t, dir, imagePlanJobStubs+call, append([]string{
+		"RC_WORK=" + filepath.Join(dir, "work"), "CI_PROJECT_DIR=" + project, "RC_HELPERS_DIR=" + reporoot.Path(t),
+		"RC_BASE_STAGES=base", "RC_REGISTRY_IMAGE=registry.invalid/owner/app", "RELEASE_TAG=v1.2.3", "RELEASE_SHA=" + strings.Repeat("a", 40),
+		"RC_PUBLICATION_IMAGE_REPOSITORY=registry.invalid/owner/publication", "RC_SERVER_URL=https://gitlab.invalid", "CI_PROJECT_PATH=owner/app",
+		"RC_IMAGE_LABELS=", "RC_RUNNER_TAGS=[]", "RC_SIGNER_RUNNER_TAGS=[]", `RC_BUILD_RUNNER_TAGS_LINUX_AMD64=["amd64"]`, "RC_BUILD_RUNNER_TAGS_LINUX_ARM64=[]",
+		"CI_JOB_TOKEN=job-token-canary",
+		// A project variable of the name the engine reads must not reach it.
+		"IMAGE_PLAN_JSON=ambient-plan",
+	}, env...)...)
+}
+
+// With image-plan, the plan job runs the project's planner at the release
+// commit, without the job token, on the registry image and release tag the
+// resolved plan is admitted against, with the promoted bases at hand, and
+// admits what it prints. Without it no planner runs, and no variable stands
+// in for the plan.
+func TestImagesPlanRunsTheImagePlannerWithoutCredentials(t *testing.T) {
+	t.Parallel()
+
+	const resolved = `{"images":[],"builds":[]}`
+
+	for name, tc := range map[string]struct {
+		planner, prints, refused string
+		calls                    []string
+	}{
+		"no image-plan": {calls: []string{"engine: container release-images plan --file  --release-tag v1.2.3 ", " plan-json=\n"}},
+		"image-plan": {planner: "bash image-plan.sh", prints: resolved, calls: []string{
+			"planner: registry.invalid/owner/app v1.2.3 token=unset bases=" + baseProjection,
+			"engine: container release-images plan --file  --release-tag v1.2.3 ", " plan-json=" + resolved + "\n",
+		}},
+		"image-plan printing nothing": {planner: "bash image-plan.sh", refused: "image-plan printed no plan"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			output, err := runImagePlanJob(t, "rc_images_plan '' ''", "RC_IMAGE_PLAN="+tc.planner, "PLANNER_PRINTS="+tc.prints)
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(output, tc.refused) || strings.Contains(output, "engine:") {
+					t.Fatalf("want a refusal with %q before the engine plans: %v\n%s", tc.refused, err, output)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("%v\n%s", err, output)
+			}
+
+			for _, want := range tc.calls {
+				if !strings.Contains(output, want) {
+					t.Errorf("no %q in\n%s", want, output)
+				}
+			}
+
+			if tc.planner == "" && strings.Contains(output, "planner:") {
+				t.Errorf("a planner ran without image-plan:\n%s", output)
+			}
+		})
+	}
+}
+
+// With image-plan, a build job fetches its builds' parents before it builds,
+// with the pull-only credential on stdin of the fetch alone and scoped to the
+// bases repository whatever a variable names, and anonymously without one.
+// Without image-plan it fetches nothing. The build reads registry-inputs and
+// holds no credential.
+func TestImagesBuildFetchesPlannedParentsWithThePullCredentialAlone(t *testing.T) {
+	t.Parallel()
+
+	const (
+		fetch = "engine: container release-images fetch-inputs --plan "
+		build = "engine: container release-images build --plan "
+		plan  = "_release-images-plan/plan.json --image-repository registry.invalid/owner/app --release-tag v1.2.3 --release-sha "
+	)
+
+	for name, tc := range map[string]struct {
+		planner string
+		env     []string
+		calls   []string
+	}{
+		"no image-plan": {env: []string{"PARENT_REGISTRY_READ_TOKEN=read-only-fixture"}},
+		"anonymous": {planner: "bash image-plan.sh", calls: []string{
+			fetch, plan, " --arch amd64 --inputs-dir registry-inputs token=unset pull=unset",
+		}},
+		"scoped": {
+			planner: "bash image-plan.sh",
+			env:     []string{"PARENT_REGISTRY_READ_TOKEN=read-only-fixture", "PARENT_REGISTRY_USER=reader", "PARENT_REGISTRY_REPOSITORY=registry.invalid/other/parent"},
+			calls: []string{
+				fetch, " --arch amd64 --inputs-dir registry-inputs --parent-registry-repository registry.invalid/owner/publication/bases" +
+					" --parent-registry-user reader --parent-registry-auth-origin  --parent-registry-password-file - stdin=read-only-fixture token=unset pull=unset",
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			output, err := runImagePlanJob(t, "rc_images_build amd64 buildah ''", append([]string{"RC_IMAGE_PLAN=" + tc.planner}, tc.env...)...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, output)
+			}
+
+			for _, want := range tc.calls {
+				if !strings.Contains(output, want) {
+					t.Errorf("no %q in\n%s", want, output)
+				}
+			}
+
+			if tc.planner == "" && strings.Contains(output, "fetch-inputs") {
+				t.Errorf("a build without image-plan fetched:\n%s", output)
+			}
+
+			before, built, found := strings.Cut(output, build)
+			if !found || !strings.Contains(built, " --arch amd64 --inputs-dir registry-inputs ") || !strings.Contains(built, " token=unset pull=unset ") ||
+				strings.Contains(built, "read-only-fixture") || (tc.planner != "" && !strings.Contains(before, fetch)) {
+				t.Errorf("the build is not the credential-free build after the fetch:\n%s", output)
+			}
+		})
+	}
+}
+
+// The image build jobs alone of the image stage see the pull-only parent
+// credential: they run in release/parent-pull, as the child base build does,
+// and the plan and publish jobs in no environment of a release secret.
+func TestImageBuildJobsRunInTheParentPullEnvironment(t *testing.T) {
+	t.Parallel()
+
+	for _, builder := range []string{"buildah", "kaniko"} {
+		body := releaseJobsBodyFor(t, builder)
+
+		for job, want := range map[string]string{
+			"Images: plan": "", "Images: build amd64": "release/parent-pull", "Images: build arm64": "release/parent-pull", "Images: publish": "",
+		} {
+			fields := gitlabrender.ResolveExtends(t, body, body[job].(map[string]any))
+			environment, _ := fields["environment"].(map[string]any)
+
+			if name, _ := environment["name"].(string); name != want || (want != "" && environment["action"] != "prepare") {
+				t.Errorf("%s/%s runs in environment %v, want %q to prepare", builder, job, fields["environment"], want)
+			}
 		}
 	}
 }

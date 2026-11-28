@@ -187,6 +187,7 @@ images and pins, a validating regex. The inputs that are not obvious:
 | | `checks`, `build` | Consumer commands: checks on the request commit, and the build that writes `dist/release-files.json` and `release-notes.md`. |
 | | `build-runner-tags-linux-amd64` | Required, never empty: runner tags of the consumer checks, family builds, release files and amd64 image and export jobs, whichever the image builder. Name a runner's own tags, such as `[privileged]` for a self-managed runner that permits user namespaces, or a `saas-linux-*` tag on GitLab.com. An untagged job could land on a runner of any platform, so there is no default. |
 | | `release-images`, `artifacts-config`, `release-platforms`, `labels` | `true` builds the `containers:` of `artifacts-config` (default `.forge-ci/artifacts.yml`; without it the root `Containerfile`) in the release's image jobs, narrowed to `release-platforms`, with `labels` beside the standard ones. Default `false`: no image jobs. See [Release images](#release-images). |
+| | `image-plan` | The project's planner of a resolved image plan, for example `bash image-plan.sh`, in place of the `containers:` of `artifacts-config` and of `labels`; requires `release-images`. Empty, the default, plans from `artifacts-config`. See [A resolved image plan](#a-resolved-image-plan). |
 | | `image-builder`, `builder-job-image` | The image jobs' builder, `buildah` (default) or `kaniko`, and the digest-pinned job image they run in: the Buildah job image or the kaniko job image. |
 | | `build-runner-tags-linux-arm64` | Required: tags of a native arm64 runner for the arm64 image and export jobs, such as `[saas-linux-medium-arm64]` on GitLab.com, or `[]` to state there is none; the arm64 jobs exist only when it is set. |
 | | `export-files`, `export` | `true` runs the `export` commands once per selected architecture, natively, in `builder-job-image` with `image-builder`, before the build job, and lays their `dist/` into its own. See [Files exported from a Containerfile](#files-exported-from-a-containerfile). |
@@ -596,7 +597,9 @@ the build and signing, as the Forgejo
 
 1. `Images: plan` plans the `containers:` of `artifacts-config` at the release
    commit, one build per container and architecture, each published to this
-   project's registry, `CI_REGISTRY_IMAGE`, under `staging-<final tag>`.
+   project's registry, `CI_REGISTRY_IMAGE`, under `staging-<final tag>`;
+   with `image-plan`, it admits the project's resolved plan instead (see
+   [A resolved image plan](#a-resolved-image-plan)).
    `Check: release request` makes the same plan at the request commit first,
    so a stage that would stop later stops the release before `Prepare`
    pushes the release commit and tag: a container that builds linux/arm64
@@ -613,7 +616,8 @@ the build and signing, as the Forgejo
    run in the job's own container and can read its job token. The build
    therefore pulls its `FROM` images anonymously: a base image in this
    project's registry must be public, and the dependency proxy, which always
-   asks for credentials, cannot serve one. The job token is
+   asks for credentials, cannot serve one. A private parent is fetched before
+   the build only when an `image-plan` names it. The job token is
    not handed to the builder for pulls because it is not pull-only: it can
    also push to this project's registry. The checkout
    is the release commit with the build's `image-context/` laid over it, for
@@ -658,6 +662,44 @@ eight, which describe where the image came from, a key that is not a
 lowercase dotted name, a key named twice, and `labels` without
 `release-images`. The image jobs take no build secrets; a binary extraction
 is the export jobs' work.
+
+##### A resolved image plan
+
+A project that computes its release images itself names its planner as
+`image-plan`, as it names `base-plan` for its bases. `Images: plan` runs it
+at the release commit as
+
+```text
+<image-plan> <registry image> <release tag>
+```
+
+with this project's registry image, the one the plan publishes to, and
+reads the plan from its output: the `builds`/`images` JSON that
+`container release-images plan` emits, the contract of the Forgejo
+[resolved consumer image policy](forgejo.md#resolved-consumer-image-policy).
+With `base-stages`, `Images: plan` waits for `Base: all promoted` and the
+planner finds each promoted base's `{"ref":...,"input_id":...}` in
+`FORGE_CI_BASE_IMAGES_DIR/<flavor>.json`, as `Build: release files` does.
+The planner's words are split at spaces and run without a shell, without
+the job token in its environment and with no release secret in the job; an
+empty output is refused, never read as "plan from `artifacts-config`". The
+plan replaces `artifacts-config`'s `containers:` and `labels`, so
+`Check: release request` refuses `image-plan` with either, and without
+`release-images`. It checks the policy only, the builder, its job image and
+the publication project, since the bases the planner reads are not promoted
+yet; the plan itself is admitted by `Images: plan`.
+
+A build's `registry-inputs` name the digest-pinned parents it builds on.
+Each `Images: build` job fetches them before it builds, with
+`container release-images fetch-inputs --plan`, and the build reads only
+what was fetched. Public parents are fetched anonymously. A private parent
+must live in the bases repository of the publication project,
+`<publication image repository>/bases`, where `base-stages` publishes: the
+job fetches with `PARENT_REGISTRY_USER` and `PARENT_REGISTRY_READ_TOKEN` of
+`release/parent-pull`, as a child base build does (see
+[Base images](#base-images)), scoped to that repository. A private parent
+in any other repository is not supported. Without `image-plan` nothing is
+fetched and no planner runs.
 
 #### Files exported from a Containerfile
 
@@ -879,7 +921,7 @@ and publish.
 | `Base: …` | see [Base images](#base-images) | One set per stage of `base-stages`: plans, builds, signs and promotes the project's base images before the release's files are built. |
 | `Build: export amd64`, `Build: export arm64` | builder | With `export-files: true`, run the `export` commands per architecture. See [Files exported from a Containerfile](#files-exported-from-a-containerfile). |
 | `Build: release files` | job | On `build-runner-tags-linux-amd64`, checks out the final tag, lays the family and export files together and runs `build` to declare them; hands `dist/` on with its digest. |
-| `Images: plan`, `Images: build amd64`, `Images: build arm64`, `Images: publish` | job; builder for the builds | With `release-images: true`, plan, build and push the release's candidate images. See [Release images](#release-images). |
+| `Images: plan`, `Images: build amd64`, `Images: build arm64`, `Images: publish` | job; builder for the builds | With `release-images: true`, plan, build and push the release's candidate images; `Images: plan` runs `image-plan` when set, and the builds hold the optional pull-only token of `release/parent-pull`. See [Release images](#release-images). |
 | `Sign: files and images` | signer | Imports images into the publication project, signs files, packages, provenance and images. |
 | `Publish: images` | signer | Moves final image tags, with a journal. |
 | `Publish: release` | signer | Creates the GitLab release with notes and assets. |
@@ -970,20 +1012,24 @@ artifact. Buildah imports the layout into its store and kaniko reads it from
 its base-image cache.
 
 Public parent pulls are anonymous. Before upgrading a private base graph,
-set `PARENT_REGISTRY_USER` and `PARENT_REGISTRY_READ_TOKEN` as protected
+or releasing images that [`image-plan`](#a-resolved-image-plan) builds on
+private bases, set `PARENT_REGISTRY_USER` and `PARENT_REGISTRY_READ_TOKEN` as protected
 project variables scoped exactly to `release/parent-pull`, not
 `release/registry/*`. Mask the token and use a short-lived registry credential
 with `read_registry` only, scoped to the publication project. Never use the
 publication token here. If the registry challenges at a separate token host,
 set `PARENT_REGISTRY_AUTH_ORIGIN` in that same environment to the verified
 HTTPS origin (for GitLab's registry this may be the GitLab web origin).
-The repository comes from the verified parent projection. The fetch requires
+The repository is the bases repository, for a child base the one of its verified
+parent projection. The fetch requires
 verified HTTPS and fails without falling back to CI artifacts or another token.
 Use this only on trusted build runners with trusted release code. GitLab
-injects the pull token into the child build job; removing it from the build
+injects the pull token into the child build job and the image build jobs; removing it from the build
 command's environment is not isolation from other code in that job. If the
 runner or release code cannot be trusted with a pull token, do not enable
-private parent pulls there.
+private parent pulls there. The image build jobs run in `release/parent-pull`
+as well, and so receive the token whether or not `image-plan` is set; without
+it they do not use it.
 
 Each stage is these jobs, named after it, in the `build` stage:
 

@@ -399,6 +399,9 @@ fi`, captured, captured+".sbom", captured))
 		fetched, readErr := os.ReadFile("inputs/root-arch-amd64/PARENT_IMAGE/forge-ci-source-manifest.json")
 		require.NoError(t, readErr)
 		require.Equal(t, fetched, staged)
+		privateParent.Store(true)
+		releasePlanFetch(t, plan, host+"/build/app", checkoutSHA, credential)
+		privateParent.Store(false)
 		require.Empty(t, bins.Invocations("buildah"), "credentialed fetch must not execute a builder")
 
 		buildArgs = append(buildArgs, "--inputs-dir", "inputs")
@@ -468,4 +471,54 @@ fi`, captured, captured+".sbom", captured))
 	final, err := ociregistry.NewAnonymous().ResolveDigest(t.Context(), repository+":"+id+"-opaque")
 	require.NoError(t, err)
 	require.Equal(t, repository+"@"+final, refs[0].Ref)
+}
+
+// release-images fetch-inputs --plan fetches what one --build-json call per
+// build would: every build of --arch with registry inputs, each into the
+// <name>-arch-<arch> directory release-images build --inputs-dir reads, with
+// the same scoped pull. A shell without jq needs no build entry.
+func releasePlanFetch(t *testing.T, base pipeline.ReleaseImagesPlan, repository, releaseSHA string, credential []string) {
+	t.Helper()
+
+	parentBuild := base.Builds[0]
+	image := pipeline.ReleaseImage{Name: "app", ImageRepository: repository, FinalTagName: "v1.2.3", CandidateTag: "staging-v1.2.3", Archs: "amd64", Scan: true}
+	build := pipeline.ReleaseImageBuild{Name: "app", Arch: "amd64", Platform: "linux/amd64", ContainerFile: "Containerfile", Context: ".",
+		ImageRepository: repository, FinalTagName: "v1.2.3", CandidateTag: "staging-v1.2.3",
+		BuildArgs: parentBuild.BuildArgs, RegistryInputs: parentBuild.RegistryInputs}
+	// A build with no registry inputs is not fetched, so the scoped pull,
+	// which takes exactly one parent a build, still admits the plan.
+	plain := build
+	plain.Name, plain.BuildArgs, plain.RegistryInputs = "plain", "", nil
+	plainImage := image
+	plainImage.Name, plainImage.FinalTagName, plainImage.CandidateTag = "plain", "v1.2.3-plain", "staging-v1.2.3-plain"
+	plain.FinalTagName, plain.CandidateTag = plainImage.FinalTagName, plainImage.CandidateTag
+
+	body, err := json.Marshal(pipeline.ReleaseImagesPlan{Images: []pipeline.ReleaseImage{image, plainImage}, Builds: []pipeline.ReleaseImageBuild{build, plain}})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile("release-plan.json", body, 0o600))
+
+	fetch := func(arch, directory string, extra ...string) error {
+		args := append([]string{"forge-ci", "--provider", "forgejo", "container", "release-images", "fetch-inputs", "--plan", "release-plan.json",
+			"--arch", arch, "--image-repository", repository, "--release-tag", "v1.2.3", "--release-sha", releaseSHA,
+			"--server-url", "https://source.example", "--repository", "org/app", "--inputs-dir", directory}, extra...)
+
+		return rootcli.New(rootcli.BuildInfo{Version: "dev"}).Run(t.Context(), args)
+	}
+
+	for _, refused := range [][]string{{"--build-json", "{}"}, {"--release-tag", ""}} {
+		require.ErrorIs(t, fetch("amd64", "refused-plan-inputs", append(slices.Clone(credential), refused...)...), errs.ErrUsage)
+		require.NoDirExists(t, "refused-plan-inputs")
+	}
+
+	require.ErrorIs(t, fetch("amd64", "../escaped-plan-inputs", credential...), errs.ErrUsage)
+	require.ErrorIs(t, fetch("amd64", "other-repo-inputs", "--image-repository", repository+"-other"), errs.ErrInvalidConfig)
+	// An architecture without a registry input fetches nothing and reads no
+	// credential: the password file is absent.
+	require.NoError(t, fetch("arm64", "arm64-plan-inputs", "--parent-registry-repository", credential[1], "--parent-registry-user", "fixture-reader",
+		"--parent-registry-password-file", "absent-file"))
+	require.NoDirExists(t, "arm64-plan-inputs")
+
+	require.NoError(t, fetch("amd64", "plan-inputs", credential...))
+	require.DirExists(t, "plan-inputs/app-arch-amd64/PARENT_IMAGE")
+	require.NoDirExists(t, "plan-inputs/plain-arch-amd64")
 }

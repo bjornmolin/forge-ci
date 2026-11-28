@@ -40,6 +40,9 @@ func TestReleaseJobRejectsCredentialsOutsideItsRole(t *testing.T) {
 		{"Build: release files", "RELEASE_REGISTRY_TOKEN"},
 		{"Build: export amd64", "RELEASE_REGISTRY_TOKEN"},
 		{"Images: build amd64", "RELEASE_REGISTRY_TOKEN"},
+		// The planner runs consumer code; the pull credential is the builds'.
+		{"Images: plan", "PARENT_REGISTRY_READ_TOKEN"},
+		{"Images: publish", "PARENT_REGISTRY_READ_TOKEN"},
 		{"Sign: files and images", "RELEASE_SSH_SIGNING_KEY"},
 		{"Sign: files and images", "RELEASE_TOKEN"},
 		{"Publish: images", "RELEASE_COSIGN_PRIVATE_KEY"},
@@ -444,6 +447,7 @@ var releaseSecretHolders = map[string]string{
 	"RELEASE_REGISTRY_TOKEN":     "Sign: files and images",
 	"RELEASE_TOKEN":              "Publish: release",
 	"RELEASE_PACKAGE_TOKEN":      "Publish: npm packages",
+	"PARENT_REGISTRY_READ_TOKEN": "Images: build amd64",
 }
 
 // The package job holds the package token and no other release secret, and
@@ -531,6 +535,8 @@ func TestReleaseJobKeepsTheCredentialsOfItsRole(t *testing.T) {
 		{"Check: signing access", "RELEASE_COSIGN_PRIVATE_KEY"},
 		{"Check: publishing access", "RELEASE_TOKEN"},
 		{"Check: registry access", "RELEASE_REGISTRY_TOKEN"},
+		{"Images: build amd64", "PARENT_REGISTRY_READ_TOKEN"},
+		{"Images: build arm64", "PARENT_REGISTRY_READ_TOKEN"},
 	} {
 		t.Run(pair[0]+"/"+pair[1], func(t *testing.T) {
 			t.Parallel()

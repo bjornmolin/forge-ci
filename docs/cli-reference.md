@@ -1879,7 +1879,7 @@ import verified parents and build using only secret-free prepared registry input
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
-| `--build-json` | one build entry from the admitted release image plan (required) | string | `""` | n/a |
+| `--build-json` | one build entry from the admitted release image plan | string | `""` | n/a |
 | `--release-sha` | prepared release source commit (required) | string | `""` | n/a |
 | `--server-url` | source forge URL (required) | string | `""` | n/a |
 | `--repository` | source owner/repository (required) | string | `""` | n/a |
@@ -1913,15 +1913,19 @@ delete release candidate tags after verified final/moving promotion; on Forgejo,
 
 #### `forge-ci container release-images fetch-inputs`
 
-fetch the pinned parents of one planned build without running consumer code
+fetch the pinned parents of planned builds without running consumer code
 
 ```
---inputs-dir must not exist yet; its missing parents are created, so a build's inputs/<name>-arch-<arch> can be named directly.
+Takes one build as --build-json, fetched into --inputs-dir itself, or
+--plan with --arch: every build of that architecture with registry inputs,
+each into <inputs-dir>/<name>-arch-<arch>, the directory release-images build
+--inputs-dir reads. A fetch directory must not exist yet; its missing parents
+are created. A plan with no registry inputs on --arch fetches nothing.
 ```
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
-| `--build-json` | one build entry from the admitted release image plan (required) | string | `""` | n/a |
+| `--build-json` | one build entry from the admitted release image plan | string | `""` | n/a |
 | `--release-sha` | prepared release source commit (required) | string | `""` | n/a |
 | `--server-url` | source forge URL (required) | string | `""` | n/a |
 | `--repository` | source owner/repository (required) | string | `""` | n/a |
@@ -1932,6 +1936,10 @@ fetch the pinned parents of one planned build without running consumer code
 | `--parent-registry-user` | username for the pull-only credential | string | `""` | n/a |
 | `--parent-registry-password-file` | pull-only credential file; - reads stdin | string | `""` | n/a |
 | `--parent-base-json` | explicit caller-verified immediate parent as {ref: digest-pinned-ref, input_id: opaque-sha256-ID}; not producer authentication | string | `""` | n/a |
+| `--plan` | plan file release-images plan --output wrote, instead of --build-json; requires --arch, --image-repository and --release-tag | string | `""` | n/a |
+| `--arch` | with --plan, the architecture whose builds are fetched | string | `""` | n/a |
+| `--image-repository` | with --plan, the one repository the plan publishes to; the plan is checked against it | string | `""` | n/a |
+| `--release-tag` | with --plan, the release tag the plan was made for | string | `""` | n/a |
 
 #### `forge-ci container release-images import`
 

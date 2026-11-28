@@ -107,7 +107,7 @@ func TestReleaseJobsOpenWithTheirLiteralRole(t *testing.T) {
 func TestReleaseJobStartFollowsItsRoleNotItsName(t *testing.T) {
 	t.Parallel()
 
-	ownHome := []string{"request", "checks", "changelog", "release-files", "version", "build", "export", "base-plan"}
+	ownHome := []string{"request", "checks", "changelog", "release-files", "version", "build", "export", "base-plan", "images-plan"}
 
 	for _, builder := range []string{"buildah", "kaniko"} {
 		body := releaseJobsBodyFor(t, builder)

@@ -167,6 +167,11 @@ spec:
         The project's command that prints the frozen plan of one stage of base-stages, run at the release commit in a job without release secrets, followed by the stage's flavors joined by commas, the bases repository and, for a child stage, the parent's digest-pinned ref and its input ID. Its words are separated by spaces and passed as written, with no shell between.
       regex: '^[^''[:cntrl:]]*$'
       default: ''
+    image-plan:
+      description: >-
+        The project's command that prints the resolved plan of the release images, the builds/images plan the engine emits, run at the release commit in "Images: plan" without release secrets, followed by the project's registry image and the release tag; with base-stages, each promoted base's {ref,input_id} is in FORGE_CI_BASE_IMAGES_DIR/<flavor>.json. Its words are separated by spaces and passed as written, with no shell between. It replaces artifacts-config's containers and labels, which it is refused with, and requires release-images. Its builds' registry inputs are fetched before each build, anonymously or, when release/parent-pull holds PARENT_REGISTRY_READ_TOKEN, with that pull-only credential from the bases repository of the publication project; a private parent elsewhere is not supported. Empty, the default, plans from artifacts-config.
+      regex: '^[^''[:cntrl:]]*$'
+      default: ''
     transparency-log:
       description: >-
         Whether Cosign signatures are also written to the public Sigstore transparency log. `none`, the default, writes no entry and contacts no Sigstore service: a signature is then verified against the key alone. `public` writes every signature to the public log, Rekor, permanently. Every release of one organization takes the same value, because a signature is verified the way it was made.
@@ -414,6 +419,7 @@ release:
           release-asset-retention: $[[ inputs.release-asset-retention ]]
           base-stages: $[[ inputs.base-stages ]]
           base-plan: $[[ inputs.base-plan ]]
+          image-plan: $[[ inputs.image-plan ]]
           transparency-log: $[[ inputs.transparency-log ]]
           release-branch: $[[ inputs.release-branch ]]
           enforce-lint: $[[ inputs.enforce-lint ]]

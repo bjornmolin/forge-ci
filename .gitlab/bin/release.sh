@@ -5,8 +5,9 @@
 # Trusted GitLab orchestration. The project must select a pinned external CI
 # policy. Only "Check: consumer checks", "Prepare: changelog", the "Prepare:
 # version <family>" and "Build: <family>" jobs and "Build: release files"
-# execute consumer code, and the "Images: build" jobs the consumer's
-# Containerfiles, with the job token alone. Package publication holds the
+# execute consumer code, "Images: plan" the project's image-plan when the
+# policy sets one, and the "Images: build" jobs the consumer's Containerfiles,
+# with the job token alone and, for a parent fetch, the pull-only token. Package publication holds the
 # dedicated package credential and runs no consumer code. Of a base stage,
 # "Base: plan" runs the project's planner and "Base: build" its
 # Containerfiles, with no release secret; the stage's other jobs run no
@@ -66,6 +67,7 @@ rc_release_context() {
       signing-preflight:RELEASE_REGISTRY_TOKEN | sign:RELEASE_REGISTRY_TOKEN | \
       promote:RELEASE_REGISTRY_TOKEN | cleanup:RELEASE_REGISTRY_TOKEN | \
       packages:RELEASE_PACKAGE_TOKEN | base-child-build:PARENT_REGISTRY_READ_TOKEN | \
+      image-build:PARENT_REGISTRY_READ_TOKEN | \
       base-parent:RELEASE_REGISTRY_TOKEN | base-publish:RELEASE_REGISTRY_TOKEN | \
       base-promote:RELEASE_REGISTRY_TOKEN | base-promote:RELEASE_COSIGN_PRIVATE_KEY | \
       base-promote:RELEASE_COSIGN_PASSPHRASE | base-promote:RELEASE_GPG_PRIVATE_KEY | \
@@ -542,22 +544,51 @@ rc_gather_exports() {
 # publishing job, as the Forgejo release-images workflow runs them. The jobs
 # hold the job token alone; their arguments are the policy's literal inputs,
 # never project variables.
+#
+# With image-plan, the project's planner prints the resolved plan at the
+# release commit, run as
+#   <image-plan> <registry image> <release tag>
+# with each promoted base's {ref,input_id} in
+# FORGE_CI_BASE_IMAGES_DIR/<flavor>.json, and the engine admits what it
+# prints instead of reading artifacts.yml.
 rc_images_plan() {
-  rc_release_checkout
+  local resolved='' output="${RC_WORK:?}/image-plan.json"
+  local -a command
+  rc_release_checkout || return
+  rc_gather_bases || return
   rc_new_handoff "${CI_PROJECT_DIR}/_release-images-plan" || return
-  rc_plan_release_images "$1" "$2" "${CI_PROJECT_DIR}/_release-images-plan/plan.json"
+  if [ -n "${RC_IMAGE_PLAN?}" ]; then
+    read -r -a command <<<"${RC_IMAGE_PLAN}"
+    # The planner's environment is without the job token, as base-plan's:
+    # no boundary, since it can read the token from the job shell's /proc
+    # environment; the job holds no release secret.
+    (
+      unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
+      "${command[@]}" "${RC_REGISTRY_IMAGE:?}" "${RELEASE_TAG:?}"
+    ) >"${output}" || return
+    resolved=$(<"${output}")
+    # An empty plan would plan from artifacts.yml instead, silently.
+    if [ -z "${resolved}" ]; then
+      echo 'ERROR: image-plan printed no plan; it must print the resolved builds/images plan.' >&2
+      return 1
+    fi
+  fi
+  rc_plan_release_images "$1" "$2" "${CI_PROJECT_DIR}/_release-images-plan/plan.json" "${resolved}"
 }
 
 # rc_plan_release_images writes the image jobs' plan of the checkout to
-# output, refusing what no image job would carry out.
+# output, refusing what no image job would carry out: the plan of the
+# artifacts-config declaration, or the resolved plan $4 when it is not empty.
+# IMAGE_PLAN_JSON is always set here, so no project variable of that name
+# reaches the engine.
 rc_plan_release_images() {
-  local config=$1 platforms=$2 output=$3 label labels=()
+  local config=$1 platforms=$2 output=$3 resolved=${4-} label labels=()
   # The labels input as written, one key=value a line; the engine admits
   # each and refuses one that replaces a standard provenance label.
   while IFS= read -r label; do
     if [ -n "${label}" ]; then labels+=(--label "${label}"); fi
   done <<<"${RC_IMAGE_LABELS?}"
-  rc_engine container release-images plan --file "${config}" --image-plan-json '' \
+  IMAGE_PLAN_JSON="${resolved}" rc_engine container release-images plan --file "${config}" \
     --release-tag "${RELEASE_TAG}" --release-platforms "${platforms}" "${labels[@]}" \
     --image-repository "${RC_REGISTRY_IMAGE:?}" --server-url "${RC_SERVER_URL}" --repository "${CI_PROJECT_PATH}" \
     --registry-username gitlab-ci-token \
@@ -573,7 +604,9 @@ rc_plan_release_images() {
 # after it: a builder without its job image, a publication project that is
 # not separate, or a plan no image job carries out. The arguments are the
 # policy's literal inputs. The image jobs plan again at the release commit,
-# which differs from the request only by the changelog and version bump.
+# which differs from the request only by the changelog and version bump. An
+# image-plan planner is not run here: the bases it names are not promoted
+# yet, so only the policy is checked.
 rc_check_release_images() {
   local images=$1 builder=$2 job_image=$3 config=$4 platforms=$5
   case "${images}" in
@@ -581,6 +614,10 @@ rc_check_release_images() {
   false)
     if [ -n "${RC_IMAGE_LABELS?}" ]; then
       echo 'ERROR: the release policy sets labels but release-images is false; set release-images to true or remove labels.' >&2
+      return 1
+    fi
+    if [ -n "${RC_IMAGE_PLAN?}" ]; then
+      echo 'ERROR: the release policy sets image-plan but release-images is false; set release-images to true or remove image-plan.' >&2
       return 1
     fi
     return 0
@@ -596,12 +633,27 @@ rc_check_release_images() {
     return 1
   fi
   rc_publication_scope || return
+  if [ -n "${RC_IMAGE_PLAN?}" ]; then
+    # The resolved plan carries its own builds and labels.
+    if [ -n "${config}" ] || [ -n "${RC_IMAGE_LABELS?}" ]; then
+      echo 'ERROR: the release policy sets image-plan with artifacts-config or labels; the resolved plan replaces both, so remove them.' >&2
+      return 1
+    fi
+    return 0
+  fi
   rc_plan_release_images "${config}" "${platforms}" "${RC_WORK:?}/release-images-plan.json"
 }
 
+# With image-plan, the job first fetches the planned builds' private parents
+# with the pull-only credential of release/parent-pull, held in the fetch
+# alone, from the bases repository of the publication project, as a child
+# base stage does; a parent elsewhere is not supported. The build then reads
+# them from registry-inputs.
 rc_images_build() {
   local arch=$1 context="${CI_PROJECT_DIR}/_release-build/image-context" created
   local handoff="${CI_PROJECT_DIR}/_release-images-${arch}"
+  local pull_token="${PARENT_REGISTRY_READ_TOKEN:-}"
+  unset PARENT_REGISTRY_READ_TOKEN
   export CI_IMAGE_BUILDER=$2 CI_IMAGE_BUILDER_JOB_IMAGE=$3
   rc_image_builder || return
   # The engine refuses a planned build of another architecture than the
@@ -611,19 +663,37 @@ rc_images_build() {
   # over the checkout.
   created=$(TZ=UTC0 git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
   if [ -d "${context}" ] && [ ! -L "${context}" ]; then cp -R -- "${context}/." .; fi
+  local -a plan=(--plan "${CI_PROJECT_DIR}/_release-images-plan/plan.json" --image-repository "${RC_REGISTRY_IMAGE:?}"
+    --release-tag "${RELEASE_TAG}" --release-sha "${RELEASE_SHA}" --server-url "${RC_SERVER_URL}" --repository "${CI_PROJECT_PATH}")
+  (
+    cd -- "${RC_WORK}" || exit
+    unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
+    if [ -n "${RC_IMAGE_PLAN?}" ]; then
+      # The parent repository is the admitted bases repository; an ambient
+      # variable must not select another one.
+      PARENT_REGISTRY_REPOSITORY=''
+      if [[ -n "${pull_token}" || -n "${PARENT_REGISTRY_USER:-}" || -n "${PARENT_REGISTRY_AUTH_ORIGIN:-}" ]]; then
+        PARENT_REGISTRY_REPOSITORY="${RC_PUBLICATION_IMAGE_REPOSITORY:?}/bases"
+      fi
+      # shellcheck source=.engine/bin/lib-parent-pull.sh
+      source "${RC_HELPERS_DIR:?}/.engine/bin/lib-parent-pull.sh" || exit
+      forge_ci_pull_parent "${pull_token}" rc_engine container release-images fetch-inputs "${plan[@]}" \
+        --arch "${arch}" --inputs-dir registry-inputs
+    fi
+  ) || return
+  unset pull_token
   (
     cd -- "${RC_WORK}" || exit
     # The engine and the build get no credential of the job. That is not
     # a boundary: under kaniko the RUN steps run in this container and
-    # can read the job token from the job shell's /proc environment, the
-    # trust Build: release files already gives the consumer. The layouts
-    # are uploaded by the publishing job. FROM images are pulled
-    # anonymously: the job token is not pull-only, so it is not handed to
-    # the builder for pulls (docs/gitlab.md).
+    # can read the job token, and the pull-only credential, from the job
+    # shell's /proc environment, the trust Build: release files already
+    # gives the consumer. The layouts are uploaded by the publishing job.
+    # A FROM image the plan does not fetch is pulled anonymously: the job
+    # token is not pull-only, so it is not handed to the builder for pulls
+    # (docs/gitlab.md).
     unset CI_JOB_TOKEN CI_REGISTRY_PASSWORD CI_DEPLOY_PASSWORD CI_DEPENDENCY_PROXY_PASSWORD
-    rc_engine container release-images build --plan "${CI_PROJECT_DIR}/_release-images-plan/plan.json" \
-      --arch "${arch}" --image-repository "${RC_REGISTRY_IMAGE:?}" --release-tag "${RELEASE_TAG}" \
-      --release-sha "${RELEASE_SHA}" --server-url "${RC_SERVER_URL}" --repository "${CI_PROJECT_PATH}" \
+    rc_engine container release-images build "${plan[@]}" --arch "${arch}" --inputs-dir registry-inputs \
       --created "${created}" --source-dir consumer --metadata-dir staged --image-builder "${CI_IMAGE_BUILDER}"
   ) || return
   # kaniko deletes the root filesystem after its builds; take the tools from

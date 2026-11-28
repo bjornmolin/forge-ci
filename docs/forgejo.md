@@ -1068,6 +1068,8 @@ outside the checkout before anything is scheduled. The plan cannot choose the
 builder, add build secrets, replace the provenance labels or turn the scan
 off. [`docs/schemas/release-images.schema.json`](schemas/release-images.schema.json)
 is the full contract.
+On GitLab, the release policy's `image-plan` input runs a planner that prints
+the same plan; see [A resolved image plan](gitlab.md#a-resolved-image-plan).
 
 Use a distinct `artifact-name` for each call in one run; the `ledger-json`
 output returns the published images to your policy gate. Base images go

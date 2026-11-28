@@ -52,6 +52,7 @@ var requiredInputFixtures = map[string]any{
 	"release-asset-retention":          "",
 	"base-stages":                      "",
 	"base-plan":                        "",
+	"image-plan":                       "",
 	"transparency-log":                 "none",
 	"release-branch":                   "",
 	"changelog-creator":                "git-cliff",

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
@@ -23,7 +24,7 @@ import (
 
 func releaseBuildInputFlags() []cli.Flag {
 	return []cli.Flag{
-		&cli.StringFlag{Name: "build-json", Required: true, Usage: "one build entry from the admitted release image plan"},
+		&cli.StringFlag{Name: "build-json", Usage: "one build entry from the admitted release image plan"},
 		&cli.StringFlag{Name: flagReleaseSHA, Required: true, Usage: "prepared release source commit"},
 		&cli.StringFlag{Name: flagServerURL, Required: true, Usage: "source forge URL"},
 		&cli.StringFlag{Name: flagRepository, Required: true, Usage: "source owner/repository"},
@@ -58,32 +59,81 @@ func releaseBuildFromJSON(cmd *cli.Command) (pipeline.ReleaseImageBuild, error) 
 
 func releaseImagesFetchBuildInputsCmd() *cli.Command {
 	return &cli.Command{
-		Name: "fetch-inputs", Usage: "fetch the pinned parents of one planned build without running consumer code",
-		Description: "--inputs-dir must not exist yet; its missing parents are created, so a build's inputs/<name>-arch-<arch> can be named directly.",
-		Flags:       append(append(releaseBuildInputFlags(), registryPullFlags()...), parentBaseProjectionFlag(false)),
+		Name: "fetch-inputs", Usage: "fetch the pinned parents of planned builds without running consumer code",
+		Description: `Takes one build as --build-json, fetched into --inputs-dir itself, or
+--plan with --arch: every build of that architecture with registry inputs,
+each into <inputs-dir>/<name>-arch-<arch>, the directory release-images build
+--inputs-dir reads. A fetch directory must not exist yet; its missing parents
+are created. A plan with no registry inputs on --arch fetches nothing.`,
+		Flags: append(append(releaseBuildInputFlags(), registryPullFlags()...), parentBaseProjectionFlag(false),
+			&cli.StringFlag{Name: flagPlan, Usage: "plan file release-images plan --output wrote, instead of --build-json; requires --arch, --image-repository and --release-tag"},
+			&cli.StringFlag{Name: flagArch, Usage: "with --plan, the architecture whose builds are fetched"},
+			&cli.StringFlag{Name: flagImageRepository, Usage: "with --plan, the one repository the plan publishes to; the plan is checked against it"},
+			&cli.StringFlag{Name: flagReleaseTag, Usage: "with --plan, the release tag the plan was made for"}),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			build, err := releaseBuildFromJSON(cmd)
-			if err != nil {
+			builds, directory, err := releaseFetchBuilds(cmd)
+			if err != nil || len(builds) == 0 {
 				return err
 			}
 
 			if cmd.IsSet(flagParentBaseJSON) {
-				if err := validateBuildParentProjection(cmd, build); err != nil {
-					return err
+				for _, build := range builds {
+					if err := validateBuildParentProjection(cmd, build); err != nil {
+						return err
+					}
 				}
 			}
 
-			input := releaseImageBuildInput(cmd, build)
-			input.AuthFile = cmd.String(flagAuthFile)
-
-			registry, err := registryForInputPull(cmd, []pipeline.ReleaseImageBuild{build})
+			registry, err := registryForInputPull(cmd, builds)
 			if err != nil {
 				return err
 			}
 
-			return appcontainer.FetchReleaseBuildInputs(ctx, registry, input, build.RegistryInputs, cmd.String(flagInputsDir))
+			for _, build := range builds {
+				input := releaseImageBuildInput(cmd, build)
+				input.AuthFile = cmd.String(flagAuthFile)
+
+				if err := appcontainer.FetchReleaseBuildInputs(ctx, registry, input, build.RegistryInputs, directory(build)); err != nil {
+					return err
+				}
+			}
+
+			return nil
 		},
 	}
+}
+
+// releaseFetchBuilds is what fetch-inputs fetches, and where: the one
+// --build-json build into --inputs-dir, or each build of --arch in the plan
+// file with registry inputs into <inputs-dir>/<name>-arch-<arch>.
+func releaseFetchBuilds(cmd *cli.Command) ([]pipeline.ReleaseImageBuild, func(pipeline.ReleaseImageBuild) string, error) {
+	root := cmd.String(flagInputsDir)
+	if !cmd.IsSet(flagPlan) {
+		build, err := releaseBuildFromJSON(cmd)
+
+		return []pipeline.ReleaseImageBuild{build}, func(pipeline.ReleaseImageBuild) string { return root }, err
+	}
+
+	if cmd.IsSet("build-json") || cmd.String(flagArch) == "" || cmd.String(flagImageRepository) == "" || cmd.String(flagReleaseTag) == "" {
+		return nil, nil, fmt.Errorf("--plan takes --arch, --image-repository and --release-tag, and no --build-json: %w", errs.ErrUsage)
+	}
+
+	if !filepath.IsLocal(root) {
+		return nil, nil, fmt.Errorf("inputs-dir must be a safe relative directory: %w", errs.ErrUsage)
+	}
+
+	plan, err := readReleaseImagesPlanFile(cmd)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	builds := slices.DeleteFunc(releaseImageBuildsOf(plan, cmd.String(flagArch)), func(build pipeline.ReleaseImageBuild) bool {
+		return len(build.RegistryInputs) == 0
+	})
+
+	return builds, func(build pipeline.ReleaseImageBuild) string {
+		return filepath.Join(root, build.Name+"-arch-"+build.Arch)
+	}, nil
 }
 
 func validateBuildParentProjection(cmd *cli.Command, build pipeline.ReleaseImageBuild) error {
