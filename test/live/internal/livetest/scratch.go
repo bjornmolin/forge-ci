@@ -132,51 +132,28 @@ func newScratchRepo(tb TB, target Target, scenario string, private bool) string 
 	ctx, cancel := context.WithTimeout(Context(tb), timeoutScratch)
 	defer cancel()
 
-	// The module creates public repositories only; a private one gets the
-	// same initialisation from the one creating request made here, after the
-	// module's own delete and inside its prefix.
-	if !private {
-		if err := repos.Recreate(ctx, repo); err != nil {
-			tb.Fatalf("livetest: reset and create %s/%s: %v", target.Owner, repo, err)
-		}
-
-		return repo
-	}
-
+	// The module deletes inside its prefix, then makes the one creating
+	// request: on Forgejo with a first commit on main, on GitLab bare,
+	// because GitLab's README initialisation is asynchronous. It refuses a
+	// repository the forge reports with another visibility.
 	if err := repos.Delete(ctx, repo); err != nil {
 		tb.Fatalf("livetest: reset %s/%s: %v", target.Owner, repo, err)
 	}
 
-	createPrivateScratchRepo(ctx, tb, target, repo)
+	visibility := labclient.Public
+	if private {
+		visibility = labclient.Private
+	}
+
+	if _, err := repos.CreateRepository(ctx, labclient.RepositorySpec{Name: repo, Visibility: visibility}); err != nil {
+		tb.Fatalf("livetest: create %s %s/%s: %v", visibility, target.Owner, repo, err)
+	}
+
+	if private {
+		requireScratchVisibility(ctx, tb, target, repo, true)
+	}
 
 	return repo
-}
-
-// createPrivateScratchRepo creates a private repository initialised as the
-// module's public one is: on Forgejo with a first commit on main, on GitLab
-// bare, because GitLab's README initialisation is asynchronous.
-func createPrivateScratchRepo(ctx context.Context, tb TB, target Target, repo string) {
-	tb.Helper()
-
-	endpoint, body := target.BaseURL()+"/api/v1/user/repos", map[string]any{
-		fieldName: repo, fieldDefaultBranch: defaultBranch, fieldPrivate: true, fieldAutoInit: true,
-	}
-
-	switch target.Forge {
-	case provider.ForgeForgejo:
-	case provider.ForgeGitLab:
-		endpoint, body = target.BaseURL()+"/api/v4/projects", map[string]any{
-			fieldName: repo, fieldPath: repo, fieldVisibility: visibilityPrivate,
-		}
-	case provider.ForgeGitHub, provider.ForgeLocal:
-		tb.Fatalf("livetest: private scratch repositories are unsupported on %s", target.Forge)
-	}
-
-	if err := discard(ctx, target, http.MethodPost, endpoint, body, http.StatusCreated); err != nil {
-		tb.Fatalf("livetest: create private %s/%s: %v", target.Owner, repo, err)
-	}
-
-	requireScratchVisibility(ctx, tb, target, repo, true)
 }
 
 // keepOrDeleteAfter registers a scratch repository's teardown.
