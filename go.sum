@@ -1,7 +1,7 @@
 code.gitea.io/sdk/gitea v0.25.1 h1:yywxWwoV+SdjHtbC6unBiXojWdZOtoHuGhEazEXeWuE=
 code.gitea.io/sdk/gitea v0.25.1/go.mod h1:uDFWYBU8dgZsgOHwe6C/6olxvf8FHguNB3wW1i83fgg=
-codefloe.com/itiquette/forge-lab-contract v0.94.5 h1:iAQp2ANc5Sp7byRFl9iaAV+C2p4mwGoDAvgEctzZhvM=
-codefloe.com/itiquette/forge-lab-contract v0.94.5/go.mod h1:5h3zzuCaZYw2an+2lrzNWucOgsmb1fwQhekJZSK10yE=
+codefloe.com/itiquette/forge-lab-contract v0.95.0 h1:YZ/bLDkbRyq3GWN68UxGfZZFRiwL7NXJdGimedCM8Vc=
+codefloe.com/itiquette/forge-lab-contract v0.95.0/go.mod h1:5h3zzuCaZYw2an+2lrzNWucOgsmb1fwQhekJZSK10yE=
 dario.cat/mergo v1.0.2 h1:85+piFYR1tMbRrLcDwR18y4UKJ3aH1Tbzi24VRW1TK8=
 dario.cat/mergo v1.0.2/go.mod h1:E/hbnu0NxMFBjpMIE34DRGLWqDy0g5FuKDhCb31ngxA=
 github.com/42wim/httpsig v1.3.0 h1:HK2bieeZ99X9IvOoc1ST6yrhLek0f4MqlEGES2JCP3g=
