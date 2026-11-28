@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/http"
@@ -31,6 +32,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/docker/cli/cli/config"
 	dockertypes "github.com/docker/cli/cli/config/types"
@@ -518,7 +520,143 @@ func (a *Adapter) Password(registry string) (string, error) {
 	return login.Password, nil
 }
 
+// PushLayoutMounting pushes the layout as PushLayout does, except that each
+// layer of digests is mounted from baseRef's repository when the registry
+// holds it there (a cross-repository mount, from=), so a layer the base
+// already stores is not uploaded again. A registry that refuses the mount,
+// or a base on another registry, takes the layer as an ordinary upload. It
+// reports how the layers went. Without digests it is PushLayout.
+func (a *Adapter) PushLayoutMounting(ctx context.Context, layoutDir, imageRef, baseRef string, digests []string) (string, domaincontainer.LayerPush, error) {
+	if len(digests) == 0 {
+		digest, err := a.pushLayout(ctx, layoutDir, imageRef, false)
+
+		return digest, domaincontainer.LayerPush{}, err
+	}
+
+	from, err := a.parse(baseRef)
+	if err != nil {
+		return "", domaincontainer.LayerPush{}, fmt.Errorf("parse base image %s: %w: %w", baseRef, err, errs.ErrUsage)
+	}
+
+	to, err := a.parse(imageRef)
+	if err != nil {
+		return "", domaincontainer.LayerPush{}, err
+	}
+
+	image := &mountingImage{from: from, mounts: map[string]bool{}, uploaded: &uploads{digests: map[string]bool{}}}
+	for _, digest := range digests {
+		image.mounts[digest] = true
+	}
+
+	pushed, err := a.pushLayoutImage(ctx, layoutDir, imageRef, false, func(img v1.Image) v1.Image {
+		image.Image = img
+
+		return image
+	})
+	if err != nil {
+		return "", domaincontainer.LayerPush{}, err
+	}
+
+	report := domaincontainer.LayerPush{Linked: len(image.mounts)}
+
+	for digest := range image.uploaded.digests {
+		report.Uploaded++
+
+		if image.mounts[digest] {
+			report.Linked--
+		}
+	}
+
+	if report.Linked < len(image.mounts) {
+		report.Fallback = "the registry refused the mount"
+		if from.Context().RegistryStr() != to.Context().RegistryStr() {
+			report.Fallback = "the base is on another registry"
+		}
+	}
+
+	return pushed, report, nil
+}
+
+// mountingImage offers the layers of mounts as mountable from from, and
+// records in uploaded the digest of each layer whose bytes the push read:
+// those it uploaded, not mounted or found already there.
+type mountingImage struct {
+	v1.Image
+
+	from     name.Reference
+	mounts   map[string]bool
+	uploaded *uploads
+}
+
+func (m *mountingImage) Layers() ([]v1.Layer, error) {
+	layers, err := m.Image.Layers()
+	if err != nil {
+		return nil, err
+	}
+
+	for index, layer := range layers {
+		layers[index], err = m.mountable(layer)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return layers, nil
+}
+
+func (m *mountingImage) LayerByDigest(digest v1.Hash) (v1.Layer, error) {
+	layer, err := m.Image.LayerByDigest(digest)
+	if err != nil {
+		return nil, err
+	}
+
+	return m.mountable(layer)
+}
+
+func (m *mountingImage) mountable(layer v1.Layer) (v1.Layer, error) {
+	digest, err := layer.Digest()
+	if err != nil {
+		return nil, err
+	}
+
+	watched := &uploadWatch{Layer: layer, digest: digest.String(), uploaded: m.uploaded}
+	if !m.mounts[digest.String()] {
+		return watched, nil
+	}
+
+	return &remote.MountableLayer{Layer: watched, Reference: m.from}, nil
+}
+
+// uploadWatch records its digest when its compressed bytes are read, as
+// only an upload reads them.
+type uploadWatch struct {
+	v1.Layer
+
+	digest   string
+	uploaded *uploads
+}
+
+// uploads is the digests of the layers a push uploaded, which it may upload
+// concurrently.
+type uploads struct {
+	sync.Mutex
+
+	digests map[string]bool
+}
+
+func (w *uploadWatch) Compressed() (io.ReadCloser, error) {
+	w.uploaded.Lock()
+	w.uploaded.digests[w.digest] = true
+	w.uploaded.Unlock()
+
+	return w.Layer.Compressed()
+}
+
 func (a *Adapter) pushLayout(ctx context.Context, layoutDir, imageRef string, byDigest bool) (string, error) {
+	return a.pushLayoutImage(ctx, layoutDir, imageRef, byDigest, func(img v1.Image) v1.Image { return img })
+}
+
+func (a *Adapter) pushLayoutImage(ctx context.Context, layoutDir, imageRef string, byDigest bool, wrap func(v1.Image) v1.Image) (string, error) {
 	img, err := layoutImage(layoutDir)
 	if err != nil {
 		return "", err
@@ -542,7 +680,7 @@ func (a *Adapter) pushLayout(ctx context.Context, layoutDir, imageRef string, by
 		return "", fmt.Errorf("destination digest differs from layout image: %w", errs.ErrValidation)
 	}
 
-	if err := remote.Write(ref, img, a.remoteOpts(ctx)...); err != nil {
+	if err := remote.Write(ref, wrap(img), a.remoteOpts(ctx)...); err != nil {
 		return "", fmt.Errorf("push image to %s: %w: %w", ref.Name(), err, classifyRegistryError(err))
 	}
 
@@ -575,24 +713,9 @@ func validateIndexPlatforms(index v1.ImageIndex) error {
 }
 
 func (a *Adapter) inspectImageIndex(ref string, desc *remote.Descriptor, arch string) (string, string, map[string]string, error) {
-	idx, err := desc.ImageIndex()
-	if err != nil {
-		return "", "", nil, fmt.Errorf("read image index %s: %w: %w", ref, err, classifyRegistryError(err))
-	}
-
-	manifest, err := idx.IndexManifest()
-	if err != nil {
-		return "", "", nil, fmt.Errorf("read image index manifest %s: %w: %w", ref, err, classifyRegistryError(err))
-	}
-
-	match, err := findLinuxArchDescriptor(manifest, ref, arch)
+	img, match, err := linuxArchImage(desc, ref, arch)
 	if err != nil {
 		return "", "", nil, err
-	}
-
-	img, err := idx.Image(match.Digest)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("read image %s child %s: %w: %w", ref, match.Digest, err, classifyRegistryError(err))
 	}
 
 	architecture, labels, err := imageConfigMetadata(img, ref)
@@ -605,6 +728,32 @@ func (a *Adapter) inspectImageIndex(ref string, desc *remote.Descriptor, arch st
 	}
 
 	return match.Digest.String(), architecture, labels, nil
+}
+
+// linuxArchImage is the linux/arch image of the index desc of ref, and its
+// descriptor there.
+func linuxArchImage(desc *remote.Descriptor, ref, arch string) (v1.Image, *v1.Descriptor, error) {
+	idx, err := desc.ImageIndex()
+	if err != nil {
+		return nil, nil, fmt.Errorf("read image index %s: %w: %w", ref, err, classifyRegistryError(err))
+	}
+
+	manifest, err := idx.IndexManifest()
+	if err != nil {
+		return nil, nil, fmt.Errorf("read image index manifest %s: %w: %w", ref, err, classifyRegistryError(err))
+	}
+
+	match, err := findLinuxArchDescriptor(manifest, ref, arch)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	img, err := idx.Image(match.Digest)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read image %s child %s: %w: %w", ref, match.Digest, err, classifyRegistryError(err))
+	}
+
+	return img, match, nil
 }
 
 // addendaFor resolves one source digest into the index entries to merge. A

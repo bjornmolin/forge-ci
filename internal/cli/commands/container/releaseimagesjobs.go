@@ -106,7 +106,14 @@ EXAMPLE:
 					continue
 				}
 
-				if _, err := appcontainer.StageSignerImageArch(ctx, signerImageTool{builder}, ociregistry.NewAnonymous(), os.Stderr, releaseImageBuildInput(cmd, build)); err != nil {
+				// A build that pulls its base itself, without a credential,
+				// leaves the base's layers out of its layout: publish fetches
+				// them. A fetched parent's build keeps them, as publish holds
+				// no credential for it.
+				input := releaseImageBuildInput(cmd, build)
+				input.BaseRef, input.Base = releaseImageBaseRef(plan, build.Name), ociregistry.NewAnonymous()
+
+				if _, err := appcontainer.StageSignerImageArch(ctx, signerImageTool{builder}, ociregistry.NewAnonymous(), os.Stderr, input); err != nil {
 					return fmt.Errorf("release image %s (%s): %w", build.Name, build.Arch, err)
 				}
 			}
@@ -116,6 +123,18 @@ EXAMPLE:
 			return nil
 		},
 	}
+}
+
+// releaseImageBaseRef is the digest-pinned base the plan names for image
+// name, or empty.
+func releaseImageBaseRef(plan pipeline.ReleaseImagesPlan, name string) string {
+	for _, image := range plan.Images {
+		if image.Name == name {
+			return image.BaseRef
+		}
+	}
+
+	return ""
 }
 
 // releaseImageBuildsOf is the planned builds of arch, in plan order: the work
@@ -176,7 +195,9 @@ func releaseImagesPublishCmd() *cli.Command {
 		Description: `Reads the plan file and admits one --layout-source arch=PATH per built
 architecture, each native job's own root: it must hold exactly that
 architecture's planned <name>-arch-<arch> layouts, with no other entry and no
-link, and is only read. Then it verifies and scans every staged architecture layout of
+link. Into a layout whose build left out its base's layers, it puts those
+layers back, fetched from the planned base's repository and verified; it
+writes nothing else there. Then it verifies and scans every staged architecture layout of
 every image, and only when all of them pass pushes each index under its
 staging candidate tag, as multiarch-image assemble --from-layouts does, and
 records it as ledger add does. The ledger
@@ -188,7 +209,7 @@ EXAMPLE:
    forge-ci container release-images publish --plan plan.json --image-repository registry.example.com/group/app --release-tag v1.2.3 --release-sha "$(git rev-parse HEAD)" --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 --output-dir images --auth-file auth.json`,
 		Flags: append(releaseImagesJobFlags(),
 			ledgerAuthFileFlag("registry auth file that may push to --image-repository"),
-			&cli.StringSliceFlag{Name: "layout-source", Usage: "native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read without copying"},
+			&cli.StringSliceFlag{Name: "layout-source", Usage: "native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read in place, not copied"},
 			&cli.StringFlag{Name: flagOutputDir, Required: true, Usage: "directory for release-images.json and the scan evidence; must not exist yet"},
 			&cli.BoolFlag{Name: "prepublication-sboms", Usage: "retain release-image platform inventories and pin signer-ready index SBOM bytes"},
 		),

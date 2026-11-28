@@ -90,6 +90,18 @@ type SignerImageBuildArchInput struct {
 	// BuilderMaterialID, when supplied, must match the executable actually used,
 	// including when a prepared or registry cache would avoid the build.
 	BuilderMaterialID string
+	// BaseRef is the digest-pinned base the image is built FROM, readable
+	// without a credential. When set, a staged layout leaves out the layers
+	// it shares with the base, read through Base; empty stages every layer.
+	BaseRef string
+	Base    BaseLayerSharer
+}
+
+// BaseLayerSharer reads a base image's layers and leaves the layers a staged
+// layout shares with it out of the layout.
+type BaseLayerSharer interface {
+	BaseLayers(ctx context.Context, ref, platform string) ([]domaincontainer.BaseLayer, error)
+	LeaveOutBaseLayers(ctx context.Context, directory string, base []domaincontainer.BaseLayer) ([]domaincontainer.BaseLayer, string, error)
 }
 
 // SignerImageAssembleInput drives multi-arch manifest assembly.
@@ -118,6 +130,11 @@ type SignerImageAssembleInput struct {
 	// Evidence, when set, scans every staged architecture before the first
 	// upload. Only PublishAndAssembleSignerImage reads it.
 	Evidence *StagedLayoutEvidence
+	// BaseRef and BaseMounts, per architecture, are the planned base and
+	// the digests of its layers that publish checked against it: the push
+	// mounts them from its repository. Never read from build output.
+	BaseRef    string
+	BaseMounts map[string][]string
 }
 
 // StagedLayoutEvidence is the scan a staged architecture passes before
@@ -244,6 +261,10 @@ func buildSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 		return nil, err
 	}
 
+	if err := validateStagedBase(in, inspector != nil); err != nil {
+		return nil, err
+	}
+
 	if in.AuthFile == "" {
 		anonymous, cleanup, authErr := anonymousAuthFile()
 		if authErr != nil {
@@ -352,7 +373,57 @@ func stageSignerArchitecture(ctx context.Context, tool SignerImageTool, inspecto
 		return "", err
 	}
 
-	return record.Digest, nil
+	if in.BaseRef == "" {
+		return record.Digest, nil
+	}
+
+	return leaveOutBaseLayers(ctx, out, in, directory, record)
+}
+
+// validateStagedBase refuses a base the build cannot leave out before it runs:
+// one not pinned by digest, without a reader, or of a build that pushes.
+func validateStagedBase(in SignerImageBuildArchInput, staged bool) error {
+	if in.BaseRef != "" && (in.Base == nil || !staged || !domaincontainer.ValidDigestReference(in.BaseRef)) {
+		return fmt.Errorf("base %q must be pinned by digest and readable, and only a staged layout leaves its layers out: %w", in.BaseRef, errs.ErrUsage)
+	}
+
+	return nil
+}
+
+// leaveOutBaseLayers swaps the complete, recorded layout's leading layers
+// that are the base's for the base's own compressed descriptors and drops
+// their blobs, then records the new digest. Buildah recompresses the base's
+// layers on export; the base's descriptors make the image's layers the
+// registry's again, so the run never carries them. A base it cannot read
+// leaves the layout complete.
+func leaveOutBaseLayers(ctx context.Context, out io.Writer, in SignerImageBuildArchInput, directory string, record *ImageLayoutRecord) (string, error) {
+	base, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, defaultSignerImageAttempts), retry.Delay(in.RetryDelay, defaultSignerImageRetryDelay), func() ([]domaincontainer.BaseLayer, error) {
+		return in.Base.BaseLayers(ctx, in.BaseRef, record.Platform)
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(out, "Kept the base layers of %s: reading them failed: %v\n", in.BaseRef, err)
+
+		return record.Digest, nil
+	}
+
+	shared, digest, err := in.Base.LeaveOutBaseLayers(ctx, directory, base)
+	if err != nil || len(shared) == 0 {
+		return digest, err
+	}
+
+	var size int64
+	for _, layer := range shared {
+		size += layer.Size
+	}
+
+	record.Digest = digest
+	if err := writeSignerJSON(filepath.Join(directory, layoutRecordName), record); err != nil {
+		return "", err
+	}
+
+	_, _ = fmt.Fprintf(out, "Left out %d base layer(s), %d bytes, of %s: publish fetches them from its repository\n", len(shared), size, in.BaseRef)
+
+	return digest, nil
 }
 
 // StagedSignerRegistry supports the deferred upload and existing assembly path.
@@ -498,7 +569,7 @@ func stagedSignerInputs(ctx context.Context, registry LayoutInspector, in Signer
 			return nil, err
 		}
 
-		inputs = append(inputs, LayoutRecordInput{Directory: directory, ImageRef: tag, Platform: "linux/" + arch, SourceSHA: in.SourceSHA})
+		inputs = append(inputs, LayoutRecordInput{Directory: directory, ImageRef: tag, Platform: "linux/" + arch, SourceSHA: in.SourceSHA, BaseRef: in.BaseRef, BaseMounts: in.BaseMounts[arch]})
 	}
 
 	return inputs, nil

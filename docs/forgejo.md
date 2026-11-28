@@ -1021,6 +1021,26 @@ A layer shared by several images is stored once per run, in the one blob
 store `<artifact-name>-blob`. An upload refused with HTTP 413 means the quota
 is spent.
 
+The layers an image shares with its base do not travel at all. When the plan
+names an image's `base-ref`, digest-pinned, and the build pulls that base
+itself (no `fetch-inputs` parent), the build swaps the layout's leading layers
+whose diff_ids are the base's, in order up to the first that differs, for the
+base's own compressed digests and sizes, and drops their blobs: Buildah recompresses
+a base's layers on export, so without the swap they would be new blobs. The
+config is unchanged, as its diff_ids already match. A base it cannot read
+anonymously leaves every layer in, with one line in the log. Publish reads
+the plan's base manifest and config itself, never the build's word, and
+fetches a missing blob only when that layer and each before it are the
+base's own: the same digest, size and diff_id. Each blob is kept only
+with the descriptor's digest and size, and then publish admits the layout,
+so scans and inventories read the whole image. Any other missing blob is
+refused. At push, those layers go as cross-repository mounts from the base's
+repository (`from=`), so the release repository links them instead of taking
+them again after a base rebuild; a registry that refuses the mount, or a base
+on another registry, takes an ordinary upload. Only gzip layers are left out. A build whose parent `fetch-inputs`
+fetched keeps every layer, as before. GitLab hands its layouts on the same
+way, as job artifacts without the base layers.
+
 Images go to `image-repository`, for example `ghcr.io/owner/app`, which you
 pass to the signer too, or to this forge's own registry,
 `<host>/<owner>/<repository>`, when it is empty. Each container publishes

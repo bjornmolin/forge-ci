@@ -59,6 +59,22 @@ func (r *rootBaseRegistry) ResolveDigest(ctx context.Context, ref string) (strin
 	return fmt.Sprintf("sha256:%x", sha256.Sum256(body)), nil
 }
 
+// PushLayoutMounting mounts nothing: these layouts leave no base layer out.
+func (r *rootBaseRegistry) PushLayoutMounting(ctx context.Context, directory, ref, _ string, digests []string) (string, domaincontainer.LayerPush, error) {
+	if len(digests) != 0 {
+		return "", domaincontainer.LayerPush{}, errs.ErrUsage
+	}
+
+	digest, err := r.PushLayout(ctx, directory, ref)
+
+	return digest, domaincontainer.LayerPush{}, err
+}
+
+// FetchBaseLayers finds every blob in place: these layouts leave none out.
+func (*rootBaseRegistry) FetchBaseLayers(context.Context, string, string, string) ([]string, int, error) {
+	return nil, 0, nil
+}
+
 func (r *rootBaseRegistry) PushLayout(ctx context.Context, directory, ref string) (string, error) {
 	r.onWrite()
 

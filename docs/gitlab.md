@@ -617,7 +617,11 @@ the build and signing, as the Forgejo
    therefore pulls its `FROM` images anonymously: a base image in this
    project's registry must be public, and the dependency proxy, which always
    asks for credentials, cannot serve one. A private parent is fetched before
-   the build only when an `image-plan` names it. The job token is
+   the build only when an `image-plan` names it. A build on the plan's
+   digest-pinned `base-ref` that pulls the base itself leaves the base's
+   layers out of its layout artifact, and `Images: publish` fetches them from
+   the base's repository with the job token and verifies them, as on Forgejo
+   ([the layers an image shares with its base](forgejo.md)). The job token is
    not handed to the builder for pulls because it is not pull-only: it can
    also push to this project's registry. The checkout
    is the release commit with the build's `image-context/` laid over it, for

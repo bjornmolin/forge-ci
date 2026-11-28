@@ -21,6 +21,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
+	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
 // ReleaseImagesLedgerName is the ledger PublishReleaseImages writes in its
@@ -33,7 +34,8 @@ type PublishReleaseImagesInput struct {
 	Plan pipeline.ReleaseImagesPlan
 	// LayoutSources binds each native job's extracted root to its
 	// architecture: its <name>-arch-<arch> layouts. They ran consumer code,
-	// so a root is read only after it is admitted, never merged or written.
+	// so a root is read only after it is admitted and never merged; the only
+	// write is the base layers its build left out, fetched and verified.
 	LayoutSources map[string]string
 	// OutputDir receives the ledger, the scan results and the index
 	// manifests. It must not exist yet.
@@ -52,6 +54,52 @@ type PublishReleaseImagesInput struct {
 	Gate func(ctx context.Context, layout, platform string) error
 }
 
+// ReleaseImagesRegistry is what release-images publish needs of the registry:
+// staged publication, and the base layers the build jobs left out.
+type ReleaseImagesRegistry interface {
+	StagedSignerRegistry
+	FetchBaseLayers(ctx context.Context, directory, baseRef, platform string) ([]string, int, error)
+}
+
+// fetchReleaseImageBaseLayers puts back, into each admitted layout, the base
+// layers its build left out, before strict layout admission reads it: scans
+// and inventories see the complete image. Only the image's planned base is
+// read, and only its own leading layers are fetched. It returns, per image
+// and architecture, the base layer digests the push mounts.
+func fetchReleaseImageBaseLayers(ctx context.Context, registry ReleaseImagesRegistry, out io.Writer, in PublishReleaseImagesInput) (map[string]map[string][]string, error) {
+	mounts := map[string]map[string][]string{}
+
+	for _, image := range in.Plan.Images {
+		if image.BaseRef == "" {
+			continue
+		}
+
+		mounts[image.Name] = map[string][]string{}
+
+		for _, arch := range nonEmptyLines(image.Archs) {
+			directory := filepath.Join(in.LayoutSources[arch], image.Name+"-arch-"+arch, "layout")
+
+			var fetched int
+
+			err := retry.Run(ctx, out, retry.Attempts(in.RetryAttempts, defaultSignerImageAttempts), defaultSignerImageRetryDelay, func() error {
+				digests, count, err := registry.FetchBaseLayers(ctx, directory, image.BaseRef, "linux/"+arch)
+				mounts[image.Name][arch], fetched = digests, fetched+count
+
+				return err
+			})
+			if err != nil {
+				return nil, fmt.Errorf("release image %s (%s): %w", image.Name, arch, err)
+			}
+
+			if fetched != 0 {
+				_, _ = fmt.Fprintf(out, "release image %s (%s): fetched %d base layer(s) from %s\n", image.Name, arch, fetched, image.BaseRef)
+			}
+		}
+	}
+
+	return mounts, nil
+}
+
 // PublishReleaseImages publishes every planned image from its staged layouts
 // and writes their ledger to OutputDir. It admits, verifies, scans and gates
 // the layouts of all images first and pushes only when every one passes. The
@@ -59,7 +107,7 @@ type PublishReleaseImagesInput struct {
 // trusted beyond the planned layouts. With PrepublicationSBOMs the platform
 // inventories come from these local layouts, not a later signer rescan. The
 // release index BOM binds them to the exact served index.
-func PublishReleaseImages(ctx context.Context, registry StagedSignerRegistry, summary ci.SummarySink, out io.Writer, in PublishReleaseImagesInput) error {
+func PublishReleaseImages(ctx context.Context, registry ReleaseImagesRegistry, summary ci.SummarySink, out io.Writer, in PublishReleaseImagesInput) error {
 	if err := validateReleaseImagePublication(in); err != nil {
 		return err
 	}
@@ -69,6 +117,11 @@ func PublishReleaseImages(ctx context.Context, registry StagedSignerRegistry, su
 	}
 
 	if err := AdmitReleaseImageLayoutSources(in.LayoutSources, in.Plan.Images); err != nil {
+		return err
+	}
+
+	mounts, err := fetchReleaseImageBaseLayers(ctx, registry, out, in)
+	if err != nil {
 		return err
 	}
 
@@ -93,6 +146,8 @@ func PublishReleaseImages(ctx context.Context, registry StagedSignerRegistry, su
 		if err != nil {
 			return err
 		}
+
+		input.BaseRef, input.BaseMounts = image.BaseRef, mounts[image.Name]
 
 		admitted, err := AdmitStagedSignerImage(ctx, registry, out, input)
 		if err != nil {

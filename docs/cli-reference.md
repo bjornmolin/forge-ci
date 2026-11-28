@@ -2044,7 +2044,9 @@ scan, assemble and push every planned release image from its staged layouts, and
 Reads the plan file and admits one --layout-source arch=PATH per built
 architecture, each native job's own root: it must hold exactly that
 architecture's planned <name>-arch-<arch> layouts, with no other entry and no
-link, and is only read. Then it verifies and scans every staged architecture layout of
+link. Into a layout whose build left out its base's layers, it puts those
+layers back, fetched from the planned base's repository and verified; it
+writes nothing else there. Then it verifies and scans every staged architecture layout of
 every image, and only when all of them pass pushes each index under its
 staging candidate tag, as multiarch-image assemble --from-layouts does, and
 records it as ledger add does. The ledger
@@ -2066,7 +2068,7 @@ EXAMPLE:
 | `--repository` | owner/repo the source labels name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--retry-attempts` | registry attempts | int | `3` | n/a |
 | `--auth-file` | registry auth file that may push to --image-repository | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read without copying | string | `""` | n/a |
+| `--layout-source` | native job artifact root as amd64=PATH or arm64=PATH, one per built architecture (repeatable); admitted and read in place, not copied | string | `""` | n/a |
 | `--output-dir` | directory for release-images.json and the scan evidence; must not exist yet (required) | string | `""` | n/a |
 | `--prepublication-sboms` | retain release-image platform inventories and pin signer-ready index SBOM bytes | bool | `false` | n/a |
 

@@ -7,6 +7,7 @@ package buildah_test
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -25,8 +26,12 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/layout"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/tarball"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/buildah"
 	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
@@ -541,4 +546,190 @@ func TestBuild_BuildahSeesOnlyOwnedHostState(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(host, "graph")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the host storage.conf graphroot was used: %v", err)
 	}
+}
+
+// TestBuildToLayout_LeavesOutTheBaseLayers_WithRealBuildah builds FROM a
+// digest-pinned two-layer gzip base in an in-process registry, as a release
+// image builds FROM its base. Buildah recompresses the base's layers on
+// export, so the layout's base layers are other blobs than the registry's.
+// Leaving them out swaps in the registry's own descriptors and drops the
+// recompressed blobs; fetched back from the base's repository, the layout is
+// complete again.
+func TestBuildToLayout_LeavesOutTheBaseLayers_WithRealBuildah(t *testing.T) {
+	ctx := t.Context()
+	t.Setenv("TMPDIR", t.TempDir())
+
+	srv := httptest.NewServer(registry.New())
+	t.Cleanup(srv.Close)
+
+	host := strings.TrimPrefix(srv.URL, "http://")
+	global := hermeticStore(t)
+	// The in-process registry speaks plain HTTP.
+	if err := os.WriteFile(os.Getenv("CONTAINERS_REGISTRIES_CONF"), []byte("[[registry]]\nlocation = \""+host+"\"\ninsecure = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	requireBuildahStore(t, global)
+
+	base := gzipBaseImage(t)
+	digest, err := base.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	baseRef := host + "/o/base@" + digest.String()
+	pinned, err := name.NewDigest(baseRef, name.Insecure)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := remote.Write(pinned, base); err != nil {
+		t.Fatal(err)
+	}
+
+	cdir := hermeticContext(t)
+	if err := os.WriteFile(filepath.Join(cdir, "Containerfile"), []byte("FROM "+baseRef+"\nCOPY hello.txt /hello.txt\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	layoutDir := t.TempDir()
+	if err := (&buildah.Adapter{Global: global}).BuildToLayout(ctx, container.BuildRequest{
+		Context: cdir, Containerfile: filepath.Join(cdir, "Containerfile"), Mode: container.BuildModePushByDigest,
+		ImageRef: host + "/o/app", SourceDateEpoch: "1700000000",
+	}, layoutDir, os.Stderr); err != nil {
+		t.Fatalf("build to layout: %v", err)
+	}
+
+	baseManifest, err := base.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	built := layoutLayers(t, layoutDir)
+	for index, layer := range baseManifest.Layers {
+		t.Logf("base layer %d: registry %s (%d bytes), Buildah's layout %s (%d bytes)", index, layer.Digest, layer.Size, built[index].Digest, built[index].Size)
+	}
+
+	adapter := ociregistry.New()
+
+	layers, err := adapter.BaseLayers(ctx, baseRef, "linux/"+runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shared, staged, err := adapter.LeaveOutBaseLayers(ctx, layoutDir, layers)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(shared) != len(baseManifest.Layers) {
+		t.Fatalf("left out %d layers, want the base's %d", len(shared), len(baseManifest.Layers))
+	}
+
+	var leftOut int64
+
+	swapped := layoutLayers(t, layoutDir)
+	for index, layer := range baseManifest.Layers {
+		if swapped[index].Digest != layer.Digest || swapped[index].Size != layer.Size {
+			t.Errorf("layout layer %d = %s, want the registry's %s", index, swapped[index].Digest, layer.Digest)
+		}
+
+		if _, statErr := os.Stat(filepath.Join(layoutDir, "blobs", "sha256", layer.Digest.Hex)); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Errorf("base layer %d is still in the layout: %v", index, statErr)
+		}
+
+		if _, statErr := os.Stat(filepath.Join(layoutDir, "blobs", "sha256", built[index].Digest.Hex)); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Errorf("recompressed layer %d is still in the layout: %v", index, statErr)
+		}
+
+		leftOut += built[index].Size
+	}
+
+	t.Logf("left out of the layout: %d bytes", leftOut)
+
+	if _, fetched, err := adapter.FetchBaseLayers(ctx, layoutDir, baseRef, "linux/"+runtime.GOARCH); err != nil || fetched != len(shared) {
+		t.Fatalf("fetch base layers: %d, %v; want %d", fetched, err, len(shared))
+	}
+
+	image, err := adapter.InspectLayout(ctx, layoutDir)
+	if err != nil || image.Digest != staged {
+		t.Fatalf("completed layout = %s, %v; want %s", image.Digest, err, staged)
+	}
+}
+
+// gzipBaseImage is a linux image of the host's architecture with two gzip
+// layers, each a tar of one file.
+func gzipBaseImage(t *testing.T) v1.Image {
+	t.Helper()
+
+	image := empty.Image
+
+	for _, file := range []string{"etc/one", "etc/two"} {
+		var body bytes.Buffer
+
+		writer := tar.NewWriter(&body)
+		if err := writer.WriteHeader(&tar.Header{Name: file, Mode: 0o644, Size: int64(len(file)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := writer.Write([]byte(file)); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		layer, err := tarball.LayerFromOpener(func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body.Bytes())), nil }, tarball.WithMediaType(types.OCILayer))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if image, err = mutate.AppendLayers(image, layer); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	image = mutate.ConfigMediaType(mutate.MediaType(image, types.OCIManifestSchema1), types.OCIConfigJSON)
+
+	config, err := image.ConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config.OS, config.Architecture = "linux", runtime.GOARCH
+
+	image, err = mutate.ConfigFile(image, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return image
+}
+
+// layoutLayers is the layer descriptors of the one image in a layout.
+func layoutLayers(t *testing.T, layoutDir string) []v1.Descriptor {
+	t.Helper()
+
+	index, err := layout.ImageIndexFromPath(layoutDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest, err := index.IndexManifest()
+	if err != nil || len(manifest.Manifests) != 1 {
+		t.Fatalf("layout index = %+v, %v, want one image", manifest, err)
+	}
+
+	image, err := index.Image(manifest.Manifests[0].Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	layers, err := image.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return layers.Layers
 }

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
@@ -32,6 +33,11 @@ type LayoutInspector interface {
 type LayoutRegistry interface {
 	LayoutInspector
 	ImagePublishRegistry
+	// PushLayoutMounting pushes as PushLayout does, mounting the layers of
+	// digests from baseRef's repository instead of uploading them where the
+	// registry allows it, and reports how the layers went; without digests
+	// it is PushLayout.
+	PushLayoutMounting(ctx context.Context, directory, destination, baseRef string, digests []string) (string, domaincontainer.LayerPush, error)
 }
 
 // LayoutRecordInput binds a local artifact to independently supplied build policy.
@@ -40,6 +46,10 @@ type LayoutRecordInput struct {
 	ImageRef  string
 	Platform  string
 	SourceSHA string
+	// BaseRef and BaseMounts are the planned base and the digests of its
+	// layers publish checked the layout's against: the push mounts them.
+	BaseRef    string
+	BaseMounts []string
 }
 
 // ImageLayoutRecord travels with the layout through the forge's run-scoped
@@ -99,7 +109,12 @@ func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, o
 		}
 
 		pushed, err := retry.Do(ctx, out, retry.Attempts(attempts, defaultSignerImageAttempts), retry.Delay(delay, defaultSignerImageRetryDelay), func() (string, error) {
-			return registry.PushLayout(ctx, in.Directory, ref)
+			pushed, report, err := registry.PushLayoutMounting(ctx, in.Directory, ref, in.BaseRef, in.BaseMounts)
+			if err == nil && len(in.BaseMounts) != 0 {
+				printLayerPush(out, ref, in.BaseRef, report)
+			}
+
+			return pushed, err
 		})
 		if err != nil {
 			return nil, err
@@ -115,6 +130,19 @@ func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, o
 	}
 
 	return digests, nil
+}
+
+// printLayerPush says whether the push mounted the base's layers or, and
+// why, uploaded them.
+func printLayerPush(out io.Writer, ref, baseRef string, report domaincontainer.LayerPush) {
+	repository, _, _ := strings.Cut(baseRef, "@")
+
+	_, _ = fmt.Fprintf(out, "pushed %s: %d base layer(s) mounted from %s or already there, %d layer(s) uploaded", ref, report.Linked, repository, report.Uploaded)
+	if report.Fallback != "" {
+		_, _ = fmt.Fprintf(out, "; base layers uploaded: %s", report.Fallback)
+	}
+
+	_, _ = fmt.Fprintln(out)
 }
 
 func verifyImageLayouts(ctx context.Context, inspector LayoutInspector, inputs []LayoutRecordInput) (map[string]string, error) {
