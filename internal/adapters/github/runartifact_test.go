@@ -219,6 +219,9 @@ func TestUploadRunArtifact_RetentionBecomesTheCreateExpiry(t *testing.T) {
 	}{
 		{days: 0},
 		{days: 7, wantDays: 7},
+		{days: 7, maxDays: 1, wantDays: 1},
+		{days: 7, maxDays: 90, wantDays: 7},
+		{days: 1, maxDays: 90, wantDays: 1},
 		{days: 90, maxDays: 30, wantDays: 30},
 		{days: 10, maxDays: 30, wantDays: 10},
 	} {

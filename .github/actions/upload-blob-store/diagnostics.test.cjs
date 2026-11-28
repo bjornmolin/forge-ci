@@ -3,7 +3,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {mkdtempSync, mkdirSync, writeFileSync, rmSync} = require('node:fs');
+const {mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const {join} = require('node:path');
 const {spawnSync} = require('node:child_process');
@@ -54,4 +54,33 @@ test('actual action process retains bounded failure stages, never child output',
   assert.equal(success.stderr, '');
   assert.equal(success.stdout, 'Blob-store upload completed.\n');
   assert.equal(diagnostic(new Error('SECRET-raw-exception')), 'stage=internal code=unexpected');
+});
+
+test('real action subprocess receives actual runtime retention, not a workflow env declaration', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'blob-retention-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  mkdirSync(join(root, 'forge-ci-canonical-bin'));
+  // A real child process captures only policy and argv. No spawn mock and no
+  // dependency on a hosted runner, token or network. Runner precedence itself
+  // is not simulated: each case supplies the actual action-process environment.
+  writeFileSync(join(root, 'forge-ci-canonical-bin', 'forge-ci'),
+    `#!${process.execPath}\nrequire('node:fs').writeFileSync(process.env.RUNNER_TEMP + '/capture.json', JSON.stringify({retention: process.env.GITHUB_RETENTION_DAYS, args: process.argv.slice(2), unrelated: process.env.UNRELATED_SECRET}));\n`, {mode: 0o700});
+  for (const policy of [undefined, '1', '90']) {
+    const env = {
+      RUNNER_TEMP: root, GITHUB_WORKSPACE: root,
+      GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'owner/repo',
+      GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
+      ACTIONS_RESULTS_URL: 'https://unused.invalid', ACTIONS_RUNTIME_TOKEN: 'unused',
+      INPUT_TOKEN: 'unused', INPUT_NAME: 'layout', INPUT_DIR: 'input',
+      'INPUT_BLOB-STORE': 'blob', 'INPUT_RETENTION-DAYS': '7',
+      UNRELATED_SECRET: 'must-not-cross',
+    };
+    if (policy !== undefined) env.GITHUB_RETENTION_DAYS = policy;
+    const result = spawnSync(process.execPath, [join(__dirname, 'index.cjs')], {env, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    const child = JSON.parse(readFileSync(join(root, 'capture.json'), 'utf8'));
+    assert.equal(child.retention, policy);
+    assert.equal(child.args[child.args.indexOf('--retention-days') + 1], '7');
+    assert.equal(child.unrelated, undefined);
+  }
 });
