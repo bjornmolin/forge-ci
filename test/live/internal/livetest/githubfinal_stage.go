@@ -88,7 +88,7 @@ func (trial *GitHubTrial) WithFinalGitHubRuntime(root string, url func(string), 
 	// It starts at first cleanup, not before the runtime/consumer jobs execute.
 	cleanup, disposeCleanup := lazyCleanupBudget(func() context.Context { return ctx }, 8*time.Minute)
 	// Install cleanup before creation; even a partial create can acknowledge ID.
-	evidenceRoot := snapshotEvidenceRoot()
+	evidenceRoot := trial.evidenceRoot()
 
 	defer disposeCleanup()
 	defer stage.finish(evidenceRoot, cleanup, trial.client.DeleteRepository)
@@ -152,11 +152,11 @@ func (trial *GitHubTrial) admitFinalRuntime(ctx context.Context, root string) *w
 		trial.tb.Fatalf("final runtime source: %v", err)
 	}
 
-	if !filepath.IsAbs(snapshotEvidenceRoot()) {
+	if !filepath.IsAbs(trial.evidenceRoot()) {
 		trial.tb.Fatalf("final runtime requires an absolute evidence directory")
 	}
 
-	if err := os.MkdirAll(snapshotEvidenceRoot(), 0700); err != nil {
+	if err := os.MkdirAll(trial.evidenceRoot(), 0700); err != nil {
 		trial.tb.Fatalf("cannot prepare final runtime evidence directory")
 	}
 

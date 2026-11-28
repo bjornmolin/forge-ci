@@ -60,7 +60,7 @@ func admitPrimitiveRecovery(t *testing.T, trial *GitHubTrial, engine GitHubEngin
 	id, err := strconv.ParseInt(os.Getenv("FORGE_CI_LIVE_GITHUB_ORG_ID"), 10, 64)
 	require.NoError(t, err)
 	require.Positive(t, id)
-	require.True(t, filepath.IsAbs(snapshotEvidenceRoot()), "absolute FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR required before allocation")
+	require.True(t, filepath.IsAbs(trial.evidenceRoot()), "absolute FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR required before allocation")
 
 	admin, err := readAdminInputs(os.Getenv)
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func RunGitHubPrimitiveRecovery(t *testing.T, trial *GitHubTrial, engine GitHubE
 	originalRunID := run.GetID()
 	identity, err := json.Marshal(map[string]any{fieldRun: run, workflowFieldJobs: jobs, "checkpoint_digest": digest, "journal_artifact_id": originalID, "journal_zip_sha256": fmt.Sprintf("%x", sha256.Sum256(original)), "previous": previous, "promoted": next, "retained": retained, fieldEvidence: evidence})
 	require.NoError(t, err)
-	recoverySave(t, fmt.Sprintf("primitive-%d-original.json", originalRunID), identity)
+	recoverySave(t, trial, fmt.Sprintf("primitive-%d-original.json", originalRunID), identity)
 	require.NoError(t, githubRecoveryRetry(Context(t), trial.api, trial.org, trial.prefix, repo, source, run.GetID(), failed))
 
 	ctx, cancel := context.WithTimeout(Context(t), 20*time.Minute)
@@ -274,7 +274,7 @@ func RunGitHubPrimitiveRecovery(t *testing.T, trial *GitHubTrial, engine GitHubE
 	recoveryReferrersUnchanged(t, evidence, repository, ledger, options)
 	finalReceipt, err := json.Marshal(map[string]any{"run": run, "jobs": allJobs, "rollback": rolled, "refusal": refused, "refusal_jobs": jobs, "restored": previous, "retained": retained, "evidence": evidence})
 	require.NoError(t, err)
-	recoverySave(t, fmt.Sprintf("primitive-%d-final.json", originalRunID), finalReceipt)
+	recoverySave(t, trial, fmt.Sprintf("primitive-%d-final.json", originalRunID), finalReceipt)
 	t.Logf("PRIMITIVE ONLY: source=%s engine=%s run=%d failed-job=%d retry-job=%d rollback=%d refusal=%d; canonical image verification on each attempt; original artifact=%d sha256=%x", source, engine.Commit, run.GetID(), failed, retried, rolled.GetID(), refused.GetID(), originalID, sha256.Sum256(original))
 }
 
@@ -457,7 +457,7 @@ func recoveryVerifySignatures(t *testing.T, trial *GitHubTrial, repo string, ent
 			args = append(args, entry.Ref)
 			output, err := trial.outputEnv(trial.tempDir("primitive-signature-check"), env, HostTool(t, "cosign"), args...)
 			require.NoError(t, err, output)
-			recoverySave(t, fmt.Sprintf("primitive-%s-%s-%s-%s.json", repo, phase, entry.Role, args[0]), []byte(output))
+			recoverySave(t, trial, fmt.Sprintf("primitive-%s-%s-%s-%s.json", repo, phase, entry.Role, args[0]), []byte(output))
 		}
 	}
 }
@@ -655,7 +655,7 @@ func recoveryArtifact(t *testing.T, trial *GitHubTrial, repo string, run int64, 
 	require.NoError(t, closeErr)
 	require.Equal(t, http.StatusOK, response.StatusCode)
 	require.Less(t, len(body), 1<<20)
-	recoverySave(t, fmt.Sprintf("primitive-%d-%d-%s-%x.zip", run, id, artifactName, sha256.Sum256(body)), body)
+	recoverySave(t, trial, fmt.Sprintf("primitive-%d-%d-%s-%x.zip", run, id, artifactName, sha256.Sum256(body)), body)
 	tree, err := ZIPTree(body, 1<<20)
 	require.NoError(t, err)
 
@@ -746,7 +746,7 @@ func recoveryWrite(t *testing.T, root, file, body string) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
 	require.NoError(t, os.WriteFile(path, []byte(body), 0600))
 }
-func recoverySave(t *testing.T, name string, body []byte) {
+func recoverySave(t *testing.T, trial *GitHubTrial, name string, body []byte) {
 	t.Helper()
-	require.NoError(t, writeSnapshotEvidence(snapshotEvidenceRoot(), name, body))
+	require.NoError(t, writeSnapshotEvidence(trial.evidenceRoot(), name, body))
 }

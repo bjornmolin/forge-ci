@@ -211,6 +211,19 @@ func TestJobLogEvidenceEnvironment(t *testing.T) {
 	}
 }
 
+// A trial's own evidence directory outlives its copies and leaves the
+// process's directory to trials that name none.
+func TestGitHubTrialEvidenceRoot(t *testing.T) {
+	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "/process")
+
+	trial := &GitHubTrial{}
+	cell := trial.WithEvidenceRoot("/cell")
+
+	if trial.evidenceRoot() != "/process" || cell.evidenceRoot() != "/cell" || cell.WithFile("a", "b").evidenceRoot() != "/cell" {
+		t.Fatal("trial evidence directory not kept apart from the process's")
+	}
+}
+
 func TestJobLogEvidenceFetchFailureFailsAcceptance(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
 	server, ca := labTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -264,7 +277,7 @@ func TestJobLogEvidenceRedactedBeforePersistenceAndTail(t *testing.T) {
 	// The secret crosses the console tail boundary, and the early marker must
 	// survive in durable evidence even though the console tail drops it.
 	log := "full-evidence-marker\n" + secret + strings.Repeat("x", jobLogTail-len(secret)/2)
-	tail := retainJobLogText(t, Target{}, "owner/repository", RunJob{ID: 7}, log, map[string]string{"token": secret})
+	tail := retainJobLogText(t, snapshotEvidenceRoot(), Target{}, "owner/repository", RunJob{ID: 7}, log, map[string]string{"token": secret})
 
 	files, err := filepath.Glob(filepath.Join(root, "job-*.log"))
 	if err != nil || len(files) != 1 {

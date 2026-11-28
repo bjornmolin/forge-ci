@@ -67,39 +67,35 @@ func TestGitHubLayer_FinalHostedSequence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", paths["runtime"])
-
-	parent := livetest.OpenGitHubTrial(finalRuntimeContext(t, livetest.Context(t)), 341275058)
+	// Each trial keeps its evidence in its own directory: the image variants
+	// and recovery run side by side, so none of them may set the environment.
+	parent := livetest.OpenGitHubTrial(finalRuntimeContext(t, livetest.Context(t)), 341275058).WithEvidenceRoot(paths["runtime"])
 	for _, cell := range []string{"signed", "unsigned", "no-slsa", "no-sbom"} {
 		parent.WithHostedImageVariant(maven, "test/live/github", variant.Workflow, cell)
 	}
 
 	parent.WithFinalGitHubSequence(os.Getenv("FORGE_CI_LIVE_ENGINE_CHECKOUT"), func(url string) { t.Logf("runtime: %s", url) }, func(scope *livetest.FinalGitHubSequence) {
-		for _, cell := range cells {
-			if !livetest.RunFinalSequenceChild(t, cell, func(t *testing.T) {
-				t.Helper()
-				t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", paths[cell])
+		livetest.RunFinalSequence(t, cells, func(t *testing.T, cell string) {
+			t.Helper()
 
-				trial := livetest.OpenGitHubTrial(finalRuntimeContext(t, livetest.Context(t)), 341275058)
-				if cell == "final-consumer" {
-					bound, engine := scope.FinalConsumer(trial)
-					runTrial(t, bound, engine, root, "test/live/github", final, livetest.ConsumerVisibility{Name: "public"}, token)
+			trial := livetest.OpenGitHubTrial(finalRuntimeContext(t, livetest.Context(t)), 341275058).WithEvidenceRoot(paths[cell])
+			if cell == "final-consumer" {
+				bound, engine := scope.FinalConsumer(trial)
+				runTrial(t, bound, engine, root, "test/live/github", final, livetest.ConsumerVisibility{Name: "public"}, token)
 
-					return
-				}
-
-				bound, engine := scope.ImageConsumer(trial)
-				if cell == "recovery" {
-					livetest.RunGitHubPrimitiveRecovery(t, bound, engine)
-
-					return
-				}
-
-				t.Setenv(livetest.HostedImageVariantEnv, cell)
-				runTrial(t, bound, engine, maven, "test/live/github", variant, livetest.ConsumerVisibility{Name: "public"}, token)
-			}) {
 				return
 			}
-		}
+
+			bound, engine := scope.ImageConsumer(trial)
+			if cell == "recovery" {
+				livetest.RunGitHubPrimitiveRecovery(t, bound, engine)
+
+				return
+			}
+
+			settings := variant
+			settings.ImageVariant = cell
+			runTrial(t, bound, engine, maven, "test/live/github", settings, livetest.ConsumerVisibility{Name: "public"}, token)
+		})
 	})
 }

@@ -118,7 +118,7 @@ func validateHostedVariantDeclaration(result []byte, variant string) error {
 func (trial *GitHubTrial) WithHostedImageVariant(root, fixtures, workflow, variant string) *GitHubTrial {
 	trial.tb.Helper()
 
-	if err := AdmitHostedImageEvidence(); err != nil {
+	if err := admitHostedImageEvidence(trial.evidenceRoot()); err != nil {
 		trial.tb.Fatalf("hosted image variants require a writable persistent external evidence directory: %v", err)
 	}
 
@@ -174,7 +174,7 @@ func (trial *GitHubTrial) WithHostedImageVariant(root, fixtures, workflow, varia
 	shown := trial.WithFile(path, string(body))
 	shown.hostedImageWorkflow = workflow
 	shown.hostedImageVariant = variant
-	shown.hostedImageEvidenceRoot = snapshotEvidenceRoot()
+	shown.hostedImageEvidenceRoot = trial.evidenceRoot()
 
 	return shown
 }

@@ -27,7 +27,10 @@ const hostedCheckpointLimit int64 = 64 << 20
 // AdmitHostedImageEvidence is called before opening the hosted trial. The
 // existing confined atomic writer probes a persistent, external destination.
 func AdmitHostedImageEvidence() error {
-	root := snapshotEvidenceRoot()
+	return admitHostedImageEvidence(snapshotEvidenceRoot())
+}
+
+func admitHostedImageEvidence(root string) error {
 	if err := jobLogEvidenceDestination(root); err != nil {
 		return err
 	}

@@ -95,6 +95,9 @@ type GitHubTrial struct {
 	hostedImageWorkflow     string
 	hostedImageVariant      string
 	hostedImageEvidenceRoot string
+	// evidence is the directory this trial retains its evidence in:
+	// WithEvidenceRoot. Empty, it is FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR.
+	evidence string
 	// secrets keeps scenario-owned values available for native log redaction.
 	secrets map[string]map[string]string
 	// registry is the image registry's base URL; empty is https://ghcr.io.
@@ -321,6 +324,16 @@ func (trial *GitHubTrial) WithSyntheticHistory(count int) *GitHubTrial {
 	return &shown
 }
 
+// WithEvidenceRoot returns the trial retaining its evidence in root instead
+// of the process's FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR, so trials that run
+// side by side each keep their own evidence without changing the environment.
+func (trial *GitHubTrial) WithEvidenceRoot(root string) *GitHubTrial {
+	shown := *trial
+	shown.evidence = root
+
+	return &shown
+}
+
 // WithFile makes PushConsumer commit content at path in the consumer, in
 // place of any file the fixture has there: material the trial itself makes,
 // such as the allowed-signers line of a key it generated.
@@ -335,6 +348,34 @@ func (trial *GitHubTrial) WithFile(path, content string) *GitHubTrial {
 	shown.files[path] = content
 
 	return &shown
+}
+
+// GitHub takes repository names of at most 100 characters. A shortened
+// name keeps the last 40 characters of its middle part, which name the
+// event, workflow and image variant of a consumer cell.
+const (
+	githubRepositoryNameLimit = 100
+	githubRepositoryNameTail  = 40
+)
+
+// githubRepositoryName is <prefix><name>-<session>. When that is longer than
+// GitHub takes, the start of name, the part that names the checkout, is cut
+// short and followed by eight hex characters of name's SHA-256, so distinct
+// names stay distinct; the prefix, the end of name and the session stay
+// whole. A name that fits is returned unchanged.
+func githubRepositoryName(prefix, name, session string) string {
+	full := prefix + name + "-" + session
+	if len(full) <= githubRepositoryNameLimit {
+		return full
+	}
+
+	sum := sha256.Sum256([]byte(name))
+	hash := hex.EncodeToString(sum[:4])
+	tail := name[len(name)-min(len(name), githubRepositoryNameTail):]
+	head := githubRepositoryNameLimit - len(prefix) - len("-"+hash+"-") - len(tail) - len("-"+session)
+	start := strings.TrimRight(name[:max(0, min(head, len(name)-len(tail)))], "-._")
+
+	return prefix + start + "-" + hash + "-" + strings.TrimLeft(tail, "-._") + "-" + session
 }
 
 // NewDemoRepository creates the public repository <prefix>demo-<name> for a demo and
@@ -390,7 +431,7 @@ func (trial *GitHubTrial) NewConsumerRepository(name string, private bool) strin
 		trial.tb.Fatalf("livetest: trial repository names may not start %s, which marks demos", demoRepoPrefix)
 	}
 
-	repoName := trial.prefix + name + "-" + trial.session
+	repoName := githubRepositoryName(trial.prefix, name, trial.session)
 
 	repository, err := trial.client.CreateRepository(trial.tb.Context(), repoName, private)
 	if repository != nil && repository.GetID() > 0 {
@@ -924,7 +965,7 @@ func (trial *GitHubTrial) ReportRun(repo string, run *github.WorkflowRun) {
 			// A passing job is evidence too, and cleanup deletes the
 			// repository that holds its log, so it is retained whenever an
 			// evidence directory is set.
-			if snapshotEvidenceRoot() != "" {
+			if trial.evidenceRoot() != "" {
 				trial.retainPassingJobLog(ctx, repo, run, job)
 			}
 
@@ -1423,6 +1464,14 @@ func (trial *GitHubTrial) CheckImage(repo, image, final string, engine GitHubEng
 	return ""
 }
 
+func (trial *GitHubTrial) evidenceRoot() string {
+	if trial.evidence != "" {
+		return trial.evidence
+	}
+
+	return snapshotEvidenceRoot()
+}
+
 // releaseOf reads the release of tag. A published release has a tag address.
 // A draft has none, so a release the workflow keeps as a draft is the one
 // release of that tag in the list, and must be a draft; a release found at
@@ -1574,7 +1623,7 @@ func (trial *GitHubTrial) reportFailedJob(ctx context.Context, repo string, run 
 			}
 		}
 
-		if snapshotEvidenceRoot() != "" {
+		if trial.evidenceRoot() != "" {
 			trial.tb.Errorf("livetest: job %d log URL unavailable; no full evidence retained (status=%d class=%s observed_bytes=0)", job.GetID(), status, class)
 		}
 
@@ -1603,7 +1652,7 @@ func (trial *GitHubTrial) checkReleaseFiles(repo string, tree GitHubConsumerTree
 		trial.tb.Fatalf("livetest: the release %s offers no assets", final)
 	}
 
-	evidence, err := NewReleaseEvidence(Target{Forge: matrixGitHub, Host: "github.com", Owner: trial.org, Token: trial.token}, repo, final, tree.Main, names,
+	evidence, err := newReleaseEvidence(trial.evidenceRoot(), Target{Forge: matrixGitHub, Host: "github.com", Owner: trial.org, Token: trial.token}, repo, final, tree.Main, names,
 		map[string]string{"gpg": key.Private, "passphrase": key.Passphrase})
 	if err != nil {
 		trial.tb.Fatalf("retain GitHub release inventory: %v", err)
@@ -1777,7 +1826,7 @@ func (trial *GitHubTrial) retainPassingJobLog(ctx context.Context, repo string, 
 // Retain before ReportRun returns to the verdict and disposable cleanup. Reuse
 // the snapshot destination, bounds and redactor rather than a second archive.
 func (trial *GitHubTrial) failureEvidence(ctx context.Context, repo string, run *github.WorkflowRun, job *github.WorkflowJob, location string) string {
-	if snapshotEvidenceRoot() == "" {
+	if trial.evidenceRoot() == "" {
 		return failureOf(ctx, location, 40)
 	}
 
@@ -1821,7 +1870,7 @@ func (trial *GitHubTrial) failureEvidence(ctx context.Context, repo string, run 
 			fmt.Sprintf("\n[job log evidence incomplete: class=%s observed_bytes=%d diagnostic_limit_bytes=%d; no full evidence retained]", class, observed, maxFailureLogBytes)
 	}
 
-	retainJobLogText(trial.tb, target, trial.org+"/"+repo, RunJob{RunID: run.GetID(), ID: job.GetID(), Attempt: int64(max(1, run.GetRunAttempt()))}, log, trial.secrets[repo])
+	retainJobLogText(trial.tb, trial.evidenceRoot(), target, trial.org+"/"+repo, RunJob{RunID: run.GetID(), ID: job.GetID(), Attempt: int64(max(1, run.GetRunAttempt()))}, log, trial.secrets[repo])
 
 	return readFailureExcerpt(strings.NewReader(log), 40)
 }

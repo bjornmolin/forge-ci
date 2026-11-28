@@ -47,7 +47,12 @@ type ReleaseEvidence struct {
 // revision, when known by the readback owner, is the request commit, not HEAD of
 // the engine. Unknown revisions are deliberately omitted rather than inferred.
 func NewReleaseEvidence(target Target, repo, tag, source string, names []string, secrets ...map[string]string) (*ReleaseEvidence, error) {
-	evidence := &ReleaseEvidence{root: snapshotEvidenceRoot(), target: target, secrets: secrets, remaining: releaseEvidenceBudget}
+	return newReleaseEvidence(snapshotEvidenceRoot(), target, repo, tag, source, names, secrets...)
+}
+
+// newReleaseEvidence retains in root; empty, it retains nothing.
+func newReleaseEvidence(root string, target Target, repo, tag, source string, names []string, secrets ...map[string]string) (*ReleaseEvidence, error) {
+	evidence := &ReleaseEvidence{root: root, target: target, secrets: secrets, remaining: releaseEvidenceBudget}
 	if evidence.root == "" {
 		return evidence, nil
 	}

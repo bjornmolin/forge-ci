@@ -78,7 +78,7 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	t.Helper()
 
 	trial, signing := prepareSigning(t, trial, engine, root, fixtures, settings)
-	repo := trial.NewConsumerRepository(consumerRepositoryName(root, visibility.Name, settings.Event, settings.Workflow), visibility.Private)
+	repo := trial.NewConsumerRepository(consumerRepositoryName(root, visibility.Name, settings.Event, settings.Workflow, ""), visibility.Private)
 
 	pullRequest, err := livetest.ParseGitHubTrialSettings(livetest.TrialPullRequest, nil)
 	if err != nil {

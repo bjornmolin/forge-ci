@@ -75,6 +75,8 @@ func openHostedConsumer(t *testing.T, events string) (string, int64, livetest.Gi
 		t.Fatal(err)
 	}
 
+	settings.ImageVariant = os.Getenv(livetest.HostedImageVariantEnv)
+
 	fixtures := fixtureDir(t, root, settings.Fixtures)
 	if err := livetest.ValidateGitHubGPGFixtureProfile(t.Context(), root, fixtures, settings.Overrides); err != nil {
 		t.Fatal(err)
@@ -205,7 +207,7 @@ func runVisibilities(t *testing.T, root, fixtures string, settings livetest.GitH
 func hostedEngine(t *testing.T, trial *livetest.GitHubTrial, settings livetest.GitHubTrialSettings) (livetest.GitHubEngine, bool) {
 	t.Helper()
 
-	if os.Getenv(livetest.HostedImageVariantEnv) != "" && os.Getenv("FORGE_CI_LIVE_ENGINE_MODE") != "reuse" {
+	if settings.ImageVariant != "" && os.Getenv("FORGE_CI_LIVE_ENGINE_MODE") != "reuse" {
 		t.Fatal("hosted image variants require the parent-prepared frozen engine in reuse mode")
 	}
 
@@ -355,12 +357,9 @@ func checkImages(t *testing.T, trial *livetest.GitHubTrial, repo string, setting
 func runTrial(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubEngine, root, fixtures string, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, releaseToken string) {
 	t.Helper()
 
-	imageVariant := os.Getenv(livetest.HostedImageVariantEnv)
-	if imageVariant != "" {
-		if err := livetest.AdmitHostedImageEvidence(); err != nil {
-			t.Fatalf("hosted image evidence admission: %v", err)
-		}
-	}
+	// A variant's evidence is admitted by WithHostedImageVariant, in the
+	// trial's own evidence directory, before any repository exists.
+	imageVariant := settings.ImageVariant
 
 	trial, signing := prepareSigning(t, trial, engine, root, fixtures, settings)
 	demo := livetest.DemoName()
@@ -400,7 +399,7 @@ func runTrial(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubE
 			trial = trial.WithSyntheticHistory(settings.History)
 		}
 
-		repo = trial.NewConsumerRepository(consumerRepositoryName(root, visibility.Name, settings.Event, settings.Workflow), visibility.Private)
+		repo = trial.NewConsumerRepository(consumerRepositoryName(root, visibility.Name, settings.Event, settings.Workflow, imageVariant), visibility.Private)
 	}
 
 	// A development fixture that snapshots the service snapshot's
@@ -531,8 +530,16 @@ func judgeForkPullRequest(t *testing.T, trial *livetest.GitHubTrial, repo string
 	trial.CheckForkRefusal(repo, run)
 }
 
-func consumerRepositoryName(root, visibility, event, workflow string) string {
-	return filepath.Base(filepath.Clean(root)) + "-" + visibility + "-" + event + "-" + workflow
+// consumerRepositoryName names a cell's repository, and so its packages.
+// An image variant is part of it: the variants of one checkout run side by
+// side in the final sequence, and each must own its repository.
+func consumerRepositoryName(root, visibility, event, workflow, variant string) string {
+	name := filepath.Base(filepath.Clean(root)) + "-" + visibility + "-" + event + "-" + workflow
+	if variant != "" {
+		name += "-" + variant
+	}
+
+	return name
 }
 
 func TestConsumerRepositoryNamesSeparateConcurrentEvents(t *testing.T) {
@@ -541,12 +548,14 @@ func TestConsumerRepositoryNamesSeparateConcurrentEvents(t *testing.T) {
 	for _, visibility := range []string{"public", "private"} {
 		for _, event := range []string{livetest.TrialPullRequest, livetest.TrialDevRelease, livetest.TrialRelease} {
 			for _, workflow := range []string{"release-snapshot-workflow.yml", "release-dev.yaml", "release-dev-test-signed.yml"} {
-				name := consumerRepositoryName("/consumers/fc-ios-app/", visibility, event, workflow)
-				if seen[name] {
-					t.Fatalf("concurrent consumer cases share repository identity %q", name)
-				}
+				for _, variant := range []string{"", "signed", "unsigned", "no-slsa", "no-sbom"} {
+					name := consumerRepositoryName("/consumers/fc-ios-app/", visibility, event, workflow, variant)
+					if seen[name] {
+						t.Fatalf("concurrent consumer cases share repository identity %q", name)
+					}
 
-				seen[name] = true
+					seen[name] = true
+				}
 			}
 		}
 	}

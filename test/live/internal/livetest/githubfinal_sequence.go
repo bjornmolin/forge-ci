@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,7 +40,9 @@ var (
 // steps that already passed against the same engine.
 const FinalSequenceCellsEnv = "FORGE_CI_LIVE_SEQUENCE_CELLS"
 
-var finalSequenceCells = []string{"final-consumer", hostedVariantSigned, hostedVariantUnsigned, hostedVariantNoSLSA, hostedVariantNoSBOM, "recovery"}
+const finalConsumerCell = "final-consumer"
+
+var finalSequenceCells = []string{finalConsumerCell, hostedVariantSigned, hostedVariantUnsigned, hostedVariantNoSLSA, hostedVariantNoSBOM, "recovery"}
 
 // FinalSequenceCells returns the selected steps in sequence order.
 func FinalSequenceCells(value string) ([]string, error) {
@@ -69,13 +72,62 @@ func FinalSequenceCells(value string) ([]string, error) {
 	return cells, nil
 }
 
-// RunFinalSequenceChild waits for the child's cleanup. A skip is not acceptance completion.
-func RunFinalSequenceChild(t *testing.T, name string, run func(*testing.T)) bool {
+// RunFinalSequence runs the selected cells as child tests of t. The final
+// consumer, when selected, runs first and alone; the other cells start only
+// once it completed, and then side by side, each owning its own repository.
+// They run inside one group test, which returns only after every child and
+// each child's cleanup has finished. A skip is not acceptance completion.
+func RunFinalSequence(t *testing.T, cells []string, run func(t *testing.T, cell string)) {
+	t.Helper()
+
+	rest := cells
+	if len(cells) > 0 && cells[0] == finalConsumerCell {
+		if !runFinalSequenceChild(t, finalConsumerCell, run) {
+			return
+		}
+
+		rest = cells[1:]
+	}
+
+	if len(rest) == 0 {
+		return
+	}
+
+	var mu sync.Mutex
+
+	complete := map[string]bool{}
+
+	ok := t.Run("parallel", func(group *testing.T) {
+		for _, cell := range rest {
+			group.Run(cell, func(child *testing.T) {
+				child.Parallel()
+				run(child, cell)
+
+				mu.Lock()
+				defer mu.Unlock()
+
+				complete[cell] = true
+			})
+		}
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	for _, cell := range rest {
+		if ok && !complete[cell] {
+			t.Errorf("sequence child %s did not complete", cell)
+		}
+	}
+}
+
+// runFinalSequenceChild waits for the child's cleanup. A skip is not acceptance completion.
+func runFinalSequenceChild(t *testing.T, name string, run func(*testing.T, string)) bool {
 	t.Helper()
 
 	complete := false
 
-	ok := t.Run(name, func(child *testing.T) { run(child); complete = true })
+	ok := t.Run(name, func(child *testing.T) { run(child, name); complete = true })
 	if !complete && ok {
 		t.Errorf("sequence child %s did not complete", name)
 	}
@@ -85,7 +137,8 @@ func RunFinalSequenceChild(t *testing.T, name string, run func(*testing.T)) bool
 
 // FinalGitHubSequence is an in-memory borrow of the existing runtime owner's
 // callback lifetime. It cannot be reconstructed from a file or environment.
-// Callers must run serial child tests, waiting for each child's cleanup.
+// Callers run its children with RunFinalSequence, which waits for every
+// child's cleanup before the callback returns; children only read it.
 type FinalGitHubSequence struct {
 	prepared FinalGitHubPrepared
 	owner    *GitHubTrial
@@ -227,7 +280,7 @@ func (p *finalSequenceConsumer) created(trial *GitHubTrial, repo string, id int6
 
 	p.repo, p.id = repo, id
 	owned := &finalPackages{api: p.api, repository: repo, repositoryID: id, names: []string{repo}, ids: map[string]int64{}, aggregate: true}
-	evidenceRoot := snapshotEvidenceRoot()
+	evidenceRoot := trial.evidenceRoot()
 
 	trial.tb.Cleanup(func() {
 		trial.retainNativeEvidence(evidenceRoot, finalRepository{name: repo, id: id}, nil)

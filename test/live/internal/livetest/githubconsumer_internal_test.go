@@ -908,3 +908,30 @@ func TestRenderGitHubConsumer_AcceptsAnyFixtureOwner(t *testing.T) {
 		t.Errorf("rendered fixture still carries the placeholder:\n%s", got)
 	}
 }
+
+// A consumer cell's repository name fits GitHub's limit by construction,
+// whatever the checkout is called, and keeps what ownership checks read.
+func TestGitHubRepositoryNameFitsLimit(t *testing.T) {
+	t.Parallel()
+
+	fitting := "forge-ci-combined-maven-consumer-20261127-public-release-release-workflow.yml-unsigned"
+	if got := githubRepositoryName(ResourcePrefix, fitting, "1885cc71"); got != ResourcePrefix+fitting+"-1885cc71" {
+		t.Fatalf("a name that fits was changed: %q", got)
+	}
+
+	base := strings.Repeat("a-very-long-checkout-basename-", 6) + "public-release-release-workflow.yml"
+	seen := map[string]bool{}
+
+	for _, variant := range []string{"", "-signed", "-unsigned", "-no-slsa", "-no-sbom"} {
+		name := githubRepositoryName(ResourcePrefix, base+variant, "1885cc71")
+		if len(name) > githubRepositoryNameLimit || !strings.HasPrefix(name, ResourcePrefix) || !strings.HasSuffix(name, variant+"-1885cc71") {
+			t.Errorf("variant %q: %q (%d characters)", variant, name, len(name))
+		}
+
+		if name != githubRepositoryName(ResourcePrefix, base+variant, "1885cc71") || seen[name] {
+			t.Errorf("variant %q: %q is not stable and unique", variant, name)
+		}
+
+		seen[name] = true
+	}
+}

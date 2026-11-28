@@ -12,7 +12,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-github/v91/github"
 	"github.com/stretchr/testify/require"
@@ -106,63 +108,102 @@ func TestFinalSequenceAggregateCleanupOwnership(t *testing.T) {
 	require.Error(t, scope.scope())
 }
 
+// The final consumer runs alone and gates the rest; the others run side by
+// side, and the sequence returns only after each child's cleanup. A failed or
+// skipped child fails the sequence; a failed one does not stop its peers.
 func TestFinalSequenceOrdering(t *testing.T) {
-	for _, mode := range []string{"success", "failure", "skip", "cleanup-failure"} {
-		t.Run(mode, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestFinalSequenceProcess$", "-test.v")
+	for _, tc := range []struct{ mode, cell, want string }{
+		{mode: "success", want: "final-consumer,final-consumer-cleanup,"},
+		{mode: "failure", cell: "final-consumer", want: "ORDER parent-open,final-consumer,final-consumer-cleanup,parent-close"},
+		{mode: "skip", cell: "final-consumer", want: "ORDER parent-open,final-consumer,final-consumer-cleanup,parent-close"},
+		{mode: "cleanup-failure", cell: "final-consumer", want: "ORDER parent-open,final-consumer,final-consumer-cleanup,parent-close"},
+		{mode: "failure", cell: "signed", want: "final-consumer,final-consumer-cleanup,"},
+		{mode: "skip", cell: "recovery", want: "sequence child recovery did not complete"},
+	} {
+		t.Run(tc.mode+"-"+tc.cell, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestFinalSequenceProcess$", "-test.v", "-test.parallel=2")
 
-			cmd.Env = append(os.Environ(), "FINAL_SEQUENCE_TEST_MODE="+mode)
+			cmd.Env = append(os.Environ(), "FINAL_SEQUENCE_TEST_MODE="+tc.mode, "FINAL_SEQUENCE_TEST_CELL="+tc.cell)
 
 			out, err := cmd.CombinedOutput()
-			if mode == "success" {
+			if tc.mode == "success" {
 				require.NoError(t, err, string(out))
 			} else {
 				require.Error(t, err, string(out))
 			}
 
-			want := "ORDER parent-open,first,first-cleanup,parent-close"
-			if mode == "success" {
-				want = "ORDER parent-open,first,first-cleanup,second,second-cleanup,parent-close"
-			}
+			require.Contains(t, string(out), tc.want)
 
-			require.Contains(t, string(out), want)
+			if tc.cell != "final-consumer" {
+				_, order, found := strings.Cut(string(out), "ORDER ")
+				require.True(t, found, string(out))
+
+				order, _, _ = strings.Cut(order, "\n")
+				events := strings.Split(order, ",")
+				require.Equal(t, []string{"parent-open", "final-consumer", "final-consumer-cleanup"}, events[:3], order)
+				require.Equal(t, "parent-close", events[len(events)-1], order)
+				require.ElementsMatch(t, []string{"signed", "signed-cleanup", "recovery", "recovery-cleanup"}, events[3:len(events)-1], order)
+			}
 		})
 	}
 }
 
 func TestFinalSequenceProcess(t *testing.T) {
-	mode := os.Getenv("FINAL_SEQUENCE_TEST_MODE")
+	mode, injected := os.Getenv("FINAL_SEQUENCE_TEST_MODE"), os.Getenv("FINAL_SEQUENCE_TEST_CELL")
 	if mode == "" {
 		t.Skip("subprocess only")
 	}
 
+	var mu sync.Mutex
+
 	events := []string{"parent-open"}
-	defer func() { events = append(events, "parent-close"); fmt.Println("ORDER " + strings.Join(events, ",")) }()
+	record := func(event string) { mu.Lock(); defer mu.Unlock(); events = append(events, event) }
 
-	for _, name := range []string{"first", "second"} {
-		if !RunFinalSequenceChild(t, name, func(t *testing.T) {
-			t.Helper()
+	defer func() { record("parent-close"); fmt.Println("ORDER " + strings.Join(events, ",")) }()
 
-			events = append(events, name)
+	// Both side-by-side cells must be running at once to pass this barrier.
+	var started sync.WaitGroup
 
-			t.Cleanup(func() {
-				events = append(events, name+"-cleanup")
+	started.Add(2)
 
-				if mode == "cleanup-failure" {
-					t.Error("injected cleanup failure")
-				}
-			})
+	RunFinalSequence(t, []string{"final-consumer", "signed", "recovery"}, func(t *testing.T, cell string) {
+		t.Helper()
 
-			if mode == "failure" {
-				t.Fatal("injected failure")
+		record(cell)
+		t.Cleanup(func() {
+			record(cell + "-cleanup")
+
+			if mode == "cleanup-failure" && cell == injected {
+				t.Error("injected cleanup failure")
 			}
+		})
 
-			if mode == "skip" {
-				t.Skip("injected missing coverage")
-			}
-		}) {
-			return
+		if cell != "final-consumer" {
+			started.Done()
+			waitConcurrent(t, &started)
 		}
+
+		if mode == "failure" && cell == injected {
+			t.Fatal("injected failure")
+		}
+
+		if mode == "skip" && cell == injected {
+			t.Skip("injected missing coverage")
+		}
+	})
+}
+
+func waitConcurrent(t *testing.T, started *sync.WaitGroup) {
+	t.Helper()
+
+	done := make(chan struct{})
+
+	go func() { started.Wait(); close(done) }()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("side-by-side cells did not run concurrently")
 	}
 }
 

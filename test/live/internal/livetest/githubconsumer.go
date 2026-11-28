@@ -317,6 +317,10 @@ type GitHubTrialSettings struct {
 	// CI_IMAGE_BUILDER_JOB_IMAGE variables; empty, the layer's default,
 	// Buildah on the runner itself.
 	Builder, BuilderJobImage string
+	// ImageVariant is the hosted evidence-policy fixture a release stages
+	// (WithHostedImageVariant), or "". It is no setting word: the caller
+	// names it, from HostedImageVariantEnv or a sequence's variant cell.
+	ImageVariant string
 }
 
 // settingHistory gives a release trial a history: commits under the

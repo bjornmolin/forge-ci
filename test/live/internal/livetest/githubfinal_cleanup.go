@@ -405,7 +405,7 @@ func (trial *GitHubTrial) finalConsumerPackages(repo string, id int64, admit boo
 	// before the release request can start a producer.
 	packages := &finalPackages{api: trial.finalPackageAPI, repository: repo, repositoryID: id, names: []string{repo}, aggregate: true, ids: map[string]int64{}}
 	trial.finalOwnedPackages = packages
-	evidenceRoot := snapshotEvidenceRoot()
+	evidenceRoot := trial.evidenceRoot()
 	// This path owns packages before repository deletion, including partial
 	// create failure. It shares the parent's total cancellation grace budget.
 	trial.tb.Cleanup(func() {

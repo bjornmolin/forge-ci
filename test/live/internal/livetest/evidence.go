@@ -107,14 +107,14 @@ func RetainJobLog(tb TB, target Target, repo string, job RunJob, secrets ...map[
 		return ""
 	}
 
-	return retainJobLogText(tb, target, repo, job, log, secrets...)
+	return retainJobLogText(tb, snapshotEvidenceRoot(), target, repo, job, log, secrets...)
 }
 
-func retainJobLogText(tb TB, target Target, repo string, job RunJob, log string, secrets ...map[string]string) string {
+func retainJobLogText(tb TB, root string, target Target, repo string, job RunJob, log string, secrets ...map[string]string) string {
 	tb.Helper()
 
 	log = redactJobLog(target, log, secrets...)
-	if root := snapshotEvidenceRoot(); root != "" {
+	if root != "" {
 		location, saveErr := retainJobLog(root, repo, job, log)
 		if saveErr != nil {
 			// Do not echo paths or errors that could contain scenario secrets.
@@ -202,7 +202,7 @@ func retainGitLabJobLog(ctx context.Context, tb TB, client *gitlabapi.Client, ta
 
 	id := RunJob{ID: job.ID, RunID: job.Pipeline.ID, Attempt: 1}
 
-	tail := retainJobLogText(tb, target, repo, id, string(body), secrets...)
+	tail := retainJobLogText(tb, snapshotEvidenceRoot(), target, repo, id, string(body), secrets...)
 	if job.Status != runSuccess && tail != "" {
 		tb.Logf("job %d log (tail):\n%s", job.ID, tail)
 	}

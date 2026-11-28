@@ -383,7 +383,7 @@ func (s *finalStage) retainFinalProducer(jobs []*sdk.WorkflowJob, byName map[str
 		JobIDs       []int64          `json:"job_ids"`
 		Artifacts    map[string]int64 `json:"artifacts"`
 	}{s.repo.id, s.runID, s.releaseID, 1, FinalGitHubCommit, finalTag, jobIDs, selected})
-	if err != nil || writeSnapshotEvidence(snapshotEvidenceRoot(), "final-runtime-producer.json", metadata) != nil {
+	if err != nil || writeSnapshotEvidence(s.trial.evidenceRoot(), "final-runtime-producer.json", metadata) != nil {
 		return errFinalProducerRetention
 	}
 
@@ -422,17 +422,17 @@ func (s *finalStage) admitFinalImage(ctx context.Context, target, image string, 
 		return nil, errFinalArtifactMissing
 	}
 
-	ledger, err := finalEvidenceMember(snapshotEvidenceRoot(), archives[evidence.GetID()], evidence.GetID(), "release-images.json")
+	ledger, err := finalEvidenceMember(s.trial.evidenceRoot(), archives[evidence.GetID()], evidence.GetID(), "release-images.json")
 	if err != nil {
 		return nil, err
 	}
 
-	index, err := finalEvidenceMember(snapshotEvidenceRoot(), archives[evidence.GetID()], evidence.GetID(), "index-runtime-"+target+".json")
+	index, err := finalEvidenceMember(s.trial.evidenceRoot(), archives[evidence.GetID()], evidence.GetID(), "index-runtime-"+target+".json")
 	if err != nil {
 		return nil, err
 	}
 
-	receipt, err := finalEvidenceMember(snapshotEvidenceRoot(), archives[smoke.GetID()], smoke.GetID(), "receipt.json")
+	receipt, err := finalEvidenceMember(s.trial.evidenceRoot(), archives[smoke.GetID()], smoke.GetID(), "receipt.json")
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +452,7 @@ func (s *finalStage) admitFinalImage(ctx context.Context, target, image string, 
 	}
 
 	for suffix, body := range map[string][]byte{"ledger.json": ledger, "index.json": index, "smoke.json": receipt, "config.json": served.config} {
-		if err := writeSnapshotEvidence(snapshotEvidenceRoot(), "final-runtime-"+target+"-"+suffix, body); err != nil {
+		if err := writeSnapshotEvidence(s.trial.evidenceRoot(), "final-runtime-"+target+"-"+suffix, body); err != nil {
 			return nil, errFinalRuntimeRetention
 		}
 	}
@@ -482,7 +482,7 @@ func (s *finalStage) readFinalRegistryEvidence(ctx context.Context, target, imag
 		return nil, errFinalTagRead
 	}
 
-	if err := retainFinalEvidenceBody("final-runtime-"+target+"-tag-index.json", desc.Manifest); err != nil {
+	if err := retainFinalEvidenceBody(s.trial.evidenceRoot(), "final-runtime-"+target+"-tag-index.json", desc.Manifest); err != nil {
 		return nil, err
 	}
 	// A digest read after tag resolution must return the identical object.
@@ -491,7 +491,7 @@ func (s *finalStage) readFinalRegistryEvidence(ctx context.Context, target, imag
 		return nil, errFinalDigestRead
 	}
 
-	if err := retainFinalEvidenceBody("final-runtime-"+target+"-served-index.json", pinned.Manifest); err != nil {
+	if err := retainFinalEvidenceBody(s.trial.evidenceRoot(), "final-runtime-"+target+"-served-index.json", pinned.Manifest); err != nil {
 		return nil, err
 	}
 
@@ -514,7 +514,7 @@ func (s *finalStage) readFinalRegistryEvidence(ctx context.Context, target, imag
 		return nil, errFinalConfigRead
 	}
 
-	if err := retainFinalEvidenceBody("final-runtime-"+target+"-config.json", config); err != nil {
+	if err := retainFinalEvidenceBody(s.trial.evidenceRoot(), "final-runtime-"+target+"-config.json", config); err != nil {
 		return nil, err
 	}
 

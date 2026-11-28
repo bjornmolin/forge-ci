@@ -40,12 +40,12 @@ var (
 	errFinalArchiveClose       = errors.New("cannot close final artifact evidence directory")
 )
 
-func retainFinalEvidenceBody(filename string, body []byte) error {
+func retainFinalEvidenceBody(root, filename string, body []byte) error {
 	if len(body) > finalMemberLimit {
 		return errFinalEvidenceLimit
 	}
 
-	if err := writeSnapshotEvidence(snapshotEvidenceRoot(), filename, body); err != nil {
+	if err := writeSnapshotEvidence(root, filename, body); err != nil {
 		return errFinalEvidenceRetention
 	}
 
@@ -87,7 +87,7 @@ func (s *finalStage) retainFinalDownload(artifact *sdk.Artifact, download *http.
 		return "", fmt.Errorf("%w: artifact_id=%d status=%d", errFinalDownload, artifact.GetID(), download.StatusCode)
 	}
 
-	return retainFinalArchive(snapshotEvidenceRoot(), s.repo, s.runID, artifact, download.Body)
+	return retainFinalArchive(s.trial.evidenceRoot(), s.repo, s.runID, artifact, download.Body)
 }
 
 func retainFinalArchive(root string, repo finalRepository, runID int64, artifact *sdk.Artifact, source io.Reader) (string, error) {

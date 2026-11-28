@@ -61,7 +61,7 @@ func (trial *GitHubTrial) CheckFinalConsumerImageOutputs(repo string, tree GitHu
 
 	checked := *trial
 	checked.hostedImageVariant = hostedVariantSigned
-	checked.hostedImageEvidenceRoot = snapshotEvidenceRoot()
+	checked.hostedImageEvidenceRoot = trial.evidenceRoot()
 	checked.CheckHostedImageOutputs(repo, tree, workflow, final, platforms, hostedVariantSigned, runID, trust)
 
 	return true
