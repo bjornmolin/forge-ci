@@ -106,6 +106,8 @@ func TestReleaseSummary_EachRowShowsItsOwnResult(t *testing.T) {
 		{"Containers", "publish", "containers"},
 		{"Cargo SBOM", "publish", "cargo_container_first"},
 		{"Go SBOM", "publish", "go_container_first"},
+		{"Sign Images", "", "sign"},
+		{"Promote Image → final", "", "final"},
 		{"Promote Image → dev", "", "dev"},
 		{"Promote Image → staging", "", "staging"},
 		{"Promote Image → release", "", "release"},
@@ -118,6 +120,7 @@ func TestReleaseSummary_EachRowShowsItsOwnResult(t *testing.T) {
 
 		require.NoError(t, appsummary.ReleaseSummary(t.Context(), sink, appsummary.ReleaseSummaryInput{
 			ReleaseVersion: "v1.2.3", PrepareStageJSON: stages["prepare"], BuildStageJSON: stages["build"], PublishStageJSON: stages["publish"],
+			SignImagesResult: inputs["sign"], PromoteFinalResult: inputs["final"],
 			PromoteDevResult: inputs["dev"], PromoteStagingResult: inputs["staging"], PromoteReleaseResult: inputs["release"],
 			CreateReleaseResult: inputs["forge"], Now: fixedNow(),
 		}))

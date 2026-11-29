@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
   with an image suffix, which overwrote the tag a stable release moves.
   Rename such a branch, for example to `v1-maintenance`.
+- The GitHub release summary lists image signing and the final image
+  promotion, so a failure there names its step. `report release` takes
+  `--sign-images-result` and `--promote-final-result`.
 - **Breaking, GitHub:** `release-publish-stage.yml` no longer declares
   `RELEASE_COSIGN_PRIVATE_KEY` or `RELEASE_COSIGN_PASSPHRASE`; none of its
   jobs signs. A direct caller that passes them drops them.

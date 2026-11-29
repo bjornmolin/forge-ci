@@ -1036,7 +1036,9 @@ jobs:
           # Publish-stage results.
           PUBLISH_STAGE_RESULT_JSON: ${{ needs.execute-publish-stage.outputs.result-json }}
 
-          # Image-promotion ladder results (skipped when no container).
+          # Image signing and promotion results (skipped when no container).
+          SIGN_IMAGES_RESULT: ${{ needs.sign-images.result }}
+          PROMOTE_FINAL_RESULT: ${{ needs.promote-final.result }}
           PROMOTE_DEV_RESULT: ${{ needs.promote-dev.result }}
           PROMOTE_STAGING_RESULT: ${{ needs.promote-staging.result }}
           PROMOTE_RELEASE_RESULT: ${{ needs.promote-release.result }}

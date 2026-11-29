@@ -4775,6 +4775,8 @@ EXAMPLE:
 | `--release-actor` | user who triggered the release | string | `""` | `$RELEASE_ACTOR` |
 | `--run-url` | URL of the CI run linked from the summary | string | `""` | `$CI_RUN_URL`, `$CI_PIPELINE_URL` |
 | `--create-release-result` | outcome of the create-release step (success/failure/skipped) | string | `""` | `$CREATE_RELEASE_RESULT` |
+| `--sign-images-result` | outcome of the image sign-images job (success/failure/skipped) | string | `""` | `$SIGN_IMAGES_RESULT` |
+| `--promote-final-result` | outcome of the image promote-final job (success/failure/skipped) | string | `""` | `$PROMOTE_FINAL_RESULT` |
 | `--promote-dev-result` | outcome of the image promote-dev job (success/failure/skipped) | string | `""` | `$PROMOTE_DEV_RESULT` |
 | `--promote-staging-result` | outcome of the image promote-staging job (success/failure/skipped) | string | `""` | `$PROMOTE_STAGING_RESULT` |
 | `--promote-release-result` | outcome of the image promote-release job (success/failure/skipped) | string | `""` | `$PROMOTE_RELEASE_RESULT` |

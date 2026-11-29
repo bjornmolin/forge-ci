@@ -252,10 +252,12 @@ func TestPromotionRowsBoundary_CompleteAndNoncontradictory(t *testing.T) {
 	for _, unset := range []bool{false, true} {
 		in := appsummary.ReleaseSummaryInput{Now: fixedNow(), CreateReleaseResult: "skipped"}
 
-		icons := []string{"\u2713", "\u2717", "\u2717"}
+		icons := []string{"\u2713", "\u2717", "\u2713", "\u2717", "\u2717"}
 		if unset {
-			icons = []string{"\u2212", "\u2212", "\u2212"}
+			icons = []string{"\u2212", "\u2212", "\u2212", "\u2212", "\u2212"}
 		} else {
+			in.SignImagesResult = "success"
+			in.PromoteFinalResult = "failure"
 			in.PromoteDevResult = "success"
 			in.PromoteStagingResult = "failure"
 			in.PromoteReleaseResult = "cancelled"
@@ -266,9 +268,7 @@ func TestPromotionRowsBoundary_CompleteAndNoncontradictory(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		for i, stage := range []string{"dev", "staging", "release"} {
-			prefix := "| Promote Image \u2192 " + stage + " |"
-
+		for i, prefix := range []string{"| Sign Images |", "| Promote Image \u2192 final |", "| Promote Image \u2192 dev |", "| Promote Image \u2192 staging |", "| Promote Image \u2192 release |"} {
 			row := prefix + " " + icons[i] + " |\n"
 			if strings.Count(sink.buf.String(), prefix) != 1 || !strings.Contains(sink.buf.String(), row) {
 				t.Fatalf("row=%q summary=%s", row, &sink.buf)

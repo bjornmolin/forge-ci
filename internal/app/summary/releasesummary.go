@@ -26,8 +26,11 @@ type ReleaseSummaryInput struct {
 	ReleaseActor        string
 	RunURL              string
 	CreateReleaseResult string
-	// Image-promotion ladder job results (success/failure/skipped). Empty/
-	// skipped for releases without a container.
+	// Image signing, final promotion and promotion ladder job results
+	// (success/failure/skipped). Empty/skipped for releases without a
+	// container.
+	SignImagesResult     string
+	PromoteFinalResult   string
 	PromoteDevResult     string
 	PromoteStagingResult string
 	PromoteReleaseResult string
@@ -125,6 +128,8 @@ func ReleaseSummary(ctx context.Context, sink ci.SummarySink, in ReleaseSummaryI
 		{"Containers", target(publish, pipeline.TargetContainers)},
 		{"Cargo SBOM", target(publish, pipeline.TargetCargoContainerFirst)},
 		{"Go SBOM", target(publish, pipeline.TargetGoContainerFirst)},
+		{"Sign Images", reported(in.SignImagesResult)},
+		{"Promote Image → final", reported(in.PromoteFinalResult)},
 		{"Promote Image → dev", reported(in.PromoteDevResult)},
 		{"Promote Image → staging", reported(in.PromoteStagingResult)},
 		{"Promote Image → release", reported(in.PromoteReleaseResult)},
