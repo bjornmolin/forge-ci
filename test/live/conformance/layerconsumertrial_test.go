@@ -780,9 +780,10 @@ func requireDemoReady(t *testing.T, settings livetest.TrialSettings, workflows m
 	}
 }
 
-// maxConsumerReleaseFile bounds one release file of a consumer read back for
-// its signature. A consumer's files are its own size, not a fixture's: an
-// executable Spring Boot jar passes maxReleaseFile.
+// maxConsumerReleaseFile bounds one release file of a consumer read back, on
+// either lab forge, or a run artifact that holds them. A consumer's files are
+// its own size, not a fixture's: an executable Spring Boot jar passes
+// maxReleaseFile.
 const maxConsumerReleaseFile = 256 << 20
 
 // demoPullRequestWorkflow is the workflow a lifecycle's pull request is

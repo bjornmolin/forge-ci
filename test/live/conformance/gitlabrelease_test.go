@@ -1487,8 +1487,8 @@ func requireGitLabPackageSignatures(t *testing.T, target livetest.Target, repo s
 
 	release := mustReadRelease(ctx, t, target, repo, tag)
 
-	requirePackageSignatures(t, target, keys, release.AssetNames(), func(name string, limit int64) []byte {
-		return livetest.Download(t, target, livetest.ReleaseAssetURL(t, target, repo, tag, name), limit)
+	requirePackageSignatures(t, target, keys, release.AssetNames(), func(name string) []byte {
+		return livetest.Download(t, target, livetest.ReleaseAssetURL(t, target, repo, tag, name), maxConsumerReleaseFile)
 	})
 }
 
@@ -1611,14 +1611,7 @@ func requireGitLabReleaseBundles(t *testing.T, client *gitlabapi.Client, target 
 	producerZIP, signerZIP := archive(selected.Build), archive(selected.Signer)
 
 	readback, err := retained.CaptureReadback(func(assetName string) ([]byte, error) {
-		limit := int64(maxReleaseFile)
-		if strings.HasSuffix(assetName, ".apk") {
-			limit = 256 << 20
-		}
-
-		body := livetest.Download(t, target, livetest.ReleaseAssetURL(t, target, repo, tag, assetName), limit)
-
-		return body, nil
+		return livetest.Download(t, target, livetest.ReleaseAssetURL(t, target, repo, tag, assetName), maxConsumerReleaseFile), nil
 	})
 	if err != nil {
 		t.Fatal("retain public release readback: ", err)

@@ -9,7 +9,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,21 +20,14 @@ import (
 // the trial's own GnuPG home, and returns how many verified: every package
 // has a sidecar that verifies, and a release of no package, such as a jar's,
 // has none to verify. download reads one of the files.
-func requirePackageSignatures(t *testing.T, target livetest.Target, keys releaseKeys, names []string, download func(name string, limit int64) []byte) int {
+func requirePackageSignatures(t *testing.T, target livetest.Target, keys releaseKeys, names []string, download func(name string) []byte) int {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(livetest.Context(t), 5*time.Minute)
 	defer cancel()
 
 	verified, err := livetest.VerifyPackageSignatures(ctx, filepath.Join(keys.dir, "gnupg"), livetest.ToolEnvironment(t, target, nil), names, func(name string) ([]byte, error) {
-		limit := int64(maxReleaseFile)
-		if strings.HasSuffix(name, ".apk") {
-			// Android APKs share Alpine's suffix and can exceed the small
-			// fixture limit. A signature keeps the original bound.
-			limit = 256 << 20
-		}
-
-		return download(name, limit), nil
+		return download(name), nil
 	})
 	if err != nil {
 		t.Fatalf("package signatures: %v", err)
@@ -133,8 +125,8 @@ func requireForgejoDistroPackages(t *testing.T, target livetest.Target, repo str
 			urls[asset.Name] = asset.URL
 		}
 
-		signed = requirePackageSignatures(t, target, keys, assetNames(release), func(name string, limit int64) []byte {
-			return livetest.Download(t, target, urls[name], limit)
+		signed = requirePackageSignatures(t, target, keys, assetNames(release), func(name string) []byte {
+			return livetest.Download(t, target, urls[name], maxConsumerReleaseFile)
 		})
 	}
 

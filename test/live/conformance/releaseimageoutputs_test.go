@@ -8,6 +8,7 @@ package conformance_test
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -176,10 +177,6 @@ func requirePromotionJournal(t *testing.T, target livetest.Target, repo string, 
 	}
 }
 
-// maxHandOverArtifact bounds the run artifacts searched for an image build's
-// context: below what ArtifactZIP reads at all.
-const maxHandOverArtifact = 24 << 20
-
 // requireImagesCarryReleasedFiles holds every planned image that copies a
 // file of the release's hand-off to that file. Which files, and where to, is
 // read from the planned Containerfile at the verified prepared commit; the
@@ -220,7 +217,7 @@ func requireImagesCarryReleasedFiles(t *testing.T, target livetest.Target, repo 
 
 		for _, asset := range release.Assets {
 			if _, copied := released[asset.Name]; copied {
-				released[asset.Name] = sha256Hex(livetest.Download(t, target, asset.URL, maxReleaseFile))
+				released[asset.Name] = sha256Hex(livetest.Download(t, target, asset.URL, maxConsumerReleaseFile))
 			}
 		}
 	}
@@ -230,13 +227,16 @@ func requireImagesCarryReleasedFiles(t *testing.T, target livetest.Target, repo 
 	// no hand-off as far as this reader knows: a copy only it held is a
 	// finding below, with these lines beside it.
 	for _, artifact := range livetest.RunArtifacts(t, target, repo, runID) {
-		if artifact.Expired || artifact.SizeInBytes > maxHandOverArtifact {
+		if artifact.Expired || artifact.SizeInBytes > maxConsumerReleaseFile {
 			t.Logf("run artifact %s (%d bytes, expired %t) is not searched for the image build's files", artifact.Name, artifact.SizeInBytes, artifact.Expired)
 
 			continue
 		}
 
-		tree, err := livetest.ZIPTree(livetest.ArtifactZIP(t, target, repo, artifact.ID), maxReleaseFile)
+		// Not ArtifactZIP, whose bound is a fixture's.
+		address := fmt.Sprintf("%s/api/v1/repos/%s/%s/actions/artifacts/%d/zip", target.BaseURL(), url.PathEscape(target.Owner), url.PathEscape(repo), artifact.ID)
+
+		tree, err := livetest.ZIPTree(livetest.Download(t, target, address, maxConsumerReleaseFile), maxConsumerReleaseFile)
 		if err != nil {
 			t.Logf("run artifact %s is not searched for the image build's files: %v", artifact.Name, err)
 
