@@ -19,6 +19,7 @@ import (
 // fake-testable without a registry.
 type Registry interface {
 	DigestResolver
+	VersionReader
 
 	// CopyTag retags the image at source to dest (e.g. promoting a
 	// staging candidate to the immutable release tag), preserving the
@@ -160,9 +161,14 @@ func promoteEntry(ctx context.Context, reg Registry, sigCopier SignatureCopier, 
 		return 0, err
 	}
 
+	destinations, _, err := forwardDestinations(ctx, reg, entry, releaseTag, stage)
+	if err != nil {
+		return 0, err
+	}
+
 	copied := 0
 
-	for _, dest := range stage.destinations(entry, releaseTag) {
+	for _, dest := range destinations {
 		if dest.Immutable {
 			// Recheck immutability immediately before copying, even after batch
 			// preflight: a different digest is a refusal, never an overwrite.

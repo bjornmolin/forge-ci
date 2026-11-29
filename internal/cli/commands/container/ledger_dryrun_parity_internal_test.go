@@ -155,3 +155,5 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 		t.Errorf("dry run previewed %q, but the real run performed %q", got, registry.operations)
 	}
 }
+
+func (*tagStore) VersionLabel(context.Context, string) (string, error) { return "", nil }

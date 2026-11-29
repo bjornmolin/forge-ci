@@ -25,6 +25,9 @@ func (r *orderedRegistry) Write(body []byte) (int, error) {
 func (r *orderedRegistry) ResolveDigest(context.Context, string) (string, error) {
 	return "sha256:fixture", r.fail
 }
+func (r *orderedRegistry) VersionLabel(context.Context, string) (string, error) {
+	return "", r.fail
+}
 func (r *orderedRegistry) CopyTag(_ context.Context, source, dest string) error {
 	r.events = append(r.events, "copy:"+source+"->"+dest)
 

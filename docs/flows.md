@@ -80,13 +80,15 @@ beside it.
 - **sign**: the trust boundary. See below.
 - **promote**: retags the recorded image and checks the destinations. Never a
   rebuild. An immutable destination already serving the same digest is skipped;
-  a different digest is refused. Moving tags are always set to the recorded
-  digest: on a stable release the minor and major aliases the engine derives
-  from each final tag, in its style (`v1.2-go` and `v1-go` for `v1.2.3-go`),
-  then the plan's channel tag such as `latest` or `go`. A prerelease moves
-  none; the ledger refuses moving tags on one.
+  a different digest is refused. Moving tags are set to the recorded digest:
+  on a stable release the minor and major aliases the engine derives from each
+  final tag, in its style (`v1.2-go` and `v1-go` for `v1.2.3-go`), then the
+  plan's channel tag such as `latest` or `go`. A prerelease moves none; the
+  ledger refuses moving tags on one. [A moving release tag only moves
+  forward](#moving-release-tags-only-move-forward).
 - **cleanup**: deletes the temporary `staging-` tag, but only after confirming
-  the promoted tags really serve the digest.
+  the promoted tags really serve the digest. A moving tag a newer release
+  holds is not one of them.
 - **rollback**: undoes a promotion by replaying a journal written before
   anything moved. It returns each moving tag to the digest the journal
   recorded for it, or deletes the tag when the promotion created it.
@@ -102,6 +104,41 @@ A release without images passes `--allow-missing-ledger` to
 `container release-images sign`, `promote` and `cleanup`: a missing default
 ledger is then not an error. An existing ledger is checked in full either way;
 see the [CLI reference](cli-reference.md).
+
+#### Moving release tags only move forward
+
+A release request for a version below the latest stable tag is refused: the
+tag is superseded (`release validate-tag`). Two releases can still overlap.
+When `v1.2.4`'s promotion runs, or is rerun, after `v1.3.0` was promoted, it
+moves `:v1.2` and leaves `:v1` and `:latest` on `v1.3.0`. The release still
+publishes `:v1.2.4`.
+
+Promotion decides this when it runs, which may be long after planning. It
+reads the `org.opencontainers.image.version` label of what each moving tag
+serves and leaves the tag when that version is later than the release. The job
+log names every tag it leaves:
+`<repository>:v1 stays on the newer release v1.3.0`. The ledger and the
+journal still list it, and rollback does not touch it.
+
+A tag moves as before when it does not exist, when it serves this release or an
+older one, and when its image carries no version label written like the release
+tag (with `v` when the tag has one). Forge CI's release builds set the label;
+an image built elsewhere is held only if its build sets it too.
+
+The rule covers the `release` stage's aliases and channel tags, through
+`container release-images promote` and
+`container ledger promote --release-tags-from-ledger`. `stage-` environment
+tags can go back to an older release. It does not cover the forge's own
+"latest release" marker or the tags of the `forge-ci-runtime-*` images.
+
+To move a tag back on purpose, after withdrawing a bad release, copy the
+version you want by its digest:
+
+```sh
+forge-ci container manifest tag \
+  --image-ref <repository>@sha256:<digest of v1.2.4> \
+  --tags <repository>:v1
+```
 
 #### Independent image evidence controls
 

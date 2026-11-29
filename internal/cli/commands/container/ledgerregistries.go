@@ -17,19 +17,23 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-// cleanupRegistry composes the digest resolver (docker, OCI-generic) and
+// cleanupRegistry composes the registry reads (docker, OCI-generic) and
 // the tag deleter (the forge provider, via its package API) into
 // imageledger.CleanupRegistry. Deletion is forge-specific on purpose:
 // staging and final tags share one manifest (digest-preserving promote),
 // so a generic OCI/skopeo delete would destroy the promoted image — only
 // the forge's tag-scoped package-API delete is safe.
 type cleanupRegistry struct {
-	resolver imageledger.DigestResolver
+	resolver imageledger.ReleaseTagReader
 	deleter  provider.TagDeleter
 }
 
 func (r cleanupRegistry) ResolveDigest(ctx context.Context, ref string) (string, error) {
 	return r.resolver.ResolveDigest(ctx, ref)
+}
+
+func (r cleanupRegistry) VersionLabel(ctx context.Context, ref string) (string, error) {
+	return r.resolver.VersionLabel(ctx, ref)
 }
 
 func (r cleanupRegistry) DeleteTag(ctx context.Context, ref string) error {
@@ -50,7 +54,7 @@ func (r promotionRollbackRegistry) DeleteTag(ctx context.Context, ref string) er
 // dry-run it previews via the in-memory decorator (no forge needed); a
 // real run resolves digests via docker and deletes via the active
 // forge's tag-scoped package API (gated by RequireTagDeleter).
-func cleanupReg(d *deps.Deps, dryRun bool, reg imageledger.DigestResolver) (imageledger.CleanupRegistry, error) {
+func cleanupReg(d *deps.Deps, dryRun bool, reg imageledger.ReleaseTagReader) (imageledger.CleanupRegistry, error) {
 	if dryRun {
 		return newDryRunRegistry(reg, os.Stderr), nil
 	}
@@ -74,12 +78,12 @@ func cleanupReg(d *deps.Deps, dryRun bool, reg imageledger.DigestResolver) (imag
 // still runs and passes), and both CopyTag/DeleteTag are logged. It
 // implements imageledger.Registry and imageledger.CleanupRegistry.
 type dryRunRegistry struct {
-	resolver  imageledger.DigestResolver
+	resolver  imageledger.ReleaseTagReader
 	out       io.Writer
 	simulated map[string]string
 }
 
-func newDryRunRegistry(resolver imageledger.DigestResolver, out io.Writer) *dryRunRegistry {
+func newDryRunRegistry(resolver imageledger.ReleaseTagReader, out io.Writer) *dryRunRegistry {
 	return &dryRunRegistry{resolver: resolver, out: out, simulated: map[string]string{}}
 }
 
@@ -89,6 +93,10 @@ func (d *dryRunRegistry) ResolveDigest(ctx context.Context, ref string) (string,
 	}
 
 	return d.resolver.ResolveDigest(ctx, ref)
+}
+
+func (d *dryRunRegistry) VersionLabel(ctx context.Context, ref string) (string, error) {
+	return d.resolver.VersionLabel(ctx, ref)
 }
 
 func (d *dryRunRegistry) CopyTag(ctx context.Context, source, dest string) error {

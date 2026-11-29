@@ -185,3 +185,7 @@ func TestRuntimePromotionPreservesTheSourceTagPointerBehavior(t *testing.T) {
 	require.Len(t, registry.copies, 1)
 	require.Equal(t, manifestTestDigest(image.raw), registry.tags[final])
 }
+
+func (*runtimePromotionRegistry) VersionLabel(context.Context, string) (string, error) {
+	return "", nil
+}

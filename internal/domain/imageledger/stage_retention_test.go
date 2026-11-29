@@ -376,3 +376,5 @@ func TestStageRetention_RollbackKeepsNamedFinalsAndTransactionalReleaseFinals(t 
 		}
 	}
 }
+
+func (*lastTagRegistry) VersionLabel(context.Context, string) (string, error) { return "", nil }

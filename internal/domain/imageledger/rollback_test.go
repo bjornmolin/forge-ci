@@ -922,3 +922,7 @@ func TestParse_NamesJournalsFromAnotherEngine(t *testing.T) {
 		t.Errorf("v3 journal: %v", err)
 	}
 }
+
+func (*fakePromotionRollbackRegistry) VersionLabel(context.Context, string) (string, error) {
+	return "", nil
+}

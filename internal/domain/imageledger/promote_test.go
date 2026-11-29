@@ -24,6 +24,11 @@ type fakeRegistry struct {
 	resolveErr map[string]error
 	badCopy    string // when set, CopyTag lands this digest instead of source's
 	copies     []string
+	labels     map[string]string // version label by ref
+}
+
+func (r *fakeRegistry) VersionLabel(_ context.Context, ref string) (string, error) {
+	return r.labels[ref], nil
 }
 
 func (r *fakeRegistry) ResolveDigest(_ context.Context, ref string) (string, error) {

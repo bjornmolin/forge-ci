@@ -28,6 +28,8 @@ func (s stubResolver) ResolveDigest(_ context.Context, ref string) (string, erro
 	return d, nil
 }
 
+func (stubResolver) VersionLabel(context.Context, string) (string, error) { return "", nil }
+
 // recordingRegistry is a Registry that records the copies it was asked to
 // perform without changing what the resolver answers.
 type recordingRegistry struct {

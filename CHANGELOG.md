@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Image release tags only move forward. A promotion that runs, or is rerun,
+  after a newer release's no longer moves a major alias or channel tag such
+  as `:v1` or `:latest` away from the newer release. To move one back on
+  purpose, see [flows](docs/flows.md#moving-release-tags-only-move-forward).
 - **Breaking, Forgejo:** `setup-toolchain` no longer runs the consumer's
   dev-tools installer (`scripts/dev/install-dev-tools.sh`, or
   `install-go-dev-tools.sh`) by default: `install-dev-tools` is now `false`.

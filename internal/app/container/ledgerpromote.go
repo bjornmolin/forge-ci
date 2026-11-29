@@ -44,6 +44,15 @@ func PromoteLedger(ctx context.Context, run LedgerPromotion) error {
 		return err
 	}
 
+	kept, err := imageledger.KeptReleaseTags(ctx, run.Registry, run.Entries, run.ReleaseTag, run.Stage)
+	if err != nil {
+		return err
+	}
+
+	for _, tag := range kept {
+		_, _ = fmt.Fprintf(run.Out, "%s: %s stays on the newer release %s\n", run.ErrPrefix, tag.Ref, tag.Version)
+	}
+
 	copied, err := imageledger.PromoteToStage(ctx, run.Registry, run.SignatureCopier, run.Entries, run.ReleaseTag, run.Stage)
 	if err != nil {
 		return err

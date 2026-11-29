@@ -21,6 +21,7 @@ type fakeCleanupRegistry struct {
 	digests map[string]string
 	deleted []string
 	delErr  error
+	labels  map[string]string // version label by ref
 }
 
 func (r *fakeCleanupRegistry) ResolveDigest(_ context.Context, ref string) (string, error) {
@@ -301,4 +302,8 @@ func TestCleanup_KeepsWhatTheRegistryCannotDelete(t *testing.T) {
 	if err != nil || result.Deleted != 0 || len(result.Left) != 1 || result.Left[0] != entry.CandidateTag {
 		t.Fatalf("Cleanup = %+v, %v; want the candidate kept and reported", result, err)
 	}
+}
+
+func (r *fakeCleanupRegistry) VersionLabel(_ context.Context, ref string) (string, error) {
+	return r.labels[ref], nil
 }

@@ -345,6 +345,80 @@ func (a *Adapter) ImagePlatform(ctx context.Context, ref string) (string, string
 	return config.OS, config.Architecture, nil
 }
 
+// VersionLabel returns the org.opencontainers.image.version label of ref. An
+// index's images are built for one release, so its first linux image answers
+// whatever architecture this host is.
+func (a *Adapter) VersionLabel(ctx context.Context, ref string) (string, error) {
+	parsed, err := a.parse(ref)
+	if err != nil {
+		return "", fmt.Errorf("parse image ref %s: %w", ref, err)
+	}
+
+	desc, err := remote.Get(parsed, a.remoteOpts(ctx)...)
+	if err != nil {
+		return "", fmt.Errorf("fetch image %s: %w: %w", ref, err, classifyRegistryError(err))
+	}
+
+	// What is not an image carries no version label: a schema 1 manifest, an
+	// OCI artifact, an index without a linux image. Such a tag moves as an
+	// unlabelled one does; registry errors stay errors.
+	var img v1.Image
+
+	found := desc.MediaType.IsImage()
+	if desc.MediaType.IsIndex() {
+		img, found, err = firstLinuxImage(desc)
+	} else if found {
+		img, err = desc.Image()
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("read image %s: %w: %w", ref, err, classifyRegistryError(err))
+	}
+
+	if !found {
+		return "", nil
+	}
+
+	manifest, err := img.Manifest()
+	if err != nil {
+		return "", fmt.Errorf("read image manifest %s: %w: %w", ref, err, classifyRegistryError(err))
+	}
+
+	if !manifest.Config.MediaType.IsConfig() {
+		return "", nil
+	}
+
+	config, err := img.ConfigFile()
+	if err != nil {
+		return "", fmt.Errorf("read image config %s: %w: %w", ref, err, classifyRegistryError(err))
+	}
+
+	return config.Config.Labels["org.opencontainers.image.version"], nil
+}
+
+func firstLinuxImage(desc *remote.Descriptor) (v1.Image, bool, error) {
+	idx, err := desc.ImageIndex()
+	if err != nil {
+		return nil, false, err
+	}
+
+	manifest, err := idx.IndexManifest()
+	if err != nil {
+		return nil, false, err
+	}
+
+	for i := range manifest.Manifests {
+		entry := manifest.Manifests[i]
+		if entry.Platform != nil && entry.Platform.OS == "linux" && entry.MediaType.IsImage() {
+			img, err := idx.Image(entry.Digest)
+
+			return img, err == nil, err
+		}
+	}
+
+	return nil, false, nil
+}
+
 // InspectImage returns the digest, architecture, and config labels for ref. If
 // ref points at an index, the descriptor matching arch is selected.
 func (a *Adapter) InspectImage(ctx context.Context, ref, arch string) (string, string, map[string]string, error) {

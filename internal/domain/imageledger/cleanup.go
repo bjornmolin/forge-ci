@@ -23,6 +23,7 @@ type TagDeleter interface {
 // delete a tag.
 type CleanupRegistry interface {
 	DigestResolver
+	VersionReader
 	TagDeleter
 }
 
@@ -76,7 +77,13 @@ func Cleanup(ctx context.Context, reg CleanupRegistry, entries []Entry, releaseT
 			continue
 		}
 
-		removed, err := cleanupEntry(ctx, reg, entry, stage.destinations(entry, releaseTag))
+		// A tag a newer release holds is not this release's to verify.
+		promoted, _, err := forwardDestinations(ctx, reg, entry, releaseTag, stage)
+		if err != nil {
+			return result, fmt.Errorf("imageledger: entry %d: %w", idx, err)
+		}
+
+		removed, err := cleanupEntry(ctx, reg, entry, promoted)
 		if removed {
 			result.Deleted++
 		}

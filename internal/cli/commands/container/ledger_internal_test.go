@@ -303,3 +303,5 @@ func hasFlag(cmd *cli.Command, name string) bool {
 
 	return false
 }
+
+func (stubResolver) VersionLabel(context.Context, string) (string, error) { return "", nil }

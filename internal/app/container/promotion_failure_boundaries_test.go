@@ -213,3 +213,5 @@ func TestRollbackReleasePromotion_RetryAfterRestoreOrDeleteResponseLoss(t *testi
 		})
 	}
 }
+
+func (*failureBoundaryRegistry) VersionLabel(context.Context, string) (string, error) { return "", nil }

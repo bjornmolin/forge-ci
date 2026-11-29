@@ -89,6 +89,10 @@ func (r *retaggingPromotionRegistry) CopyWithSignatures(_ context.Context, sourc
 	return r.copy(source, dest, true)
 }
 
+func (*retaggingPromotionRegistry) VersionLabel(context.Context, string) (string, error) {
+	return "", nil
+}
+
 func (r *retaggingPromotionRegistry) currentDigest(ref string) (string, error) {
 	if _, digest, pinned := strings.Cut(ref, "@"); pinned {
 		if got, exists := r.manifests[container.StripTagOrDigest(ref)+"@"+digest]; exists {
