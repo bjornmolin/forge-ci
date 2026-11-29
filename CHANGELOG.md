@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
   with an image suffix, which overwrote the tag a stable release moves.
   Rename such a branch, for example to `v1-maintenance`.
+- The base images example planner includes the platforms in each input ID,
+  so adding a platform builds new bases instead of reusing the old ones.
+  Every base is rebuilt once. Projects with a copy of `base-plan.sh` apply
+  the same change.
 - **GitHub:** the image promotion journal artifact is named
   `release-image-promotion-<stage>-<run_id>-<run_attempt>-<checkpoint>`. Two
   promotions of one stage in one run shared a name, and the second failed

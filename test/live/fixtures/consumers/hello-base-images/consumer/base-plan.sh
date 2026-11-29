@@ -56,7 +56,7 @@ for flavor in "${flavors[@]}"; do
   fi
   input_id=$({
     find "images/${flavor}" -type f -print0 | sort -z | xargs -0 sha256sum
-    printf '%s\n' "${parent_input_id}"
+    printf '%s\n' "${parent_input_id}" "${platforms[*]}"
   } | sha256sum | cut -d ' ' -f 1)
   tag="${input_id}-${flavor}"
   images+=$(printf '%s{"name":"%s","image-repository":"%s","candidate-tag":"staging-%s","final-tag-name":"%s","archs":"%s","image-kind":"base","flavor":"%s","base-input-id":"%s"%s}' \

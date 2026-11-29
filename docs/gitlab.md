@@ -1081,7 +1081,10 @@ waits for it.
 
 and reads the stage's plan from its output, in the shape
 [`base-images.yml`](../.forgejo/workflows/base-images.yml) describes. The
-graph, the input IDs and the content-addressed tags are the project's. The
+graph, the input IDs and the content-addressed tags are the project's. An
+input ID must cover everything the image is built from, its platforms
+included: final tags are immutable, so an unchanged ID reuses the existing
+image. The
 policy holds a plan to one complete stage in the bases repository: exactly
 the flavors `base-stages` names for the stage, each under the final tag
 `<base-input-id>-<flavor>`, and, for a child, on the one parent it names.

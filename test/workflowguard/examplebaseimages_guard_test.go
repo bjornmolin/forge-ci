@@ -66,6 +66,9 @@ func TestBaseImagesExamplePlansAreAdmitted(t *testing.T) {
 		require.NoError(t, err, platforms)
 		require.NoError(t, appbaseimages.ValidateRootBasePlan(selected, repository), platforms)
 		require.Equal(t, strings.Join(archs, "\n"), selected.Images[0].Archs, platforms)
+		// Final tags are immutable: other platforms need another identity, or
+		// the stage reuses the image built for the old ones.
+		require.NotEqual(t, root.Images[0].BaseInputID, selected.Images[0].BaseInputID, platforms)
 
 		built := make([]string, 0, len(selected.Builds))
 		for _, build := range selected.Builds {
