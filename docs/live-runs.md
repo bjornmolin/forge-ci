@@ -2857,6 +2857,12 @@ What it does, in order:
    deleted. The variable `FORGE_CI_REPOSITORY` names it, the `v0.90.0-pre`
    prerelease is made if missing, and the trial waits up to 75 minutes for
    Self Runtime Container to succeed at the commit and move the prerelease to it.
+   GitHub starts no run for a push that brings many commits or files, so unless
+   `main` already holds `HEAD` or its parent, the history under `HEAD` is pushed
+   first with Actions turned off; a run that stops meanwhile leaves it off until
+   the next turns it on. A parentless `HEAD` cannot be seeded, and a `HEAD` that
+   `main` already holds is not pushed again: if no run appears, add an empty
+   commit on top and run again.
 2. **The consumer.** For each visibility (`FORGE_CI_LIVE_CONSUMER_VISIBILITY` selects
    one, as on the lab) a repository `<prefix><checkout name>-<visibility>-<session>` gets
    the consumer's `HEAD`, with `.github/workflows` replaced by its fixtures

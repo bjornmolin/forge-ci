@@ -251,6 +251,24 @@ func (trial *GitHubTrial) EnsureEngine(root, platforms string) GitHubEngine {
 	// trial writes nothing there (ErrPublicTransparency), so its engine's
 	// images and CLI are built unsigned; every workflow admits them by digest.
 	trial.SetVariable(name, "FORGE_CI_COSIGN_TRANSPARENCY", cosignTransparencyNone)
+
+	// A run that stopped while seeding left Actions off in this retained
+	// repository, and main may by then need no seeding again.
+	trial.enableActions(name)
+
+	// A push that brings main many commits or files starts no run
+	// (seedHistory). So unless main already holds HEAD or its parent, the
+	// history under HEAD arrives first with Actions off. A parentless HEAD
+	// has no history to seed, and its push may still start none.
+	main := ""
+	if ref, _, err := trial.api.Git.GetRef(ctx, trial.org, name, "heads/main"); err == nil {
+		main = ref.GetObject().GetSHA()
+	}
+
+	if engineNeedsSeed(main, strings.Fields(trial.git(root, "rev-list", "--parents", "-n", "1", "HEAD"))) {
+		trial.seedHistory(name, root)
+	}
+
 	trial.forcePush(root, trial.remote(name), "HEAD:refs/heads/main")
 
 	run := trial.engineRun(name, commit, true)
@@ -1875,12 +1893,14 @@ func (trial *GitHubTrial) failureEvidence(ctx context.Context, repo string, run 
 	return readFailureExcerpt(strings.NewReader(log), 40)
 }
 
-// seedHistory pushes the history under the rendered commit to main, in
-// portions and with Actions off, so that the rendered commit arrives as the
+// seedHistory pushes the history under HEAD of dir to main of repo, in
+// portions and with Actions off, so that HEAD then arrives as the
 // one-commit push a trial makes.
 //
 // GitHub starts no run for a push that adds some hundreds of commits to a
-// branch, nor for any push of the 40 seconds after it, and replays none.
+// branch, nor for any push of the 40 seconds after it, and replays none; an
+// engine push of 78 commits and 961 files, binaries among them, started none
+// either.
 // Measured with 542 commits: after one push of them, request tags pushed up
 // to 35 seconds later started no run; after pushes of 100 each, the first
 // tag was answered within two seconds. Actions is off meanwhile because
@@ -1902,7 +1922,8 @@ func (trial *GitHubTrial) seedHistory(repo, dir string) {
 
 	history := strings.Fields(trial.git(dir, "rev-list", "--first-parent", "--reverse", "HEAD^"))
 	for _, commit := range historyPortions(history, githubSeedCommits) {
-		trial.push(dir, trial.remote(repo), commit+":refs/heads/main")
+		// Forced: an engine's main may hold another history.
+		trial.forcePush(dir, trial.remote(repo), commit+":refs/heads/main")
 	}
 
 	if _, _, err = trial.api.Repositories.UpdateActionsPermissions(ctx, trial.org, repo, github.ActionsPermissionsRepository{
@@ -1910,6 +1931,36 @@ func (trial *GitHubTrial) seedHistory(repo, dir string) {
 	}); err != nil {
 		trial.tb.Fatalf("livetest: turn Actions back on in %s: %v", repo, err)
 	}
+}
+
+// enableActions turns Actions on in repo where a seedHistory that did not
+// finish left it off.
+func (trial *GitHubTrial) enableActions(repo string) {
+	trial.tb.Helper()
+
+	ctx := trial.tb.Context()
+
+	permissions, _, err := trial.api.Repositories.GetActionsPermissions(ctx, trial.org, repo)
+	if err != nil {
+		trial.tb.Fatalf("livetest: read the Actions setting of %s: %v", repo, err)
+	}
+
+	if permissions.GetEnabled() {
+		return
+	}
+
+	if _, _, err = trial.api.Repositories.UpdateActionsPermissions(ctx, trial.org, repo,
+		github.ActionsPermissionsRepository{Enabled: new(true)}); err != nil {
+		trial.tb.Fatalf("livetest: turn Actions back on in %s: %v", repo, err)
+	}
+}
+
+// engineNeedsSeed reports whether the engine's history must be seeded
+// before HEAD is pushed: HEAD has a parent, given as rev-list --parents
+// prints HEAD, and main, the remote's, is neither HEAD nor that parent, so
+// the push of HEAD alone would bring more than one commit.
+func engineNeedsSeed(main string, head []string) bool {
+	return len(head) > 1 && main != head[0] && main != head[1]
 }
 
 // syntheticHistory puts count empty commits on main of the staged

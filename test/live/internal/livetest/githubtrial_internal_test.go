@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -217,6 +218,64 @@ func TestHistoryPortionsEndEverySizeCommitsAndAtTheLast(t *testing.T) {
 				t.Fatalf("portions end at %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+// The engine's history is seeded only when pushing HEAD alone would bring
+// main more than one commit, and never for a parentless HEAD.
+func TestEngineNeedsSeed_OnlyWhenHeadBringsMoreThanOneCommit(t *testing.T) {
+	t.Parallel()
+
+	head := []string{"head", "parent"}
+	for main, want := range map[string]bool{"": true, "other": true, "head": false, "parent": false} {
+		if got := engineNeedsSeed(main, head); got != want {
+			t.Errorf("engineNeedsSeed(%q) = %v, want %v", main, got, want)
+		}
+	}
+
+	if engineNeedsSeed("other", []string{"root"}) {
+		t.Error("a parentless HEAD has no history to seed")
+	}
+}
+
+// Actions left off in the retained engine repository is turned on, and a
+// setting that is on is not written.
+func TestEnableActions_WritesOnlyWhenActionsIsOff(t *testing.T) {
+	t.Parallel()
+
+	for enabled, want := range map[bool]string{false: `{"enabled":true}`, true: ""} {
+		written := ""
+
+		server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+			if request.URL.Path != "/repos/example-org/fc-forge-ci/actions/permissions" {
+				t.Errorf("unexpected request: %s %s", request.Method, request.URL.Path)
+			}
+
+			if request.Method == http.MethodPut {
+				body, err := io.ReadAll(request.Body)
+				if err != nil {
+					t.Error(err)
+				}
+
+				written = strings.TrimSpace(string(body))
+			}
+
+			response.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprintf(response, `{"enabled":%t}`, enabled)
+		}))
+		defer server.Close()
+
+		client, err := github.NewClient(github.WithHTTPClient(server.Client()), github.WithURLs(new(server.URL+"/"), nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		trial := &GitHubTrial{tb: t, api: client, org: "example-org"}
+		trial.enableActions("fc-forge-ci")
+
+		if written != want {
+			t.Errorf("Actions enabled=%t: wrote %q, want %q", enabled, written, want)
+		}
 	}
 }
 
