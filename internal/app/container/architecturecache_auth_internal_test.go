@@ -23,6 +23,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/stretchr/testify/require"
 
+	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
@@ -73,24 +74,28 @@ func TestStageArchitectureCacheUsesExplicitAuthWithoutAmbientFallback(t *testing
 			t.Chdir(t.TempDir())
 
 			metadata := "metadata"
-			cmd := signerImageBuildArchCmd()
+			input := SignerImageBuildArchInput{Arch: runtime.GOARCH, HostArch: runtime.GOARCH, SourceSHA: revision, ServerURL: "https://forge.example", Repository: "owner/app", ImageRepository: repository, Name: "base", CacheTag: "cache", CacheLabels: []string{"org.example.input=reviewed"}, MetadataDir: metadata}
+			reader := ociregistry.NewAnonymous()
 
-			args := []string{cmd.Name, "--stage", "--cache-only", "--arch", runtime.GOARCH, "--source-sha", revision,
-				"--server-url", "https://forge.example", "--repository", "owner/app", "--image-repository", repository,
-				"--name", "base", "--cache-tag", "cache", "--require-label", "org.example.input=reviewed", "--metadata-dir", metadata}
 			if explicit {
-				args = append(args, "--auth-file", authFile)
+				input.AuthFile = authFile
+				reader = ociregistry.WithAuthFile(authFile)
 			}
 
-			err := cmd.Run(t.Context(), args)
+			derived, err := deriveSignerImageArch(input, false)
+			require.NoError(t, err)
+			require.NoError(t, recreateSignerMetadataDir(derived.MetadataDir))
+			// Exercise the cache reader used by native staging. This boundary
+			// has no builder and cannot execute source beside credentials.
+			_, err = stageCachedArchitecture(t.Context(), reader, io.Discard, input, derived)
 			if explicit {
 				require.NoError(t, err)
 				require.Positive(t, authenticated.Load())
 				require.FileExists(t, filepath.Join(metadata, "base-"+runtime.GOARCH+".json"))
 				// A mismatched cache must refuse without invoking any builder.
-				args = append(args, "--require-label", "org.example.absent=required")
-				err = cmd.Run(t.Context(), args)
-				require.ErrorContains(t, err, "no matching architecture cache")
+				input.CacheLabels = append(input.CacheLabels, "org.example.absent=required")
+				_, err = stageCachedArchitecture(t.Context(), reader, io.Discard, input, derived)
+				require.ErrorIs(t, err, errArchitectureCacheMiss)
 			} else {
 				require.Error(t, err)
 				require.Zero(t, authenticated.Load(), "ambient credentials must not authenticate staging")

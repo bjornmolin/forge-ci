@@ -7,6 +7,7 @@ package container
 // architecture build of a two-phase multi-arch image.
 type SignerImageBuildToolRequest struct {
 	AuthFile      string
+	CacheRepo     string // read-only layer cache; publication builds never export it
 	Platform      string
 	SourceURL     string
 	Revision      string

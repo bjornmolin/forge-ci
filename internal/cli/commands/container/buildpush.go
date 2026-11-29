@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -30,8 +29,6 @@ import (
 // planScopeBuildPush is the plan-file scope of `container
 // build-push-oci-image` in $FORGE_CI_PLAN (flag > plan > env > default).
 const planScopeBuildPush = "container build-push-oci-image"
-
-const tlsVerifyDisabled = "false"
 
 func buildPushOCIImageCmd() *cli.Command {
 	return &cli.Command{
@@ -155,28 +152,5 @@ func publicationGate(scanner appsecurity.TrivyOps, annot output.Annotator) func(
 
 	return func(ctx context.Context, layout, platform string) error {
 		return gate(ctx, layout, platform, "")
-	}
-}
-
-// thresholdGate is publicationGate at a blocking threshold: a level, or a
-// comma-list whose least severe entry counts; empty is the default, CRITICAL.
-// The administrator's enforcement policy still decides whether findings block.
-func thresholdGate(scanner appsecurity.TrivyOps, annot output.Annotator) func(context.Context, string, string, string) error {
-	return func(ctx context.Context, layout, platform, severity string) error {
-		reports, err := os.MkdirTemp("", "forge-ci-image-gate-")
-		if err != nil {
-			return fmt.Errorf("create image gate report directory: %w", err)
-		}
-		defer func() { _ = os.RemoveAll(reports) }()
-
-		return appsecurity.ScanContainer(ctx, scanner, os.Stderr, os.Stderr, annot, appsecurity.ScanContainerInput{
-			ImageRef:         "image layout (" + platform + ")",
-			OCILayout:        layout,
-			Platform:         platform,
-			JSONFile:         filepath.Join(reports, "trivy.json"),
-			SARIFFile:        filepath.Join(reports, "trivy.sarif"),
-			GitLabReportFile: filepath.Join(reports, "gitlab.json"),
-			Severity:         severity,
-		})
 	}
 }

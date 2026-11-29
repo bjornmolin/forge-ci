@@ -1,9 +1,10 @@
 #!/kaniko/tools/bash
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
-# Entrypoint of the disposable GitHub Docker action that runs a kaniko image,
-# extract or snapshot build through the CLI; embedded by githubaction.go.
+# Entrypoint of the disposable GitHub Docker action for shared release, base
+# and snapshot builds; embedded by githubaction.go.
 set -euo pipefail
+case "${1:-}" in release | snapshot | base) ;; *) exit 64 ;; esac
 export PATH="/kaniko/tools:$PATH"
 export CI_IMAGE_BUILDER=kaniko
 unset FORGE_CI_PLAN
@@ -11,29 +12,20 @@ cd "$GITHUB_WORKSPACE/source"
 # Trust only the host checkout, without changing persistent Git configuration.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
 output="$GITHUB_WORKSPACE/.forge-ci-kaniko-output"
-if [[ "${1:-image}" == snapshot ]]; then output="$PWD/snapshot-layouts"; fi
+if [[ "$1" == snapshot ]]; then output="$PWD/snapshot-layouts"; fi
 test ! -e "$output"
 
-auth_file=
-if [[ "${1:-image}" != snapshot && "${1:-image}" != base && -n "${REGISTRY_PASSWORD:-}" ]]; then
-  auth_file=/kaniko/.docker/config.json
-  printf '%s' "$REGISTRY_PASSWORD" | forge-ci container login --registry "$CONTAINER_REGISTRY" \
-    --registry-username "$REGISTRY_USER" --registry-password-file - --auth-file "$auth_file"
-fi
 unset REGISTRY_PASSWORD REGISTRY_TOKEN GH_TOKEN GITHUB_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_RESULTS_URL
 
-case "${1:-image}" in
-image | extract)
-  if [[ "${1:-image}" == image ]]; then
-    export FORGE_CI_PLAN=/kaniko/tools/plan.json
-  else
-    unset FORGE_CI_PLAN
-  fi
-  # The calling step always sets the administrator's setting. Without it the
-  # build stops: an unset value must not mean "do not enforce".
-  exec forge-ci container build --image-builder kaniko --auth-file "$auth_file" \
-    --output-dir "$output" \
-    --enforce-vulnerabilities="${ADMIN_VULNERABILITIES:?the step must pass the enforce-vulnerabilities setting}"
+case "$1" in
+release)
+  cd "$GITHUB_WORKSPACE"
+  exec forge-ci container release-images build --image-builder kaniko \
+    --plan /kaniko/tools/plan.json --image "${IMAGE_NAME:?}" --arch "${IMAGE_ARCH:?}" \
+    --image-repository "${IMAGE_REPOSITORY:?}" --release-tag "${RELEASE_TAG:?}" \
+    --release-sha "${RELEASE_SHA:?}" --created "${IMAGE_CREATED:?}" \
+    --source-dir source --inputs-dir registry-inputs \
+    --metadata-dir "$output/layouts" --binaries-dir "$output/binaries"
   ;;
 snapshot)
   unset FORGE_CI_PLAN

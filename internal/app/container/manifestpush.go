@@ -20,6 +20,12 @@ import (
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
+const (
+	defaultBuildPushRetryAttempts = 3
+	defaultBuildPushRetryDelay    = 15 * time.Second
+	outputKeyDigest               = "digest"
+)
+
 // PushedManifestDigestInput drives `container manifest digest`.
 type PushedManifestDigestInput struct {
 	Ref           string
@@ -92,12 +98,14 @@ func validatePushedManifestDigestInput(registry RawManifestRegistry, in PushedMa
 
 // A publisher's content digest is mandatory. The optional legacy digest-file
 // fallback belongs only to the standalone manifest-digest command.
-func verifyPublishedLayout(ctx context.Context, registry RawManifestRegistry, out io.Writer, ref, expected string, attempts int, delay time.Duration) (string, error) {
+func verifyPublishedLayout(ctx context.Context, registry RawManifestRegistry, out io.Writer, ref, expected string, attempts int, delay time.Duration) error {
 	if !domaincontainer.ValidDigest(expected) {
-		return "", fmt.Errorf("layout publisher returned an invalid digest: %w", errs.ErrInvalidConfig)
+		return fmt.Errorf("layout publisher returned an invalid digest: %w", errs.ErrInvalidConfig)
 	}
 
-	return resolveVerifiedManifestDigest(ctx, registry, out, ref, expected, attempts, delay)
+	_, err := resolveVerifiedManifestDigest(ctx, registry, out, ref, expected, attempts, delay)
+
+	return err
 }
 
 // An empty expectedDigest means the caller named none to compare with.

@@ -124,7 +124,7 @@ func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, o
 			return nil, fmt.Errorf("published layout digest changed: %w", errs.ErrValidation)
 		}
 
-		if _, err := verifyPublishedLayout(ctx, registry, out, ref, digest, attempts, delay); err != nil {
+		if err := verifyPublishedLayout(ctx, registry, out, ref, digest, attempts, delay); err != nil {
 			return nil, err
 		}
 	}

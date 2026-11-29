@@ -99,7 +99,7 @@ func publishArchitectureCaches(ctx context.Context, registry LayoutRegistry, out
 			return fmt.Errorf("architecture cache upload changed digest: %w", errs.ErrValidation)
 		}
 
-		if _, err := verifyPublishedLayout(ctx, registry, out, ref, digest, in.RetryAttempts, in.RetryDelay); err != nil {
+		if err := verifyPublishedLayout(ctx, registry, out, ref, digest, in.RetryAttempts, in.RetryDelay); err != nil {
 			return err
 		}
 	}
@@ -144,6 +144,10 @@ func stageCachedArchitecture(ctx context.Context, inspector LayoutInspector, out
 		return nil, labelErr
 	}
 
+	if err := extractStagedBinaries(ctx, inspector, out, in, directory); err != nil {
+		return nil, err
+	}
+
 	meta := &SignerImageArchMetadata{Arch: in.Arch, Tag: derived.ImageTag, Digest: digest, Ref: derived.ImageRepository + "@" + digest}
 	if writeErr := writeSignerJSON(filepath.Join(derived.MetadataDir, derived.Name+"-"+in.Arch+".json"), meta); writeErr != nil {
 		return nil, writeErr
@@ -180,7 +184,7 @@ func reusableArchitectureDigest(ctx context.Context, registry ArchitectureCache,
 		return "", err
 	}
 
-	if osName != "linux" || arch != in.Arch || labels["org.opencontainers.image.revision"] != in.SourceSHA || matchMultiarchLabels(labels, in.CacheLabels) != nil {
+	if osName != nativeImageOS || arch != in.Arch || labels["org.opencontainers.image.revision"] != in.SourceSHA || matchMultiarchLabels(labels, in.CacheLabels) != nil {
 		return "", errArchitectureCacheMiss
 	}
 

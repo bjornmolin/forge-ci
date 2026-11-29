@@ -170,6 +170,36 @@ func TestSetupImageBuilderReusesBuildahStorageAndCancellation(t *testing.T) {
 	}
 }
 
+func TestSetupImageBuilderPreinstalledBuildahJobImageKeepsToolInventory(t *testing.T) {
+	t.Parallel()
+
+	tool := &fakeBuildahSetupTool{commands: map[string]bool{
+		"apt-get": true, "buildah": true, "fuse-overlayfs": true,
+		"netavark": true, "aardvark-dns": true,
+	}}
+	registry := &fakeUsableImageRegistry{}
+	// The workflow already selected the container. Buildah setup must prepare
+	// its local storage, not apply Kaniko source-label admission or reinstall
+	// the preinstalled executable whose identity the caller captured.
+	installer := &fakePackageInstaller{}
+
+	err := appcontainer.SetupImageBuilder(t.Context(), tool, installer, registry, fakeoutputsink.New(t), nil, io.Discard, appcontainer.SetupImageBuilderInput{
+		Builder: "buildah", JobImage: "registry.example/owner/buildah@sha256:" + strings.Repeat("b", 64),
+		Buildah: appcontainer.SetupBuildahInput{InstallPackages: true, ProbeBuild: true, RunnerTemp: t.TempDir()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(installer.packages) != 0 {
+		t.Fatalf("preinstalled builder inventory changed: %v", installer.packages)
+	}
+
+	if len(registry.refs) != 0 || len(tool.probeCalls) == 0 {
+		t.Fatalf("Buildah must prepare local storage without Kaniko image admission: refs=%v probes=%v", registry.refs, tool.probeCalls)
+	}
+}
+
 // An empty builder is Buildah, and the refusal names it.
 func TestSetupImageBuilderNamesTheDefaultBuilder(t *testing.T) {
 	t.Parallel()

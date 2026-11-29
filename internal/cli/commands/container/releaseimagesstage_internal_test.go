@@ -187,8 +187,8 @@ func dryRunLines(output string) []string {
 	return lines
 }
 
-func (f stageFixture) otherRegistryArgs(stage string) []string {
-	return []string{"--stage", stage, "--stage-repo", f.other.host, "--stage-registry-username", "stager", "--stage-registry-password-file", "stage-token"}
+func (f stageFixture) otherRegistryArgs() []string {
+	return []string{"--stage", "dev", "--stage-repo", f.other.host, "--stage-registry-username", "stager", "--stage-registry-password-file", "stage-token"}
 }
 
 // A stage in the build repository is a tag move: no blob is uploaded and no
@@ -297,6 +297,13 @@ func TestReleaseImagesStage_InAnotherRepositoryMountsTheBlobs(t *testing.T) {
 // the image and its signature and deletes its tag there on rollback; the build registry keeps the release's tags.
 func TestReleaseImagesStage_OnAnotherRegistryCopiesTheImageAndItsSignature(t *testing.T) {
 	fixture := newStageFixture(t)
+	for _, verb := range []string{subCmdPromote, subCmdRollback} {
+		err := fixture.run(t, verb, append(fixture.otherRegistryArgs(), "--stage-registry", "wrong.example")...)
+		require.ErrorIs(t, err, errs.ErrValidation)
+		require.ErrorContains(t, err, "differs from destination")
+	}
+
+	require.Empty(t, fixture.other.requests, "hostname mismatch must precede destination authentication")
 
 	err := fixture.run(t, subCmdPromote, "--stage", "dev", "--stage-repo", fixture.other.host)
 	require.ErrorIs(t, err, errs.ErrPermissionDenied)
@@ -312,7 +319,7 @@ func TestReleaseImagesStage_OnAnotherRegistryCopiesTheImageAndItsSignature(t *te
 	require.NoError(t, fixture.run(t, subCmdPromote, "--stage", "dev", "--stage-repo", fixture.other.host, "--stage-registry-username", "stager", "--dry-run"))
 	t.Setenv(stageRegistryPasswordEnv, "")
 
-	require.NoError(t, fixture.run(t, subCmdPromote, fixture.otherRegistryArgs("dev")...))
+	require.NoError(t, fixture.run(t, subCmdPromote, append(fixture.otherRegistryArgs(), "--stage-registry", fixture.other.host)...))
 
 	got, ok := fixture.other.digest(t, "owner/app:stage-dev")
 	require.True(t, ok)
@@ -334,10 +341,10 @@ func TestReleaseImagesStage_OnAnotherRegistryCopiesTheImageAndItsSignature(t *te
 
 	// This generic registry has no tag-scoped deletion; deleting the shared
 	// manifest would destroy the retained final. Preview the rollback instead.
-	output, err := fixture.output(t, subCmdRollback, append(fixture.otherRegistryArgs("dev"), "--dry-run")...)
+	output, err := fixture.output(t, subCmdRollback, append(fixture.otherRegistryArgs(), "--dry-run")...)
 	require.NoError(t, err)
 	require.Equal(t, []string{"[dry-run] would delete " + fixture.other.host + "/owner/app:stage-dev"}, dryRunLines(output))
-	err = fixture.run(t, subCmdRollback, fixture.otherRegistryArgs("dev")...)
+	err = fixture.run(t, subCmdRollback, fixture.otherRegistryArgs()...)
 	require.ErrorIs(t, err, errs.ErrValidation)
 	require.ErrorContains(t, err, "serves the same manifest")
 	_, ok = fixture.other.digest(t, "owner/app:stage-dev")
@@ -410,6 +417,7 @@ func TestReleaseImagesStage_ReleaseRefusesAnotherRepository(t *testing.T) {
 			err := fixture.run(t, verb, args...)
 			require.ErrorIs(t, err, errs.ErrUsage, verb, args)
 			require.ErrorContains(t, err, "the release stage stays in the build repository", verb, args)
+			require.ErrorContains(t, err, "use an alphanumeric stage such as production", verb, args)
 		}
 	}
 

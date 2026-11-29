@@ -27,6 +27,19 @@ type LayoutFilesystemReader interface {
 // retained image. It never executes an image or extracts unselected tar paths.
 // Missing inputs fail the job; callers must not publish a failed partial output.
 func ExtractLayoutFiles(ctx context.Context, reader LayoutFilesystemReader, out io.Writer, layoutDirectory, outputDirectory string, paths []string) error {
+	return extractLayoutFiles(ctx, reader, out, layoutDirectory, outputDirectory, paths, "", false)
+}
+
+// ExtractLayoutBinaries copies executable files while all runtime layers remain.
+func ExtractLayoutBinaries(ctx context.Context, reader LayoutFilesystemReader, out io.Writer, layoutDirectory, outputDirectory string, paths []string, arch string) error {
+	if arch != "amd64" && arch != "arm64" {
+		return fmt.Errorf("unsupported binary architecture %q: %w", arch, errs.ErrUsage)
+	}
+
+	return extractLayoutFiles(ctx, reader, out, layoutDirectory, outputDirectory, paths, "-linux-"+arch, true)
+}
+
+func extractLayoutFiles(ctx context.Context, reader LayoutFilesystemReader, out io.Writer, layoutDirectory, outputDirectory string, paths []string, suffix string, executable bool) error {
 	names, err := domaincontainer.ImageFileNames(paths)
 	if err != nil {
 		return err
@@ -38,7 +51,7 @@ func ExtractLayoutFiles(ctx context.Context, reader LayoutFilesystemReader, out 
 
 	wanted := map[string]string{}
 	for index, source := range paths {
-		wanted[strings.TrimPrefix(source, "/")] = names[index]
+		wanted[strings.TrimPrefix(source, "/")] = names[index] + suffix
 	}
 
 	stream, err := reader.ExportLayoutFilesystem(ctx, layoutDirectory)
@@ -48,21 +61,17 @@ func ExtractLayoutFiles(ctx context.Context, reader LayoutFilesystemReader, out 
 
 	defer func() { _ = stream.Close() }()
 
-	if err = os.MkdirAll(outputDirectory, 0o700); err != nil {
-		return err
-	}
-
-	root, err := pathsafe.OpenRoot(outputDirectory)
+	root, err := pathsafe.MkdirRoot(outputDirectory, 0o700)
 	if err != nil {
 		return err
 	}
 
 	defer func() { _ = root.Close() }()
 
-	return extractSelectedImageFiles(ctx, root, stream, out, wanted, paths)
+	return extractSelectedImageFiles(ctx, root, stream, out, wanted, paths, executable)
 }
 
-func extractSelectedImageFiles(ctx context.Context, root *os.Root, stream io.Reader, out io.Writer, wanted map[string]string, paths []string) error { //nolint:cyclop // one bounded archive traversal; selection, byte budget and missing-file accounting share state.
+func extractSelectedImageFiles(ctx context.Context, root *os.Root, stream io.Reader, out io.Writer, wanted map[string]string, paths []string, executable bool) error { //nolint:cyclop // one bounded archive traversal; selection, byte budget and missing-file accounting share state.
 	limited := &io.LimitedReader{R: stream, N: 10 << 30}
 	archive := tar.NewReader(limited)
 
@@ -93,6 +102,10 @@ func extractSelectedImageFiles(ctx context.Context, root *os.Root, stream io.Rea
 		// archive/tar normalizes legacy TypeRegA entries to TypeReg.
 		if header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > 512<<20 || total > 2<<30 {
 			return fmt.Errorf("selected image file %s must be a bounded nonempty regular file: %w", source, errs.ErrValidation)
+		}
+
+		if executable && header.Mode&0o111 == 0 {
+			return fmt.Errorf("selected image binary %s is not executable: %w", source, errs.ErrValidation)
 		}
 
 		if err := copyImageFile(root, name, archive, header.Size); err != nil {

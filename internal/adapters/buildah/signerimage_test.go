@@ -63,7 +63,7 @@ func TestBuildSignerImage_ArgvShape(t *testing.T) {
 
 			for _, want := range []string{
 				"--isolation chroot",
-				// RUN steps keep the job's resolver, as in BuildManifest.
+				// RUN steps keep the job's resolver.
 				"--network host",
 				"--retry 5 --retry-delay 15s",
 				"--authfile /tmp/auth.json",
@@ -79,12 +79,9 @@ func TestBuildSignerImage_ArgvShape(t *testing.T) {
 				}
 			}
 
-			// Recorded, not endorsed: this build uses --pull=missing while
-			// BuildManifest uses --pull=always, so a base image already in
-			// local storage is reused here. If that is ever aligned, this
-			// assertion is the prompt to decide which way.
+			// Native builds reuse a base image already in local storage.
 			if !strings.Contains(log, "--pull=missing") {
-				t.Errorf("argv missing --pull=missing (BuildManifest uses --pull=always):\n%s", log)
+				t.Errorf("argv missing --pull=missing:\n%s", log)
 			}
 
 			for _, has := range tc.wantHas {
@@ -141,13 +138,18 @@ func TestBuildSignerImage_PassesTargetBuildArgsAndLabels(t *testing.T) {
 		AuthFile: "/tmp/auth.json", Platform: "linux/arm64", SourceURL: "https://forge.example/org/repo", Revision: "abc123",
 		LocalImage: "localhost/image:arm64", Containerfile: "Containerfile", Context: ".",
 		Target: "runtime-core", BuildArgs: []string{"FLAVOR=core"}, Labels: []string{"org.example.flavor=core"},
-		Secrets: []string{"id=token,src=/run/forge-ci-build-secrets-1/token"},
+		CacheRepo: "registry.example/org/cache",
+		Secrets:   []string{"id=token,src=/run/forge-ci-build-secrets-1/token"},
 	}, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{"--target runtime-core", "--build-arg FLAVOR=core", "--label org.example.flavor=core", "--label org.opencontainers.image.revision=abc123", "--secret id=token,src=/run/forge-ci-build-secrets-1/token"} {
+	if strings.Contains(stderr.String(), "--cache-to") {
+		t.Fatal("layout builds must not publish cache layers before the scan gate")
+	}
+
+	for _, want := range []string{"--cache-from registry.example/org/cache", "--target runtime-core", "--build-arg FLAVOR=core", "--label org.example.flavor=core", "--label org.opencontainers.image.revision=abc123", "--secret id=token,src=/run/forge-ci-build-secrets-1/token"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("argv missing %q:\n%s", want, stderr.String())
 		}

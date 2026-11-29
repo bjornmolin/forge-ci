@@ -36,7 +36,7 @@ func manifestGroup() *cli.Command {
 
 func manifestTagCmd() *cli.Command {
 	return &cli.Command{
-		Name:  "tag",
+		Name:  flagTag,
 		Usage: "expose an immutable manifest digest at validated repository tags",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: flagImageRef, Required: true, Sources: cli.EnvVars("IMAGE_REF"), Usage: "immutable image@sha256:digest reference"},
@@ -50,7 +50,7 @@ func manifestTagCmd() *cli.Command {
 
 func manifestDigestCmd() *cli.Command {
 	return &cli.Command{
-		Name:  "digest",
+		Name:  flagDigest,
 		Usage: "print the registry-served raw manifest digest and optionally verify a digestfile",
 		Description: `Fetches the raw manifest for --ref, computes its sha256 digest,
 optionally verifies a Buildah --digestfile value against it, emits digest/ref

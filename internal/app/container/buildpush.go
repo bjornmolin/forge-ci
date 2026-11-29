@@ -20,17 +20,11 @@ import (
 )
 
 const (
-	defaultBuildPushContext       = "."
-	defaultBuildPushRetryAttempts = 3
-	defaultBuildPushRetryDelay    = 15 * time.Second
+	defaultBuildPushContext = "."
 
 	// tls-verify flag values shared by the push commands.
 	tlsVerifyTrue  = "true"
 	tlsVerifyFalse = "false"
-
-	// outputKeyDigest is the OutputSink key the push/build commands publish
-	// the image digest under.
-	outputKeyDigest = "digest"
 )
 
 // BuildPushTool is the Buildah surface needed by build-push-oci-image.
@@ -121,8 +115,7 @@ func BuildPushOCIImage(ctx context.Context, tool BuildPushTool, registry Manifes
 		return nil, err
 	}
 
-	digest, err = verifyPublishedLayout(ctx, registry, out, plan.Manifest, digest, in.RetryAttempts, in.RetryDelay)
-	if err != nil {
+	if err = verifyPublishedLayout(ctx, registry, out, plan.Manifest, digest, in.RetryAttempts, in.RetryDelay); err != nil {
 		return nil, err
 	}
 

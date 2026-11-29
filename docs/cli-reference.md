@@ -766,6 +766,7 @@ Requires --inputs-dir from the existing release-images fetch-inputs boundary. No
 | `--build-secrets-file` | file holding the build-secrets envelope, a JSON object {"NAME":"value"} with every name the plan's builds declare ("-" reads stdin); the values never reach argv, a log or the layout | string | `""` | n/a |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 | `--parent-base-json` | explicit caller-verified immediate parent as {ref: digest-pinned-ref, input_id: opaque-sha256-ID}; not producer authentication (required) | string | `""` | n/a |
 | `--stage-flavors` | the stage's flavors, separated by commas; a plan with another set of flavors is refused | string | `""` | n/a |
 
@@ -1024,6 +1025,7 @@ Builds a plan admitted by root-base plan using the existing native builder. Pare
 | `--build-secrets-file` | file holding the build-secrets envelope, a JSON object {"NAME":"value"} with every name the plan's builds declare ("-" reads stdin); the values never reach argv, a log or the layout | string | `""` | n/a |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 | `--stage-flavors` | the stage's flavors, separated by commas; a plan with another set of flavors is refused | string | `""` | n/a |
 
 ##### `forge-ci container base-images root-base plan`
@@ -1182,8 +1184,8 @@ digest for that merge. In push-by-digest and oci modes the exported layout is
 scanned before publication; findings at or above --scan-severity with a fix,
 and unfixed CRITICAL ones .trivyignore.yaml does not approve, stop it.
 Authentication uses --auth-file when supplied, otherwise the shared config written by
-`container login`; secrets are read from the 0600 tmpfiles materialized by
-`container materialize-build-secrets` and mounted via `RUN --mount=type=secret`;
+`container login`; secrets are read from caller-owned private files
+and mounted via `RUN --mount=type=secret`;
 the layer cache is a registry repo. Every flag may also be fed from the
 $FORGE_CI_PLAN plan file under the "container build" scope
 (flag > plan > env > default).
@@ -1215,7 +1217,7 @@ EXAMPLES:
 | `--target` | multi-stage target stage to build | string | `""` | `$BUILD_TARGET` |
 | `--platform` | single target platform, e.g. linux/arm64; must be the host's architecture (built natively, never emulated) | string | `""` | `$BUILD_PLATFORM` |
 | `--build-args` | newline-separated KEY=VALUE build args | string | `""` | `$BUILD_ARGS` |
-| `--secrets` | JSON array or newline-separated id=NAME,src=PATH secrets (the secret-mounts output of "container materialize-build-secrets") | string | `""` | `$BUILD_SECRETS` |
+| `--secrets` | JSON array or newline-separated id=NAME,src=PATH mounts of caller-owned private secret files | string | `""` | `$BUILD_SECRETS` |
 | `--labels` | newline-separated key=value OCI labels (the labels output of "container metadata") | string | `""` | `$LABELS` |
 | `--source-date-epoch` | unix seconds; clamps image/layer timestamps for reproducible digests | string | `""` | `$SOURCE_DATE_EPOCH` |
 | `--cache-repo` | dedicated registry repo for the layer cache (e.g. ghcr.io/owner/buildcache). Empty disables caching. Imported best-effort; --cache-push also exports. | string | `""` | `$BUILD_CACHE_REPO` |
@@ -1229,6 +1231,7 @@ EXAMPLES:
 | `--defer-scan` | oci mode only: export the layout unscanned for the publication-gating layout scan (security scan container --oci-layout), which runs where Trivy is baked in | bool | `false` | `$BUILD_DEFER_SCAN` |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 
 ### `forge-ci container build-push-oci-image`
 
@@ -1288,6 +1291,7 @@ Prints a SHA-256 material ID by default: the consumer includes that value in its
 |------|-------------|------|---------|----------|
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 | `--format` | output format: id or json | string | `"id"` | n/a |
 
 ### `forge-ci container extract-npm-tarball`
@@ -1718,6 +1722,7 @@ architecture builds on a native runner, never under CPU emulation.
 | `--name` | basename for the per-arch/manifest metadata files and dirs shared across the two phases | string | `"image"` | `$IMAGE_METADATA_NAME` |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 | `--stage` | retain the OCI layout with architecture metadata; defer ALL uploads to assemble --from-layouts after every build job succeeds | bool | `false` | n/a |
 | `--cache-only` | with --stage and --cache-tag: fetch a matching cache layout only; never execute the builder or fall back to a build on a miss | bool | `false` | n/a |
 | `--arch` | target architecture: amd64 or arm64 | string | `""` | `$IMAGE_ARCH` |
@@ -1813,11 +1818,13 @@ prepare the GitHub workflows' isolated native Kaniko Docker action; no build or 
 |------|-------------|------|---------|----------|
 | `--job-image` | approved digest-pinned Kaniko job image (required) | string | `""` | n/a |
 | `--workspace` | GitHub workspace containing source/ (required) | string | `""` | `$CI_WORKSPACE`, `$FORGEJO_WORKSPACE`, `$GITHUB_WORKSPACE` |
-| `--plan` | frozen container-build or snapshot plan (required) | string | `""` | n/a |
-| `--snapshot` | prepare a snapshot plan instead of a container-build plan | bool | `false` | n/a |
+| `--plan` | frozen shared release-image, base or snapshot plan (required) | string | `""` | n/a |
+| `--snapshot` | prepare an admitted snapshot plan | bool | `false` | n/a |
 | `--base` | prepare an admitted root or child base plan | bool | `false` | n/a |
+| `--release-images` | prepare an admitted shared release-image plan with secret-free parent inputs | bool | `false` | n/a |
 | `--image-repository` | base image repository | string | `""` | n/a |
 | `--release-tag` | base plan release tag | string | `"v0.0.0"` | n/a |
+| `--release-sha` | independently retained source commit; required for source-publication plans | string | `""` | n/a |
 | `--stage-flavors` | the stage's flavors, separated by commas; a plan with another set of flavors is refused | string | `""` | n/a |
 | `--parent-base-json` | explicit caller-verified immediate parent as {ref: digest-pinned-ref, input_id: opaque-sha256-ID}; not producer authentication | string | `""` | n/a |
 
@@ -1899,6 +1906,7 @@ EXAMPLE:
 | `--build-secrets-file` | file holding the build-secrets envelope, a JSON object {"NAME":"value"} with every name the plan's builds declare ("-" reads stdin); the values never reach argv, a log or the layout | string | `""` | n/a |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 
 #### `forge-ci container release-images cleanup`
 
@@ -2061,6 +2069,7 @@ promote signed release image candidates to their final/moving release tags, or t
 | `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
 | `--state-dir` | release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl, and image-promotions-<stage>.jsonl for a named stage | string | `""` | `$SIGN_AND_PUBLISH_STATE_DIR` |
 | `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
+| `--stage-registry` | optional expected destination registry hostname; must match the stage repository | string | `""` | n/a |
 | `--stage-repo` | promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one; for a named stage only, defaulting to $PROMOTE_STAGE_REPO | string | `""` | n/a |
 | `--stage-registry-username` | user the destination registry's token logs in as, when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_USER | string | `""` | n/a |
 | `--stage-registry-password-file` | file holding the destination registry's token ("-" reads stdin) when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_PASSWORD | string | `""` | n/a |
@@ -2122,6 +2131,7 @@ roll back a failed release-image promotion to a stage from its promotion journal
 | `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
 | `--state-dir` | release-image state directory; default promotion journal is <state-dir>/image-promotions.jsonl, and image-promotions-<stage>.jsonl for a named stage | string | `""` | `$SIGN_AND_PUBLISH_STATE_DIR` |
 | `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
+| `--stage-registry` | optional expected destination registry hostname; must match the stage repository | string | `""` | n/a |
 | `--stage-repo` | promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one; for a named stage only, defaulting to $PROMOTE_STAGE_REPO | string | `""` | n/a |
 | `--stage-registry-username` | user the destination registry's token logs in as, when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_USER | string | `""` | n/a |
 | `--stage-registry-password-file` | file holding the destination registry's token ("-" reads stdin) when a named stage's --stage-repo is on another registry; defaults to $STAGE_REGISTRY_PASSWORD | string | `""` | n/a |
@@ -2386,6 +2396,7 @@ stage one planned architecture natively, after dependency validation; no uploads
 | `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
+| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 | `--arch` | Sets arch. (required) | string | `""` | n/a |
 | `--dependencies-file` | Sets dependencies file. | string | `"snapshot-dependencies.json"` | n/a |
 

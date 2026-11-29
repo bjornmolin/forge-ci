@@ -86,6 +86,9 @@ const flagIgnorePath = "--ignore-path"
 // for an installation that places the binary elsewhere.
 type Adapter struct {
 	Executor string
+	// BootstrapRuntimeDir explicitly relocates the bootstrap tool runtime.
+	// It is admitted separately from consumer build inputs, never from KANIKO_DIR.
+	BootstrapRuntimeDir string
 	// Filesystem flattens a built layout for --mode local.
 	Filesystem LayoutFilesystem
 
@@ -213,6 +216,7 @@ func (a *Adapter) ExportLocalImageToLayout(ctx context.Context, imageRef, layout
 		Platform:      req.Platform,
 		BuildArgs:     req.BuildArgs,
 		Labels:        labels,
+		CacheRepo:     req.CacheRepo,
 		Reproducible:  true,
 	}, layoutDir, out)
 }
@@ -446,6 +450,16 @@ func (a *Adapter) arguments(spec build, layoutDir string) ([]string, func(), []s
 	args = append(args, imageArguments(spec)...)
 
 	var env []string
+
+	if a.BootstrapRuntimeDir != "" {
+		directory, err := a.admitBootstrapRuntime(spec.Context, layoutDir)
+		if err != nil {
+			return nil, cleanup, nil, err
+		}
+
+		args = append(args, flagIgnorePath, directory)
+		env = append(env, "KANIKO_DIR="+directory)
+	}
 
 	if spec.BaseCache != "" {
 		args = append(args, baseCacheArguments(spec.BaseCache)...)

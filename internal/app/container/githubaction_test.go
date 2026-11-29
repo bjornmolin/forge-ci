@@ -28,7 +28,7 @@ func githubActionFixture(t *testing.T) appcontainer.GitHubKanikoAction {
 	engine := filepath.Join(tools, "engine")
 	require.NoError(t, os.WriteFile(engine, []byte("native engine"), 0o700))
 
-	return appcontainer.GitHubKanikoAction{Workspace: workspace, JobImage: "registry.invalid/engine/kaniko@sha256:" + strings.Repeat("a", 64), Engine: engine, Plan: []byte(`{"container build":{"context":".","mode":"oci"}}`)}
+	return appcontainer.GitHubKanikoAction{Workspace: workspace, JobImage: "registry.invalid/engine/kaniko@sha256:" + strings.Repeat("a", 64), Engine: engine, Plan: []byte(`{"images":[],"builds":[]}`)}
 }
 
 func TestGitHubKanikoActionSeparatesSourceToolsAndOutput(t *testing.T) {
@@ -42,6 +42,10 @@ func TestGitHubKanikoActionSeparatesSourceToolsAndOutput(t *testing.T) {
 	require.NoError(t, err)
 
 	var metadata struct {
+		Inputs map[string]struct {
+			Required bool   `yaml:"required"`
+			Default  string `yaml:"default"`
+		} `yaml:"inputs"`
 		Runs struct {
 			Using      string `yaml:"using"`
 			Image      string `yaml:"image"`
@@ -49,6 +53,8 @@ func TestGitHubKanikoActionSeparatesSourceToolsAndOutput(t *testing.T) {
 		} `yaml:"runs"`
 	}
 	require.NoError(t, yaml.Unmarshal(body, &metadata))
+	require.True(t, metadata.Inputs["operation"].Required)
+	require.Empty(t, metadata.Inputs["operation"].Default)
 	require.Equal(t, "docker", metadata.Runs.Using)
 	require.Equal(t, "Dockerfile", metadata.Runs.Image)
 	require.Equal(t, "/kaniko/tools/entrypoint.sh", metadata.Runs.Entrypoint)
@@ -114,7 +120,7 @@ func TestGitHubKanikoActionRefusesUnsafeOrExistingCoordinates(t *testing.T) {
 func TestGitHubKanikoEntrypointPreservesGatesAndExitStatus(t *testing.T) {
 	t.Parallel()
 
-	for _, operation := range []string{"image", "extract", "snapshot", "base", "base-child"} {
+	for _, operation := range []string{"release", "snapshot", "base", "base-child"} {
 		for _, status := range []int{0, 7, 130} {
 			t.Run(fmt.Sprintf("%s/%d", operation, status), func(t *testing.T) {
 				t.Parallel()
@@ -142,30 +148,26 @@ func TestGitHubKanikoEntrypointPreservesGatesAndExitStatus(t *testing.T) {
 				command := exec.CommandContext(t.Context(), "bash", script, actionOperation)
 
 				command.Env = []string{
+					"FORGE_CI_PLAN=unrelated-host-plan.json",
 					"PATH=" + tools + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir(),
 					"GITHUB_WORKSPACE=" + in.Workspace, "GITHUB_SERVER_URL=https://github.invalid", "GITHUB_REPOSITORY=owner/source",
 					"REGISTRY_PASSWORD=fixture-password", "REGISTRY_TOKEN=unrelated-registry-token", "REGISTRY_USER=fixture", "CONTAINER_REGISTRY=registry.invalid",
-					"GITHUB_TOKEN=unrelated-token", "ACTIONS_RUNTIME_TOKEN=runtime-token", "ACTIONS_RESULTS_URL=https://runtime.invalid",
+					"GH_TOKEN=unrelated-gh-token", "GITHUB_TOKEN=unrelated-token", "ACTIONS_RUNTIME_TOKEN=runtime-token", "ACTIONS_RESULTS_URL=https://runtime.invalid",
 					"ADMIN_VULNERABILITIES=false", "IMAGE_NAME=service", "IMAGE_ARCH=amd64",
-					"STAGE_FLAVORS=go", "IMAGE_REPOSITORY=registry.invalid/base", "RELEASE_SHA=approved-source", "IMAGE_CREATED=2026-01-02T03:04:05Z",
+					"STAGE_FLAVORS=go", "IMAGE_REPOSITORY=registry.invalid/base", "RELEASE_SHA=approved-source", "RELEASE_TAG=v1.2.3", "IMAGE_CREATED=2026-01-02T03:04:05Z",
 					"FIXTURE_ARGS=" + argsFile, fmt.Sprintf("FIXTURE_STATUS=%d", status),
 				}
-				if operation == "snapshot" || actionOperation == "base" {
-					command.Env = append(command.Env, "FIXTURE_NO_LOGIN=true")
-				}
-
 				if operation == "base-child" {
 					command.Env = append(command.Env, `PARENT_BASE_JSON={"ref":"verified","input_id":"independent"}`)
 				}
 
-				// An image build without the administrator's setting stops
-				// before the engine builds anything; it never means false.
-				if (operation == "image" || operation == "extract") && status == 0 {
+				// The shared release build must have its independent source SHA.
+				if operation == "release" && status == 0 {
 					unset := exec.CommandContext(t.Context(), "bash", script, operation)
-					unset.Env = slices.DeleteFunc(slices.Clone(command.Env), func(entry string) bool { return strings.HasPrefix(entry, "ADMIN_VULNERABILITIES=") })
+					unset.Env = slices.DeleteFunc(slices.Clone(command.Env), func(entry string) bool { return strings.HasPrefix(entry, "RELEASE_SHA=") })
 					out, unsetErr := unset.CombinedOutput()
 					require.Error(t, unsetErr, "%s", out)
-					require.Contains(t, string(out), "enforce-vulnerabilities setting")
+					require.Contains(t, string(out), "RELEASE_SHA")
 					require.NoFileExists(t, argsFile, "the build ran without the setting")
 				}
 
@@ -181,13 +183,22 @@ func TestGitHubKanikoEntrypointPreservesGatesAndExitStatus(t *testing.T) {
 				args, readErr := os.ReadFile(argsFile)
 				require.NoError(t, readErr)
 				require.Contains(t, string(args), "--image-builder\nkaniko\n")
-				require.FileExists(t, filepath.Join(stagedOutput, "result"), "action and host must agree on the output coordinate")
 
-				if operation == "image" || operation == "extract" {
-					require.Contains(t, string(args), "--enforce-vulnerabilities=false")
+				if operation == "release" {
+					stagedOutput = filepath.Join(stagedOutput, "layouts")
+
+					require.Contains(t, string(args), "container\nrelease-images\nbuild\n")
+					require.Contains(t, string(args), "--release-sha\napproved-source\n")
+					require.Contains(t, string(args), "--binaries-dir\n")
 				}
 
+				require.FileExists(t, filepath.Join(stagedOutput, "result"), "action and host must agree on the output coordinate")
+
 				scanDir := filepath.Join(in.Workspace, "source")
+				if operation == "release" {
+					scanDir = in.Workspace
+				}
+
 				if actionOperation == "base" {
 					scanDir = in.Workspace
 
@@ -211,14 +222,8 @@ func TestGitHubKanikoEntrypointPreservesGatesAndExitStatus(t *testing.T) {
 
 const githubActionFakeEngine = `#!/bin/bash
 set -euo pipefail
-if [[ "$2" == login ]]; then
-  test "${FIXTURE_NO_LOGIN:-false}" != true
-  password=
-  IFS= read -r password || test -n "$password"
-  test "$password" = fixture-password
-  exit 0
-fi
-test -z "${REGISTRY_PASSWORD:-}${REGISTRY_TOKEN:-}${GITHUB_TOKEN:-}${ACTIONS_RUNTIME_TOKEN:-}${ACTIONS_RESULTS_URL:-}"
+test "$2" != login
+test -z "${REGISTRY_PASSWORD:-}${REGISTRY_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}${ACTIONS_RUNTIME_TOKEN:-}${ACTIONS_RESULTS_URL:-}${FORGE_CI_PLAN:-}"
 printf '%s\n' "$@" > "$FIXTURE_ARGS"
 while (($#)); do
   case "$1" in
@@ -230,3 +235,37 @@ printf 'scan evidence\n' > trivy-results.sarif
 chmod 600 trivy-results.sarif
 exit "$FIXTURE_STATUS"
 `
+
+func TestGitHubKanikoEntrypointRefusesMissingAndRemovedModes(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"", "image", "extract", "unknown"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			in := githubActionFixture(t)
+			_, err := appcontainer.PrepareGitHubKanikoAction(in)
+			require.NoError(t, err)
+			body, err := os.ReadFile(filepath.Join(in.Workspace, appcontainer.GitHubKanikoActionDirectory, "entrypoint.sh"))
+			require.NoError(t, err)
+
+			script := strings.ReplaceAll(string(body), "/kaniko/tools", githubActionFakeTools)
+
+			args := []string{"-c", script, "entrypoint"}
+			if mode != "" {
+				args = append(args, mode)
+			}
+
+			command := exec.CommandContext(t.Context(), "bash", args...)
+			trace := filepath.Join(t.TempDir(), "args")
+			command.Env = []string{"PATH=" + githubActionFakeTools + ":" + os.Getenv("PATH"), "GITHUB_WORKSPACE=" + in.Workspace, "FIXTURE_ARGS=" + trace, "REGISTRY_PASSWORD=canary"}
+			out, err := command.CombinedOutput()
+
+			var exit *exec.ExitError
+			require.ErrorAs(t, err, &exit, "%s", out)
+			require.Equal(t, 64, exit.ExitCode())
+			require.NoFileExists(t, trace)
+			require.NoDirExists(t, filepath.Join(in.Workspace, appcontainer.GitHubKanikoOutputDirectory))
+			require.NotContains(t, string(out), "canary")
+		})
+	}
+}

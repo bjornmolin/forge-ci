@@ -37,11 +37,3 @@ func (a *Adapter) BuildManifest(ctx context.Context, req container.BuildPushMani
 
 	return a.runBuildWithEnv(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, args...)
 }
-
-func registryAuthEnv(authFile string) []string {
-	if authFile == "" {
-		return nil
-	}
-
-	return []string{"REGISTRY_AUTH_FILE=" + authFile}
-}

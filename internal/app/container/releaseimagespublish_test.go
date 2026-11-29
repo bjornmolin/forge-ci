@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -19,10 +20,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/go-containerregistry/pkg/crane"
 	"github.com/google/go-containerregistry/pkg/registry"
 	"github.com/stretchr/testify/require"
 
@@ -43,6 +46,56 @@ type releaseImagesPublishFixture struct {
 	writes *atomic.Int32
 	gated  *[]string
 	digest map[string]string // <name>-<arch> → staged digest
+}
+
+func TestBuildOnlyAdmitsAndScansEveryLayoutWithoutPublication(t *testing.T) {
+	for _, mode := range []string{"valid", "blocked", "missing architecture"} {
+		t.Run(mode, func(t *testing.T) {
+			fixture := newReleaseImagesPublishFixture(t)
+			fixture.in.ValidateOnly = true
+
+			fixture.in.AuthFile = ""
+			if mode == "blocked" {
+				fixture.in.Gate = func(context.Context, string, string, string) error { return errors.New("blocking findings") }
+			}
+
+			if mode == "missing architecture" {
+				require.NoError(t, os.RemoveAll(fixture.in.LayoutSources["arm64"]))
+			}
+
+			err := appcontainer.PublishReleaseImages(t.Context(), ociregistry.NewAnonymous(), nil, io.Discard, fixture.in)
+			if mode == "valid" {
+				require.NoError(t, err)
+				require.Len(t, *fixture.gated, 3)
+			} else {
+				require.Error(t, err)
+			}
+
+			require.Zero(t, fixture.writes.Load())
+			require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, "release-images.json"))
+		})
+	}
+}
+
+func TestDigestOnlyConflictsStopBeforeScansAndRegistryWrites(t *testing.T) {
+	for _, mode := range []string{"validate-only", "prepublication-sboms", "multiple architectures"} {
+		t.Run(mode, func(t *testing.T) {
+			fixture := newReleaseImagesPublishFixture(t)
+
+			fixture.in.DigestOnly = true
+			if mode != "multiple architectures" {
+				fixture.in.Plan.Images[0].Archs = "amd64"
+				delete(fixture.in.LayoutSources, "arm64")
+			}
+
+			fixture.in.ValidateOnly = mode == "validate-only"
+			fixture.in.PrepublicationSBOMs = mode == "prepublication-sboms"
+			require.ErrorIs(t, fixture.publish(t), errs.ErrUsage)
+			require.Zero(t, fixture.writes.Load())
+			require.Empty(t, *fixture.gated)
+			require.NoDirExists(t, fixture.in.OutputDir)
+		})
+	}
 }
 
 // releaseImagesPublishFixture stages what the build jobs leave for the
@@ -116,6 +169,70 @@ func (f releaseImagesPublishFixture) publish(t *testing.T) error {
 	t.Helper()
 
 	return appcontainer.PublishReleaseImages(t.Context(), ociregistry.WithAuthFile(f.in.AuthFile), nil, io.Discard, f.in)
+}
+
+func TestDigestOnlyPublicationRetainsNativeBytesWithoutTags(t *testing.T) {
+	for _, refusal := range []bool{false, true} {
+		t.Run(strconv.FormatBool(refusal), func(t *testing.T) {
+			fixture := newReleaseImagesPublishFixture(t)
+			fixture.in.DigestOnly = true
+			fixture.in.Plan.Images[0].Archs = "amd64"
+			delete(fixture.in.LayoutSources, "arm64")
+
+			if refusal {
+				fixture.in.Gate = func(_ context.Context, _, _, _ string) error { return errors.New("scan refused") }
+				require.ErrorContains(t, fixture.publish(t), "scan refused")
+				require.Zero(t, fixture.writes.Load())
+
+				return
+			}
+
+			require.NoError(t, fixture.publish(t))
+
+			for _, image := range fixture.in.Plan.Images {
+				body, err := os.ReadFile(filepath.Join(fixture.in.OutputDir, image.Name+"-image.json"))
+				require.NoError(t, err)
+
+				var record appcontainer.ImageLayoutRecord
+				require.NoError(t, json.Unmarshal(body, &record))
+				require.Equal(t, fixture.digest[image.Name+"-amd64"], record.Digest)
+				require.Equal(t, image.ImageRepository, record.ImageRef)
+				require.Equal(t, "linux/amd64", record.Platform)
+				require.Equal(t, fixture.in.ReleaseSHA, record.SourceSHA)
+				digest, err := crane.Digest(record.ImageRef + "@" + record.Digest)
+				require.NoError(t, err)
+				require.Equal(t, record.Digest, digest)
+
+				tags, err := crane.ListTags(image.ImageRepository)
+				require.NoError(t, err)
+				require.Empty(t, tags)
+				require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, "index-"+image.Name+".json"))
+			}
+
+			require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, appcontainer.ReleaseImagesLedgerName))
+		})
+	}
+}
+
+func TestDigestOnlyPublicationRechecksAllScannedLayoutsBeforeUpload(t *testing.T) {
+	fixture := newReleaseImagesPublishFixture(t)
+	fixture.in.DigestOnly = true
+	fixture.in.Plan.Images[0].Archs = "amd64"
+	delete(fixture.in.LayoutSources, "arm64")
+
+	calls := 0
+	fixture.in.Gate = func(_ context.Context, _, _, _ string) error {
+		calls++
+		if calls == 2 {
+			return os.WriteFile(filepath.Join(fixture.in.LayoutSources["amd64"], "app-arch-amd64/layout/forge-ci-image.json"), []byte(`{}`), 0o600)
+		}
+
+		return nil
+	}
+	require.Error(t, fixture.publish(t))
+	require.Equal(t, 2, calls)
+	require.Zero(t, fixture.writes.Load(), "late mutation must stop the first upload")
+	require.NoFileExists(t, filepath.Join(fixture.in.OutputDir, "app-image.json"))
 }
 
 // Every planned image is scanned, gated and pushed, and the one ledger the

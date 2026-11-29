@@ -31,7 +31,7 @@ const defaultLedgerPath = "dist/" + imageledger.DefaultBasename
 // ledgerGroup wires `container ledger`: the digest-first release-image
 // ledger — record image entries from the build stage and re-validate the
 // ledger at the sign/publish trust boundary. Forge-agnostic (pure OCI
-// refs/digests/tags); the Go port of forgejo-ci's record-release-image.
+// refs/digests/tags) for explicit lower-level ledger callers.
 func ledgerGroup() *cli.Command {
 	return &cli.Command{
 		Name:  flagLedger,

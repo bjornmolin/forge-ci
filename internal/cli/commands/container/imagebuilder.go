@@ -39,7 +39,7 @@ const (
 )
 
 // imageBuilder is the build surface both adapters share: the single-image
-// build of `container build`, the two-phase build of `multiarch-image
+// build of `container build`, the retained native build of `release-images
 // build-arch`, and the verified parent a prepared build starts from, which
 // DiscardRegistryInputs drops once that build ends.
 type imageBuilder interface {
@@ -98,12 +98,27 @@ func imageBuilderFlags() []cli.Flag {
 	return []cli.Flag{
 		&cli.StringFlag{Name: flagImageBuilder, Value: imageBuilderBuildah, Sources: cli.EnvVars(envImageBuilder), Usage: imageBuilderUsage + imageBuilderEnvUsage},
 		&cli.StringFlag{Name: flagKanikoExecutor, Sources: cli.EnvVars(envKanikoExecutor), Usage: kanikoExecutorUsage},
+		&cli.StringFlag{Name: "kaniko-bootstrap-runtime-dir", Usage: "explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR"},
 	}
 }
 
 // imageBuilderFromCmd returns the selected adapter.
 func imageBuilderFromCmd(cmd *cli.Command) (imageBuilder, error) {
-	return newImageBuilder(cmd.String(flagImageBuilder), cmd.String(flagKanikoExecutor))
+	builder, err := newImageBuilder(cmd.String(flagImageBuilder), cmd.String(flagKanikoExecutor))
+	if err != nil {
+		return nil, err
+	}
+
+	if dir := cmd.String("kaniko-bootstrap-runtime-dir"); dir != "" {
+		adapter, ok := builder.(*kaniko.Adapter)
+		if !ok {
+			return nil, fmt.Errorf("kaniko-bootstrap-runtime-dir requires kaniko: %w", errs.ErrUsage)
+		}
+
+		adapter.BootstrapRuntimeDir = dir
+	}
+
+	return builder, nil
 }
 
 func newImageBuilder(name, kanikoExecutor string) (imageBuilder, error) {

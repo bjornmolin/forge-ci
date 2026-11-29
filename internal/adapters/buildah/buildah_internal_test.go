@@ -78,8 +78,7 @@ func TestBuildArgs_Composition(t *testing.T) {
 		},
 		{
 			// Each secret becomes its own --secret, passed through
-			// verbatim: the id=NAME,src=PATH text is the contract with
-			// `container materialize-build-secrets`.
+			// verbatim: id=NAME,src=PATH names a private-file mount.
 			name: "secrets are one flag each, verbatim",
 			a:    &Adapter{},
 			req: container.BuildRequest{

@@ -62,8 +62,9 @@ type SignerManifestRegistry interface {
 
 // SignerImageBuildArchInput drives one architecture build of the signer image.
 type SignerImageBuildArchInput struct {
-	AuthFile string
-	Arch     string
+	AuthFile  string
+	CacheRepo string // optional read-only registry layer cache
+	Arch      string
 	// HostArch is the GOARCH this engine binary was compiled for. The layer
 	// runs only the binary of its host's architecture, so Arch must equal
 	// it: that is what refuses a build whose steps would run emulated.
@@ -89,6 +90,8 @@ type SignerImageBuildArchInput struct {
 	CacheTag      string
 	CacheLabels   []string
 	MetadataDir   string
+	BinaryPaths   []string // executable files selected from the complete runtime layout
+	BinariesDir   string   // separate from the publisher layout root
 	RetryAttempts int
 	RetryDelay    time.Duration
 	// BuilderMaterialID, when supplied, must match the executable actually used,
@@ -251,6 +254,10 @@ func StageSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 		return nil, fmt.Errorf("staging requires a local layout inspector: %w", errs.ErrUsage)
 	}
 
+	if err := admitStagedBinaries(inspector, in); err != nil {
+		return nil, err
+	}
+
 	return buildSignerImageArch(ctx, tool, inspector, out, in)
 }
 
@@ -299,6 +306,7 @@ func buildSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 
 	if err = tool.BuildSignerImage(ctx, domaincontainer.SignerImageBuildToolRequest{
 		AuthFile:      in.AuthFile,
+		CacheRepo:     in.CacheRepo,
 		Platform:      derived.Platform,
 		SourceURL:     derived.SourceURL,
 		Revision:      in.SourceSHA,
@@ -375,6 +383,12 @@ func stageSignerArchitecture(ctx context.Context, tool SignerImageTool, inspecto
 
 	record, err := RecordImageLayout(ctx, inspector, LayoutRecordInput{Directory: directory, ImageRef: derived.ImageTag, Platform: derived.Platform, SourceSHA: in.SourceSHA})
 	if err != nil {
+		return "", err
+	}
+
+	// The recorded runtime is complete here. Parent omission below deliberately
+	// makes filesystem export impossible until the publisher restores its blobs.
+	if err := extractStagedBinaries(ctx, inspector, out, in, directory); err != nil {
 		return "", err
 	}
 
@@ -462,7 +476,13 @@ type StagedSignerImage struct {
 // image without a registry write. Callers publishing several images admit
 // them all before publishing any.
 func AdmitStagedSignerImage(ctx context.Context, registry StagedSignerRegistry, out io.Writer, in SignerImageAssembleInput) (*StagedSignerImage, error) {
-	derived, err := deriveSignerImageManifest(in)
+	return admitStagedSignerImage(ctx, registry, out, in, true)
+}
+
+// Build-only validation shares the same content admission without requiring a
+// credential. Public publishing entrypoints retain their required-auth contract.
+func admitStagedSignerImage(ctx context.Context, registry StagedSignerRegistry, out io.Writer, in SignerImageAssembleInput, authRequired bool) (*StagedSignerImage, error) {
+	derived, err := deriveSignerImageManifestForAdmission(in, authRequired)
 	if err != nil {
 		return nil, err
 	}
@@ -500,6 +520,9 @@ func AdmitStagedSignerImage(ctx context.Context, registry StagedSignerRegistry, 
 // its evidence.
 func (s *StagedSignerImage) Publish(ctx context.Context, registry StagedSignerRegistry, sink ci.OutputSink, summary ci.SummarySink, out io.Writer) (*SignerImageMetadata, error) {
 	in := s.in
+	if err := requireSingleLine(in.AuthFile, "auth-file"); err != nil {
+		return nil, err
+	}
 
 	if err := s.verifyLayouts(ctx, registry); err != nil {
 		return nil, err
@@ -806,11 +829,15 @@ func signerManifestArchs(archs []string) ([]string, error) {
 }
 
 func deriveSignerImageManifest(in SignerImageAssembleInput) (signerImageManifestDerived, error) {
+	return deriveSignerImageManifestForAdmission(in, true)
+}
+
+func deriveSignerImageManifestForAdmission(in SignerImageAssembleInput, authRequired bool) (signerImageManifestDerived, error) {
 	if err := validateSignerMetadataName(in.Name); err != nil {
 		return signerImageManifestDerived{}, err
 	}
 
-	if err := validateSignerImageCommon(in.AuthFile, true, in.SourceSHA, in.ServerURL, in.Repository); err != nil {
+	if err := validateSignerImageCommon(in.AuthFile, authRequired, in.SourceSHA, in.ServerURL, in.Repository); err != nil {
 		return signerImageManifestDerived{}, err
 	}
 

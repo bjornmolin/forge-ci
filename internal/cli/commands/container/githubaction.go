@@ -16,7 +16,6 @@ import (
 	appsnapshot "github.com/diggsweden/forge-ci/internal/app/snapshotimage"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
-	"github.com/diggsweden/forge-ci/internal/cli/planfile"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
@@ -27,17 +26,27 @@ func prepareKanikoActionCmd() *cli.Command {
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "job-image", Required: true, Usage: "approved digest-pinned Kaniko job image"},
 			&cli.StringFlag{Name: "workspace", Sources: cienv.Workspace(), Required: true, Usage: "GitHub workspace containing source/"},
-			&cli.StringFlag{Name: flagPlan, Required: true, Usage: "frozen container-build or snapshot plan"},
-			&cli.BoolFlag{Name: "snapshot", Usage: "prepare a snapshot plan instead of a container-build plan"},
+			&cli.StringFlag{Name: flagPlan, Required: true, Usage: "frozen shared release-image, base or snapshot plan"},
+			&cli.BoolFlag{Name: "snapshot", Usage: "prepare an admitted snapshot plan"},
 			&cli.BoolFlag{Name: "base", Usage: "prepare an admitted root or child base plan"},
+			&cli.BoolFlag{Name: flagReleaseImages, Usage: "prepare an admitted shared release-image plan with secret-free parent inputs"},
 			&cli.StringFlag{Name: flagImageRepository, Usage: "base image repository"},
 			&cli.StringFlag{Name: flagReleaseTag, Value: "v0.0.0", Usage: "base plan release tag"},
+			&cli.StringFlag{Name: flagReleaseSHA, Usage: "independently retained source commit; required for source-publication plans"},
 			stageFlavorsFlag(),
 			parentBaseProjectionFlag(false),
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			if cmd.Bool("base") && cmd.Bool("snapshot") {
-				return fmt.Errorf("base and snapshot modes are mutually exclusive: %w", errs.ErrValidation)
+			modes := 0
+
+			for _, mode := range []string{"base", "snapshot", "release-images"} {
+				if cmd.Bool(mode) {
+					modes++
+				}
+			}
+
+			if modes != 1 {
+				return fmt.Errorf("exactly one of base, snapshot and release-images is required: %w", errs.ErrValidation)
 			}
 
 			workspace, err := filepath.Abs(cmd.String("workspace"))
@@ -73,12 +82,29 @@ func prepareKanikoActionCmd() *cli.Command {
 // snapshot or a release.
 func kanikoActionPlan(cmd *cli.Command, workspace string, snapshot bool) ([]byte, error) {
 	switch {
+	case cmd.Bool("release-images"):
+		plan, err := readReleaseImagesPlanFile(cmd)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, build := range plan.Builds {
+			if len(build.BuildSecrets) != 0 {
+				return nil, fmt.Errorf("kaniko does not support build secrets: %w", errs.ErrValidation)
+			}
+
+			if err := appcontainer.ValidateSourceBuildPaths(filepath.Join(workspace, "source"), build.Context, build.ContainerFile); err != nil {
+				return nil, err
+			}
+		}
+
+		return json.Marshal(plan)
 	case cmd.Bool("base"):
 		return kanikoBaseActionPlan(cmd)
 	case snapshot:
 		return kanikoSnapshotActionPlan(cmd, workspace)
 	default:
-		return kanikoActionBuildPlan(workspace, cmd.String(flagPlan))
+		return nil, fmt.Errorf("explicit Kaniko plan mode required: %w", errs.ErrValidation)
 	}
 }
 
@@ -114,63 +140,4 @@ func kanikoSnapshotActionPlan(cmd *cli.Command, workspace string) ([]byte, error
 	}
 
 	return json.Marshal(plan)
-}
-
-// kanikoActionBuildPlan returns the validated plan without host paths. The
-// action carries no scanner: the layout scan job scans the exported layout in
-// the full runtime image, so the plan must defer its scan.
-func kanikoActionBuildPlan(workspace, path string) ([]byte, error) {
-	body, err := os.ReadFile(path) //nolint:gosec // frozen workflow plan named by the caller.
-	if err != nil {
-		return nil, err
-	}
-
-	plan, err := planfile.Decode(body)
-	if err != nil {
-		return nil, err
-	}
-
-	build := plan["container build"]
-	if len(plan) != 1 || build == nil || build["mode"] != "oci" || (build["secrets"] != nil && build["secrets"] != "") {
-		return nil, fmt.Errorf("kaniko action requires one OCI container-build plan without build secrets: %w", errs.ErrValidation)
-	}
-
-	if err = validateActionBuildFields(build); err != nil {
-		return nil, err
-	}
-
-	if build["defer-scan"] != "true" {
-		return nil, fmt.Errorf("kaniko action exports its layout for the layout scan job and requires defer-scan=true: %w", errs.ErrValidation)
-	}
-
-	contextPath, _ := build["context"].(string)
-
-	file, _ := build["file"].(string)
-	if err = appcontainer.ValidateSourceBuildPaths(filepath.Join(workspace, "source"), contextPath, file); err != nil {
-		return nil, err
-	}
-	// Host paths and credentials do not travel in the action image. The action
-	// logs in with the workflow's scoped credential and explicitly sets output.
-	delete(build, "auth-file")
-	delete(build, "output-dir")
-
-	return json.Marshal(plan)
-}
-
-func validateActionBuildFields(build map[string]any) error {
-	known := map[string]bool{}
-
-	for _, flag := range buildCmd().Flags {
-		for _, name := range flag.Names() {
-			known[name] = true
-		}
-	}
-
-	for key, value := range build {
-		if _, scalar := value.(string); !known[key] || !scalar {
-			return fmt.Errorf("kaniko action plan field %q must be a string-valued container-build flag: %w", key, errs.ErrValidation)
-		}
-	}
-
-	return nil
 }

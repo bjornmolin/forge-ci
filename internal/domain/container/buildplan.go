@@ -47,7 +47,7 @@ type BuildRequest struct {
 	Platform      string // single platform, e.g. linux/arm64; empty → host
 
 	BuildArgs []string // "KEY=VALUE" pairs
-	Secrets   []string // "id=NAME,src=PATH" — the buildah/build-push format, emitted verbatim by `container materialize-build-secrets`, passed straight through
+	Secrets   []string // "id=NAME,src=PATH" — private-file mounts passed straight through to buildah
 	Labels    []string // "key=value" OCI labels (from `container metadata`)
 
 	SourceDateEpoch string // unix seconds; empty disables the reproducibility timestamp clamp

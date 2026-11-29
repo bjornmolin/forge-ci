@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-func TestMultiarchAssembleTakesArchitecturesFromEnvironmentOrFlag(t *testing.T) {
+func TestRuntimeSigningTakesArchitecturesFromEnvironmentOrFlag(t *testing.T) {
 	for _, testCase := range []struct {
 		name string
 		env  string
@@ -30,14 +30,14 @@ func TestMultiarchAssembleTakesArchitecturesFromEnvironmentOrFlag(t *testing.T) 
 
 			var got string
 
-			command := signerImageAssembleCmd()
+			command := runtimeImagesSignCmd()
 			command.Action = func(_ context.Context, parsed *cli.Command) error {
 				got = parsed.String("archs")
 
 				return nil
 			}
 
-			args := []string{command.Name}
+			args := []string{command.Name, "--flavor", "go"}
 			if testCase.flag != "" {
 				args = append(args, "--archs", testCase.flag)
 			}

@@ -83,9 +83,9 @@ func TestLedgerPromote_AuthFileOverridesAmbientCredentials(t *testing.T) {
 	require.NoError(t, os.WriteFile(ledgerPath, ledger, 0o600))
 
 	cmd := ledgerPromoteCmd()
-	require.NoError(t, cmd.Run(t.Context(), []string{cmd.Name, "--ledger", ledgerPath, "--stage", "dev", "--stage-repo", host + "/target", "--auth-file", authFile, "--allow-digest-ref-fallback"}))
+	require.NoError(t, cmd.Run(t.Context(), []string{cmd.Name, "--ledger", ledgerPath, "--tag", "v1.2.3", "--stage", "dev", "--stage-repo", host + "/target", "--auth-file", authFile, "--allow-digest-ref-fallback"}))
 
-	got, err := crane.Digest(host+"/target/source/app:dev", opts...)
+	got, err := crane.Digest(host+"/target/source/app:stage-dev", opts...)
 	require.NoError(t, err)
 	require.Equal(t, digest.String(), got)
 	require.Zero(t, rejected.Load(), "the copy across repositories must use the explicit auth file, not the ambient one")

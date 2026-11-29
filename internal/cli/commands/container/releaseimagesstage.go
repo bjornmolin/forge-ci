@@ -35,6 +35,7 @@ func releaseImagesStageFlag() cli.Flag {
 
 func releaseImagesStageFlags() []cli.Flag {
 	return []cli.Flag{
+		&cli.StringFlag{Name: "stage-registry", Usage: "optional expected destination registry hostname; must match the stage repository"},
 		&cli.StringFlag{Name: flagStageRepo, Usage: stageRepoUsage + "; for a named stage only, defaulting to $" + stageRepoEnv},
 		&cli.StringFlag{Name: flagStageRegistryUsername, Usage: "user the destination registry's token logs in as, when a named stage's --stage-repo is on another registry; defaults to $" + stageRegistryUserEnv},
 		&cli.StringFlag{Name: flagStageRegistryPasswordFile, Usage: "file holding the destination registry's token (\"-\" reads stdin) when a named stage's --stage-repo is on another registry; defaults to $" + stageRegistryPasswordEnv},
@@ -89,8 +90,8 @@ func releaseImagesStageFromCmd(cmd *cli.Command, common releaseImagesCommon) (re
 	// refused: a workflow may set the stage registry's variables once for its
 	// named-stage jobs, and the release never reads them.
 	if stage.IsRelease() {
-		if stage.TargetRepo != "" || username != "" || passwordFile != "" {
-			return releaseImagesStage{}, fmt.Errorf("release images: the release stage stays in the build repository: --stage-repo, --%s and --%s are for a named stage: %w", flagStageRegistryUsername, flagStageRegistryPasswordFile, errs.ErrUsage)
+		if stage.TargetRepo != "" || username != "" || passwordFile != "" || cmd.String("stage-registry") != "" {
+			return releaseImagesStage{}, fmt.Errorf("release images: the release stage stays in the build repository: --stage-repo, --%s and --%s are for a named stage; use an alphanumeric stage such as production for another destination: %w", flagStageRegistryUsername, flagStageRegistryPasswordFile, errs.ErrUsage)
 		}
 
 		return releaseImagesStage{Stage: stage, Repository: common.ExpectedImageRepository}, nil
@@ -105,6 +106,10 @@ func releaseImagesStageFromCmd(cmd *cli.Command, common releaseImagesCommon) (re
 	host, err := appcontainer.RegistryHost(repository)
 	if err != nil {
 		return releaseImagesStage{}, err
+	}
+
+	if expected := cmd.String("stage-registry"); expected != "" && !strings.EqualFold(expected, host) {
+		return releaseImagesStage{}, fmt.Errorf("stage registry %q differs from destination %q: %w", expected, host, errs.ErrValidation)
 	}
 
 	return releaseImagesStage{

@@ -30,7 +30,7 @@ done
 `)
 			adapter := &buildah.Adapter{Bin: bins.Path("buildah"), Global: []string{"--storage-driver", "vfs"}}
 
-			for _, mode := range []string{"load", "local", "layout", "manifest", "without-timestamp"} {
+			for _, mode := range []string{"load", "local", "layout", "without-timestamp"} {
 				t.Run(mode, func(t *testing.T) {
 					req := container.BuildRequest{
 						Context: ".", Mode: container.BuildModeLoad, ImageRef: "localhost/app:test",
@@ -44,11 +44,6 @@ done
 					)
 
 					switch mode {
-					case "manifest":
-						err = adapter.BuildManifest(t.Context(), container.BuildPushManifestBuildRequest{
-							Context: req.Context, Containerfile: "Containerfile", Manifest: "localhost/app:list",
-							Platform: "linux/amd64", SourceDateEpoch: req.SourceDateEpoch, AuthFile: req.AuthFile, BuildArgs: req.BuildArgs,
-						}, &log)
 					case "layout":
 						req.Mode = container.BuildModePushByDigest
 						err = adapter.BuildToLayout(t.Context(), req, t.TempDir(), &log)

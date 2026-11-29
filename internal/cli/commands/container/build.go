@@ -39,8 +39,8 @@ digest for that merge. In push-by-digest and oci modes the exported layout is
 scanned before publication; findings at or above --scan-severity with a fix,
 and unfixed CRITICAL ones .trivyignore.yaml does not approve, stop it.
 Authentication uses --auth-file when supplied, otherwise the shared config written by
-` + "`container login`" + `; secrets are read from the 0600 tmpfiles materialized by
-` + "`container materialize-build-secrets`" + ` and mounted via ` + "`RUN --mount=type=secret`" + `;
+` + "`container login`" + `; secrets are read from caller-owned private files
+and mounted via ` + "`RUN --mount=type=secret`" + `;
 the layer cache is a registry repo. Every flag may also be fed from the
 $FORGE_CI_PLAN plan file under the "container build" scope
 (flag > plan > env > default).
@@ -111,7 +111,7 @@ func buildImageFlags() []cli.Flag {
 		&cli.StringFlag{Name: "target", Sources: planfile.Vars(planScopeBuild, "target", "BUILD_TARGET"), Usage: "multi-stage target stage to build"},
 		&cli.StringFlag{Name: flagPlatform, Sources: planfile.Vars(planScopeBuild, "platform", "BUILD_PLATFORM"), Usage: "single target platform, e.g. linux/arm64; must be the host's architecture (built natively, never emulated)"},
 		&cli.StringFlag{Name: "build-args", Sources: planfile.Vars(planScopeBuild, "build-args", "BUILD_ARGS"), Usage: "newline-separated KEY=VALUE build args"},
-		&cli.StringFlag{Name: "secrets", Sources: planfile.Vars(planScopeBuild, "secrets", "BUILD_SECRETS"), Usage: "JSON array or newline-separated id=NAME,src=PATH secrets (the secret-mounts output of \"container materialize-build-secrets\")"},
+		&cli.StringFlag{Name: "secrets", Sources: planfile.Vars(planScopeBuild, "secrets", "BUILD_SECRETS"), Usage: "JSON array or newline-separated id=NAME,src=PATH mounts of caller-owned private secret files"},
 		&cli.StringFlag{Name: "labels", Sources: planfile.Vars(planScopeBuild, "labels", "LABELS"), Usage: "newline-separated key=value OCI labels (the labels output of \"container metadata\")"},
 		&cli.StringFlag{Name: "source-date-epoch", Sources: planfile.Vars(planScopeBuild, "source-date-epoch", "SOURCE_DATE_EPOCH"), Usage: "unix seconds; clamps image/layer timestamps for reproducible digests"},
 		&cli.StringFlag{Name: "cache-repo", Sources: planfile.Vars(planScopeBuild, "cache-repo", "BUILD_CACHE_REPO"), Usage: "dedicated registry repo for the layer cache (e.g. ghcr.io/owner/buildcache). Empty disables caching. Imported best-effort; --cache-push also exports."},
@@ -119,7 +119,7 @@ func buildImageFlags() []cli.Flag {
 		&cli.StringFlag{Name: "mode", Required: true, Sources: planfile.Vars(planScopeBuild, "mode", "BUILD_MODE"), Usage: "output mode: push-by-digest | load | local | oci (never exports registry cache)"},
 		&cli.StringFlag{Name: flagImageRef, Sources: planfile.Vars(planScopeBuild, flagImageRef, "IMAGE_REF"), Usage: "push target (push-by-digest) or local tag (load)"},
 		&cli.StringFlag{Name: flagOutputDir, Sources: planfile.Vars(planScopeBuild, flagOutputDir, "OUTPUT_DIR"), Usage: "destination for local export, or a fresh directory for oci mode"},
-		&cli.StringFlag{Name: "digest-key", Value: "digest", Sources: planfile.Vars(planScopeBuild, "digest-key", "DIGEST_KEY"), Usage: "OutputSink key for the pushed digest (push-by-digest mode)"},
+		&cli.StringFlag{Name: "digest-key", Value: flagDigest, Sources: planfile.Vars(planScopeBuild, "digest-key", "DIGEST_KEY"), Usage: "OutputSink key for the pushed digest (push-by-digest mode)"},
 	}
 }
 
@@ -175,8 +175,7 @@ func splitSecretSpecs(value string) ([]string, error) {
 
 // splitLines splits a multiline flag value into trimmed, non-empty lines.
 // Build args, secrets, and labels are newline-separated (NOT comma — a secret
-// is "id=NAME,src=PATH", which contains a comma), matching how the workflow
-// passes the multiline outputs of metadata / materialize-build-secrets.
+// is "id=NAME,src=PATH", which contains a comma).
 func splitLines(s string) []string {
 	var out []string
 

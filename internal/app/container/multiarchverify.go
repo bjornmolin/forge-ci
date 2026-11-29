@@ -18,6 +18,9 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
+// Native publication admits Linux image configurations on either supported architecture.
+const nativeImageOS = "linux"
+
 func multiarchImageTag(repository, sourceSHA, prefix, tag string) (string, error) {
 	if tag != "" && prefix != "" {
 		return "", fmt.Errorf("tag and tag-prefix are mutually exclusive: %w", errs.ErrUsage)
@@ -83,7 +86,7 @@ func matchRegistryImage(ctx context.Context, registry SignerManifestRegistry, re
 		return err
 	}
 
-	if osName != "linux" || actualArch != arch {
+	if osName != nativeImageOS || actualArch != arch {
 		return fmt.Errorf("image must have platform linux/%s, got %s/%s: %w", arch, osName, actualArch, errs.ErrValidation)
 	}
 

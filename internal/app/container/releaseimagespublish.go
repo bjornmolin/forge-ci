@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -51,6 +52,12 @@ type PublishReleaseImagesInput struct {
 	Syft          ImageEvidenceSyft
 	// Opt-in preserves existing native release-image publication behavior.
 	PrepublicationSBOMs bool
+	// ValidateOnly retains complete-set admission and scan gates but creates
+	// no registry objects or publication ledger. Used by native build-only calls.
+	ValidateOnly bool
+	// DigestOnly publishes native layouts without tags, an index or a release
+	// ledger. Development producers retain independently admitted image records.
+	DigestOnly bool
 	// Gate judges each scanned layout before any upload, at the threshold
 	// the plan records for its image.
 	Gate func(ctx context.Context, layout, platform, severity string) error
@@ -151,12 +158,20 @@ func PublishReleaseImages(ctx context.Context, registry ReleaseImagesRegistry, s
 
 		input.BaseRef, input.BaseMounts = image.BaseRef, mounts[image.Name]
 
-		admitted, err := AdmitStagedSignerImage(ctx, registry, out, input)
+		admitted, err := admitStagedSignerImage(ctx, registry, out, input, !in.ValidateOnly)
 		if err != nil {
 			return fmt.Errorf("release image %s: %w", image.Name, err)
 		}
 
 		staged = append(staged, admitted)
+	}
+
+	if in.ValidateOnly {
+		return verifyBuildOnlyImages(ctx, registry, out, staged)
+	}
+
+	if in.DigestOnly {
+		return publishNativeDigests(ctx, registry, out, in, staged)
 	}
 
 	ledger, err := publishReleaseImagesLedger(ctx, registry, summary, out, in, staged)
@@ -170,6 +185,55 @@ func PublishReleaseImages(ctx context.Context, registry ReleaseImagesRegistry, s
 	}
 
 	_, _ = fmt.Fprintf(out, "ledger: %d release image(s) recorded → %s\n", len(in.Plan.Images), path)
+
+	return nil
+}
+
+func verifyBuildOnlyImages(ctx context.Context, registry ReleaseImagesRegistry, out io.Writer, staged []*StagedSignerImage) error {
+	for _, image := range staged {
+		if err := image.verifyLayouts(ctx, registry); err != nil {
+			return err
+		}
+	}
+
+	_, _ = fmt.Fprintln(out, "build-only: every planned image admitted and scanned; no publication")
+
+	return nil
+}
+
+// Recheck the entire admitted set before uploading anything, exactly as the
+// release path does. No manifest assembler or tag writer is invoked here.
+func publishNativeDigests(ctx context.Context, registry ReleaseImagesRegistry, out io.Writer, in PublishReleaseImagesInput, staged []*StagedSignerImage) error {
+	for _, image := range staged {
+		if err := image.verifyLayouts(ctx, registry); err != nil {
+			return err
+		}
+	}
+
+	for index, image := range in.Plan.Images {
+		native := staged[index]
+
+		inputs := append([]LayoutRecordInput(nil), native.inputs...)
+		for i := range inputs {
+			inputs[i].ImageRef = image.ImageRepository
+		}
+
+		if _, err := publishVerifiedImageLayouts(ctx, registry, out, inputs, native.digests, in.RetryAttempts, native.in.RetryDelay); err != nil {
+			return err
+		}
+
+		arch := nonEmptyLines(image.Archs)[0]
+		record := ImageLayoutRecord{ImageRef: image.ImageRepository, Platform: "linux/" + arch, SourceSHA: in.ReleaseSHA, Digest: native.digests["linux/"+arch]}
+
+		body, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+
+		if err := cliio.WriteFile(filepath.Join(in.OutputDir, image.Name+"-image.json"), body, 0o644); err != nil {
+			return err
+		}
+	}
 
 	return nil
 }
@@ -312,10 +376,34 @@ func ValidateNativeReleaseImagesPlan(plan pipeline.ReleaseImagesPlan) error {
 // Validate ledger policy and all generated filenames before scans or uploads,
 // including the collector's canonical-path mapping and cross-image collisions.
 func validateReleaseImagePublication(in PublishReleaseImagesInput) error {
+	if in.DigestOnly {
+		if in.PrepublicationSBOMs || in.ValidateOnly {
+			return fmt.Errorf("digest-only conflicts with release index evidence or validate-only: %w", errs.ErrUsage)
+		}
+
+		for _, image := range in.Plan.Images {
+			if len(nonEmptyLines(image.Archs)) != 1 {
+				return fmt.Errorf("digest-only requires one native architecture per image: %w", errs.ErrUsage)
+			}
+		}
+	}
+
+	if in.ValidateOnly && in.AuthFile != "" {
+		return fmt.Errorf("build-only validation refuses registry credentials: %w", errs.ErrUsage)
+	}
+
+	if in.Plan.Publication != nil && (in.Plan.Publication.SHA != in.ReleaseSHA || in.Plan.Publication.Scope() != in.ReleaseTag) {
+		return fmt.Errorf("publication scope and source commit differ from admitted plan: %w", errs.ErrValidation)
+	}
+
 	if err := ValidateNativeReleaseImagesPlan(in.Plan); err != nil {
 		return err
 	}
 
+	return validateReleaseImagePublicationEntries(in)
+}
+
+func validateReleaseImagePublicationEntries(in PublishReleaseImagesInput) error {
 	seen := map[string]bool{}
 
 	ledger, err := imageledger.Marshal(nil)
@@ -339,24 +427,32 @@ func validateReleaseImagePublication(in PublishReleaseImagesInput) error {
 		}
 
 		if in.PrepublicationSBOMs {
-			mapping, err := mapReleaseImageEvidence(image, in.ReleaseTag, in.ReleaseSHA)
-			if err != nil {
+			if err := validateReleaseImageSBOMOutput(in, image, seen); err != nil {
 				return err
 			}
-			// Native collection is still dist-only. Mapping base paths does not
-			// supply the separate pinned handoff/import/sign lifecycle.
-			if mapping.ledger != "dist/"+ReleaseImagesLedgerName || mapping.signerSBOM != "dist/"+mapping.outputSBOM {
-				return fmt.Errorf("release image SBOM has no canonical dist handoff mapping: %w", errs.ErrInvalidConfig)
-			}
-
-			file := filepath.Join(in.OutputDir, mapping.outputSBOM)
-			if seen[file] {
-				return fmt.Errorf("release image SBOM output collision: %w", errs.ErrUsage)
-			}
-
-			seen[file] = true
 		}
 	}
+
+	return nil
+}
+
+func validateReleaseImageSBOMOutput(in PublishReleaseImagesInput, image pipeline.ReleaseImage, seen map[string]bool) error {
+	mapping, err := mapReleaseImageEvidence(image, in.ReleaseTag, in.ReleaseSHA)
+	if err != nil {
+		return err
+	}
+	// Native collection is still dist-only. Mapping base paths does not
+	// supply the separate pinned handoff/import/sign lifecycle.
+	if mapping.ledger != "dist/"+ReleaseImagesLedgerName || mapping.signerSBOM != "dist/"+mapping.outputSBOM {
+		return fmt.Errorf("release image SBOM has no canonical dist handoff mapping: %w", errs.ErrInvalidConfig)
+	}
+
+	file := filepath.Join(in.OutputDir, mapping.outputSBOM)
+	if seen[file] {
+		return fmt.Errorf("release image SBOM output collision: %w", errs.ErrUsage)
+	}
+
+	seen[file] = true
 
 	return nil
 }

@@ -114,8 +114,8 @@ const githubKanikoActionMetadata = `name: Kaniko native build
 description: Run the existing forge-ci build in an isolated Kaniko container.
 inputs:
   operation:
-    default: image
-    description: image, extract, snapshot or base
+    required: true
+    description: snapshot, base or release
 runs:
   using: docker
   image: Dockerfile
