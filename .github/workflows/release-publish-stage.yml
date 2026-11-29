@@ -132,12 +132,6 @@ on:
       RELEASE_GPG_PASSPHRASE:
         description: "Passphrase for RELEASE_GPG_PRIVATE_KEY"
         required: false
-      RELEASE_COSIGN_PRIVATE_KEY:
-        description: "Cosign private key, when artifacts.yml signs with sign.key env://COSIGN_KEY. Reaches only the steps that sign with it."
-        required: false
-      RELEASE_COSIGN_PASSPHRASE:
-        description: "Passphrase for RELEASE_COSIGN_PRIVATE_KEY"
-        required: false
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:
         description: "Google Play Console service-account JSON"
         required: false

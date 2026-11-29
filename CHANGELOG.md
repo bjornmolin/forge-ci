@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
   with an image suffix, which overwrote the tag a stable release moves.
   Rename such a branch, for example to `v1-maintenance`.
+- **Breaking, GitHub:** `release-publish-stage.yml` no longer declares
+  `RELEASE_COSIGN_PRIVATE_KEY` or `RELEASE_COSIGN_PASSPHRASE`; none of its
+  jobs signs. A direct caller that passes them drops them.
 - The base images example planner includes the platforms in each input ID,
   so adding a platform builds new bases instead of reusing the old ones.
   Every base is rebuilt once. Projects with a copy of `base-plan.sh` apply

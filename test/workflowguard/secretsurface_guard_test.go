@@ -4,6 +4,8 @@
 package workflowguard
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"testing"
@@ -222,4 +224,36 @@ func nilIfEmpty(values []string) []string {
 	}
 
 	return values
+}
+
+// A reusable workflow reads every secret it declares. A declared secret no
+// job reads still reaches the workflow from each caller that passes it, a key
+// carried where nothing needs it.
+func TestReusableWorkflowsReadEveryDeclaredSecret(t *testing.T) {
+	t.Parallel()
+
+	paths, err := filepath.Glob(filepath.Join(reporoot.Path(t), ".github", "workflows", "*.yml"))
+	require.NoError(t, err)
+
+	for _, path := range paths {
+		body, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		root, err := effectiveWorkflow(body)
+		require.NoError(t, err, path)
+
+		secrets := mappingChild(mappingChild(mappingChild(root, "on"), "workflow_call"), "secrets")
+		if secrets == nil {
+			continue
+		}
+
+		found := map[string]bool{}
+		collectSecretReferences(mappingChild(root, "jobs"), found)
+
+		for i := 0; i+1 < len(secrets.Content); i += 2 {
+			name := secrets.Content[i].Value
+			require.Truef(t, found["secrets."+name] || found["secrets['"+name+"']"] || found[`secrets["`+name+`"]`],
+				"%s declares secret %s but no job reads it", filepath.Base(path), name)
+		}
+	}
 }
