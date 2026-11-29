@@ -457,3 +457,31 @@ func TestGitHubImagePublishUploadsEachContainerScan(t *testing.T) {
 	require.Contains(t, string(warned), "::warning::Code Scanning did not take container-scan-app-amd64")
 	require.Contains(t, string(warned), "::warning::Code Scanning did not take container-scan-web-arm64")
 }
+
+// Each promotion's journal is the rollback record of the tags it moved. A
+// caller may promote two publications to one stage in one run, so the
+// artifact name carries the publication's checkpoint; a shared name makes the
+// second upload fail after its tags moved, losing that journal.
+func TestGitHubPromotionJournalNameIsPerPublication(t *testing.T) {
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string            `yaml:"name"`
+				With map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/release-images-promote.yml"), &workflow))
+
+	var names []string
+
+	for _, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			if strings.HasPrefix(step.With["name"], "release-image-promotion-") {
+				names = append(names, step.With["name"])
+			}
+		}
+	}
+
+	require.Equal(t, []string{"release-image-promotion-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs['checkpoint-artifact'] }}"}, names)
+}

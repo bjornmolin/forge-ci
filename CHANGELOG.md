@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
   with an image suffix, which overwrote the tag a stable release moves.
   Rename such a branch, for example to `v1-maintenance`.
+- **GitHub:** the image promotion journal artifact is named
+  `release-image-promotion-<stage>-<run_id>-<run_attempt>-<checkpoint>`. Two
+  promotions of one stage in one run shared a name, and the second failed
+  after moving its tags, losing its rollback record.
 - GitHub keeps the run's Forge CI CLI for 2 days instead of 1, so an
   environment approval of an image promotion may come up to 2 days after the
   run started.

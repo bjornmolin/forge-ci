@@ -65,7 +65,7 @@ version tag and its moving aliases in the build repository; `release` is the
 reserved stage name for this step. The named stages `dev`, `staging` and
 `production` then move `stage-<stage>` pointers to the same digest.
 Each rung keeps its own journal as the
-`release-image-promotion-<stage>-<run_id>-<run_attempt>` artifact.
+`release-image-promotion-<stage>-<run_id>-<run_attempt>-<checkpoint>` artifact.
 
 On Forgejo the run page is one list, so jobs with the same stage prefix sit
 together: **Prepare: release**, **Build: release files**, **Images:

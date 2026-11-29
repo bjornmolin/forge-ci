@@ -8,7 +8,7 @@ have succeeded by moving or force-replacing a tag.
 ## Simple case
 
 For the GitHub shared image route, download
-`release-image-promotion-<stage>-<run_id>-<run_attempt>` before retrying a failed
+`release-image-promotion-<stage>-<run_id>-<run_attempt>-<checkpoint>` before retrying a failed
 promotion. It contains `promotion-state/` and that stage's journal, including
 the pre-mutation pointers needed by rollback. The helper attempts rollback only
 after its promotion step fails and retains the journal on failure. Preserve the
