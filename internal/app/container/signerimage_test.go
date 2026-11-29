@@ -47,28 +47,6 @@ type fakeSignerImageTool struct {
 
 var errSignerStep = errors.New("signer tool step failed")
 
-type fakeArchitecturePublication struct {
-	tool     *fakeSignerImageTool
-	authFile string
-	dest     string
-}
-
-func (f *fakeSignerImageTool) BindPublication(authFile, dest string) (appcontainer.ArchitecturePublication, error) {
-	if err := f.step("bind"); err != nil {
-		return nil, err
-	}
-
-	return fakeArchitecturePublication{tool: f, authFile: authFile, dest: dest}, nil
-}
-
-func (p fakeArchitecturePublication) PushLayout(ctx context.Context, layout string) (string, error) {
-	return p.tool.PushLayout(ctx, p.authFile, layout, p.dest)
-}
-
-func (p fakeArchitecturePublication) Manifest(ctx context.Context) ([]byte, error) {
-	return p.tool.RawManifest(ctx, p.authFile, p.dest, io.Discard)
-}
-
 func (f *fakeSignerImageTool) BuildSignerImage(_ context.Context, req domaincontainer.SignerImageBuildToolRequest, _ io.Writer) error {
 	f.buildReqs = append(f.buildReqs, req)
 
@@ -81,7 +59,21 @@ func (f *fakeSignerImageTool) ExportLocalImageToLayout(_ context.Context, image 
 		return errSignerStep
 	}
 
-	return f.step("export")
+	if err := f.step("export"); err != nil {
+		return err
+	}
+
+	return os.MkdirAll(directory, 0o700)
+}
+
+func (f *fakeSignerImageTool) InspectLayout(_ context.Context, _ string) (domaincontainer.LayoutImage, error) {
+	if err := f.step("inspect"); err != nil {
+		return domaincontainer.LayoutImage{}, err
+	}
+
+	req := f.buildReqs[0]
+
+	return domaincontainer.LayoutImage{Digest: manifestTestDigest(f.manifest(req.LocalImage)), Platform: req.Platform, Revision: req.Revision}, nil
 }
 
 func (f *fakeSignerImageTool) PushLayout(_ context.Context, authFile, directory, dest string) (string, error) {
@@ -205,7 +197,7 @@ func TestSignerImageRejectsSourceThatSuffixWouldRepair(t *testing.T) {
 				var err error
 
 				if phase == "build" {
-					_, err = appcontainer.BuildSignerImageArch(t.Context(), tool, io.Discard, appcontainer.SignerImageBuildArchInput{
+					_, err = appcontainer.StageSignerImageArch(t.Context(), tool, tool, io.Discard, appcontainer.SignerImageBuildArchInput{
 						AuthFile: "auth.json", Arch: "amd64", HostArch: "amd64", SourceSHA: strings.Repeat("a", 40),
 						ServerURL: "https://forge.example", Repository: tc.repository, RepositorySuffix: tc.suffix, MetadataDir: "metadata",
 					})
@@ -236,7 +228,7 @@ func TestSignerImageExternalDestinationPreservesSourceIdentity(t *testing.T) {
 	tool := &fakeSignerImageTool{}
 	sourceSHA := strings.Repeat("a", 40)
 
-	meta, err := appcontainer.BuildSignerImageArch(t.Context(), tool, io.Discard, appcontainer.SignerImageBuildArchInput{
+	meta, err := appcontainer.StageSignerImageArch(t.Context(), tool, tool, io.Discard, appcontainer.SignerImageBuildArchInput{
 		AuthFile: "auth.json", Arch: "amd64", HostArch: "amd64", SourceSHA: sourceSHA,
 		ServerURL: "https://source.example", Repository: "Org/Engine",
 		RepositorySuffix: "-signer", ImageRepository: "registry.example/policy/signer",
@@ -264,7 +256,7 @@ func TestSignerImageRejectsInvalidExternalDestinationBeforeEffects(t *testing.T)
 
 			tool := &fakeSignerImageTool{}
 
-			_, err := appcontainer.BuildSignerImageArch(t.Context(), tool, io.Discard, appcontainer.SignerImageBuildArchInput{
+			_, err := appcontainer.StageSignerImageArch(t.Context(), tool, tool, io.Discard, appcontainer.SignerImageBuildArchInput{
 				AuthFile: "auth.json", Arch: "amd64", HostArch: "amd64", SourceSHA: strings.Repeat("a", 40),
 				ServerURL: "https://source.example", Repository: "org/engine", ImageRepository: repository,
 			})
@@ -295,7 +287,7 @@ func TestSignerImageRejectsInvalidExternalDestinationBeforeEffects(t *testing.T)
 // only ever checked against itself -- ref was compared to repo + "@" + digest,
 // which holds just as well when the digest is empty -- and the digest is what
 // identifies the image everything downstream signs and verifies.
-func TestBuildSignerImageArch_NamesTheImageByTheDigestItPushed(t *testing.T) {
+func TestStageSignerImageArchNamesTheRetainedDigestWithoutPublication(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeAuthFileForSignerImage(t, "auth.json")
 
@@ -312,7 +304,7 @@ func TestBuildSignerImageArch_NamesTheImageByTheDigestItPushed(t *testing.T) {
 
 	var out bytes.Buffer
 
-	meta, err := appcontainer.BuildSignerImageArch(context.Background(), tool, &out, appcontainer.SignerImageBuildArchInput{
+	meta, err := appcontainer.StageSignerImageArch(context.Background(), tool, tool, &out, appcontainer.SignerImageBuildArchInput{
 		AuthFile:         "auth.json",
 		Arch:             "amd64",
 		HostArch:         "amd64",
@@ -343,19 +335,16 @@ func TestBuildSignerImageArch_NamesTheImageByTheDigestItPushed(t *testing.T) {
 		t.Errorf("ref = %q, want %q", meta.Ref, want)
 	}
 
-	// The retry pushes the same tag again rather than moving on.
-	if !slices.Equal(tool.pushes, []string{wantTag, wantTag}) {
-		t.Errorf("pushes = %v, want %q twice", tool.pushes, wantTag)
+	if len(tool.pushes) != 0 {
+		t.Fatalf("native build wrote registry: %v", tool.pushes)
 	}
 
 	if len(tool.layouts) != 1 {
 		t.Fatalf("exported %d layouts, want one despite the push retry", len(tool.layouts))
 	}
 
-	assertSignerLayoutsRemoved(t, tool.layouts)
-
-	if !strings.Contains(out.String(), "attempt 1/2") {
-		t.Errorf("retry message missing from output: %q", out.String())
+	if _, err := os.Stat(tool.layouts[0]); err != nil {
+		t.Fatalf("native layout was not retained: %v", err)
 	}
 
 	if len(tool.buildReqs) != 1 {
@@ -576,14 +565,14 @@ func readJSONForSignerImage(t *testing.T, path string, out any) {
 // request whole against one written out here, with every optional input set
 // to a non-default value. The existing test read three fields, so the auth
 // file, revision, local image, Containerfile and context could be dropped.
-func TestBuildSignerImageArch_HandsTheBuilderTheWholeRequest(t *testing.T) {
+func TestStageSignerImageArchHandsTheBuilderTheWholeRequest(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeAuthFileForSignerImage(t, "auth.json")
 
 	sourceSHA := strings.Repeat("c", 40)
 	tool := &fakeSignerImageTool{}
 
-	if _, err := appcontainer.BuildSignerImageArch(context.Background(), tool, io.Discard, appcontainer.SignerImageBuildArchInput{
+	if _, err := appcontainer.StageSignerImageArch(context.Background(), tool, tool, io.Discard, appcontainer.SignerImageBuildArchInput{
 		AuthFile: "auth.json", Arch: "arm64", HostArch: "arm64", SourceSHA: sourceSHA, ServerURL: "https://forge.example/", Repository: "Examplescope/CI-Layer",
 		RepositorySuffix: "-signer", TagPrefix: "signer-", Name: "signer-image", Title: "forgejo-ci signer",
 		Containerfile: "build/Signer.Containerfile", Context: "build", MetadataDir: "out/meta", RetryAttempts: 1,
@@ -608,7 +597,7 @@ func TestBuildSignerImageArch_HandsTheBuilderTheWholeRequest(t *testing.T) {
 
 // A foreign architecture would build under CPU emulation. The refusal comes
 // before any build, metadata or staging effect, and names the remedy.
-func TestBuildSignerImageArch_RefusesAForeignHostArchitecture(t *testing.T) {
+func TestStageSignerImageArchRefusesAForeignHostArchitecture(t *testing.T) {
 	for _, host := range []string{"amd64", ""} {
 		t.Run("host="+host, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -616,7 +605,7 @@ func TestBuildSignerImageArch_RefusesAForeignHostArchitecture(t *testing.T) {
 
 			tool := &fakeSignerImageTool{}
 
-			_, err := appcontainer.BuildSignerImageArch(context.Background(), tool, io.Discard, appcontainer.SignerImageBuildArchInput{
+			_, err := appcontainer.StageSignerImageArch(context.Background(), tool, tool, io.Discard, appcontainer.SignerImageBuildArchInput{
 				AuthFile: "auth.json", Arch: "arm64", HostArch: host, SourceSHA: strings.Repeat("d", 40),
 				ServerURL: "https://registry.example", Repository: "owner/app", MetadataDir: "meta",
 			})
@@ -657,15 +646,9 @@ func TestSignerImage_EachFailureStopsEverythingAfterIt(t *testing.T) {
 		wantEvents []string
 		wantErr    error
 	}{
-		"bind":          {failOn: "bind", wantEvents: []string{"bind"}, wantErr: errSignerStep},
-		"build":         {failOn: "build", wantEvents: []string{"bind", "build"}, wantErr: errSignerStep},
-		"export":        {failOn: "export", wantEvents: []string{"bind", "build", "export"}, wantErr: errSignerStep},
-		"push":          {failOn: "push", wantEvents: []string{"bind", "build", "export", "push"}, wantErr: errSignerStep},
-		"raw manifest":  {failOn: "raw", wantEvents: []string{"bind", "build", "export", "push", "raw"}, wantErr: errSignerStep},
-		"empty body":    {raw: []byte{}, wantEvents: []string{"bind", "build", "export", "push", "raw"}, wantErr: errs.ErrMalformedInput},
-		"json null":     {raw: []byte("null"), wantEvents: []string{"bind", "build", "export", "push", "raw"}, wantErr: errs.ErrMalformedInput},
-		"not an object": {raw: []byte(`["manifest"]`), wantEvents: []string{"bind", "build", "export", "push", "raw"}, wantErr: errs.ErrMalformedInput},
-		"wrong digest":  {digest: "sha256:" + strings.Repeat("0", 64), wantEvents: []string{"bind", "build", "export", "push", "raw"}, wantErr: errs.ErrValidation},
+		"build":   {failOn: "build", wantEvents: []string{"build"}, wantErr: errSignerStep},
+		"export":  {failOn: "export", wantEvents: []string{"build", "export"}, wantErr: errSignerStep},
+		"inspect": {failOn: "inspect", wantEvents: []string{"build", "export", "inspect"}, wantErr: errSignerStep},
 	} {
 		t.Run("arch "+name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -673,7 +656,7 @@ func TestSignerImage_EachFailureStopsEverythingAfterIt(t *testing.T) {
 
 			tool := &fakeSignerImageTool{failOn: tc.failOn, raw: tc.raw, digest: tc.digest}
 
-			meta, err := appcontainer.BuildSignerImageArch(context.Background(), tool, io.Discard, archInput)
+			meta, err := appcontainer.StageSignerImageArch(context.Background(), tool, tool, io.Discard, archInput)
 			if !errors.Is(err, tc.wantErr) || meta != nil {
 				t.Errorf("meta = %+v, err = %v; want %v", meta, err, tc.wantErr)
 			}
@@ -682,16 +665,13 @@ func TestSignerImage_EachFailureStopsEverythingAfterIt(t *testing.T) {
 				t.Errorf("events = %q, want %q", tool.events, tc.wantEvents)
 			}
 
-			entries, readErr := os.ReadDir("signer-image-arch-amd64")
-			if tc.failOn == "bind" {
-				if !errors.Is(readErr, os.ErrNotExist) {
-					t.Errorf("metadata directory changed on bind failure: entries=%v err=%v", entries, readErr)
-				}
-			} else if readErr != nil || len(entries) != 0 {
-				t.Errorf("metadata dir = %v (err %v), want an empty directory", entries, readErr)
+			if _, err := os.Stat("signer-image-arch-amd64/signer-image-amd64.json"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("failed build wrote completion metadata: %v", err)
 			}
 
-			assertSignerLayoutsRemoved(t, tool.layouts)
+			if len(tool.pushes) != 0 {
+				t.Fatalf("failed build wrote registry: %v", tool.pushes)
+			}
 		})
 	}
 
@@ -752,16 +732,6 @@ func TestSignerImage_EachFailureStopsEverythingAfterIt(t *testing.T) {
 				t.Errorf("stdout claims success: %q", out.String())
 			}
 		})
-	}
-}
-
-func assertSignerLayoutsRemoved(t *testing.T, directories []string) {
-	t.Helper()
-
-	for _, directory := range directories {
-		if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("publication retained its temporary layout: %v", err)
-		}
 	}
 }
 

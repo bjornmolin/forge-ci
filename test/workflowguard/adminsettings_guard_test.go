@@ -55,7 +55,6 @@ var adminGates = []struct {
 	{regexp.MustCompile(`\bcontainer snapshot-images publish\b`), []string{"vulnerabilities"}},
 	{regexp.MustCompile(`\bcontainer release-images publish\b`), []string{"vulnerabilities"}},
 	{regexp.MustCompile(`\bcontainer multiarch-image assemble\b.*--from-layouts\b`), []string{"vulnerabilities"}},
-	{regexp.MustCompile(`\bcontainer build-push-oci-image\b`), []string{"vulnerabilities"}},
 }
 
 // engineCall is a command line that runs the engine, in every spelling the

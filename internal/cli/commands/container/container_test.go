@@ -37,21 +37,6 @@ func TestRefResolveCmd_WritesOutput(t *testing.T) {
 	}
 }
 
-func TestValidateContainerfileCmd_WritesOutput(t *testing.T) {
-	env := ghaenv.Setup(t)
-	fsys := testfs.NewReal(t)
-	path := fsys.WriteFile("Containerfile", []byte("FROM alpine\n"))
-
-	cmd := containercmd.New()
-	if err := cmd.Run(context.Background(), []string{"container", "validate", "containerfile", "--path", path}); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := env.Output("containerfile"); got != path {
-		t.Errorf("containerfile = %q", got)
-	}
-}
-
 // The check warns and the command still succeeds: the job stays green.
 func TestValidateRebuildsCmd_WarnsAndSucceeds(t *testing.T) {
 	env := ghaenv.Setup(t)
@@ -99,8 +84,7 @@ func TestCommands_RefuseWhatIsMissingWithItsExitClass(t *testing.T) {
 		want string
 		exit errs.ExitCodeType
 	}{
-		{name: "validate_containerfile", args: []string{"container", "validate", "containerfile"}, want: `Required flag "path" not set`, exit: errs.ExitCodeUsage},
-		{name: "validate_artifacts_missing_artifact_dir", args: []string{"container", "validate", "artifacts", "--project-type", "maven"}, want: `Required flag "artifact-dir" not set`, exit: errs.ExitCodeUsage},
+		{name: "native_build_requires_plan", args: []string{"container", "release-images", "build"}, want: `Required flags "plan, image-repository, release-tag, release-sha, arch, created, metadata-dir" not set`, exit: errs.ExitCodeUsage},
 		{name: "suffix_extracted_binaries_missing_arch", args: []string{"container", "suffix-extracted-binaries", "--binaries-dir", "./extracted"}, want: `Required flag "arch" not set`, exit: errs.ExitCodeUsage},
 		{name: "release_images_rollback_requires_journal", args: []string{"container", "release-images", "rollback", "--registry", "registry.example.com", "--expected-image-repository", "registry.example.com/owner/repo"}, want: "--journal or --state-dir is required", exit: errs.ExitCodeUsage},
 		{name: "login_without_a_password", args: []string{"container", "login", "--registry", "registry.example.com", "--registry-username", "ci"}, want: "the registry password is required", exit: errs.ExitCodeNoPerm},
@@ -239,14 +223,15 @@ func TestLedgerAddCmd_UnreadableLedgerIsNotOverwritten(t *testing.T) {
 	}
 }
 
-// platform-plan admits the platforms it plans against the layer's runner
+// Runtime planning admits native platforms against the layer's runner
 // inputs: a label list with commas is one value, and an arm64 leg whose image
 // build runner input is empty is refused with no output.
-func TestPlatformPlanCmd_AdmitsAgainstTheRunnerInputs(t *testing.T) {
+func TestRuntimeRosterPlanAdmitsAgainstTheRunnerInputs(t *testing.T) {
 	env := ghaenv.Setup(t)
+	roster := testfs.NewReal(t).WriteFile("images.json", []byte(`[{"target":"go","name":"runtime-go","archs":["amd64","arm64"]}]`))
 
 	plan := func(arm64 string) error {
-		return containercmd.New().Run(context.Background(), []string{"container", "platform-plan", "--platforms", "linux/amd64,linux/arm64",
+		return containercmd.New().Run(context.Background(), []string{"container", "release-images", "plan", "--runtime-roster", roster, "--platforms", "linux/amd64,linux/arm64",
 			"--runner-input", `build-runs-on-linux-amd64=["self-hosted", "x64"]`, "--runner-input", "build-runs-on-linux-arm64=" + arm64})
 	}
 
@@ -263,7 +248,7 @@ func TestPlatformPlanCmd_AdmitsAgainstTheRunnerInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := env.Output("platforms-json"); got != `["linux/amd64","linux/arm64"]` {
-		t.Errorf("platforms-json = %s", got)
+	if got := env.Output("matrix-json"); got != `[{"platform":"linux/amd64","suffix":"amd64"},{"platform":"linux/arm64","suffix":"arm64"}]` {
+		t.Errorf("matrix-json = %s", got)
 	}
 }

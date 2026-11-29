@@ -15,60 +15,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestBuildManifest_ArgvShape(t *testing.T) {
-	t.Parallel()
-	bins := mockbinary.New(t)
-	bins.Add("buildah", `printf 'ARGV %s\nREGISTRY_AUTH_FILE=%s\n' "$*" "${REGISTRY_AUTH_FILE:-<unset>}" >&2`)
-	adapter := &buildah.Adapter{Bin: bins.Path("buildah")}
-
-	var log strings.Builder
-
-	err := adapter.BuildManifest(t.Context(), container.BuildPushManifestBuildRequest{
-		AuthFile: "/tmp/auth.json", Manifest: "localhost/app:list", TLSVerify: true,
-		SourceDateEpoch: "1700000000", Platform: "linux/arm64", Containerfile: "Containerfile",
-		BuildArgs: []string{"VERSION=1.2.3", "COMMIT=abc"}, Labels: []string{"org.opencontainers.image.revision=abc"}, Context: ".",
-	}, &log)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, want := range []string{"--pull=always", "--isolation chroot", "--network host", "--retry 5 --retry-delay 15s", "--tls-verify=true", "--timestamp 1700000000", "--manifest localhost/app:list", "--platform linux/arm64", "--label org.opencontainers.image.revision=abc", "--build-arg VERSION=1.2.3 --build-arg COMMIT=abc", "REGISTRY_AUTH_FILE=/tmp/auth.json"} {
-		if !strings.Contains(log.String(), want) {
-			t.Errorf("missing %q: %s", want, log.String())
-		}
-	}
-}
-
-func TestPublicationExportsKeepAuthTLSAndLocalDestination(t *testing.T) {
-	t.Parallel()
-
-	for _, verify := range []bool{true, false} {
-		bins := mockbinary.New(t)
-		bins.Add("buildah", `printf 'ARGV %s\nREGISTRY_AUTH_FILE=%s\n' "$*" "${REGISTRY_AUTH_FILE:-<unset>}" >&2`)
-		adapter := &buildah.Adapter{Bin: bins.Path("buildah")}
-
-		var log strings.Builder
-		if err := adapter.ExportManifestToLayout(t.Context(), "/tmp/auth.json", verify, "localhost/app:list", "/tmp/layout", &log); err != nil {
-			t.Fatal(err)
-		}
-
-		tlsFlag := "--tls-verify=false"
-		if verify {
-			tlsFlag = "--tls-verify=true"
-		}
-
-		for _, want := range []string{tlsFlag, "--authfile /tmp/auth.json", "REGISTRY_AUTH_FILE=/tmp/auth.json", "oci:/tmp/layout:scan"} {
-			if !strings.Contains(log.String(), want) {
-				t.Errorf("missing %q: %s", want, log.String())
-			}
-		}
-
-		if strings.Contains(log.String(), "docker://") || strings.Contains(log.String(), "--rm") || !strings.Contains(log.String(), "--all") {
-			t.Fatal("export published, removed, or lost a platform")
-		}
-	}
-}
-
 func TestExportLocalImageToLayout_ArgvShape(t *testing.T) {
 	t.Parallel()
 
@@ -137,7 +83,7 @@ func TestProbeBuild_BuildsAsTheRealBuildsDo(t *testing.T) {
 
 // A build ends in the class of the error buildah ended on, and the build
 // log still reaches the caller.
-func TestBuildManifestClassifiesTheErrorBuildahEndsOn(t *testing.T) {
+func TestNativeBuildClassifiesTheErrorBuildahEndsOn(t *testing.T) {
 	t.Parallel()
 
 	const unreached = `Error: creating build container: initializing source docker://gcr.io/distroless/cc-debian13@sha256:e792ab3d241a468a4fd7519ddbbebe66b49b5f365771716ea688ad40b6c6f1c2: pinging container registry gcr.io: Get "https://gcr.io/v2/": dial tcp: lookup gcr.io on 10.201.0.1:53: server misbehaving`
@@ -152,8 +98,8 @@ func TestBuildManifestClassifiesTheErrorBuildahEndsOn(t *testing.T) {
 
 		var log strings.Builder
 
-		err := adapter.BuildManifest(t.Context(), container.BuildPushManifestBuildRequest{
-			Manifest: "localhost/app:list", SourceDateEpoch: "1700000000", Platform: "linux/amd64", Containerfile: "Containerfile", Context: ".",
+		err := adapter.Build(t.Context(), container.BuildRequest{
+			Mode: container.BuildModeLoad, ImageRef: "localhost/app:native", SourceDateEpoch: "1700000000", Platform: "linux/amd64", Containerfile: "Containerfile", Context: ".",
 		}, &log)
 		if err == nil || !errors.Is(err, want) || errs.ExitCodeFromError(err) != errs.ExitCodeFromError(want) {
 			t.Errorf("%s: err = %v, want %v", said, err, want)
@@ -162,7 +108,7 @@ func TestBuildManifestClassifiesTheErrorBuildahEndsOn(t *testing.T) {
 		// The engine prints "Error: " and this; the live launcher's rerun
 		// rule reads the host from that line.
 		if errors.Is(want, errs.ErrDependencyUnavailable) {
-			if line := "bud: exit status 125: " + strings.TrimPrefix(unreached, "Error: ") + ": dependency unavailable"; !strings.HasSuffix(err.Error(), line) {
+			if line := "build: exit status 125: " + strings.TrimPrefix(unreached, "Error: ") + ": dependency unavailable"; !strings.HasSuffix(err.Error(), line) {
 				t.Errorf("err = %q, want it to end %q", err, line)
 			}
 		}

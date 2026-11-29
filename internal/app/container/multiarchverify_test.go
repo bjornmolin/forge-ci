@@ -65,14 +65,14 @@ func TestMultiarchBuildExplicitTagPreservesSourceIdentity(t *testing.T) {
 
 	tool := &fakeSignerImageTool{}
 	source := strings.Repeat("a", 64)
-	metadata, err := appcontainer.BuildSignerImageArch(t.Context(), tool, io.Discard, appcontainer.SignerImageBuildArchInput{
+	metadata, err := appcontainer.StageSignerImageArch(t.Context(), tool, tool, io.Discard, appcontainer.SignerImageBuildArchInput{
 		AuthFile: "auth.json", Arch: "arm64", HostArch: "arm64", SourceSHA: source,
 		ServerURL: "https://forge.example", Repository: "acme/widget", ImageRepository: "registry.example/acme/widget",
 		TagName: "staging-v1.2.3", Name: "widget", RetryAttempts: 1,
 	})
 	require.NoError(t, err)
 	require.Equal(t, "registry.example/acme/widget:staging-v1.2.3-arm64", metadata.Tag)
-	require.Equal(t, []string{metadata.Tag}, tool.pushes)
+	require.Empty(t, tool.pushes, "native builds retain layouts without registry writes")
 	require.Equal(t, source, tool.buildReqs[0].Revision)
 	require.Equal(t, "https://forge.example/acme/widget", tool.buildReqs[0].SourceURL)
 }

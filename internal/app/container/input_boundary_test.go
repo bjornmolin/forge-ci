@@ -4,7 +4,6 @@
 package container_test
 
 import (
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,7 +12,7 @@ import (
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/output"
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,10 +48,11 @@ func TestBinaryBoundary_RefusesNamedDirectoriesAndAliases(t *testing.T) {
 func TestArtifactDirectoryBoundary_MissingIsNotEmpty(t *testing.T) {
 	t.Parallel()
 
-	root := t.TempDir()
 	for _, kind := range []string{"missing", "empty", "file"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
+
+			root := t.TempDir()
 
 			path := filepath.Join(root, kind)
 			switch kind {
@@ -62,23 +62,10 @@ func TestArtifactDirectoryBoundary_MissingIsNotEmpty(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte("canary"), 0o600))
 			}
 
-			var log bytes.Buffer
-
-			err := appcontainer.ValidateArtifacts(&log, output.Annotator{}, appcontainer.ValidateArtifactsInput{ProjectType: "go", ArtifactDir: path})
+			before := snapshotContainerTree(t, root)
+			err := appcontainer.AdmitReleaseImageLayoutSources(map[string]string{"amd64": path}, []pipeline.ReleaseImage{{Name: "app", Archs: "amd64"}})
 			require.Error(t, err)
-
-			switch kind {
-			case "missing":
-				require.ErrorIs(t, err, errs.ErrMissingInput)
-				require.EqualValues(t, 66, errs.ExitCodeFromError(err))
-				require.Empty(t, log.String())
-			case "empty":
-				require.ErrorIs(t, err, errs.ErrValidation)
-				require.Contains(t, log.String(), "Expected binaries")
-			default:
-				require.NotErrorIs(t, err, errs.ErrMissingInput)
-				require.Empty(t, log.String())
-			}
+			require.Equal(t, before, snapshotContainerTree(t, root))
 		})
 	}
 }
@@ -117,50 +104,19 @@ func TestDigestMarkerBoundary_RejectsNormalizedCollisionsAndTypes(t *testing.T) 
 	}
 }
 
-func TestReleaseLabelBoundary_RequiresValuesAndRFC3339(t *testing.T) {
+func TestSharedReleaseLabelBoundaryRequiresNonemptyValues(t *testing.T) {
 	t.Parallel()
 
-	valid := appcontainer.OCIReleaseLabelsInput{Title: "app", Version: "v1", Revision: strings.Repeat("a", 40), RefName: "v1", Documentation: "https://example.test/docs", Source: "https://example.test/repo", Created: "2026-08-01T02:03:04Z"}
-
-	for _, field := range []string{"title", "version", "revision", "ref", "source", "documentation", "created"} {
+	for _, field := range []string{"description", "licenses", "vendor", "authors"} {
+		key := "org.opencontainers.image." + field
 		for _, value := range []string{"", " \t "} {
-			in := valid
-
-			switch field {
-			case "title":
-				in.Title = value
-			case "version":
-				in.Version = value
-			case "revision":
-				in.Revision = value
-			case "ref":
-				in.RefName = value
-			case "source":
-				in.Source = value
-			case "documentation":
-				in.Documentation = value
-			case "created":
-				in.Created = value
-			}
-
-			if field == "documentation" && value == "" {
-				continue
-			} // Empty documentation defaults to Source#readme.
-
-			labels, err := appcontainer.OCIReleaseLabels(in)
+			labels, err := pipeline.ReleaseImageLabels([]string{key + "=" + value})
 			require.ErrorIs(t, err, errs.ErrUsage, field)
 			require.Empty(t, labels)
 		}
-	}
 
-	for _, created := range []string{"yesterday", "2026-08-01", "2026-08-01T02:03:04", "2026-13-01T02:03:04Z"} {
-		in := valid
-		in.Created = created
-		_, err := appcontainer.OCIReleaseLabels(in)
-		require.ErrorIs(t, err, errs.ErrUsage)
+		labels, err := pipeline.ReleaseImageLabels([]string{key + "=value"})
+		require.NoError(t, err)
+		require.Equal(t, key+"=value", labels)
 	}
-
-	labels, err := appcontainer.OCIReleaseLabels(valid)
-	require.NoError(t, err)
-	require.Contains(t, labels, "org.opencontainers.image.created=2026-08-01T02:03:04Z")
 }

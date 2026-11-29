@@ -30,9 +30,6 @@ func TestPlanScopedVerbs_ResolveFromPlan(t *testing.T) {
 		flag  string // representative flag fed from the plan
 	}{
 		{scope: "container build", flag: "context"},
-		{scope: "container build-push-oci-image", flag: "title"},
-		// repository is cienv-chained; proves planfile.Chain wiring.
-		{scope: "container build-push-oci-image", flag: "repository"},
 		{scope: "container metadata", flag: "tag-rules"},
 		{scope: "release assemble-dist", flag: "path"},
 		{scope: "release sign", flag: "checksums-file"},

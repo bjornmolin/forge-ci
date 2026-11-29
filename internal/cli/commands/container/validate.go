@@ -12,11 +12,9 @@ import (
 	"github.com/urfave/cli/v3"
 
 	appconfig "github.com/diggsweden/forge-ci/internal/app/config"
-	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
-	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
 
 // validateGroup wires `forge-ci container validate <verb>` —
@@ -27,57 +25,9 @@ func validateGroup() *cli.Command {
 		Name:  subCmdValidate,
 		Usage: "validate one aspect of the container build inputs",
 		Commands: []*cli.Command{
-			validateArtifactsCmd(),
 			validateRebuildsCmd(),
 			validateImageNamesCmd(),
-			validateContainerfileCmd(),
 			validateNamespaceCmd(),
-			validateReleaseContextCmd(),
-		},
-	}
-}
-
-func validateReleaseContextCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "release-context",
-		Usage: "admit an optional producer artifact/digest pair before image builds",
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "context-artifact", Sources: cli.EnvVars("CONTEXT_ARTIFACT"), Usage: "producer's run-scoped context artifact name"},
-			&cli.StringFlag{Name: "context-digest", Sources: cli.EnvVars("CONTEXT_DIGEST"), Usage: "producer's lowercase SHA-256 from release dist-digest --manifest-root ."},
-		},
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			return pipeline.ValidateReleaseImageContext(cmd.String("context-artifact"), cmd.String("context-digest"))
-		},
-	}
-}
-
-func validateArtifactsCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "artifacts",
-		Usage: "verify project-type-specific artifacts are present",
-		Description: `EXAMPLE:
-   forge-ci container validate artifacts --project-type maven --artifact-dir target`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:     "project-type",
-				Required: true,
-				Sources:  cli.EnvVars("PROJECT_TYPE"),
-				Usage:    "ecosystem of the produced artifacts (maven/gradle/go/cargo)",
-			},
-			&cli.StringFlag{
-				Name:     "artifact-dir",
-				Required: true,
-				Sources:  cli.EnvVars("ARTIFACT_DIR"),
-				Usage:    "directory holding the built artifacts to inspect",
-			},
-		},
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			annot := deps.Annotator(cmd)
-
-			return appcontainer.ValidateArtifacts(os.Stderr, annot, appcontainer.ValidateArtifactsInput{
-				ProjectType: cmd.String("project-type"),
-				ArtifactDir: cmd.String("artifact-dir"),
-			})
 		},
 	}
 }
@@ -145,36 +95,6 @@ EXAMPLE:
 					appconfig.EmitConfigPlanInput{Path: cmp.Or(cmd.String("file"), defaultArtifactsFile)})
 
 				return nil
-			})
-		},
-	}
-}
-
-func validateContainerfileCmd() *cli.Command {
-	return &cli.Command{
-		Name:  flagContainerfile,
-		Usage: "verify a Containerfile path exists (or glob-resolves uniquely), emit containerfile=<path>",
-		Description: `EXAMPLE:
-   forge-ci container validate containerfile --path Containerfile`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:     "path",
-				Required: true,
-				Sources:  cli.EnvVars("CONTAINERFILE"),
-				Usage:    "Containerfile path or glob (e.g. Containerfile, src/*Containerfile)",
-			},
-			&cli.StringFlag{Name: "context", Usage: "also require this context and the resolved Containerfile to stay inside the current source directory"},
-			&cli.StringSliceFlag{Name: "source-dir", Usage: "also require this directory to be a relative path with no '..' segment (repeatable)"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				in := appcontainer.ValidateContainerfileInput{Path: cmd.String("path"), SourceDirs: cmd.StringSlice("source-dir")}
-				if cmd.IsSet("context") {
-					value := cmd.String("context")
-					in.Context = &value
-				}
-
-				return appcontainer.ValidateContainerfile(ctx, d.OutputSink, os.Stderr, in)
 			})
 		},
 	}

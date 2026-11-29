@@ -308,20 +308,6 @@ func TestBuildTimestamp_InheritedEpoch_WithRealBuildah(t *testing.T) {
 		t.Fatalf("local export=%q err=%v", body, err)
 	}
 
-	if err := adapter.BuildManifest(t.Context(), container.BuildPushManifestBuildRequest{
-		Context: cdir, Containerfile: req.Containerfile, Manifest: "localhost/timestamp-regression:list",
-		Platform: runtime.GOOS + "/" + runtime.GOARCH, SourceDateEpoch: req.SourceDateEpoch, TLSVerify: true,
-	}, os.Stderr); err != nil {
-		t.Fatalf("manifest build: %v", err)
-	}
-
-	dest := t.TempDir()
-	if err := adapter.ExportManifestToLayout(t.Context(), "", true, "localhost/timestamp-regression:list", dest, os.Stderr); err != nil {
-		t.Fatal(err)
-	}
-
-	requireLayoutMetadata(t, dest, "2023-11-14T22:13:20Z", nil)
-
 	// SOURCE_DATE_EPOCH as an explicit build argument is itself a Buildah mode
 	// selector on newer versions. Scrubbing the inherited environment cannot
 	// make it compatible with --timestamp; do not silently drop user arguments.

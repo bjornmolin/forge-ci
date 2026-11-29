@@ -4,7 +4,6 @@
 package container
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,128 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
-	"github.com/diggsweden/forge-ci/internal/listval"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
-
-// MaterializeBuildSecretsInput drives MaterializeBuildSecrets.
-type MaterializeBuildSecretsInput struct {
-	// Names is the newline/comma-separated list of build-secret names
-	// declared in artifacts.yml. Each must appear as a key in the
-	// envelope JSON.
-	Names string
-	// EnvelopeJSON is the value of $FORGE_CI_BUILD_SECRETS_JSON: a
-	// JSON object mapping each declared name to its secret value. The
-	// envelope is constructed by the caller workflow at YAML parse time
-	// (one ${{ secrets.X }} interpolation per entry).
-	EnvelopeJSON string
-	// OutputDir is the existing parent under which a unique private secret
-	// directory is created. Empty uses TempDir.
-	OutputDir string
-	// TempDir is the run context's scratch directory. The CLI binding reads $CI_TEMP_DIR /
-	// $RUNNER_TEMP via flag sources. Empty → os.TempDir().
-	TempDir string
-}
-
-// MaterializeBuildSecrets unpacks the JSON envelope into per-secret
-// tmpfiles on disk and emits the `secret-mounts` output that `container build
-// --secrets` consumes as buildah `--secret` mount specs. The output is a compact
-// JSON array so it remains a single-line scalar on GitHub, Forgejo, and GitLab.
-//
-// The contract is deliberately narrow:
-//   - Every name declared in `Names` MUST have a value in the envelope.
-//     A mismatch fails fast with a clear error pointing at the missing
-//     key — the alternative (silently producing an empty mount) would
-//     surface as an inscrutable build failure deep inside BuildKit.
-//   - The envelope MAY contain additional keys (the caller could pack
-//     more than the artifact declares). Extra keys are ignored.
-//   - Each value is written to a fresh mode-0700 directory beneath the
-//     selected temp directory, with mode 0600. buildah mounts via `src=` so the file's contents become
-//     /run/secrets/<id> inside the RUN step's mount namespace.
-//
-// A failed invocation removes every file it wrote. The workflow removes the
-// dedicated directory under an always-run step after the final build consumer,
-// including on persistent self-hosted runners.
-func MaterializeBuildSecrets(
-	ctx context.Context,
-	sink ci.OutputSink,
-	out io.Writer,
-	in MaterializeBuildSecretsInput,
-) error {
-	names := splitNames(in.Names)
-	if len(names) == 0 {
-		// No build-secrets declared — emit empty output so the build's
-		// `--secrets` input is unset, and skip envelope handling entirely.
-		// `container build` accepts an empty `--secrets` value as
-		// "no mounts," which is the desired no-op.
-		if err := sink.Set(ctx, "secret-dir", ""); err != nil {
-			return fmt.Errorf("emit secret-dir: %w", err)
-		}
-
-		if err := sink.Set(ctx, "secret-mounts", ""); err != nil {
-			return fmt.Errorf("emit secret-mounts: %w", err)
-		}
-
-		return nil
-	}
-
-	values, err := buildSecretValues(names, in.EnvelopeJSON)
-	if err != nil {
-		return err
-	}
-
-	// The scratch root is threaded in from --temp-dir ($CI_TEMP_DIR,
-	// $RUNNER_TEMP); reading the environment here would see only the latter
-	// and so site the secrets somewhere other than the run's scratch dir.
-	parent := strings.TrimSpace(in.OutputDir)
-	if parent == "" {
-		parent = strings.TrimSpace(in.TempDir)
-	}
-
-	if parent == "" {
-		parent = os.TempDir()
-	}
-
-	// Emit the unpredictable path before writing files. If any later operation
-	// fails, the app removes it and the workflow's always-run cleanup repeats
-	// that exact-path removal rather than guessing a shared directory name.
-	dir, mounts, err := writeBuildSecrets(parent, names, values, func(dir string) error {
-		if setErr := sink.Set(ctx, "secret-dir", dir); setErr != nil {
-			return fmt.Errorf("emit secret-dir: %w", setErr)
-		}
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	keep := false
-
-	defer func() {
-		if !keep {
-			_ = os.RemoveAll(dir)
-		}
-	}()
-
-	encoded, err := json.Marshal(mounts)
-	if err != nil {
-		return fmt.Errorf("encode secret-mounts: %w", err)
-	}
-
-	if err := sink.Set(ctx, "secret-mounts", string(encoded)); err != nil {
-		return fmt.Errorf("emit secret-mounts: %w", err)
-	}
-
-	keep = true
-	_, _ = fmt.Fprintf(out, "Materialized %d build-secret(s) to %s\n", len(names), dir)
-
-	return nil
-}
 
 // CheckBuildSecrets admits the envelope for the declared names before any
 // build starts: every name has a nonempty value. No file is written.
@@ -159,7 +41,7 @@ func MountBuildSecrets(parent string, names []string, envelopeJSON string) ([]st
 		return nil, nil, err
 	}
 
-	dir, mounts, err := writeBuildSecrets(parent, names, values, nil)
+	dir, mounts, err := writeBuildSecrets(parent, names, values)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -212,9 +94,8 @@ func buildSecretValues(names []string, envelopeJSON string) ([]string, error) {
 
 // writeBuildSecrets writes each value to a mode-0600 file named by its
 // lowercased name in a fresh mode-0700 directory under parent, and returns the
-// directory and the mount specs. created, when set, sees the directory before
-// the first file is written. On failure nothing it wrote remains.
-func writeBuildSecrets(parent string, names, values []string, created func(dir string) error) (string, []string, error) {
+// directory and the mount specs. On failure nothing it wrote remains.
+func writeBuildSecrets(parent string, names, values []string) (string, []string, error) {
 	parentRoot, err := pathsafe.OpenRoot(parent)
 	if err != nil {
 		return "", nil, fmt.Errorf("open build-secret temp directory %s: %w", parent, err)
@@ -227,7 +108,7 @@ func writeBuildSecrets(parent string, names, values []string, created func(dir s
 		return "", nil, fmt.Errorf("create private build-secret directory in %s: %w", parent, err)
 	}
 
-	mounts, err := writeBuildSecretFiles(dir, names, values, created)
+	mounts, err := writeBuildSecretFiles(dir, names, values)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 
@@ -237,18 +118,12 @@ func writeBuildSecrets(parent string, names, values []string, created func(dir s
 	return dir, mounts, nil
 }
 
-func writeBuildSecretFiles(dir string, names, values []string, created func(dir string) error) ([]string, error) {
+func writeBuildSecretFiles(dir string, names, values []string) ([]string, error) {
 	root, err := pathsafe.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("open private build-secret directory %s: %w", dir, err)
 	}
 	defer func() { _ = root.Close() }()
-
-	if created != nil {
-		if err := created(dir); err != nil {
-			return nil, err
-		}
-	}
 
 	mounts := make([]string, 0, len(names))
 	for index, name := range names {
@@ -295,8 +170,8 @@ func declaredSecretValues(names []string, envelope map[string]string) ([]string,
 
 		// Re-check the single-sourced name shape locally: the same rule
 		// config validation enforces, but asserted here where the name
-		// becomes a filename — so this verb is safe even when invoked
-		// directly with a hand-crafted --names, not only downstream of a
+		// becomes a filename — so this API is safe with caller-supplied
+		// names, not only downstream of a
 		// validated artifacts.yml (no separators or dots can reach the
 		// filepath.Join below).
 		if !config.ValidBuildSecretName(name) {
@@ -321,10 +196,4 @@ func declaredSecretValues(names []string, envelope map[string]string) ([]string,
 	}
 
 	return values, nil
-}
-
-// splitNames accepts the comma/space/newline-separated workflow input and
-// returns the cleaned list. Empty / whitespace-only entries are dropped.
-func splitNames(raw string) []string {
-	return listval.Tokens(raw)
 }

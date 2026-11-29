@@ -33,7 +33,7 @@ func FetchReleaseBuildInputs(ctx context.Context, registry RegistryInputReader, 
 		return err
 	}
 
-	if _, err := deriveSignerImageArch(input, false); err != nil {
+	if _, err := deriveSignerImageArch(input); err != nil {
 		return err
 	}
 
@@ -85,7 +85,7 @@ func StageReleaseBuildWithInputs(ctx context.Context, tool SignerImageTool, load
 		return nil, fmt.Errorf("prepared image builds must not receive registry credentials: %w", errs.ErrUsage)
 	}
 
-	derived, err := deriveSignerImageArch(input, false)
+	derived, err := deriveSignerImageArch(input)
 	if err != nil {
 		return nil, err
 	}

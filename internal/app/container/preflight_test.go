@@ -18,7 +18,7 @@ import (
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/output"
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -95,16 +95,13 @@ func TestValidateArtifacts_RefusesLinkedMatches(t *testing.T) {
 					dir = filepath.Join(root, "alias")
 					require.NoError(t, os.Symlink(outside, dir))
 				} else {
-					require.NoError(t, os.Symlink(target, filepath.Join(dir, "app.jar")))
+					require.NoError(t, os.Symlink(target, filepath.Join(dir, project+"-arch-amd64")))
 				}
 
 				before := snapshotContainerTree(t, root)
 
-				var log bytes.Buffer
-
-				err := appcontainer.ValidateArtifacts(&log, output.Annotator{}, appcontainer.ValidateArtifactsInput{ProjectType: project, ArtifactDir: dir})
+				err := appcontainer.AdmitReleaseImageLayoutSources(map[string]string{"amd64": dir}, []pipeline.ReleaseImage{{Name: project, Archs: "amd64"}})
 				require.ErrorIs(t, err, errs.ErrValidation)
-				require.Empty(t, log.String())
 				require.Equal(t, before, snapshotContainerTree(t, root))
 			})
 		}

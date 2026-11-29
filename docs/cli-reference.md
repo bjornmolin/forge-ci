@@ -1252,52 +1252,6 @@ EXAMPLES:
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
 | `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 
-### `forge-ci container build-push-oci-image`
-
-build a multi-arch image with buildah and publish its OCI layout
-
-```
-Builds every platform from a JSON plan into one local manifest,
-exports one OCI index, and publishes it through the registry adapter. All
-platforms build on this one host, so this is only for Containerfiles without
-RUN steps for the target platform (for example COPY-only images over
-prebuilt per-architecture artifacts, or RUN only in FROM --platform=$BUILDPLATFORM
-stages). An image whose target stages have RUN steps would run them under CPU
-emulation for every non-native platform; build it with container
-multiarch-image, one native job per architecture, instead. Publication always
-scans: --scan-output-template is required, every exported platform is scanned
-before publication, and the administrator policy decides whether findings block.
-Emits image, verified digest and platforms outputs; platforms is the comma-separated
-list that was built, in plan order. Release consumers normally use release-images.yml.
-Buildah only: a job whose CI_IMAGE_BUILDER selects another builder is refused.
-Every flag may also be fed from the $FORGE_CI_PLAN plan file under the "container build-push-oci-image"
-scope (flag > plan > env > default).
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--tag` | image tag to build and push | string | `""` | `$IMAGE_TAG` |
-| `--containerfile` | path to the Containerfile/Dockerfile | string | `""` | `$CONTAINER_FILE` |
-| `--builds-json` | JSON array of per-platform builds: [{"platform":"linux/amd64","build-args":["KEY=VALUE"]}] | string | `""` | `$BUILDS_JSON` |
-| `--image` | image base (registry/owner/name); defaults to server host + lowercased repository | string | `""` | `$IMAGE_NAME` |
-| `--context` | build context directory | string | `"."` | `$BUILD_CONTEXT` |
-| `--title` | org.opencontainers.image.title | string | `""` | `$OCI_LABEL_TITLE` |
-| `--description` | org.opencontainers.image.description | string | `""` | `$OCI_LABEL_DESCRIPTION` |
-| `--licenses` | org.opencontainers.image.licenses | string | `""` | `$OCI_LABEL_LICENSES` |
-| `--vendor` | org.opencontainers.image.vendor | string | `""` | `$OCI_LABEL_VENDOR` |
-| `--authors` | org.opencontainers.image.authors | string | `""` | `$OCI_LABEL_AUTHORS` |
-| `--documentation` | org.opencontainers.image.documentation; defaults to <source>#readme | string | `""` | `$OCI_LABEL_DOCUMENTATION` |
-| `--ref-name` | org.opencontainers.image.ref.name; defaults to --tag | string | `""` | `$OCI_LABEL_REF_NAME` |
-| `--version` | org.opencontainers.image.version; defaults to --tag | string | `""` | `$OCI_LABEL_VERSION` |
-| `--revision` | org.opencontainers.image.revision; defaults to git rev-parse HEAD | string | `""` | `$OCI_LABEL_REVISION` |
-| `--auth-file` | registry auth file for builds, export and OCI publication | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--scan-output-template` | required: scan every exported platform before publication; Trivy JSON path must contain {arch} or {platform} | string | `""` | `$SCAN_OUTPUT_TEMPLATE` |
-| `--tls-verify` | verify registry TLS certificates: true or false | string | `"true"` | `$BUILD_PUSH_TLS_VERIFY` |
-| `--server-url` | forge server URL used to derive defaults and source labels | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive defaults and source labels | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
-| `--retry-attempts` | manifest push attempts | int | `3` | `$MANIFEST_PUSH_RETRY_ATTEMPTS` |
-| `--retry-delay-seconds` | base delay between manifest push retry attempts | int | `15` | `$MANIFEST_PUSH_RETRY_DELAY_SECONDS` |
-
 ### `forge-ci container builder-identity`
 
 print an opaque cache-material ID for the selected image builder without running it
@@ -1312,16 +1266,6 @@ Prints a SHA-256 material ID by default: the consumer includes that value in its
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
 | `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
 | `--format` | output format: id or json | string | `"id"` | n/a |
-
-### `forge-ci container extract-npm-tarball`
-
-extract a top-level \*.tgz / \*.tar.gz with --strip-components=1 then remove it; none present is an error
-
-```
-EXAMPLE:
-   # Run in the directory holding the packed tarball (takes no flags)
-   forge-ci container extract-npm-tarball
-```
 
 ### `forge-ci container image`
 
@@ -1608,26 +1552,6 @@ expose an immutable manifest digest at validated repository tags
 | `--image-ref` | immutable image@sha256:digest reference (required) | string | `""` | `$IMAGE_REF` |
 | `--tags` | newline-separated fully qualified destination tags (required) | string | `""` | `$TAGS` |
 
-### `forge-ci container materialize-build-secrets`
-
-unpack FORGE_CI_BUILD_SECRETS_JSON into mode-0600 tmpfiles and emit secret-mounts
-
-```
-Reads the JSON envelope of build-secret values forwarded by the caller workflow, writes each declared name to a per-secret tmpfile at mode 0600 under a unique private directory, and emits `secret-dir` plus a scalar-safe `secret-mounts` JSON array of id=NAME,src=PATH entries for `container build --secrets`. Used by publish-container.yml; never invoke directly from an adopter workflow.
-
-EXAMPLE:
-   BUILD_SECRET_NAMES="DB_PASSWORD" \
-   FORGE_CI_BUILD_SECRETS_JSON='{"DB_PASSWORD":"…"}' \
-   forge-ci container materialize-build-secrets
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--names` | newline/comma/space-separated list of build-secret names from containers[].build-secrets | string | `""` | `$BUILD_SECRET_NAMES` |
-| `--envelope` | JSON object mapping each declared name to its value; sourced from the workflow secret of the same name | string | `""` | `$FORGE_CI_BUILD_SECRETS_JSON` |
-| `--output-dir` | existing parent for the unique materialized-secret directory; defaults to <temp-dir> | string | `""` | `$BUILD_SECRETS_DIR` |
-| `--temp-dir` | scratch directory the default --output-dir is sited under | string | `""` | `$CI_TEMP_DIR`, `$RUNNER_TEMP` |
-
 ### `forge-ci container metadata`
 
 compute image tags + OCI labels from declarative tag rules
@@ -1653,107 +1577,6 @@ EXAMPLES:
 | `--source-ref-type` | explicit source ref type (tag, branch, pr, other) | string | `""` | `$SOURCE_REF_TYPE` |
 | `--source-revision` | explicit released commit SHA | string | `""` | `$SOURCE_REVISION` |
 | `--source-date-epoch` | Unix timestamp for deterministic OCI created labels; defaults to HEAD commit time | string | `""` | `$SOURCE_DATE_EPOCH` |
-
-### `forge-ci container multiarch-image`
-
-build a multi-arch OCI image in two phases (per-arch build, then manifest assemble)
-
-```
-Two-phase multi-arch image build for CI that fans architectures out
-across parallel jobs: each job runs build-arch (build+push one architecture,
-record its digest), then one job runs assemble (gather the per-arch digests into
-a multi-arch manifest). Use this when arch builds must run as separate jobs,
-which an image with RUN steps for the target platform needs: each job builds
-its own architecture natively. container build-push-oci-image builds every
-platform in a single job instead, and only fits images without such steps.
-
-The repository suffix, tag prefix, metadata name, Containerfile, and image title
-are all parameters, so this serves any multi-arch image (a signer image, a base
-image, an app image) — the caller supplies the specifics.
-
-Use --image-repository to publish to a registry separate from the source forge.
-Pass the same destination to both phases; source URL and revision labels still
-identify --server-url, --repository and --source-sha.
-
-For a whole-matrix barrier, use build-arch --stage, transfer each metadata
-directory INCLUDING its layout, then run assemble --from-layouts only after ALL
-build/scan jobs succeed. The complete local set is verified before any image
-upload. Without these flags the existing immediate-publish behavior is retained.
-```
-
-#### `forge-ci container multiarch-image assemble`
-
-assemble and push the multi-arch manifest from the per-arch builds
-
-```
-Reads <name>-arch-<arch>/<name>-<arch>.json metadata, validates
-that every source image is digest-pinned under the expected repository, assembles
-the multi-arch manifest, and emits image-ref, image-digest, and image-tag
-outputs.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--auth-file` | registry auth file used by buildah and the registry client; build-arch --stage pulls anonymously without one | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
-| `--source-sha` | git commit SHA for the OCI revision label and default tag naming | string | `""` | `$SOURCE_SHA` |
-| `--server-url` | forge server URL used to derive the registry/repository | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
-| `--retry-attempts` | registry push attempts | int | `3` | `$IMAGE_RETRY_ATTEMPTS` |
-| `--retry-delay-seconds` | base delay between registry push retries | int | `10` | `$IMAGE_RETRY_DELAY_SECONDS` |
-| `--repository-suffix` | suffix for the derived image repository (e.g. -signer); unused with --image-repository | string | `""` | `$IMAGE_REPOSITORY_SUFFIX` |
-| `--image-repository` | full destination OCI repository without a tag or digest; overrides the derived destination, preserving source labels | string | `""` | `$IMAGE_REPOSITORY` |
-| `--tag-prefix` | prefix prepended to the source-SHA image and manifest tags (e.g. signer-) | string | `""` | `$IMAGE_TAG_PREFIX` |
-| `--tag` | explicit index tag name instead of tag-prefix + source-sha; architecture tags append -<arch>; mutually exclusive with tag-prefix | string | `""` | n/a |
-| `--name` | basename for the per-arch/manifest metadata files and dirs shared across the two phases | string | `"image"` | `$IMAGE_METADATA_NAME` |
-| `--from-layouts` | verify and scan all staged architecture layouts before any upload, then publish and assemble; requires --scan-output-template and a successful whole-matrix dependency | bool | `false` | n/a |
-| `--archs` | newline-separated architectures to include | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
-| `--require-label` | required child config label as key=value (repeatable); checked before any upload | string | `""` | n/a |
-| `--manifest-output` | optional file for exact verified index bytes, suitable for sbom index --index-file; '-' is not supported | string | `""` | n/a |
-| `--metadata-dir` | directory for <name>.json (default <name>-dist) | string | `""` | `$IMAGE_METADATA_DIR` |
-| `--scan-output-template` | required with --from-layouts: scan every staged architecture before any upload; a finding the container gate blocks refuses publication under an enforcing administrator policy; Trivy JSON path must contain {arch} or {platform} | string | `""` | n/a |
-| `--sbom-output-template` | with --from-layouts and --scan-output-template: generate per-architecture CycloneDX SBOMs from the staged bytes before upload; path must contain {arch} or {platform} | string | `""` | n/a |
-| `--index-sbom-output` | with staged inventories and --manifest-output: write an index SBOM naming every selected platform by child digest with its inventory's file name and checksum; emits image-sbom-sha256 | string | `""` | n/a |
-| `--cache-tag-prefix` | with --from-layouts: refresh bounded <prefix>-<arch> slots in the image repository only after the complete set passes scans and assembly | string | `""` | n/a |
-
-#### `forge-ci container multiarch-image build-arch`
-
-build and push one architecture of the multi-arch image
-
-```
-Builds one image architecture, pushes its temporary architecture
-tag, computes the registry-served manifest digest, and writes <name>-<arch>.json
-for the manifest assembly job. --arch must be the host's own architecture: each
-architecture builds on a native runner, never under CPU emulation.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--auth-file` | registry auth file used by buildah and the registry client; build-arch --stage pulls anonymously without one | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
-| `--source-sha` | git commit SHA for the OCI revision label and default tag naming | string | `""` | `$SOURCE_SHA` |
-| `--server-url` | forge server URL used to derive the registry/repository | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
-| `--retry-attempts` | registry push attempts | int | `3` | `$IMAGE_RETRY_ATTEMPTS` |
-| `--retry-delay-seconds` | base delay between registry push retries | int | `10` | `$IMAGE_RETRY_DELAY_SECONDS` |
-| `--repository-suffix` | suffix for the derived image repository (e.g. -signer); unused with --image-repository | string | `""` | `$IMAGE_REPOSITORY_SUFFIX` |
-| `--image-repository` | full destination OCI repository without a tag or digest; overrides the derived destination, preserving source labels | string | `""` | `$IMAGE_REPOSITORY` |
-| `--tag-prefix` | prefix prepended to the source-SHA image and manifest tags (e.g. signer-) | string | `""` | `$IMAGE_TAG_PREFIX` |
-| `--tag` | explicit index tag name instead of tag-prefix + source-sha; architecture tags append -<arch>; mutually exclusive with tag-prefix | string | `""` | n/a |
-| `--name` | basename for the per-arch/manifest metadata files and dirs shared across the two phases | string | `"image"` | `$IMAGE_METADATA_NAME` |
-| `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
-| `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
-| `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
-| `--stage` | retain the OCI layout with architecture metadata; defer ALL uploads to assemble --from-layouts after every build job succeeds | bool | `false` | n/a |
-| `--cache-only` | with --stage and --cache-tag: fetch a matching cache layout only; never execute the builder or fall back to a build on a miss | bool | `false` | n/a |
-| `--arch` | target architecture: amd64 or arm64 | string | `""` | `$IMAGE_ARCH` |
-| `--containerfile` | Containerfile to build | string | `"Containerfile"` | `$CONTAINERFILE` |
-| `--context` | directory for the build context | string | `"."` | `$BUILD_CONTEXT` |
-| `--title` | org.opencontainers.image.title label value for the built image | string | `""` | `$IMAGE_TITLE` |
-| `--target` | multi-stage target stage to build; default the final stage | string | `""` | n/a |
-| `--build-arg` | KEY=VALUE build argument (repeatable) | string | `""` | n/a |
-| `--label` | key=value image label beside the source, revision and title labels (repeatable) | string | `""` | n/a |
-| `--cache-tag` | with --stage: reuse a bounded architecture slot in the image repository after checking its platform, revision and --require-label values; uses --auth-file when supplied, otherwise reads anonymously | string | `""` | n/a |
-| `--require-label` | required cache child config label as key=value (repeatable) | string | `""` | n/a |
-| `--metadata-dir` | directory for <name>-<arch>.json (default <name>-arch-<arch>) | string | `""` | `$IMAGE_METADATA_DIR` |
 
 ### `forge-ci container package-retention`
 
@@ -1803,31 +1626,6 @@ EXAMPLE:
 | `--dry-run` | report what would be deleted without deleting it (default: true; pass --dry-run=false to delete) | bool | `true` | `$PACKAGE_RETENTION_DRY_RUN` |
 | `--token-file` | file holding the GitHub token (default: $GH_TOKEN, then $GITHUB_TOKEN) | string | `""` | n/a |
 | `--registry-username` | the user the token logs in to ghcr.io as, to read manifests | string | `""` | `$REGISTRY_USER` |
-
-### `forge-ci container platform-plan`
-
-emit platform matrix JSON and per-platform suffix outputs
-
-```
-Writes platforms-json (the platforms) and matrix-json (each platform with
-its suffix) to the output sink. --release-platforms, or RELEASE_PLATFORMS, narrows the
-declared --platforms to a subset; an undeclared, duplicated or malformed entry
-is refused.
-
-The layer passes its runner inputs with --runner-input, as release-images
-plan takes them; a planned platform whose image build runner input has no
-value is refused here, before any output is written.
-
-EXAMPLE:
-   forge-ci container platform-plan --platforms "linux/amd64,linux/arm64" --release-platforms "$RELEASE_PLATFORMS"
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--platforms` | comma/space/newline-separated build platforms (linux/amd64,linux/arm64) | string | `""` | `$PLATFORMS` |
-| `--platform` | single build platform; falls back to the first entry of --platforms | string | `""` | `$PLATFORM` |
-| `--release-platforms` | comma-separated subset of --platforms to build; empty builds them all | string | `""` | `$RELEASE_PLATFORMS` |
-| `--runner-input` | runner input of the calling layer as it passed it, name=value, such as build-runs-on-linux-arm64=["arm64"] (repeatable); a planned platform whose input has no value is refused; none passed checks nothing | string | `""` | n/a |
 
 ### `forge-ci container prepare-kaniko-action`
 
@@ -2299,18 +2097,18 @@ Run from the downloaded evidence directory. Requires a provider with authenticat
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
-| `--auth-file` | registry auth file used by buildah and the registry client; build-arch --stage pulls anonymously without one | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
-| `--source-sha` | git commit SHA for the OCI revision label and default tag naming | string | `""` | `$SOURCE_SHA` |
-| `--server-url` | forge server URL used to derive the registry/repository | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
-| `--repository-suffix` | suffix for the derived image repository (e.g. -signer); unused with --image-repository | string | `""` | `$IMAGE_REPOSITORY_SUFFIX` |
-| `--image-repository` | full destination OCI repository without a tag or digest; overrides the derived destination, preserving source labels | string | `""` | `$IMAGE_REPOSITORY` |
-| `--tag-prefix` | prefix prepended to the source-SHA image and manifest tags (e.g. signer-) | string | `""` | `$IMAGE_TAG_PREFIX` |
-| `--tag` | explicit index tag name instead of tag-prefix + source-sha; architecture tags append -<arch>; mutually exclusive with tag-prefix | string | `""` | n/a |
-| `--name` | basename for the per-arch/manifest metadata files and dirs shared across the two phases | string | `"image"` | `$IMAGE_METADATA_NAME` |
+| `--auth-file` | registry authentication for trusted fetch/publication operations | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
+| `--source-sha` | expected full source commit | string | `""` | `$SOURCE_SHA` |
+| `--server-url` | source forge URL | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
+| `--repository` | source owner/repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
+| `--repository-suffix` | suffix for the derived image repository; unused with image-repository | string | `""` | `$IMAGE_REPOSITORY_SUFFIX` |
+| `--image-repository` | expected full destination OCI repository | string | `""` | `$IMAGE_REPOSITORY` |
+| `--tag-prefix` | prefix prepended to the source-SHA tag | string | `""` | `$IMAGE_TAG_PREFIX` |
+| `--tag` | expected candidate tag name | string | `""` | n/a |
+| `--name` | planned image name | string | `"image"` | `$IMAGE_METADATA_NAME` |
 | `--cosign-public-key-path` | relative path to the trusted Cosign public key in the consumer checkout | string | `""` | `$COSIGN_PUBLIC_KEY_PATH` |
 | `--cosign-public-key-sha256` | expected sha256 digest of the trusted Cosign public key | string | `""` | `$COSIGN_PUBLIC_KEY_SHA256` |
-| `--archs` | newline-separated architectures to include | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
+| `--archs` | newline-separated expected native architectures | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
 | `--publication-branch` | protected publication branch selected by the reviewed caller | string | `"main"` | `$RUNTIME_PUBLICATION_BRANCH` |
 | `--plan` | shared runtime plan with independent source, candidate and repository expectations (required) | string | `""` | n/a |
 | `--runtime-target` | target in the shared plan; Forgejo branch-only full-SHA policy (required) | string | `""` | n/a |
@@ -2325,22 +2123,22 @@ Run from shared publication evidence containing release-images.json, index-<name
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
-| `--auth-file` | registry auth file used by buildah and the registry client; build-arch --stage pulls anonymously without one | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
-| `--source-sha` | git commit SHA for the OCI revision label and default tag naming | string | `""` | `$SOURCE_SHA` |
-| `--server-url` | forge server URL used to derive the registry/repository | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
-| `--repository-suffix` | suffix for the derived image repository (e.g. -signer); unused with --image-repository | string | `""` | `$IMAGE_REPOSITORY_SUFFIX` |
-| `--image-repository` | full destination OCI repository without a tag or digest; overrides the derived destination, preserving source labels | string | `""` | `$IMAGE_REPOSITORY` |
-| `--tag-prefix` | prefix prepended to the source-SHA image and manifest tags (e.g. signer-) | string | `""` | `$IMAGE_TAG_PREFIX` |
-| `--tag` | explicit index tag name instead of tag-prefix + source-sha; architecture tags append -<arch>; mutually exclusive with tag-prefix | string | `""` | n/a |
-| `--name` | basename for the per-arch/manifest metadata files and dirs shared across the two phases | string | `"image"` | `$IMAGE_METADATA_NAME` |
+| `--auth-file` | registry authentication for trusted fetch/publication operations | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
+| `--source-sha` | expected full source commit | string | `""` | `$SOURCE_SHA` |
+| `--server-url` | source forge URL | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
+| `--repository` | source owner/repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
+| `--repository-suffix` | suffix for the derived image repository; unused with image-repository | string | `""` | `$IMAGE_REPOSITORY_SUFFIX` |
+| `--image-repository` | expected full destination OCI repository | string | `""` | `$IMAGE_REPOSITORY` |
+| `--tag-prefix` | prefix prepended to the source-SHA tag | string | `""` | `$IMAGE_TAG_PREFIX` |
+| `--tag` | expected candidate tag name | string | `""` | n/a |
+| `--name` | planned image name | string | `"image"` | `$IMAGE_METADATA_NAME` |
 | `--method` | signing backend: sigstore (keyless cosign + OIDC) or kms (cosign + --key). gpg is rejected — it cannot sign OCI images. | string | `""` | `$SIGN_METHOD` |
 | `--key` | cosign --key for --method=kms: KMS/PKCS#11 URI (awskms://, gcpkms://, hashivault://, azurekms://, pkcs11:), env://VAR, or file path. Forbidden for --method=sigstore. | string | `""` | `$SIGN_KEY` |
 | `--oidc-issuer` | OIDC issuer URL for --method=sigstore (default: cosign auto-detect). Forbidden for --method=kms. | string | `""` | `$SIGN_OIDC_ISSUER` |
 | `--fulcio-url` | certificate authority for --method=sigstore (default: public Sigstore). Set this for a self-hosted Sigstore: --oidc-issuer alone does not redirect it, so the token is minted by your issuer and then presented to the public CA. Forbidden for --method=kms. | string | `""` | `$SIGN_FULCIO_URL` |
 | `--trusted-root` | trust material cosign verifies the new signature against, as produced by "cosign trusted-root create" (default: cosign's own). Required for a self-hosted CA: cosign verifies the certificate it was just issued and cannot learn a private root any other way. Forbidden for --method=kms. | string | `""` | `$SIGN_TRUSTED_ROOT` |
 | `--rekor-url` | transparency log for --method=sigstore (default: public Sigstore). Where to publish, not whether: see FORGE_CI_COSIGN_TRANSPARENCY for that. Forbidden for --method=kms. | string | `""` | `$SIGN_REKOR_URL` |
-| `--archs` | newline-separated architectures to include | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
+| `--archs` | newline-separated expected native architectures | string | `"amd64\narm64"` | `$IMAGE_ARCHS` |
 | `--publication-branch` | protected publication branch selected by the reviewed caller | string | `"main"` | `$RUNTIME_PUBLICATION_BRANCH` |
 | `--require-smoke` | download successful native smoke receipts and require the exact source and child digests before signing | bool | `false` | n/a |
 | `--flavor` | product runtime target recorded in the source provenance (required) | string | `""` | n/a |
@@ -2459,10 +2257,10 @@ stage one planned architecture natively, after dependency validation; no uploads
 | `--plan` | Sets plan. (required) | string | `""` | n/a |
 | `--metadata-dir` | architecture-artifact root (<name>-arch-<arch>/layout and metadata) (required) | string | `""` | n/a |
 | `--name` | Sets name. (required) | string | `""` | n/a |
-| `--auth-file` | registry auth file used by buildah and the registry client; build-arch --stage pulls anonymously without one | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
-| `--source-sha` | git commit SHA for the OCI revision label and default tag naming | string | `""` | `$SOURCE_SHA` |
-| `--server-url` | forge server URL used to derive the registry/repository | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
+| `--auth-file` | registry authentication for trusted fetch/publication operations | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
+| `--source-sha` | expected full source commit | string | `""` | `$SOURCE_SHA` |
+| `--server-url` | source forge URL | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
+| `--repository` | source owner/repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
 | `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
@@ -2544,10 +2342,10 @@ verify and scan the complete planned platform set before upload; write one bound
 | `--plan` | Sets plan. (required) | string | `""` | n/a |
 | `--metadata-dir` | architecture-artifact root (<name>-arch-<arch>/layout and metadata) (required) | string | `""` | n/a |
 | `--name` | Sets name. (required) | string | `""` | n/a |
-| `--auth-file` | registry auth file used by buildah and the registry client; build-arch --stage pulls anonymously without one | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
-| `--source-sha` | git commit SHA for the OCI revision label and default tag naming | string | `""` | `$SOURCE_SHA` |
-| `--server-url` | forge server URL used to derive the registry/repository | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
-| `--repository` | owner/repo used to derive the image repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
+| `--auth-file` | registry authentication for trusted fetch/publication operations | string | `""` | `$FORGE_CI_IMAGE_AUTH_FILE` |
+| `--source-sha` | expected full source commit | string | `""` | `$SOURCE_SHA` |
+| `--server-url` | source forge URL | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
+| `--repository` | source owner/repository | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--registry-username` | registry username; the password is read from --registry-password-file or $REGISTRY_TOKEN / $REGISTRY_PASSWORD | string | `""` | `$REGISTRY_USER` |
 | `--registry-password-file` | file containing the registry password/token ("-" reads stdin); defaults to $REGISTRY_TOKEN then $REGISTRY_PASSWORD. The password never appears in argv. | string | `""` | n/a |
 | `--output` | Sets output. (required) | string | `""` | n/a |
@@ -2590,35 +2388,6 @@ EXAMPLE:
 ### `forge-ci container validate`
 
 validate one aspect of the container build inputs
-
-#### `forge-ci container validate artifacts`
-
-verify project-type-specific artifacts are present
-
-```
-EXAMPLE:
-   forge-ci container validate artifacts --project-type maven --artifact-dir target
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--project-type` | ecosystem of the produced artifacts (maven/gradle/go/cargo) (required) | string | `""` | `$PROJECT_TYPE` |
-| `--artifact-dir` | directory holding the built artifacts to inspect (required) | string | `""` | `$ARTIFACT_DIR` |
-
-#### `forge-ci container validate containerfile`
-
-verify a Containerfile path exists (or glob-resolves uniquely), emit containerfile=&lt;path&gt;
-
-```
-EXAMPLE:
-   forge-ci container validate containerfile --path Containerfile
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--path` | Containerfile path or glob (e.g. Containerfile, src/*Containerfile) (required) | string | `""` | `$CONTAINERFILE` |
-| `--context` | also require this context and the resolved Containerfile to stay inside the current source directory | string | `""` | n/a |
-| `--source-dir` | also require this directory to be a relative path with no '..' segment (repeatable) | string | `""` | n/a |
 
 #### `forge-ci container validate image-names`
 
@@ -2681,15 +2450,6 @@ EXAMPLE:
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--file` | path to the artifacts.yml that declares the containers | string | `".forge-ci/artifacts.yml"` | `$ARTIFACTS_CONFIG` |
-
-#### `forge-ci container validate release-context`
-
-admit an optional producer artifact/digest pair before image builds
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--context-artifact` | producer's run-scoped context artifact name | string | `""` | `$CONTEXT_ARTIFACT` |
-| `--context-digest` | producer's lowercase SHA-256 from release dist-digest --manifest-root . | string | `""` | `$CONTEXT_DIGEST` |
 
 ### `forge-ci container write-digest-marker`
 

@@ -11,10 +11,7 @@
 //   - container.go (this file) — flat ops: platform-plan, metadata,
 //     write-digest-marker
 //   - refhelpers.go — `ref resolve`
-//   - tarball.go  — `extract-npm-tarball`
 //   - binaries.go — `suffix-extracted-binaries`
-//   - materialize_build_secrets.go — unpack the build-secrets envelope
-//     into mode-0600 tmpfiles for buildah `--mount=type=secret` use
 //
 // `container --help` groups these into categories (Build & sign / Image
 // metadata & manifests / Release promotion / Validation / Workflow plumbing)
@@ -40,7 +37,6 @@ import (
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/cmdmeta"
-	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/cli/planfile"
 	"github.com/diggsweden/forge-ci/internal/cli/regflags"
@@ -72,11 +68,11 @@ func New() *cli.Command {
 		Name:  "container",
 		Usage: "container-image helpers (name resolution, manifests, namespace policy, tag/label metadata, …)",
 		Commands: slices.Concat(
-			cmdmeta.WithCategory("Build & sign", setupImageBuilderCmd(), buildCmd(), buildPushOCIImageCmd(), imageGroup(), layoutGroup(), signerImageGroup(), loginCmd(), signCmd(), attestCmd()),
-			cmdmeta.WithCategory("Image metadata & manifests", builderIdentityCmd(), refGroup(), metadataCmd(), platformPlanCmd(), manifestGroup(), writeDigestMarkerCmd()),
+			cmdmeta.WithCategory("Build & sign", setupImageBuilderCmd(), buildCmd(), imageGroup(), layoutGroup(), loginCmd(), signCmd(), attestCmd()),
+			cmdmeta.WithCategory("Image metadata & manifests", builderIdentityCmd(), refGroup(), metadataCmd(), manifestGroup(), writeDigestMarkerCmd()),
 			cmdmeta.WithCategory("Release promotion", ledgerGroup(), releaseImagesGroup(), snapshotImagesGroup(), bases, packageRetentionCmd(), runtimeImagesCmd()),
 			cmdmeta.WithCategory("Validation", validateGroup()),
-			cmdmeta.WithCategory("Workflow plumbing", prepareKanikoActionCmd(), materializeBuildSecretsCmd(), extractNPMTarballCmd(), suffixBinariesCmd()),
+			cmdmeta.WithCategory("Workflow plumbing", prepareKanikoActionCmd(), suffixBinariesCmd()),
 		),
 	}
 }
@@ -346,49 +342,6 @@ EXAMPLE:
 			_, _ = fmt.Fprintf(os.Stderr, "digest marker: %s\n", path)
 
 			return nil
-		},
-	}
-}
-
-func platformPlanCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "platform-plan",
-		Usage: "emit platform matrix JSON and per-platform suffix outputs",
-		Description: `Writes platforms-json (the platforms) and matrix-json (each platform with
-its suffix) to the output sink. --release-platforms, or RELEASE_PLATFORMS, narrows the
-declared --platforms to a subset; an undeclared, duplicated or malformed entry
-is refused.
-
-The layer passes its runner inputs with --runner-input, as release-images
-plan takes them; a planned platform whose image build runner input has no
-value is refused here, before any output is written.
-
-EXAMPLE:
-   forge-ci container platform-plan --platforms "linux/amd64,linux/arm64" --release-platforms "$RELEASE_PLATFORMS"`,
-		// A --runner-input value is a JSON array, whose commas separate nothing.
-		DisableSliceFlagSeparator: true,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: flagPlatforms, Sources: cli.EnvVars("PLATFORMS"), Usage: "comma/space/newline-separated build platforms (linux/amd64,linux/arm64)"},
-			&cli.StringFlag{Name: flagPlatform, Sources: cli.EnvVars("PLATFORM"), Usage: "single build platform; falls back to the first entry of --platforms"},
-			&cli.StringFlag{Name: flagReleasePlatforms, Sources: cli.EnvVars("RELEASE_PLATFORMS"), Usage: "comma-separated subset of --platforms to build; empty builds them all"},
-			commonflags.RunnerInput(),
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
-				runnerInputs, err := commonflags.RunnerInputs(cmd, dep.Platform)
-				if err != nil {
-					return err
-				}
-
-				_, err = appcontainer.PlatformPlan(ctx, dep.OutputSink, os.Stderr, appcontainer.PlatformPlanInput{
-					Platforms:        cmd.String(flagPlatforms),
-					Platform:         cmd.String(flagPlatform),
-					ReleasePlatforms: cmd.String(flagReleasePlatforms),
-					Runners:          runnerInputs,
-				})
-
-				return err
-			})
 		},
 	}
 }

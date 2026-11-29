@@ -4,14 +4,12 @@
 package container_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
 
 // Both entry points here take a secret and then talk about it: they print what
@@ -112,7 +110,7 @@ func TestRegistryLogin_NeverEchoesThePassword(t *testing.T) {
 	}
 }
 
-func TestMaterializeBuildSecrets_NeverEchoesTheSecretValues(t *testing.T) {
+func TestMountBuildSecrets_NeverEchoesTheSecretValues(t *testing.T) {
 	t.Parallel()
 
 	envelope := `{"TOKEN_A":"` + canarySecret + `","TOKEN_B":"` + canarySecond + `"}`
@@ -141,30 +139,20 @@ func TestMaterializeBuildSecrets_NeverEchoesTheSecretValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			var out strings.Builder
-
-			sink := fakeoutputsink.New(t)
 			outputDir := t.TempDir()
 
-			err := appcontainer.MaterializeBuildSecrets(context.Background(), sink, &out,
-				appcontainer.MaterializeBuildSecretsInput{
-					Names:        tc.names,
-					EnvelopeJSON: tc.envelope,
-					OutputDir:    outputDir,
-				})
+			mounts, remove, err := appcontainer.MountBuildSecrets(outputDir, strings.Split(tc.names, ","), tc.envelope)
+			if remove != nil {
+				t.Cleanup(remove)
+			}
+
 			if gotErr := err != nil; gotErr != tc.wantErr {
 				t.Fatalf("err = %v, wantErr = %v", err, tc.wantErr)
 			}
 
-			surfaces := map[string]string{"stdout": out.String()}
+			surfaces := map[string]string{"mounts": strings.Join(mounts, "\n")}
 			if err != nil {
 				surfaces["error"] = err.Error()
-			}
-
-			// Every CI output, including the mount specification, which
-			// names paths rather than values.
-			for key, value := range sink.AllScalar() {
-				surfaces["output "+key] = value
 			}
 
 			assertNoCanary(t, surfaces, canarySecret, canarySecond)
@@ -172,8 +160,8 @@ func TestMaterializeBuildSecrets_NeverEchoesTheSecretValues(t *testing.T) {
 			// The names are operator configuration and stay visible, so a
 			// blanket redaction cannot satisfy the assertions above.
 			// The mount ids are the declared names, lowercased.
-			if !tc.wantErr && !strings.Contains(sink.Single("secret-mounts"), "id=token_a") {
-				t.Errorf("the mounts do not name the declared secret: %q", sink.Single("secret-mounts"))
+			if !tc.wantErr && !strings.Contains(strings.Join(mounts, "\n"), "id=token_a") {
+				t.Errorf("the mounts do not name the declared secret: %q", mounts)
 			}
 		})
 	}

@@ -84,10 +84,6 @@ func TestSignerStagingNeedsNoAuthFile(t *testing.T) {
 	anonymous := tool.buildReqs[0].AuthFile
 	require.NotEmpty(t, anonymous)
 	require.NoFileExists(t, anonymous, "the anonymous auth file outlives the build")
-
-	_, err = appcontainer.BuildSignerImageArch(t.Context(), &fakeSignerImageTool{}, io.Discard, in)
-	require.ErrorIs(t, err, errs.ErrUsage)
-	require.ErrorContains(t, err, "auth-file")
 }
 
 func TestStagedSignerAssemblyPreservesContractAndRejectsBadSibling(t *testing.T) {

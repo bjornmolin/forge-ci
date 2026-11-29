@@ -82,7 +82,7 @@ func TestStageArchitectureCacheUsesExplicitAuthWithoutAmbientFallback(t *testing
 				reader = ociregistry.WithAuthFile(authFile)
 			}
 
-			derived, err := deriveSignerImageArch(input, false)
+			derived, err := deriveSignerImageArch(input)
 			require.NoError(t, err)
 			require.NoError(t, recreateSignerMetadataDir(derived.MetadataDir))
 			// Exercise the cache reader used by native staging. This boundary

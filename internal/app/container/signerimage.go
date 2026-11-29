@@ -37,18 +37,10 @@ const (
 	defaultSignerImageRetryDelay       = 10 * time.Second
 )
 
-// SignerImageTool is the buildah and registry surface needed by one architecture
-// build. Manifest assembly uses the OCI registry directly.
+// SignerImageTool builds and exports one native architecture without publication.
 type SignerImageTool interface {
 	BuildSignerImage(ctx context.Context, req domaincontainer.SignerImageBuildToolRequest, out io.Writer) error
 	ExportLocalImageToLayout(ctx context.Context, imageRef, layoutDir string, out io.Writer) error
-	BindPublication(authFile, imageRef string) (ArchitecturePublication, error)
-}
-
-// ArchitecturePublication is a push and read-back bound to one image reference.
-type ArchitecturePublication interface {
-	PushLayout(ctx context.Context, layoutDir string) (string, error)
-	Manifest(ctx context.Context) ([]byte, error)
 }
 
 // SignerManifestRegistry checks the immutable image's platform before merging.
@@ -241,12 +233,6 @@ type SignerImageMetadata struct {
 	Ref    string `json:"ref"`
 }
 
-// BuildSignerImageArch builds and pushes one signer image architecture, writes
-// signer-image-<arch>.json, and returns its metadata.
-func BuildSignerImageArch(ctx context.Context, tool SignerImageTool, out io.Writer, in SignerImageBuildArchInput) (*SignerImageArchMetadata, error) {
-	return buildSignerImageArch(ctx, tool, nil, out, in)
-}
-
 // StageSignerImageArch retains the architecture layout and metadata for a job
 // depending on the complete architecture matrix. It performs no registry writes.
 func StageSignerImageArch(ctx context.Context, tool SignerImageTool, inspector LayoutInspector, out io.Writer, in SignerImageBuildArchInput) (*SignerImageArchMetadata, error) {
@@ -258,16 +244,11 @@ func StageSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 		return nil, err
 	}
 
-	return buildSignerImageArch(ctx, tool, inspector, out, in)
-}
-
-func buildSignerImageArch(ctx context.Context, tool SignerImageTool, inspector LayoutInspector, out io.Writer, in SignerImageBuildArchInput) (*SignerImageArchMetadata, error) {
 	if err := CheckSignerImageBuilderIdentity(tool, in.BuilderMaterialID); err != nil {
 		return nil, err
 	}
-	// Staging writes no registry, so a build that pulls only public bases
-	// needs no credentials; a push does.
-	derived, err := deriveSignerImageArch(in, inspector == nil)
+
+	derived, err := deriveSignerImageArch(in)
 	if err != nil {
 		return nil, err
 	}
@@ -284,15 +265,6 @@ func buildSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 		defer cleanup()
 
 		in.AuthFile = anonymous
-	}
-
-	var publication ArchitecturePublication
-	if inspector == nil {
-		// Resolve the credential before the builder replaces the filesystem.
-		publication, err = tool.BindPublication(in.AuthFile, derived.ImageTag)
-		if err != nil {
-			return nil, fmt.Errorf("bind architecture publication: %w", err)
-		}
 	}
 
 	if err = recreateSignerMetadataDir(derived.MetadataDir); err != nil {
@@ -322,13 +294,7 @@ func buildSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 		return nil, err
 	}
 
-	var digest string
-	if inspector == nil {
-		digest, err = publishSignerArchitecture(ctx, tool, publication, out, in, derived)
-	} else {
-		digest, err = stageSignerArchitecture(ctx, tool, inspector, out, in, derived)
-	}
-
+	digest, err := stageSignerArchitecture(ctx, tool, inspector, out, in, derived)
 	if err != nil {
 		return nil, err
 	}
@@ -676,43 +642,6 @@ func AssembleSignerImageManifest(ctx context.Context, registry SignerManifestReg
 	return meta, nil
 }
 
-// publishSignerArchitecture owns one export through all push attempts and the
-// served-digest check. Metadata is published only after this scope succeeds.
-func publishSignerArchitecture(ctx context.Context, tool SignerImageTool, publication ArchitecturePublication, out io.Writer, in SignerImageBuildArchInput, derived signerImageArchDerived) (string, error) {
-	layoutDir, err := os.MkdirTemp("", "forge-ci-signer-layout-*")
-	if err != nil {
-		return "", fmt.Errorf("create signer image layout: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(layoutDir) }()
-
-	if exportErr := tool.ExportLocalImageToLayout(ctx, derived.LocalImage, layoutDir, out); exportErr != nil {
-		return "", exportErr
-	}
-
-	pushedDigest, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, defaultSignerImageAttempts), retry.Delay(in.RetryDelay, defaultSignerImageRetryDelay), func() (string, error) {
-		return publication.PushLayout(ctx, layoutDir)
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to push signer image architecture: %w", err)
-	}
-
-	raw, err := publication.Manifest(ctx)
-	if err != nil {
-		return "", err
-	}
-
-	digest, err := digestRawManifest(raw, derived.ImageTag)
-	if err != nil {
-		return "", err
-	}
-
-	if digest != pushedDigest {
-		return "", fmt.Errorf("pushed signer layout does not match the registry manifest: %w", errs.ErrValidation)
-	}
-
-	return digest, nil
-}
-
 // emitSignerImageManifestOutputs publishes the assembled manifest metadata to
 // the CI output and summary sinks.
 func emitSignerImageManifestOutputs(ctx context.Context, sink ci.OutputSink, summary ci.SummarySink, meta *SignerImageMetadata) error {
@@ -760,12 +689,12 @@ type signerImageManifestDerived struct {
 	Digests         []string
 }
 
-func deriveSignerImageArch(in SignerImageBuildArchInput, authRequired bool) (signerImageArchDerived, error) {
+func deriveSignerImageArch(in SignerImageBuildArchInput) (signerImageArchDerived, error) {
 	if err := validateSignerMetadataName(in.Name); err != nil {
 		return signerImageArchDerived{}, err
 	}
 
-	if err := validateSignerImageCommon(in.AuthFile, authRequired, in.SourceSHA, in.ServerURL, in.Repository); err != nil {
+	if err := validateSignerImageCommon(in.AuthFile, false, in.SourceSHA, in.ServerURL, in.Repository); err != nil {
 		return signerImageArchDerived{}, err
 	}
 
