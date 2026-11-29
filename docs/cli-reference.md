@@ -1956,6 +1956,33 @@ delete release candidate tags after verifying the release's final and moving tag
 | `--provider-token-file` | file containing the provider/package-API token ("-" reads stdin); defaults to $FORGE_CI_PACKAGE_API_TOKEN, then the detected forge's own token variable ($FORGEJO_TOKEN or $GITEA_TOKEN on Forgejo, $GITLAB_TOKEN on GitLab); another forge's token is never used. The token never appears in argv. | string | `""` | n/a |
 | `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
 
+#### `forge-ci container release-images describe`
+
+emit public evidence inputs from one plan-bound image ledger
+
+| Flag | Description | Type | Default | Env vars |
+|------|-------------|------|---------|----------|
+| `--plan` | Sets plan. (required) | string | `""` | n/a |
+| `--image-repository` | Sets image repository. (required) | string | `""` | n/a |
+| `--release-sha` | independently retained source commit; required for source-publication plans | string | `""` | n/a |
+| `--release-tag` | Sets release tag. (required) | string | `""` | n/a |
+| `--dist-dir` | Sets dist dir. | string | `"dist"` | n/a |
+| `--ledger` | Sets ledger. (required) | string | `""` | n/a |
+| `--image` | Sets image. (required) | string | `""` | n/a |
+
+#### `forge-ci container release-images direct-plan`
+
+plan native image builds and source-bound publication
+
+| Flag | Description | Type | Default | Env vars |
+|------|-------------|------|---------|----------|
+| `--policy-json` | Sets policy json. (required) | string | `""` | n/a |
+| `--image-repository` | Sets image repository. (required) | string | `""` | n/a |
+| `--release-tag` | Sets release tag. (required) | string | `""` | n/a |
+| `--ref-type` | Sets ref type. | string | `"tag"` | n/a |
+| `--release-sha` | Sets release sha. (required) | string | `""` | n/a |
+| `--release-platforms` | Sets release platforms. | string | `""` | `$RELEASE_PLATFORMS` |
+
 #### `forge-ci container release-images fetch-inputs`
 
 fetch the pinned parents of planned builds without running consumer code
@@ -2210,6 +2237,9 @@ sign and attest release images from the confined release-image ledger
 | `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
 | `--allow-missing-ledger` | accept a release without images: when the default ledger <dist-dir>/release-images.json does not exist, say so and exit 0 before any credential read or registry login. The dist directory must exist, a ledger that exists is held to every rule, and a ledger named with --ledger must exist | bool | `false` | n/a |
 | `--evidence-root` | verified canonical workspace root for producer-pinned SBOMs; ledger and provenance paths remain unchanged (no SBOM generation) | string | `""` | n/a |
+| `--sign-image` | sign images; false is explicitly unsigned and returns before ledger, credential or registry access | bool | `true` | n/a |
+| `--enable-slsa` | attest SLSA provenance independently of SBOM attestation; false does not read the provenance envelope | bool | `true` | n/a |
+| `--enable-analyzed-container-sbom` | attest analyzed-container inventories; false still verifies mandatory internal inventory evidence | bool | `true` | n/a |
 | `--provenance-envelope` | in-toto statement JSON; defaults to <dist-dir>/slsa-provenance.intoto.json | string | `""` | `$SLSA_PROVENANCE_ENVELOPE` |
 | `--recursive` | pass --recursive to cosign sign for manifest-list children | bool | `false` | `$LEDGER_SIGN_RECURSIVE` |
 | `--expected-base-repository` | exact base image repository allowed for ledger base_ref values (default: <expected-image-repository>-base) | string | `""` | `$LEDGER_SIGN_EXPECTED_BASE_REPOSITORY` |

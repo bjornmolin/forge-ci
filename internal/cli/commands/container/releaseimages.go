@@ -55,7 +55,7 @@ type releaseImagesCommon struct {
 
 func releaseImagesGroup() *cli.Command {
 	return &cli.Command{
-		Name:  "release-images",
+		Name:  flagReleaseImages,
 		Usage: "high-level release-image planning, import, signing, promotion, rollback, and cleanup boundary",
 		Description: `Workflow-facing release-image boundary. These commands combine the
 digest-first image ledger with short-lived registry auth, signer-safe cosign
@@ -64,9 +64,11 @@ promotion policy. Lower-level ` + "`container ledger`" + ` verbs remain
 available for custom workflows; reusable workflows should use this group.`,
 		Commands: []*cli.Command{
 			releaseImagesPlanCmd(),
+			releaseImagesDirectPlanCmd(),
 			releaseImagesBuildCmd(),
 			releaseImagesFetchBuildInputsCmd(),
 			releaseImagesPublishCmd(),
+			releaseImagesDescribeCmd(),
 			releaseImagesImportCmd(),
 			releaseImagesSignCmd(),
 			releaseImagesPromoteCmd(),
@@ -85,6 +87,9 @@ func releaseImagesSignCmd() *cli.Command {
 				releaseImagesCommonFlags(),
 				releaseImagesAllowMissingLedgerFlag(),
 				ledgerEvidenceRootFlag(),
+				&cli.BoolFlag{Name: "sign-image", Value: true, Usage: "sign images; false is explicitly unsigned and returns before ledger, credential or registry access"},
+				&cli.BoolFlag{Name: "enable-slsa", Value: true, Usage: "attest SLSA provenance independently of SBOM attestation; false does not read the provenance envelope"},
+				&cli.BoolFlag{Name: "enable-analyzed-container-sbom", Value: true, Usage: "attest analyzed-container inventories; false still verifies mandatory internal inventory evidence"},
 				&cli.StringFlag{Name: flagProvenanceEnvelope, Sources: cli.EnvVars("SLSA_PROVENANCE_ENVELOPE"), Usage: "in-toto statement JSON; defaults to <dist-dir>/" + apprelease.ProvenanceStatementName},
 				&cli.BoolFlag{Name: flagRecursive, Sources: cli.EnvVars("LEDGER_SIGN_RECURSIVE"), Usage: "pass --recursive to cosign sign for manifest-list children"},
 				&cli.StringFlag{Name: flagExpectedBaseRepository, Sources: cli.EnvVars("LEDGER_SIGN_EXPECTED_BASE_REPOSITORY"), Usage: "exact base image repository allowed for ledger base_ref values (default: <expected-image-repository>-base)"},
@@ -93,6 +98,12 @@ func releaseImagesSignCmd() *cli.Command {
 			signflags.Cosign(signflags.CosignOpts{MethodNote: cosignMethodNoteGPG})...,
 		),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
+			if !cmd.Bool("sign-image") {
+				_, _ = fmt.Fprintln(os.Stderr, "release images: explicitly unsigned; skipping signatures and attestations.")
+
+				return nil
+			}
+
 			common, err := releaseImagesCommonFromCmd(cmd)
 			if err != nil {
 				return err
@@ -142,20 +153,23 @@ func releaseImagesSignCmd() *cli.Command {
 					cosign.NewIsolated("COSIGN_KEY", "COSIGN_PASSWORD", "DOCKER_CONFIG"),
 					ociregistry.WithAuthFile(authFile),
 					appcontainer.SignLedgerImagesInput{
-						EvidenceRoot:            cmd.String("evidence-root"),
-						Entries:                 entries,
-						ReleaseTag:              common.ReleaseTag,
-						PredicateEnvelopePath:   provenanceEnvelope,
-						Method:                  method,
-						Recursive:               cmd.Bool(flagRecursive),
-						KeyRef:                  cmd.String("key"),
-						OIDCIssuer:              cmd.String("oidc-issuer"),
-						FulcioURL:               signflags.ReadEndpoints(cmd).FulcioURL,
-						RekorURL:                signflags.ReadEndpoints(cmd).RekorURL,
-						TrustedRootPath:         signflags.ReadEndpoints(cmd).TrustedRootPath,
-						ExpectedImageRepository: common.ExpectedImageRepository,
-						ExpectedBaseRepository:  expectedBaseRepository,
-						SBOMPathPattern:         sbomPathPattern,
+						SignImage:                   new(cmd.Bool("sign-image")),
+						EnableSLSA:                  new(cmd.Bool("enable-slsa")),
+						EnableAnalyzedContainerSBOM: new(cmd.Bool("enable-analyzed-container-sbom")),
+						EvidenceRoot:                cmd.String("evidence-root"),
+						Entries:                     entries,
+						ReleaseTag:                  common.ReleaseTag,
+						PredicateEnvelopePath:       provenanceEnvelope,
+						Method:                      method,
+						Recursive:                   cmd.Bool(flagRecursive),
+						KeyRef:                      cmd.String("key"),
+						OIDCIssuer:                  cmd.String("oidc-issuer"),
+						FulcioURL:                   signflags.ReadEndpoints(cmd).FulcioURL,
+						RekorURL:                    signflags.ReadEndpoints(cmd).RekorURL,
+						TrustedRootPath:             signflags.ReadEndpoints(cmd).TrustedRootPath,
+						ExpectedImageRepository:     common.ExpectedImageRepository,
+						ExpectedBaseRepository:      expectedBaseRepository,
+						SBOMPathPattern:             sbomPathPattern,
 					})
 			})
 		},

@@ -38,7 +38,15 @@ func TestReleaseImagesGroupExposesBoundaryCommands(t *testing.T) {
 		require.Empty(t, cmd.Aliases)
 	}
 
-	require.ElementsMatch(t, []string{"plan", "build", "fetch-inputs", "publish", "import", "sign", "promote", "rollback", "cleanup"}, found)
+	require.ElementsMatch(t, []string{"plan", "direct-plan", "build", "fetch-inputs", "publish", "describe", "import", "sign", "promote", "rollback", "cleanup"}, found)
+}
+
+func TestReleaseImagesSign_ExplicitUnsignedNeedsNoCredentialsOrLedger(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	cmd := releaseImagesSignCmd()
+	err := cmd.Run(t.Context(), []string{"sign", "--sign-image=false", "--registry-password-file=absent", "--provenance-envelope=absent"})
+	require.NoError(t, err)
 }
 
 // Only the verbs that act on every ledger entry can be told that a release
