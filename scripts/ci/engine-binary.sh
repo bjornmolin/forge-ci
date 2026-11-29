@@ -118,9 +118,11 @@ build() {
 # tree's record, naming a stale one with its cause and its remedy.
 build_checked() {
   local arch=$1 built recorded
-  build "$arch" "$2"
-  built=$(sha256_of "$2")
-  recorded=$(recorded_sha256 "$arch")
+  # check calls this with errexit off, so every failure returns by itself:
+  # a failed build and a missing record must not compare as two empty digests.
+  build "$arch" "$2" || return 1
+  built=$(sha256_of "$2") || return 1
+  recorded=$(recorded_sha256 "$arch") || return 1
   if [[ "$built" == "$recorded" ]]; then
     printf '✓ linux/%s checksum matches: %s\n' "$arch" "$built"
     return 0
