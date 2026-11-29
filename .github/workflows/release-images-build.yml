@@ -78,6 +78,8 @@ on:
         required: false
       FORGE_CI_BUILD_SECRETS_JSON:
         required: false
+      CODE_SCANNING_TOKEN:
+        required: false
     outputs:
       image-digests:
         value: ${{ jobs.publish.outputs.image-digests }}
@@ -548,6 +550,25 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: '5'
+      - name: Upload container scan results to Code Scanning
+        if: ${{ always() && steps.canonical-bootstrap.outputs.verified == 'true' }}
+        env:
+          CODE_SCANNING_TOKEN: ${{ secrets.CODE_SCANNING_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Last in the job: the images are pushed and their handoff kept, so
+          # a failed upload must not strand the release. The scan already
+          # gated it; a failure here is a warning naming the category.
+          # One category per image and architecture: a shared category makes
+          # one leg's results replace another's.
+          for report in dist/trivy-results-*.sarif; do
+            [ -f "$report" ] || continue
+            category=${report#dist/trivy-results-}
+            category="container-scan-${category%.sarif}"
+            if ! SARIF_FILE="$report" SARIF_CATEGORY="$category" forge-ci security report upload-sarif; then
+              printf '::warning::Code Scanning did not take %s; the report stays in the scan-reports artifact\n' "$category"
+            fi
+          done
   validate-only:
     name: "Images: check without publishing"
     needs: [resolve-bootstrap, plan, build]

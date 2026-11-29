@@ -363,6 +363,39 @@ func (trial *GitHubTrial) hostedSourcePlan(root, workflow, variant string, input
 
 	trial.admitHostedWorkflow(body, variant)
 
+	plan := trial.releaseImagesPlan(root, workflow, body, input)
+
+	for index := range plan.Images {
+		plan.Images[index].SignImage = new(variant != hostedVariantUnsigned)
+		if plan.Images[index].SLSAEnabled() != (variant != hostedVariantNoSLSA) || plan.Images[index].AnalyzedSBOMEnabled() != (variant != hostedVariantNoSBOM) {
+			trial.tb.Fatalf("declaration does not exercise selected evidence variant %s", variant)
+		}
+	}
+
+	return plan
+}
+
+// ReleaseImageBuilds is the container and architecture of each image build
+// the consumer's release workflow plans for final, as the hosted image
+// oracle plans them from the rendered declaration.
+func (trial *GitHubTrial) ReleaseImageBuilds(repo string, tree GitHubConsumerTree, workflow, final, platforms string) []pipeline.ReleaseImageBuild {
+	trial.tb.Helper()
+
+	body, err := readHostedCheckoutFile(tree.Dir, filepath.Join(".github/workflows", workflow))
+	if err != nil {
+		trial.tb.Fatalf("hosted images: %v", err)
+	}
+
+	input := pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/" + strings.ToLower(trial.org+"/"+repo), Repository: trial.org + "/" + repo, ReleaseTag: final, ReleasePlatforms: platforms}
+
+	return trial.releaseImagesPlan(tree.Dir, workflow, body, input).Builds
+}
+
+// releaseImagesPlan plans the release images of the declaration the release
+// workflow body names in root.
+func (trial *GitHubTrial) releaseImagesPlan(root, workflow string, body []byte, input pipeline.ReleaseImagesInput) pipeline.ReleaseImagesPlan {
+	trial.tb.Helper()
+
 	declared, err := githubReleaseConfig(root, workflow, string(body))
 	if err != nil || declared == nil {
 		trial.tb.Fatalf("hosted image declaration: %v", err)
@@ -379,13 +412,6 @@ func (trial *GitHubTrial) hostedSourcePlan(root, workflow, variant string, input
 	plan, err := pipeline.PlanReleaseImages(pipeline.NewConfigPlan(declared).Containers.All, input)
 	if err != nil || len(plan.Images) == 0 {
 		trial.tb.Fatalf("hosted image plan: %v", err)
-	}
-
-	for index := range plan.Images {
-		plan.Images[index].SignImage = new(variant != hostedVariantUnsigned)
-		if plan.Images[index].SLSAEnabled() != (variant != hostedVariantNoSLSA) || plan.Images[index].AnalyzedSBOMEnabled() != (variant != hostedVariantNoSBOM) {
-			trial.tb.Fatalf("declaration does not exercise selected evidence variant %s", variant)
-		}
 	}
 
 	return plan

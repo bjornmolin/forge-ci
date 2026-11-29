@@ -7,10 +7,14 @@
 package githubconsumer_test
 
 import (
+	"context"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diggsweden/forge-ci/internal/domain/snapshotimage"
+	"github.com/diggsweden/forge-ci/internal/retry"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
 
@@ -39,13 +43,15 @@ const lifecycleBranch = "development"
 //  4. a signed release request at the merged main, judged as the release
 //     trial's: main advanced by one signed release commit, the final tag, a
 //     release whose signatures verify, the released images image= names,
-//     and the run's canonical CLI artifact kept for an approver's 2 days;
+//     the run's canonical CLI artifact kept for an approver's 2 days, and,
+//     with a Code Scanning credential, each image scan in Code Scanning;
 //  5. the repository holds those three runs, two tags and one release, and
 //     nothing else.
 //
 // Each phase ends the lifecycle when it fails, and says which phase it was.
-// The release's secrets are set only before the release phase; the
-// development phase publishes with the workflow's own token, and the pull
+// The release's secrets are set only before the release phase, with
+// CODE_SCANNING_TOKEN from livetest.GitHubCodeScanningTokenFileEnv when it
+// names a file and the consumer is public; the development phase publishes with the workflow's own token, and the pull
 // request gets none. A lifecycle runs in a disposable repository, never in a
 // kept demo.
 func TestGitHubLayer_ConsumerLifecycle(t *testing.T) {
@@ -61,6 +67,7 @@ func TestGitHubLayer_ConsumerLifecycle(t *testing.T) {
 	}
 
 	releaseToken := hostedReleaseToken(t, settings)
+	codeScanningToken := hostedCodeScanningToken(t)
 	trial := livetest.OpenGitHubTrial(t, organizationID)
 
 	engine, prepared := hostedEngine(t, trial, settings)
@@ -71,11 +78,11 @@ func TestGitHubLayer_ConsumerLifecycle(t *testing.T) {
 
 	runVisibilities(t, root, fixtures, settings, func(t *testing.T, visibility livetest.ConsumerVisibility) {
 		t.Helper()
-		runLifecycle(t, livetest.OpenGitHubTrial(t, organizationID), engine, root, fixtures, settings, visibility, releaseToken)
+		runLifecycle(t, livetest.OpenGitHubTrial(t, organizationID), engine, root, fixtures, settings, visibility, releaseToken, codeScanningToken)
 	})
 }
 
-func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubEngine, root, fixtures string, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, releaseToken string) {
+func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubEngine, root, fixtures string, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, releaseToken, codeScanningToken string) {
 	t.Helper()
 
 	trial, signing := prepareSigning(t, trial, engine, root, fixtures, settings)
@@ -134,6 +141,11 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	key := trial.NewTrialGPGKey()
 	setReleaseSecrets(t, trial, repo, signing, key, releaseToken, false)
 
+	scans := codeScanningScans(t, settings, visibility, codeScanningToken)
+	if scans {
+		trial.SetSecret(repo, "CODE_SCANNING_TOKEN", codeScanningToken)
+	}
+
 	request, final, err := livetest.ReleaseRequestTag(settings.Version)
 	if err != nil {
 		t.Fatal(err)
@@ -152,11 +164,93 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	// canonical-cli-bootstrap.yml's artifact-retention-days: promotion reads
 	// the CLI after an environment approval.
 	trial.CheckCanonicalCLIRetention(repo, release, engine, 2)
+
+	if scans {
+		checkContainerScans(t, trial, repo, tree, settings, request, final, release.GetHeadSHA())
+	}
+
 	t.Logf("lifecycle phase 4 release: %s requested at %s, run %d, %d assets", settings.Version, merge, release.GetID(), len(assets))
 
 	// Phase 5: the repository holds the lifecycle and nothing else.
 	requireInventory(t, trial, repo, livetest.GitHubInventory{Runs: 3, Tags: 2, Releases: 1})
 	t.Logf("lifecycle complete: base %s, change %s, merge %s; runs %d, %d, %d", base, head, merge, review.GetID(), development.GetID(), release.GetID())
+}
+
+// hostedCodeScanningToken admits the optional Code Scanning credential named
+// by livetest.GitHubCodeScanningTokenFileEnv, before any hosted trial; ""
+// when none is named.
+func hostedCodeScanningToken(t *testing.T) string {
+	t.Helper()
+
+	path := os.Getenv(livetest.GitHubCodeScanningTokenFileEnv)
+	if path == "" {
+		return ""
+	}
+
+	codeScanningToken, err := livetest.GitHubCodeScanningToken(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return codeScanningToken
+}
+
+// codeScanningScans says whether the release uploads its container scans to
+// Code Scanning and the lifecycle reads them back, and logs why not. Code
+// Scanning is free on a public repository only; a private one needs GitHub
+// Advanced Security, without which the release's upload fails.
+func codeScanningScans(t *testing.T, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, codeScanningToken string) bool {
+	t.Helper()
+
+	switch {
+	case codeScanningToken == "":
+		t.Logf("no Code Scanning check: %s names no Code Scanning credential", livetest.GitHubCodeScanningTokenFileEnv)
+	case settings.Image == "":
+		t.Log("no Code Scanning check: the release names no image= to scan")
+	case visibility.Private:
+		t.Log("no Code Scanning check: a private consumer needs GitHub Advanced Security for Code Scanning")
+	default:
+		return true
+	}
+
+	return false
+}
+
+// checkContainerScans requires Code Scanning to list the release's container
+// scan of each image build it planned, as container-scan-<name>-<arch>, for
+// the request commit and tag the release ran on. It reads them back with the
+// session credential, as the SARIF API scenario does.
+func checkContainerScans(t *testing.T, trial *livetest.GitHubTrial, repo string, tree livetest.GitHubConsumerTree, settings livetest.GitHubTrialSettings, request, final, commit string) {
+	t.Helper()
+
+	builds := trial.ReleaseImageBuilds(repo, tree, settings.Workflow, final, settings.Platforms)
+
+	categories := make([]string, 0, len(builds))
+	for _, build := range builds {
+		categories = append(categories, "container-scan-"+build.Name+"-"+build.Arch)
+	}
+
+	ref := "refs/tags/" + request
+
+	ctx, cancel := context.WithTimeout(livetest.Context(t), 5*time.Minute)
+	defer cancel()
+
+	// Processing is asynchronous: an upload is listed after GitHub has
+	// processed it.
+	if err := retry.Run(ctx, nil, 36, 5*time.Second, func() error {
+		analyses, err := trial.CodeScanningAnalyses(ctx, repo, ref)
+		if err != nil {
+			return retry.Permanent(err)
+		}
+
+		return containerScanGap(analyses, commit, ref, categories)
+	}, retry.WithBackoff(retry.Constant)); err != nil {
+		t.Errorf("Code Scanning readback of the release's container scans: %v", err)
+
+		return
+	}
+
+	t.Logf("Code Scanning holds %s of %s@%s on %s", strings.Join(categories, ", "), repo, commit, ref)
 }
 
 // requireInventory ends the lifecycle when the repository holds more or less

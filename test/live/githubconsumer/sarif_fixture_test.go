@@ -75,7 +75,23 @@ func sarifAnalysisGap(analyses []*sdk.ScanningAnalysis, want sarifWant) error {
 	}
 
 	got := analyses[0]
+	if err := sarifAnalysisMismatch(got, want); err != nil {
+		return err
+	}
 
+	switch {
+	case got.GetTool().GetName() != want.Tool:
+		return fmt.Errorf("analysis %d is by tool %q, want %q", got.GetID(), got.GetTool().GetName(), want.Tool)
+	case got.GetResultsCount() != want.Results:
+		return fmt.Errorf("analysis %d holds %d results, want %d", got.GetID(), got.GetResultsCount(), want.Results)
+	}
+
+	return nil
+}
+
+// sarifAnalysisMismatch judges one analysis: processed without error, for the
+// exact commit, ref and category.
+func sarifAnalysisMismatch(got *sdk.ScanningAnalysis, want sarifWant) error {
 	switch {
 	case got.GetError() != "":
 		return fmt.Errorf("analysis %d was processed with an error: %s", got.GetID(), got.GetError())
@@ -85,10 +101,32 @@ func sarifAnalysisGap(analyses []*sdk.ScanningAnalysis, want sarifWant) error {
 		return fmt.Errorf("analysis %d is for ref %s, want %s", got.GetID(), got.GetRef(), want.Ref)
 	case got.GetCategory() != want.Category:
 		return fmt.Errorf("analysis %d has category %q, want %q", got.GetID(), got.GetCategory(), want.Category)
-	case got.GetTool().GetName() != want.Tool:
-		return fmt.Errorf("analysis %d is by tool %q, want %q", got.GetID(), got.GetTool().GetName(), want.Tool)
-	case got.GetResultsCount() != want.Results:
-		return fmt.Errorf("analysis %d holds %d results, want %d", got.GetID(), got.GetResultsCount(), want.Results)
+	}
+
+	return nil
+}
+
+// containerScanGap judges the analyses Code Scanning lists for a release's
+// ref: exactly one of each container scan category, each judged as the
+// accepted upload is, by commit, ref and category. Its findings vary with
+// the image, so neither the tool's results nor other analyses are judged.
+func containerScanGap(analyses []*sdk.ScanningAnalysis, commit, ref string, categories []string) error {
+	for _, category := range categories {
+		var found []*sdk.ScanningAnalysis
+
+		for _, analysis := range analyses {
+			if analysis.GetCategory() == category {
+				found = append(found, analysis)
+			}
+		}
+
+		if len(found) != 1 {
+			return fmt.Errorf("code scanning lists %d %s analyses at %s, want 1", len(found), category, ref)
+		}
+
+		if err := sarifAnalysisMismatch(found[0], sarifWant{Commit: commit, Ref: ref, Category: category}); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -173,6 +211,39 @@ func TestSARIFAnalysisGap(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if err := sarifAnalysisGap(analyses, want); err == nil {
 				t.Fatal("a wrong readback is accepted")
+			}
+		})
+	}
+}
+
+func TestContainerScanGap(t *testing.T) {
+	const ref = "refs/tags/release-request/v0.1.0"
+
+	categories := []string{"container-scan-app-amd64", "container-scan-app-arm64"}
+	scan := func(category string) *sdk.ScanningAnalysis {
+		return &sdk.ScanningAnalysis{ID: new(int64(7)), CommitSHA: new("c0ffee"), Ref: new(ref), Category: new(category), Error: new("")}
+	}
+	altered := func(alter func(*sdk.ScanningAnalysis)) *sdk.ScanningAnalysis {
+		analysis := scan(categories[1])
+		alter(analysis)
+
+		return analysis
+	}
+
+	if err := containerScanGap([]*sdk.ScanningAnalysis{scan(categories[0]), scan(categories[1]), scan("nanolinter")}, "c0ffee", ref, categories); err != nil {
+		t.Fatalf("the release's scans are refused: %v", err)
+	}
+
+	for name, analyses := range map[string][]*sdk.ScanningAnalysis{
+		"none listed":      nil,
+		"one architecture": {scan(categories[0])},
+		"twice listed":     {scan(categories[0]), scan(categories[0]), scan(categories[1])},
+		"other commit":     {scan(categories[0]), altered(func(a *sdk.ScanningAnalysis) { a.CommitSHA = new("decaf") })},
+		"processing error": {scan(categories[0]), altered(func(a *sdk.ScanningAnalysis) { a.Error = new("invalid SARIF") })},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := containerScanGap(analyses, "c0ffee", ref, categories); err == nil {
+				t.Fatal("a wrong container scan readback is accepted")
 			}
 		})
 	}

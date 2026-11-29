@@ -22,6 +22,19 @@ import (
 )
 
 func TestGitHubReleaseCredential(t *testing.T) {
+	requireRoleTokenAdmission(t, GitHubReleaseToken)
+}
+
+func TestGitHubCodeScanningCredential(t *testing.T) {
+	requireRoleTokenAdmission(t, GitHubCodeScanningToken)
+}
+
+// requireRoleTokenAdmission holds a consumer role's token reader to the
+// release credential's admission: one fine-grained PAT in a private regular
+// file, and no private input in any refusal.
+func requireRoleTokenAdmission(t *testing.T, read func(string) (string, error)) {
+	t.Helper()
+
 	dir := t.TempDir()
 	for _, tc := range []struct {
 		name, contents string
@@ -48,13 +61,13 @@ func TestGitHubReleaseCredential(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			token, err := GitHubReleaseToken(path)
+			token, err := read(path)
 			if (err == nil) != tc.wantOK {
 				t.Fatalf("admission success=%v, want %v", err == nil, tc.wantOK)
 			}
 
 			if tc.wantOK && token != strings.TrimSpace(tc.contents) {
-				t.Fatal("release credential was not independently selected")
+				t.Fatal("role credential was not independently selected")
 			}
 
 			if err != nil && (token != "" || strings.Contains(err.Error(), "private-sentinel") || strings.Contains(err.Error(), path)) {
@@ -64,7 +77,7 @@ func TestGitHubReleaseCredential(t *testing.T) {
 	}
 
 	for _, path := range []string{"", filepath.Join(dir, "missing-private-sentinel"), dir} {
-		if token, err := GitHubReleaseToken(path); err == nil || token != "" || strings.Contains(err.Error(), "private-sentinel") {
+		if token, err := read(path); err == nil || token != "" || strings.Contains(err.Error(), "private-sentinel") {
 			t.Fatal("absent or invalid file must refuse without private diagnostics")
 		}
 	}
@@ -74,7 +87,7 @@ func TestGitHubReleaseCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := GitHubReleaseToken(link); err == nil {
+	if _, err := read(link); err == nil {
 		t.Fatal("symlink admitted")
 	}
 }
@@ -88,7 +101,7 @@ func TestGitHubReleaseCredentialUnderPrivateUmask(t *testing.T) {
 	// A child owns the umask change; do not mutate the test process's global
 	// umask or depend on the invoking developer/runner's shell configuration.
 	cmd := exec.CommandContext(t.Context(), "sh", "-c",
-		`umask 077; exec "$1" -test.run '^TestGitHubReleaseCredential$' -test.count=1`,
+		`umask 077; exec "$1" -test.run '^TestGitHub(Release|CodeScanning)Credential$' -test.count=1`,
 		"credential-umask-fixture", binary)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("credential admission under private CI umask: %v\n%s", err, output)
@@ -172,5 +185,22 @@ func TestGitHubConsumerReleaseCredentialWiring(t *testing.T) {
 
 	if !strings.Contains(source, `(settings.Event == livetest.TrialRelease || settings.Event == livetest.TrialLifecycle) && os.Getenv("FORGE_CI_LIVE_ENGINE_MODE") != "prepare"`) {
 		t.Fatal("non-releasing events and SDK-only preparation must not require release authority")
+	}
+}
+
+func TestGitHubLifecycleCodeScanningCredentialWiring(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(reporoot.Path(t), "test/live/githubconsumer/lifecycle_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := string(raw)
+	if !strings.Contains(source, `trial.SetSecret(repo, "CODE_SCANNING_TOKEN", codeScanningToken)`) || strings.Contains(source, "trial.Token()") {
+		t.Fatal("CODE_SCANNING_TOKEN must use the explicit Code Scanning credential, never the session token")
+	}
+
+	admission := strings.Index(source, "codeScanningToken := hostedCodeScanningToken(t)")
+	if admission < 0 || admission > strings.Index(source, "trial := livetest.OpenGitHubTrial(") || !strings.Contains(source, "livetest.GitHubCodeScanningToken(path)") {
+		t.Fatal("the Code Scanning file must be admitted before any hosted trial")
 	}
 }

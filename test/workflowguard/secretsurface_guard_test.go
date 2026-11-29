@@ -83,7 +83,7 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 		"publish-container.yml": {
 			"resolve-bootstrap": nil,
 			"prep":              nil,
-			"shared-build":      {"secrets.FORGE_CI_BUILD_SECRETS_JSON", "secrets['registry-password']", "secrets['registry-read-password']"},
+			"shared-build":      {"secrets.CODE_SCANNING_TOKEN", "secrets.FORGE_CI_BUILD_SECRETS_JSON", "secrets['registry-password']", "secrets['registry-read-password']"},
 			"shared-sign":       {"secrets.RELEASE_COSIGN_PASSPHRASE", "secrets.RELEASE_COSIGN_PRIVATE_KEY", "secrets['registry-password']"},
 			"shared-promote":    {"secrets['registry-password']"},
 		},
@@ -93,7 +93,7 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 			"fetch-inputs":      {"github.token", "secrets['registry-read-password']"},
 			"build":             {"github.token", "secrets.FORGE_CI_BUILD_SECRETS_JSON"},
 			"public-sbom":       {"github.token", "secrets['registry-read-password']"},
-			"publish":           {"github.token", "secrets['registry-password']"},
+			"publish":           {"github.token", "secrets.CODE_SCANNING_TOKEN", "secrets['registry-password']"},
 			"validate-only":     {"github.token"},
 		},
 		"release-images-sign.yml": {

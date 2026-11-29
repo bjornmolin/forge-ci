@@ -786,7 +786,9 @@ cover each one and how to verify it.
 GitHub is the one forge that ingests SARIF. Both lint engines upload their
 security findings to Code Scanning when `CODE_SCANNING_TOKEN` is passed and
 `upload-sarif` is on; without the token the scan still runs and gates, and the
-findings stay in the job. Categories are `nanolinter-security`,
+findings stay in the job. An image release uploads its container scans last
+in the publish job; a refused upload, such as on a private repository without
+GitHub Advanced Security, is a warning and the release goes on. Categories are `nanolinter-security`,
 `megalinter-security`, `scorecard` and `container-scan-<name>-<arch>`.
 Scorecard and container-scan SARIF are also kept as workflow artifacts.
 [CODE_SCANNING_TOKEN](reference.md#code_scanning_token) says how to create

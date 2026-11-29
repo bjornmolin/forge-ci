@@ -320,6 +320,18 @@ session and SDK/GHCR publication keep their existing credential unchanged.
 Token kind admission does not prove repository selection or write permissions;
 the ordinary release workflow and its content-write assertions remain authoritative.
 
+A hosted GitHub **lifecycle** checks the release's container scans in Code
+Scanning only when `FORGE_CI_LIVE_GITHUB_CODE_SCANNING_TOKEN_FILE` names an
+owner-private regular file containing a fine-grained PAT with **Code scanning
+alerts: write** on the test organization's repositories. It is admitted as the
+release credential is and uploaded only as a public consumer's
+`CODE_SCANNING_TOKEN`, set with the release secrets. After the release, the
+session credential reads back one `container-scan-<name>-<arch>` analysis per
+planned image build, for the request commit and `refs/tags/release-request/<version>`.
+Without the file, or for a private consumer, which needs GitHub Advanced
+Security, the lifecycle logs that it skips the check. There is no fallback to
+the session token.
+
 ## Preflight a run
 
 A preflight makes every admission check a run makes and stops before the run's
@@ -2948,6 +2960,10 @@ What the caller brings:
   management/Packages token. PR, development and engine-only `prepare` runs do
   not require it. Token-kind admission does not prove provider permissions;
   see [release credential admission](#execution-scopes-and-locks).
+- **Optionally, a Code Scanning credential for `lifecycle`.**
+  `FORGE_CI_LIVE_GITHUB_CODE_SCANNING_TOKEN_FILE` names a fine-grained PAT
+  with Code scanning alerts: write; without it the lifecycle skips its Code
+  Scanning check. See [release credential admission](#execution-scopes-and-locks).
 - **Public engine images.** A consumer's job pulls the engine's runtime images
   from GHCR without credentials, and the API cannot change a package's
   visibility, so after the engine's first build the owner makes its

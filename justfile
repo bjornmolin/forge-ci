@@ -1024,6 +1024,8 @@ test-live-image kind forge_lab budget="" cpus="" memory_mib="" compiler_jobs="":
 # FORGE_CI_LIVE_ENGINE_MODE=reuse; see docs/live-runs.md, Invariants from
 # native trials. Release and lifecycle also need
 # FORGE_CI_LIVE_GITHUB_RELEASE_TOKEN_FILE, separate from the session credential.
+# A lifecycle checks Code Scanning only with
+# FORGE_CI_LIVE_GITHUB_CODE_SCANNING_TOKEN_FILE (Code scanning alerts: write).
 # The consumer's GitHub fixture workflows, pinned to that engine, run in a disposable
 # <prefix><name>-<visibility>-<session> repository, deleted afterwards; the
 # two visibilities run side by side, unless the release publishes a package

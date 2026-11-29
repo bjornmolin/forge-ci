@@ -159,7 +159,7 @@ Results appear in the Code Scanning tab grouped by category:
 | `scorecard` | OpenSSF Scorecard | Scheduled analysis |
 | `container-scan-<name>-<arch>` | Trivy | Release container build, one per image and architecture |
 
-The two lint categories are the `sarif-category` defaults of `lint-nanolinter.yml` and `lint-megalinter.yml`. The Scorecard and container-scan SARIF files are also saved as workflow artifacts (`sarif-scorecard`, `sarif-container-scan-<name>-<arch>`) regardless of whether the token is configured; the lint engines upload their SARIF to Code Scanning without saving it as an artifact.
+The two lint categories are the `sarif-category` defaults of `lint-nanolinter.yml` and `lint-megalinter.yml`. The Scorecard and container-scan SARIF files are also saved as workflow artifacts regardless of whether the token is configured: `sarif-scorecard`, and the image build's `<artifact-name>-scan-reports`, which holds `trivy-results-<name>-<arch>.sarif` for every image and architecture; the lint engines upload their SARIF to Code Scanning without saving it as an artifact.
 
 ## Version Tag Format
 

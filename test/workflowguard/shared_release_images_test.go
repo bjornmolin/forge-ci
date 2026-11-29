@@ -392,3 +392,68 @@ func TestImageProvenanceCheckpointBranchesAndPublicOutputs(t *testing.T) {
 	require.Equal(t, "${{ jobs.prep.outputs.image-reference }}", direct.On.Call.Outputs["image-reference"].Value)
 	require.Contains(t, direct.On.Call.Outputs["image-digests"].Value, "jobs.shared-build.outputs.image-digests")
 }
+
+// The image publish job uploads every container scan to Code Scanning, one
+// category per image and architecture, also after a scan that blocked the
+// release. Without the step a project that passes CODE_SCANNING_TOKEN sees no
+// findings and no error. The upload is the job's last step and a refused
+// upload only warns: the images are pushed by then, and a failure must not
+// strand the release before its handoff is kept.
+func TestGitHubImagePublishUploadsEachContainerScan(t *testing.T) {
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				If  string            `yaml:"if"`
+				Env map[string]string `yaml:"env"`
+				Run string            `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/release-images-build.yml"), &workflow))
+
+	var script string
+
+	steps := workflow.Jobs["publish"].Steps
+	require.NotEmpty(t, steps)
+	require.Contains(t, steps[len(steps)-1].Run, "forge-ci security report upload-sarif", "the upload is the publish job's last step")
+
+	for _, step := range steps {
+		if strings.Contains(step.Run, "forge-ci security report upload-sarif") {
+			require.Empty(t, script, "one upload step")
+			require.Contains(t, step.If, "always()")
+			require.Equal(t, "${{ secrets.CODE_SCANNING_TOKEN }}", step.Env["CODE_SCANNING_TOKEN"])
+			script = step.Run
+		}
+	}
+
+	require.NotEmpty(t, script, "the publish job uploads no container scan")
+
+	root := t.TempDir()
+	log := filepath.Join(root, "calls")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "forge-ci"), []byte("#!/bin/bash\nprintf '%s %s\\n' \"$SARIF_FILE\" \"$SARIF_CATEGORY\" >>\"$CALL_LOG\"\n"), 0o700))
+	require.NoError(t, os.Mkdir(filepath.Join(root, "dist"), 0o700))
+
+	for _, name := range []string{"trivy-results-app-amd64.sarif", "trivy-results-web-arm64.sarif", "trivy-results-app-amd64.json"} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, "dist", name), []byte("{}"), 0o600))
+	}
+
+	command := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", script)
+	command.Dir = root
+	command.Env = append(os.Environ(), "PATH="+root+":"+os.Getenv("PATH"), "CALL_LOG="+log)
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	calls, err := os.ReadFile(log)
+	require.NoError(t, err)
+	require.Equal(t, "dist/trivy-results-app-amd64.sarif container-scan-app-amd64\n"+
+		"dist/trivy-results-web-arm64.sarif container-scan-web-arm64\n", string(calls))
+
+	// A refused upload warns per category and the job goes on.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "forge-ci"), []byte("#!/bin/bash\nexit 1\n"), 0o700))
+	refused := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-euo", "pipefail", "-c", script)
+	refused.Dir, refused.Env = root, command.Env
+	warned, err := refused.CombinedOutput()
+	require.NoError(t, err, string(warned))
+	require.Contains(t, string(warned), "::warning::Code Scanning did not take container-scan-app-amd64")
+	require.Contains(t, string(warned), "::warning::Code Scanning did not take container-scan-web-arm64")
+}

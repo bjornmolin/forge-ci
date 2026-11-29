@@ -66,6 +66,7 @@ const (
 var (
 	errGitHubJobLogRequest = errors.New("could not prepare the job log request")
 	errGitHubJobLogFetch   = errors.New("could not fetch the job log")
+	errCodeScanningPages   = errors.New("more Code Scanning analyses than one page")
 )
 
 // GitHubTrial is one hosted trial: the organization the context authorized,
@@ -880,6 +881,25 @@ func (trial *GitHubTrial) CheckCanonicalCLIRetention(repo string, run *github.Wo
 	}
 
 	trial.tb.Errorf("run %d has no canonical CLI artifact %s", run.GetID(), name)
+}
+
+// CodeScanningAnalyses lists the Code Scanning analyses of ref in repo with
+// the session credential, none (and no error) while GitHub lists none yet.
+func (trial *GitHubTrial) CodeScanningAnalyses(ctx context.Context, repo, ref string) ([]*github.ScanningAnalysis, error) {
+	analyses, response, err := trial.api.CodeScanning.ListAnalysesForRepo(ctx, trial.org, repo, &github.AnalysesListOptions{Ref: &ref, PerPage: 100})
+	if err != nil && response != nil && response.StatusCode == http.StatusNotFound {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("list the Code Scanning analyses of %s at %s: %w", repo, ref, err)
+	}
+
+	if response.NextPage != 0 {
+		return nil, fmt.Errorf("%s at %s lists %w", repo, ref, errCodeScanningPages)
+	}
+
+	return analyses, nil
 }
 
 // SetVariable creates or updates a repository Actions variable.

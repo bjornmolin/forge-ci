@@ -325,6 +325,7 @@ jobs:
       actions: read
     secrets:
       FORGE_CI_BUILD_SECRETS_JSON: ${{ secrets.FORGE_CI_BUILD_SECRETS_JSON }}
+      CODE_SCANNING_TOKEN: ${{ secrets.CODE_SCANNING_TOKEN }}
     uses: ./.github/workflows/release-images-build.yml
     with:
       build-runs-on-linux-amd64: ${{ inputs['build-runs-on-linux-amd64'] }}

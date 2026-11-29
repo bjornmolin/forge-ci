@@ -61,6 +61,7 @@ on:
       registry-password: {required: false}
       registry-read-password: {required: false}
       FORGE_CI_BUILD_SECRETS_JSON: {required: false}
+      CODE_SCANNING_TOKEN: {required: false}
       RELEASE_COSIGN_PRIVATE_KEY: {required: false}
       RELEASE_COSIGN_PASSPHRASE: {required: false}
     outputs:
@@ -166,6 +167,7 @@ jobs:
       registry-password: ${{ secrets['registry-password'] }}
       registry-read-password: ${{ secrets['registry-read-password'] }}
       FORGE_CI_BUILD_SECRETS_JSON: ${{ secrets.FORGE_CI_BUILD_SECRETS_JSON }}
+      CODE_SCANNING_TOKEN: ${{ secrets.CODE_SCANNING_TOKEN }}
     with:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       canonical-delivery-json: ${{ inputs['canonical-delivery-json'] }}

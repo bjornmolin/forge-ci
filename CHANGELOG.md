@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub keeps the run's Forge CI CLI for 2 days instead of 1, so an
   environment approval of an image promotion may come up to 2 days after the
   run started.
+- GitHub image releases upload each container scan to Code Scanning again,
+  as `container-scan-<name>-<arch>`, when `CODE_SCANNING_TOKEN` is passed.
+  A refused upload is a warning: the scan has already gated the release.
+  The SARIF files are kept in the `<artifact-name>-scan-reports` artifact.
 - An image build context handed over on Forgejo (`context-artifact`) or
   GitLab (`image-context/`) is refused when no file in it has content.
   GitLab now verifies `image-context/` by digest and refuses links in it, as
