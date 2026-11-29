@@ -3,7 +3,16 @@
 
 package version
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
+
+var releaseAliasShape = regexp.MustCompile(`^v?(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$`)
+
+// IsReleaseAlias reports a name of the shape a stable release's minor or major
+// alias has before any image suffix: v1, v1.2, 1 or 1.2.
+func IsReleaseAlias(name string) bool { return releaseAliasShape.MatchString(name) }
 
 // ReleaseAliases derives the minor and major aliases of a stable release's
 // exact tag, in that tag's style: release v1.2.3 with tag v1.2.3-go gives

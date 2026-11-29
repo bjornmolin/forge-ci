@@ -33,7 +33,10 @@ planning: immutable `source-<full-commit>-<ref-identity>` finals and matching st
 candidates, with the sanitized original ref as the admitted moving pointer.
 The plan retains source ref/type and full commit; each native consumer checks the
 independently retained source SHA. Reserved release/staging/source pointer names
-are refused. Provenance retains the original git ref independently of ledger scope.
+are refused, and so is a name shaped like a release alias, such as `v1`, `v1.2`
+or `2`, or the `latest` channel, with or without an image's suffix: a stable
+release moves those tags.
+Publish from `v1-maintenance` or `release/v1` instead. Provenance retains the original git ref independently of ledger scope.
 
 `push-image: false` still admits and scans the complete native layout set via
 `release-images publish --validate-only`. It retains scan reports and separate

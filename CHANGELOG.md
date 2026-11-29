@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upload holds no output with content: a JAR or WAR for Maven and Gradle, a
   file for Go and Cargo, a package for npm. A `--context-inputs-json` mapping
   now names each input's `type`, which replaces `unpack-npm`.
+- **Breaking, GitHub:** `publish-container` refuses to publish from a branch
+  or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
+  with an image suffix, which overwrote the tag a stable release moves.
+  Rename such a branch, for example to `v1-maintenance`.
 - An image build context handed over on Forgejo (`context-artifact`) or
   GitLab (`image-context/`) is refused when no file in it has content.
   GitLab now verifies `image-context/` by digest and refuses links in it, as

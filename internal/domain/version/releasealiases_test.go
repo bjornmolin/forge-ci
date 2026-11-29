@@ -34,3 +34,19 @@ func TestReleaseAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestIsReleaseAlias(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"v1", "v1.2", "1", "1.2", "v0", "v10.20"} {
+		if !version.IsReleaseAlias(name) {
+			t.Errorf("IsReleaseAlias(%q) = false", name)
+		}
+	}
+
+	for _, name := range []string{"", "v", "v1.2.3", "123-fix-login", "v1-maintenance", "release-v1", "v01", "main"} {
+		if version.IsReleaseAlias(name) {
+			t.Errorf("IsReleaseAlias(%q) = true", name)
+		}
+	}
+}

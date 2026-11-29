@@ -98,10 +98,31 @@ func validatePublicationPlan(plan ReleaseImagesPlan, scope string) error {
 		return fmt.Errorf("publication scope does not bind its source ref and commit: %w", errs.ErrValidation)
 	}
 
+	if err := refuseReleaseAliasPointers(plan.Images, scope); err != nil {
+		return err
+	}
+
 	for _, image := range plan.Images {
 		suffix := strings.TrimPrefix(image.FinalTagName, scope)
 		if !strings.HasPrefix(image.FinalTagName, scope) || (suffix != "" && !strings.HasPrefix(suffix, "-")) || image.MovingTagName != pointer+suffix || image.ImageKind != "" || image.Revision != "" {
 			return fmt.Errorf("publication image differs from its admitted immutable scope or mutable pointer: %w", errs.ErrValidation)
+		}
+	}
+
+	return nil
+}
+
+// refuseReleaseAliasPointers keeps a branch or tag publication off the tags
+// releases move: the version-line aliases and the conventional latest
+// channel. A release of any image here owns <alias><its suffix>, so no
+// pointer may take that shape under any of the plan's suffixes.
+func refuseReleaseAliasPointers(images []ReleaseImage, scope string) error {
+	for _, image := range images {
+		for _, other := range images {
+			alias, ok := strings.CutSuffix(image.MovingTagName, strings.TrimPrefix(other.FinalTagName, scope))
+			if ok && (version.IsReleaseAlias(alias) || alias == "latest") {
+				return fmt.Errorf("publication tag %q is a release alias; publish from a branch or tag named otherwise: %w", image.MovingTagName, errs.ErrUsage)
+			}
 		}
 	}
 

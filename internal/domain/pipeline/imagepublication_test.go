@@ -56,8 +56,29 @@ func TestPublicationPlanHasSeparateSourceBoundAdmission(t *testing.T) {
 		})
 	}
 
-	for _, ref := range []string{"v1.2.3", "staging-main", "stage-production", "source-other"} {
+	for _, ref := range []string{"v1.2.3", "staging-main", "stage-production", "source-other", "v1", "v1.2", "2"} {
 		_, err := PlanImagePublication(containers, in, ImagePublication{Ref: ref, RefType: "tag", SHA: source.SHA})
 		require.Error(t, err, ref)
+	}
+}
+
+// An alias belongs to each image suffix: v1-go is the -go image's alias, so
+// no image's pointer may take it.
+func TestRefuseReleaseAliasPointers_CoversEveryImageSuffix(t *testing.T) {
+	t.Parallel()
+
+	images := func(pointer string) []ReleaseImage {
+		return []ReleaseImage{
+			{FinalTagName: "scope", MovingTagName: pointer},
+			{FinalTagName: "scope-go", MovingTagName: pointer + "-go"},
+		}
+	}
+
+	for _, pointer := range []string{"v1", "v1.2", "v1-go", "latest", "latest-go"} {
+		require.Error(t, refuseReleaseAliasPointers(images(pointer), "scope"), pointer)
+	}
+
+	for _, pointer := range []string{"main", "v1-maintenance", "123-fix-login", "latest-docs"} {
+		require.NoError(t, refuseReleaseAliasPointers(images(pointer), "scope"), pointer)
 	}
 }
