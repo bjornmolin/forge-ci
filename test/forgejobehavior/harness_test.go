@@ -330,7 +330,7 @@ func engineSandbox(t *testing.T, action string, tools map[string]string) (*sandb
 
 // writeEnginePins records engine in the sandbox as the layer's binary, so a
 // strict step accepts the build under test. Whether the tracked records match
-// the tree is TestRecordedEngineChecksumIsABuildOfThisTree's question.
+// the tree is `engine-binary.sh check`'s question.
 func writeEnginePins(t *testing.T, box *sandbox, engine string) {
 	t.Helper()
 

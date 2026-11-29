@@ -115,10 +115,8 @@ jobs:
         run: just lint-go-deadcode
   test:
     if: github.event_name == 'pull_request'
-    # Fail fast on stale engine binary checksums before spending minutes
-    # on the full integration suite. The engine-binary job runs the
-    # same check in ~2 min; without this dependency the test job would
-    # also fail, but only after the whole suite ran.
+    # Fail fast on stale engine binary checksums, which the engine-binary
+    # job finds in ~2 min, before spending minutes on the full suite.
     needs: engine-binary
     runs-on: ubuntu-26.04
     steps:
@@ -159,12 +157,9 @@ jobs:
     if: github.event_name == 'pull_request'
     # The engine layer tracks the checksums of its binary, not the binary:
     # .engine/bin/forge-ci-linux-<arch>.sha256, by which every job downloads it.
-    # TestRecordedEngineChecksumIsABuildOfThisTree is the one check that ties
-    # that line to the sources beside it. The test needs exactly the Go
-    # release go.mod names (another one writes other bytes); without it the
-    # test reports "not proven" and passes, which is right on a workstation
-    # and wrong for a gate. This job gives it that release and runs it in the
-    # strict profile, where "not proven" is a failure.
+    # `engine-binary.sh check` is the one check that ties that line to the
+    # sources beside it. It needs exactly the Go release go.mod names (another
+    # one writes other bytes, and the check fails) and a filled module cache.
     name: Engine binary (the checksum is a build of this tree)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -182,9 +177,7 @@ jobs:
         # an ordinary build of the same package fetches what it needs first.
         run: go build -o /dev/null ./cmd/forge-ci
       - name: Prove the recorded checksum is a build of this tree
-        env:
-          FORGE_CI_TEST_PROFILE: strict
-        run: go test -count=1 -buildvcs=false -run '^TestRecordedEngineChecksum' ./test/forgejobehavior
+        run: bash scripts/ci/engine-binary.sh check
   integration-testsuite:
     if: github.event_name == 'pull_request'
     # Gate every engine change on the external black-box suite

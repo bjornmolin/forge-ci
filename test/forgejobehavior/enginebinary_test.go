@@ -188,8 +188,8 @@ func git(t *testing.T, root string, arguments ...string) (string, error) {
 
 // forgeCIEngine returns the engine the tests of this package run: the CLI
 // built from this tree, so a change to a verb and to the workflow shell that
-// calls it are tested together. TestRecordedEngineChecksumIsABuildOfThisTree
-// holds the checksum a job downloads the binary by to the same build.
+// calls it are tested together. Whether the checksum a job downloads the
+// binary by is that same build is `engine-binary.sh check`'s question.
 //
 // It is the build of the host's architecture, which the tests run natively.
 // A host of an architecture the layer is not built for reports the engine
@@ -259,45 +259,6 @@ func recordedChecksum(t *testing.T, arch string) string {
 	return digest
 }
 
-// The checksum the tree records for each architecture is that build of the
-// tree it sits in, so the binary a job downloads by it cannot be other code
-// than the sources beside it. The build names no commit: it follows the working tree as it is, and a
-// commit that changes no build input leaves it valid. A change to Go source,
-// go.mod or go.sum fails here until the checksum is recorded again, in the
-// same commit or in one after it; what must hold is the tip.
-//
-// It is not proven, and says so, when the local Go toolchain is not the
-// release go.mod pins: another toolchain writes other bytes. The strict
-// profile turns that into a failure.
-func TestRecordedEngineChecksumIsABuildOfThisTree(t *testing.T) {
-	t.Parallel()
-
-	root := reporoot.Path(t)
-
-	if pinned, local := pinnedToolchain(t, root), localToolchain(t); local != pinned {
-		evidence.NotProvenf(t, "the local Go toolchain is not the release go.mod pins, so it cannot reproduce the layer binary")
-	}
-
-	inputs, err := script(t.Context(), root, "inputs")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, arch := range engineArchitectures() {
-		t.Run(arch, func(t *testing.T) {
-			t.Parallel()
-
-			recorded := recordedChecksum(t, arch)
-			if built := fileSHA256(t, engineBuild(t, arch)); built != recorded {
-				t.Fatalf("%s does not record the build of this tree: recorded %s, built %s.\n"+
-					"A build input (%s) changed since it was recorded; docs is embedded, so a docs-only commit counts. "+
-					"Run `just refresh-engine-binary`, or write this line to the file, and commit it:\n%s  bin/forge-ci",
-					trackedChecksum(arch), recorded, built, strings.Join(strings.Fields(inputs), ", "), built)
-			}
-		})
-	}
-}
-
 // pinnedToolchain returns the Go release go.mod names, as `go env GOVERSION`
 // spells it.
 func pinnedToolchain(t *testing.T, root string) string {
@@ -314,21 +275,6 @@ func pinnedToolchain(t *testing.T, root string) string {
 	}
 
 	return "go" + parsed.Go.Version
-}
-
-func localToolchain(t *testing.T) string {
-	t.Helper()
-
-	command := exec.CommandContext(t.Context(), "go", "env", "GOVERSION")
-
-	command.Env = append(os.Environ(), "GOTOOLCHAIN=local")
-
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("go env GOVERSION: %v", err)
-	}
-
-	return strings.TrimSpace(string(out))
 }
 
 // Every package the CLI is built from lies under a build input, so the list

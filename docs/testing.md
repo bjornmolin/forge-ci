@@ -240,16 +240,13 @@ The tier builds the engine for the host's architecture, amd64 or arm64, and
 runs it natively; on another architecture it reports "not proven" rather
 than running under emulation, and the strict profile fails.
 `test/forgejobehavior` is built for Linux only, so on macOS/BSD it reports
-one "not proven" entry instead. The checksum comparison and publish tests
-build both architectures and only read their bytes, so they run on any Linux
-host.
+one "not proven" entry instead. The publish tests build both architectures and
+only read their bytes, so they run on any Linux host.
 
-The same builds are the reference for the binaries the layer runs:
-`TestRecordedEngineChecksumIsABuildOfThisTree` fails when a line of
-`.engine/bin/forge-ci-linux-<amd64|arm64>.sha256` is not the digest of its
-build, and is not proven under a Go other than the one `go.mod` pins.
+Whether the lines of `.engine/bin/forge-ci-linux-<amd64|arm64>.sha256` are
+the digests of these builds is not a test: `just check-engine-binary` says so.
 [The engine binary](DEVELOPMENT.md#the-engine-binary) says how the lines are
-recorded and which gate runs the test strictly.
+recorded and which gates run the check.
 
 The download itself is tested against a local HTTPS server standing in for
 the package registry: the address per context, the choice of binary by a
@@ -366,7 +363,7 @@ func TestApply_RefBranch_DoesNotFireOnTag(t *testing.T) { ... }
 ```
 
 The guard packages under `test/` name a test as one sentence, with no
-underscore (`TestRecordedEngineChecksumIsABuildOfThisTree`), because a guard
+underscore (`TestSelfGatesProveTheForgejoLayerBinary`), because a guard
 states a rule about the tree and has no component and method to name.
 
 Subtest names are plain words that say the case. snake_case is not required:

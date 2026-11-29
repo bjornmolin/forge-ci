@@ -438,13 +438,10 @@ change they follow, or in a commit after it. Two branches that both change Go
 code both change the lines; after merging them, record them once more. What a
 consumer pins is a commit whose lines are builds of its tree.
 
-`TestRecordedEngineChecksumIsABuildOfThisTree` (in `just test-forgejo`, and
-in `go test ./...`) rebuilds both architectures and compares, so a line cannot drift from
-the tree unnoticed: it fails until the line is recorded, and its message
-prints the line to write. It needs no Git history. Under another Go release than
-`go.mod` names it cannot reproduce the build and says "not proven"; the
-pull-request gate runs it with that release and in the strict profile, where
-it can only pass or fail.
+No test compares the lines with the tree, so `go test ./...` passes with a
+stale line; `just check-engine-binary` does not. It needs no Git history. Under
+another Go release than `go.mod` names it cannot reproduce the build and fails.
+The GitHub pull-request and release workflows run it with that release.
 [Testing conventions](testing.md#the-engine-layer-tier) has the details.
 
 The build names no commit and no date: `forge-ci --version` answers

@@ -1046,19 +1046,16 @@ func megalinterImagePattern(t *testing.T, script string) *regexp.Regexp {
 }
 
 // TestSelfGatesProveTheForgejoLayerBinary holds the one check that ties the
-// checksum of the Forgejo layer's binary to the sources to a job where it
-// cannot skip.
+// checksum of the Forgejo layer's binary to the sources to a pull-request job
+// that runs it unconditionally.
 //
-// TestRecordedEngineChecksumIsABuildOfThisTree reports "not proven" under
-// another Go release than go.mod names. That was how this repository's own
-// gates ran it, so a checksum that was not a build of the tree passed every
-// one of them. The pull-request gate therefore has a job with the Go of
-// go.mod and nothing newer, and the strict profile, in which "not proven"
-// fails. The build names no commit, so the job needs no history.
+// `engine-binary.sh check` fails under another Go release than go.mod names,
+// so the job takes that release and nothing newer. The build names no commit,
+// so the job needs no history.
 func TestSelfGatesProveTheForgejoLayerBinary(t *testing.T) {
 	t.Parallel()
 
-	const proof = "-run '^TestRecordedEngineChecksum' ./test/forgejobehavior"
+	const proof = "bash scripts/ci/engine-binary.sh check"
 
 	load := func(name string) eventWorkflow {
 		t.Helper()
@@ -1095,11 +1092,8 @@ func TestSelfGatesProveTheForgejoLayerBinary(t *testing.T) {
 				t.Errorf("job %s sets Go up with %v, want the release of go.mod and nothing else", gates[0], values)
 			}
 		case strings.Contains(step.Run, proof):
-			env := map[string]string{}
-			_ = step.Env.Decode(&env)
-
-			if env[evidence.ProfileEnv] != evidence.StrictProfile || step.If != "" || step.Continue.Kind != 0 {
-				t.Errorf("job %s must run the proof unconditionally with %s=%s, got env %v", gates[0], evidence.ProfileEnv, evidence.StrictProfile, env)
+			if step.If != "" || step.Continue.Kind != 0 {
+				t.Errorf("job %s must run the proof unconditionally", gates[0])
 			}
 		}
 	}

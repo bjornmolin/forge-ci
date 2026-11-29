@@ -13,9 +13,9 @@
 // the real one there: the CLI built from this tree by
 // scripts/ci/engine-binary.sh, so a verb and the shell that calls it are
 // tested together and a renamed flag fails here, not inside a release job.
-// The same build, for each architecture, holds the checksum a job downloads
-// the binary by, .engine/bin/forge-ci-linux-<arch>.sha256, to the tree
-// (TestRecordedEngineChecksumIsABuildOfThisTree).
+// The checksum a job downloads the binary by,
+// .engine/bin/forge-ci-linux-<arch>.sha256, is release bookkeeping and not a
+// test here: `just check-engine-binary` holds it to the tree.
 //
 // Nothing here goes through the action runner, a forge, a registry or a
 // container runtime; the acceptance of the layer on a real Forgejo is the

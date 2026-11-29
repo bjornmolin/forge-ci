@@ -25,8 +25,8 @@
 # cross-compiled on any host, no cgo, trimmed paths, no VCS stamp, one
 # constant version string, modules from the local cache only. It names no
 # commit and no date, so two commits with the same build inputs (cmd/,
-# internal/, docs/, go.mod, go.sum) build the same bytes, and test/forgejobehavior
-# holds the recorded checksums to this build.
+# internal/, docs/, go.mod, go.sum) build the same bytes, and `check`, which the
+# pull-request and release gates run, holds the recorded checksums to this build.
 set -euo pipefail
 umask 022
 

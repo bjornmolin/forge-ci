@@ -592,8 +592,8 @@ build-all: (_job "build-all" ("targets=linux/amd64,linux/arm64,darwin/arm64; out
 # for both architectures, with the Go release go.mod names, and records the
 # sha256s. Commit the files with the change they follow, or after it.
 #
-# TestRecordedEngineChecksumIsABuildOfThisTree fails until this is done after
-# a change to Go source, go.mod or go.sum, and prints the line to record.
+# check-engine-binary fails until this is done after a change to a build
+# input, and names the stale digests.
 # docs/DEVELOPMENT.md says how the binary reaches a forge.
 [doc('Record the engine binary checksum')]
 [group('build')]
