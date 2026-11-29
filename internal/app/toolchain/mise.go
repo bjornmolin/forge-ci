@@ -33,9 +33,9 @@ const (
 	releaseDownloadRetryDelay = 2 * time.Second
 	// The caps bound a download and its extraction; the archive's pinned
 	// SHA-256 has already been checked when the binary is extracted. They
-	// must admit the pinned release: mise 2026.6.11 ships a 33 MB archive
-	// holding a 95 MB binary, which the earlier 64 MiB binary cap refused.
-	maxReleaseArchiveBytes = 64 << 20
+	// only stop a runaway response, so keep them far above any release:
+	// mise archives have outgrown earlier, tighter caps.
+	maxReleaseArchiveBytes = 1024 << 20
 	maxReleaseBinaryBytes  = 256 << 20
 )
 
@@ -227,7 +227,7 @@ func downloadReleaseArchive(ctx context.Context, client *http.Client, url string
 	}
 
 	return retry.Do(ctx, nil, releaseDownloadAttempts, releaseDownloadRetryDelay, func() ([]byte, error) {
-		body, retryable, err := downloadReleaseArchiveOnce(ctx, client, url)
+		body, retryable, err := downloadReleaseArchiveOnce(ctx, client, url, maxReleaseArchiveBytes)
 		if err != nil && !retryable {
 			return nil, retry.Permanent(err)
 		}
@@ -236,7 +236,9 @@ func downloadReleaseArchive(ctx context.Context, client *http.Client, url string
 	}, retry.WithBackoff(retry.Constant))
 }
 
-func downloadReleaseArchiveOnce(ctx context.Context, client *http.Client, url string) ([]byte, bool, error) {
+// downloadReleaseArchiveOnce makes one attempt, reading at most limit bytes,
+// and reports whether a failure is worth retrying.
+func downloadReleaseArchiveOnce(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("create request %s: %w", url, err)
@@ -264,11 +266,11 @@ func downloadReleaseArchiveOnce(ctx context.Context, client *http.Client, url st
 		return nil, retryable, fmt.Errorf("download %s: HTTP %d: %w", url, resp.StatusCode, class)
 	}
 
-	if resp.ContentLength > maxReleaseArchiveBytes {
-		return nil, false, fmt.Errorf("download %s: archive exceeds %d bytes: %w", url, maxReleaseArchiveBytes, errs.ErrMalformedInput)
+	if resp.ContentLength > limit {
+		return nil, false, fmt.Errorf("download %s: archive exceeds %d bytes: %w", url, limit, errs.ErrMalformedInput)
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxReleaseArchiveBytes+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		if !errs.IsTransport(err) {
 			return nil, false, fmt.Errorf("read %s: %v: %w", url, err, errs.ErrValidation) //nolint:errorlint // keep the text, classify as the download's failure.
@@ -277,8 +279,8 @@ func downloadReleaseArchiveOnce(ctx context.Context, client *http.Client, url st
 		return nil, true, fmt.Errorf("read %s: %v: %w", url, err, errs.ErrDependencyUnavailable) //nolint:errorlint // keep the transport text, classify as unavailable.
 	}
 
-	if len(body) > maxReleaseArchiveBytes {
-		return nil, false, fmt.Errorf("download %s: archive exceeds %d bytes: %w", url, maxReleaseArchiveBytes, errs.ErrMalformedInput)
+	if int64(len(body)) > limit {
+		return nil, false, fmt.Errorf("download %s: archive exceeds %d bytes: %w", url, limit, errs.ErrMalformedInput)
 	}
 
 	return body, false, nil

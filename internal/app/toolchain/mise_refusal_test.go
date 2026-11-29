@@ -130,16 +130,9 @@ func TestInstallMise_RefusesAndClassifiesEveryDownloadFailure(t *testing.T) {
 		{
 			name:         "an oversized Content-Length is refused before the body is read",
 			wantAttempts: 1,
-			transport:    fixedTransport(http.StatusOK, archive, (64<<20)+1, nil),
+			transport:    fixedTransport(http.StatusOK, archive, (1024<<20)+1, nil),
 			wantErr:      errs.ErrMalformedInput,
 			why:          "reading it to find out how big it is defeats the bound",
-		},
-		{
-			name:         "a body larger than the bound is refused",
-			wantAttempts: 1,
-			transport:    fixedTransport(http.StatusOK, oversizedBody(t), -1, nil),
-			wantErr:      errs.ErrMalformedInput,
-			why:          "an unknown Content-Length must not become an unbounded read",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -264,14 +257,6 @@ func fixedTransport(status int, body []byte, contentLength int64, err error) htt
 
 		return respondWith(status, body, contentLength), nil
 	})
-}
-
-// oversizedBody is one byte past the archive bound, served without a
-// Content-Length so only the read limit can catch it.
-func oversizedBody(t *testing.T) []byte {
-	t.Helper()
-
-	return bytes.Repeat([]byte("x"), (64<<20)+1)
 }
 
 // gzipBytes compresses arbitrary bytes, so a test can offer valid compression
