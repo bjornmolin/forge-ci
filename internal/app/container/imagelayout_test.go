@@ -186,7 +186,6 @@ func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
 
 			input := appcontainer.SignerImageAssembleInput{
 				AuthFile: "auth.json", SourceSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/repo", TagName: "staging-v1.2.3", RetryAttempts: 1,
-				CacheTagPrefix: "cache-arch-core",
 				ManifestOutput: "dist/index.json",
 				Evidence: &appcontainer.StagedLayoutEvidence{
 					Trivy: &fakeImageEvidenceTrivy{}, Stderr: io.Discard,
@@ -228,118 +227,8 @@ func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Positive(t, writes.Load())
-
-			for _, arch := range []string{"amd64", "arm64"} {
-				digest, err := ociregistry.NewAnonymous().ResolveDigest(t.Context(), repo+":cache-arch-core-"+arch)
-				require.NoError(t, err)
-				child, err := ociregistry.NewAnonymous().InspectLayout(t.Context(), "image-arch-"+arch+"/layout")
-				require.NoError(t, err)
-				require.Equal(t, child.Digest, digest)
-			}
 		})
 	}
-}
-
-func TestArchitectureCacheReuseStagesImmutableBytesWithoutBuildingOrWriting(t *testing.T) {
-	for _, scenario := range []string{"warm", "missing", "stale", "wrong architecture"} {
-		t.Run(scenario, func(t *testing.T) {
-			t.Chdir(t.TempDir())
-
-			var writes atomic.Int32
-
-			handler := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet && r.Method != http.MethodHead {
-					writes.Add(1)
-				}
-
-				handler.ServeHTTP(w, r)
-			}))
-			t.Cleanup(server.Close)
-			repo := strings.TrimPrefix(server.URL, "http://") + "/org/image"
-			client := ociregistry.NewAnonymous()
-
-			arch := "amd64"
-			if scenario == "wrong architecture" {
-				arch = "arm64"
-			}
-
-			_, _ = stagedLayout(t, t.Context(), "cached", repo+":cache-arch-core-amd64", arch)
-			if scenario != "missing" {
-				_, err := client.PushLayout(t.Context(), "cached", repo+":cache-arch-core-amd64")
-				require.NoError(t, err)
-			}
-
-			writes.Store(0)
-
-			required := "org.opencontainers.image.revision=" + strings.Repeat("b", 40)
-			if scenario == "stale" {
-				required = "org.example.content=new"
-			}
-
-			tool := &stagingSignerTool{t: t}
-			meta, err := appcontainer.StageSignerImageArch(t.Context(), tool, client, io.Discard, appcontainer.SignerImageBuildArchInput{
-				Arch: "amd64", HostArch: "amd64", SourceSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/image",
-				CacheTag: "cache-arch-core-amd64", CacheLabels: []string{required},
-			})
-			require.NoError(t, err)
-			require.NotNil(t, meta)
-			require.Zero(t, writes.Load())
-
-			if scenario == "warm" {
-				require.Empty(t, tool.events)
-				cached, err := client.InspectLayout(t.Context(), "cached")
-				require.NoError(t, err)
-				require.Equal(t, cached.Digest, meta.Digest)
-			} else {
-				require.Equal(t, []string{"build", "export"}, tool.events)
-			}
-		})
-	}
-}
-
-func TestArchitectureCachePartialReuseKeepsWarmSiblingThroughAssembly(t *testing.T) {
-	t.Chdir(t.TempDir())
-
-	server := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
-	t.Cleanup(server.Close)
-	repo := strings.TrimPrefix(server.URL, "http://") + "/org/image"
-	client := ociregistry.NewAnonymous()
-	_, _ = stagedLayout(t, t.Context(), "cached", repo+":cache-arch-core-amd64", "amd64")
-	warmDigest, err := client.PushLayout(t.Context(), "cached", repo+":cache-arch-core-amd64")
-	require.NoError(t, err)
-
-	for _, arch := range []string{"amd64", "arm64"} {
-		tool := &stagingSignerTool{t: t}
-		meta, stageErr := appcontainer.StageSignerImageArch(t.Context(), tool, client, io.Discard, appcontainer.SignerImageBuildArchInput{
-			Arch: arch, HostArch: arch, SourceSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/image", TagName: "staging-v1.2.3",
-			CacheTag: "cache-arch-core-" + arch, CacheLabels: []string{"org.opencontainers.image.revision=" + strings.Repeat("b", 40)},
-		})
-		require.NoError(t, stageErr)
-
-		if arch == "amd64" {
-			require.Empty(t, tool.events)
-			require.Equal(t, warmDigest, meta.Digest)
-		} else {
-			require.Equal(t, []string{"build", "export"}, tool.events)
-		}
-	}
-
-	require.NoError(t, os.WriteFile("auth.json", []byte(`{"auths":{}}`), 0o600))
-	meta, err := appcontainer.PublishAndAssembleSignerImage(t.Context(), ociregistry.WithAuthFile("auth.json"), fakeoutputsink.New(t), nil, io.Discard, appcontainer.SignerImageAssembleInput{
-		AuthFile: "auth.json", SourceSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/image", TagName: "staging-v1.2.3", RetryAttempts: 1,
-		CacheTagPrefix: "cache-arch-core", Evidence: &appcontainer.StagedLayoutEvidence{
-			Trivy: &fakeImageEvidenceTrivy{}, Syft: &fakeImageEvidenceSyft{}, Stderr: io.Discard,
-			TrivyOutputTemplate: "dist/trivy-{arch}.json", SBOMOutputTemplate: "dist/inventory-{arch}.json",
-			Gate: func(context.Context, string, string) error { return nil },
-		},
-	})
-	require.NoError(t, err)
-	require.NotEmpty(t, meta.Digest)
-	served, err := client.ResolveDigest(t.Context(), repo+":cache-arch-core-amd64")
-	require.NoError(t, err)
-	require.Equal(t, warmDigest, served)
-	require.FileExists(t, "dist/inventory-arm64.json")
 }
 
 func stagedLayout(t *testing.T, ctx context.Context, directory, imageRef, arch string) (appcontainer.LayoutRecordInput, v1.Image) {

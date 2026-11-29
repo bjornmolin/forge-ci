@@ -79,8 +79,6 @@ type SignerImageBuildArchInput struct {
 	// returns them: readable by the build's RUN steps, never a build
 	// argument, label or layout file.
 	Secrets       []string
-	CacheTag      string
-	CacheLabels   []string
 	MetadataDir   string
 	BinaryPaths   []string // executable files selected from the complete runtime layout
 	BinariesDir   string   // separate from the publisher layout root
@@ -119,7 +117,6 @@ type SignerImageAssembleInput struct {
 	TagPrefix        string
 	TagName          string
 	RequiredLabels   []string
-	CacheTagPrefix   string
 	ManifestOutput   string
 	Name             string
 	Archs            []string
@@ -269,11 +266,6 @@ func StageSignerImageArch(ctx context.Context, tool SignerImageTool, inspector L
 
 	if err = recreateSignerMetadataDir(derived.MetadataDir); err != nil {
 		return nil, err
-	}
-
-	cached, cacheErr := stageCachedArchitecture(ctx, inspector, out, in, derived)
-	if !errors.Is(cacheErr, errArchitectureCacheMiss) {
-		return cached, cacheErr
 	}
 
 	if err = tool.BuildSignerImage(ctx, domaincontainer.SignerImageBuildToolRequest{
@@ -453,10 +445,6 @@ func admitStagedSignerImage(ctx context.Context, registry StagedSignerRegistry, 
 		return nil, err
 	}
 
-	if cacheErr := validateArchitectureCachePublication(in, derived); cacheErr != nil {
-		return nil, cacheErr
-	}
-
 	inputs, err := stagedSignerInputs(ctx, registry, in, derived)
 	if err != nil {
 		return nil, err
@@ -507,10 +495,6 @@ func (s *StagedSignerImage) Publish(ctx context.Context, registry StagedSignerRe
 		if err := writeStagedIndexEvidence(ctx, sink, in, s.inputs, meta); err != nil {
 			return nil, err
 		}
-	}
-
-	if cacheErr := publishArchitectureCaches(ctx, registry, out, in, s.derived, s.inputs); cacheErr != nil {
-		return nil, cacheErr
 	}
 
 	return meta, nil
