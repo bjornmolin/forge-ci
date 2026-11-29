@@ -132,6 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The npm Build SBOM tool installs without running its dependencies'
+  install scripts. One of them downloaded a prebuilt native module from
+  GitHub during the consumer's build.
 - `docs/flows.md` listed `:release` as the last image promotion rung. The
   reserved `release` stage writes the final tags first; the named stages
   `dev`, `staging` and `production` follow and move `stage-<stage>`

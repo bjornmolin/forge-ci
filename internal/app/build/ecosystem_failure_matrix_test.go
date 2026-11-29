@@ -221,8 +221,8 @@ func npmToolResponses(rec *toolrecorder.Recorder) func(int, toolrecorder.Call) t
 		case len(call.Args) == 4 && call.Args[0] == "pack":
 			response.Stdout = `[{"name":"@org/app","version":"1.0.0","filename":"org-app-1.0.0.tgz"}]`
 			response.Artifacts = map[string]string{call.Args[3] + "/org-app-1.0.0.tgz": string(npmTarballBytes("1.0.0"))}
-		case len(call.Args) == 6 && call.Args[0] == "--yes":
-			response.Artifacts = map[string]string{call.Args[5]: `{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}`}
+		case len(call.Args) > 1 && call.Args[0] == "--yes" && call.Args[len(call.Args)-2] == "--output-file":
+			response.Artifacts = map[string]string{call.Args[len(call.Args)-1]: `{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}`}
 		}
 
 		return response

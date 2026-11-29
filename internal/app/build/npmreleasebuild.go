@@ -283,9 +283,12 @@ func npmBuildSBOM(ctx context.Context, deps npmSBOMDeps, dir, toolVersion string
 	}
 	defer func() { _ = stage.Close() }()
 
+	// --ignore-scripts: installing the SBOM tool must not run its
+	// dependencies' install scripts. One of them, a native XML module the
+	// JSON output never loads, downloads a prebuilt binary from GitHub.
 	path := filepath.Join(stage.Root().Name(), "bom.json")
 	if err = deps.npx.RunInherit(ctx, dir, deps.w, deps.stderr,
-		"--yes", "@cyclonedx/cyclonedx-npm@"+version, "--output-format", "json", "--output-file", path); err != nil {
+		"--yes", "--ignore-scripts", "@cyclonedx/cyclonedx-npm@"+version, "--output-format", "json", "--output-file", path); err != nil {
 		return err
 	}
 

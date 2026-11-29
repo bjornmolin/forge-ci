@@ -63,7 +63,7 @@ func (f *brokenNPM) RunInherit(ctx context.Context, dir string, stdout, stderr i
 	}
 
 	if args[0] == "--yes" && f.mode == "malformed-sbom" {
-		return os.WriteFile(args[5], []byte(`{"bomFormat":"SPDX","specVersion":"1.6","version":1}`), 0o600)
+		return os.WriteFile(args[len(args)-1], []byte(`{"bomFormat":"SPDX","specVersion":"1.6","version":1}`), 0o600)
 	}
 
 	return f.fakeNPMRunner.RunInherit(ctx, dir, stdout, stderr, args...)

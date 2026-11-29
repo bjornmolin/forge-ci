@@ -56,8 +56,8 @@ func (f *fakeNPMRunner) RunInherit(_ context.Context, dir string, stdout, stderr
 		return err
 	}
 
-	if len(args) == 6 && args[0] == "--yes" {
-		return os.WriteFile(args[5], []byte(`{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}`), 0o600)
+	if len(args) > 1 && args[0] == "--yes" && args[len(args)-2] == "--output-file" {
+		return os.WriteFile(args[len(args)-1], []byte(`{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}`), 0o600)
 	}
 
 	return nil
@@ -144,9 +144,9 @@ func TestNPMReleaseBuild_RunsFullSequence(t *testing.T) {
 	}
 
 	require.Equal(t, [][]string{{"ci"}, {"test"}, {"run", "build"}, {"pack", "--json", "--pack-destination", npmRunner.calls[3][3]}}, npmRunner.calls)
-	require.Equal(t, []string{"--yes", "@cyclonedx/cyclonedx-npm@4.2.1", "--output-format", "json", "--output-file", npxRunner.calls[0][5]}, npxRunner.calls[0])
-	require.Equal(t, "bom.json", filepath.Base(npxRunner.calls[0][5]))
-	require.Equal(t, dir, filepath.Dir(filepath.Dir(npxRunner.calls[0][5])))
+	require.Equal(t, []string{"--yes", "--ignore-scripts", "@cyclonedx/cyclonedx-npm@4.2.1", "--output-format", "json", "--output-file", npxRunner.calls[0][6]}, npxRunner.calls[0])
+	require.Equal(t, "bom.json", filepath.Base(npxRunner.calls[0][6]))
+	require.Equal(t, dir, filepath.Dir(filepath.Dir(npxRunner.calls[0][6])))
 
 	for i, callDir := range npmRunner.dirs {
 		require.Equal(t, dir, callDir)
