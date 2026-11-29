@@ -43,6 +43,8 @@ self-build:
     - mise install aqua:casey/just aqua:koalaman/shellcheck
     - 'export PATH="$(mise bin-paths aqua:casey/just aqua:koalaman/shellcheck | paste -sd: -):$PATH"'
     - just build
+    # After the build, which fills the module cache the check reads.
+    - just check-engine-binary
     - just test-unit -timeout 15m
     - just test-smoke
     - just test-fuzz

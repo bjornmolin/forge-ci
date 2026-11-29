@@ -27,7 +27,13 @@ func TestSelfBuildJobsUseTheSameExistingCommands(t *testing.T) {
 		"just test-fuzz", "go vet ./...", "./bin/forge-ci --version",
 	}
 
-	for _, file := range []string{".github/workflows/self-pullrequest.yml", ".forgejo/workflows/self-pullrequest.yml"} {
+	// GitHub proves the recorded engine checksums in a job of its own; the
+	// other two do it in the build job, after the build fills the module cache.
+	const forgejoFile = ".forgejo/workflows/self-pullrequest.yml"
+
+	proved := slices.Insert(slices.Clone(want), 1, "just check-engine-binary")
+
+	for _, file := range []string{".github/workflows/self-pullrequest.yml", forgejoFile} {
 		var workflow struct {
 			Jobs map[string]struct {
 				Steps     []step `yaml:"steps"`
@@ -45,7 +51,7 @@ func TestSelfBuildJobsUseTheSameExistingCommands(t *testing.T) {
 		var got []string
 
 		for _, s := range workflow.Jobs["go"].Steps {
-			if slices.Contains(want, s.Run) {
+			if slices.Contains(proved, s.Run) {
 				if s.If != "" {
 					t.Fatalf("%s conditionally skips %q", file, s.Run)
 				}
@@ -54,8 +60,13 @@ func TestSelfBuildJobsUseTheSameExistingCommands(t *testing.T) {
 			}
 		}
 
-		if !slices.Equal(got, want) {
-			t.Fatalf("%s commands = %q, want %q", file, got, want)
+		expected := want
+		if file == forgejoFile {
+			expected = proved
+		}
+
+		if !slices.Equal(got, expected) {
+			t.Fatalf("%s commands = %q, want %q", file, got, expected)
 		}
 	}
 
@@ -87,7 +98,7 @@ func TestSelfBuildJobsUseTheSameExistingCommands(t *testing.T) {
 		t.Fatal("GitLab must select the build user's home in its script, not in the source-checkout helper's environment")
 	}
 
-	if len(commands) < len(want) || !slices.Equal(commands[len(commands)-len(want):], want) || pipeline.SelfBuild.AllowFailure {
+	if len(commands) < len(proved) || !slices.Equal(commands[len(commands)-len(proved):], proved) || pipeline.SelfBuild.AllowFailure {
 		t.Fatalf("GitLab must run the same blocking commands: %q", commands)
 	}
 

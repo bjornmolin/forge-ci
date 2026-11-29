@@ -51,6 +51,9 @@ jobs:
           fi
       - name: Build this checkout
         run: just build
+      # After the build, which fills the module cache the check reads.
+      - name: Prove the recorded checksum is a build of this tree
+        run: just check-engine-binary
       - name: Run unit tests
         run: just test-unit -timeout 15m
       - name: Run CLI smoke tests

@@ -441,7 +441,8 @@ consumer pins is a commit whose lines are builds of its tree.
 No test compares the lines with the tree, so `go test ./...` passes with a
 stale line; `just check-engine-binary` does not. It needs no Git history. Under
 another Go release than `go.mod` names it cannot reproduce the build and fails.
-The GitHub pull-request and release workflows run it with that release.
+The GitHub pull-request and release workflows run it with that release, and
+so do the Forgejo and GitLab self-builds.
 [Testing conventions](testing.md#the-engine-layer-tier) has the details.
 
 The build names no commit and no date: `forge-ci --version` answers
