@@ -207,14 +207,18 @@ independently of optional public SBOM policy.
 
 New shared seams:
 
-- A build's `context-inputs` records exact producer upload names and relative
-  destinations. Maven and Gradle retain their working directories; Go and
-  Cargo artifact-first outputs go under the container context's `dist`; npm
-  unpacks its own package paths. Container-first native artifacts request no
-  nonexistent producer download. `artifact download --context-inputs-json`
-  admits every mapping before transport, stages producer trees separately,
-  refuses collisions, links, empty producers and ambiguous npm tarballs, then
-  installs a new context root and emits `context-digest` with manifest-root `.`.
+- A build's `context-inputs` records exact producer upload names, the build
+  type that produced each and relative destinations. Maven and Gradle retain
+  their working directories; Go and Cargo artifact-first outputs go under the
+  container context's `dist`; npm unpacks its own package paths.
+  Container-first native artifacts request no nonexistent producer download.
+  `artifact download --context-inputs-json` admits every mapping before
+  transport, stages producer trees separately, refuses collisions, links and
+  ambiguous npm tarballs, then installs a new context root and emits
+  `context-digest` with manifest-root `.`. It also refuses a producer with no
+  build output that has content: no non-empty JAR or WAR for Maven and Gradle,
+  no non-empty file for Go and Cargo, no npm package. One empty file beside a
+  good one passes.
 - The `image-matrix` output resolves omitted evidence controls to explicit
   true values; explicit false survives. This output is trusted caller policy,
   not a field read back from an image ledger.

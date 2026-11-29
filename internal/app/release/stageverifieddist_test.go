@@ -68,13 +68,18 @@ func TestStageVerifiedDistChecksInstalledBytesAndCleansFailedStaging(t *testing.
 func TestVerifiedContextOverlayPreservesCheckoutAndRefusesUnsafeInputs(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{"valid", "tampered", "missing-digest", "source-link", "destination-link", "cancelled"} {
+	for _, scenario := range []string{"valid", "tampered", "missing-digest", "source-link", "destination-link", "cancelled", "only-empty-files"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			source, destination := t.TempDir(), t.TempDir()
 			require.NoError(t, os.Mkdir(filepath.Join(source, "nested"), 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(source, "nested", ".binary"), []byte("verified"), 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(destination, "keep"), []byte("checkout"), 0o644))
+
+			// A truncated hand-off: files present, none with content.
+			if scenario == "only-empty-files" {
+				require.NoError(t, os.WriteFile(filepath.Join(source, "nested", ".binary"), nil, 0o755))
+			}
 
 			outside := t.TempDir()
 			if scenario == "destination-link" {

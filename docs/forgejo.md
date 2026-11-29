@@ -967,7 +967,8 @@ the producer with `forge-ci release dist-digest --dist-dir image-context
 --manifest-root .` and expose it as a build-job output. Upload the same tree
 with `--include-hidden`. Each builder downloads the original artifact, copies
 it into private staging, verifies those bytes and safely overlays them onto
-the checkout before building. A missing or mismatched digest fails the build;
+the checkout before building. A missing or mismatched digest fails the build,
+and so does a context in which no file has content, such as a truncated jar;
 no intermediate checked-context upload is needed. Omit both inputs to build
 from the checkout alone. When upgrading an existing caller, add the digest
 output and input together: artifact-only callers are now refused during planning,

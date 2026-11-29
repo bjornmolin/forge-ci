@@ -26,11 +26,11 @@ func TestImageContextProducerMapping(t *testing.T) {
 	got, err := pipeline.ImageContextInputs(container)
 	require.NoError(t, err)
 	require.Equal(t, []artifact.ContextInput{
-		{Name: "server-maven-build-artifacts", Directory: "java/server"},
-		{Name: "web-npm-build-artifacts", Directory: ".", UnpackNPM: true},
-		{Name: "worker-gradle-build-artifacts", Directory: "java/worker"},
-		{Name: "agent-go-build-artifacts", Directory: "service/dist"},
-		{Name: "tool-cargo-build-artifacts", Directory: "service/dist"},
+		{Name: "server-maven-build-artifacts", Type: projecttype.Maven, Directory: "java/server"},
+		{Name: "web-npm-build-artifacts", Type: projecttype.NPM, Directory: "."},
+		{Name: "worker-gradle-build-artifacts", Type: projecttype.Gradle, Directory: "java/worker"},
+		{Name: "agent-go-build-artifacts", Type: projecttype.Go, Directory: "service/dist"},
+		{Name: "tool-cargo-build-artifacts", Type: projecttype.Cargo, Directory: "service/dist"},
 	}, got)
 
 	container.GoArtifactName, container.CargoArtifactName = "", ""

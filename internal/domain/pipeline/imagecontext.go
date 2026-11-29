@@ -24,7 +24,7 @@ func ImageContextInputs(container PlannedContainer) ([]artifact.ContextInput, er
 			continue
 		}
 
-		input := artifact.ContextInput{Directory: "."}
+		input := artifact.ContextInput{Type: kind, Directory: "."}
 
 		switch kind {
 		case projecttype.Maven:
@@ -33,7 +33,7 @@ func ImageContextInputs(container PlannedContainer) ([]artifact.ContextInput, er
 				input.Name = "maven-build-artifacts"
 			}
 		case projecttype.NPM:
-			input.Name, input.UnpackNPM = container.NPMArtifactName, true
+			input.Name = container.NPMArtifactName
 			if input.Name == "" {
 				input.Name = "npm-build-artifacts"
 			}

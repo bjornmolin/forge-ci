@@ -15,6 +15,8 @@ import (
 	appartifact "github.com/diggsweden/forge-ci/internal/app/artifact"
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	domainartifact "github.com/diggsweden/forge-ci/internal/domain/artifact"
+	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
@@ -45,7 +47,7 @@ func TestDownloadContextRestoresProducerPathsAndPinsOverlay(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "target"), 0o700))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "target/server.jar"), []byte("jar bytes"), 0o600))
 	}}
-	inputs := []domainartifact.ContextInput{{Name: "server", Directory: "java/server"}, {Name: "web", Directory: ".", UnpackNPM: true}}
+	inputs := []domainartifact.ContextInput{{Name: "server", Type: projecttype.Maven, Directory: "java/server"}, {Name: "web", Type: projecttype.NPM, Directory: "."}}
 	destination := filepath.Join(root, "context")
 	digest, err := appartifact.DownloadContext(t.Context(), producer, io.Discard, inputs, provider.RunArtifactDownload{Dir: destination, RunID: "123", Repository: "org/app"})
 	require.NoError(t, err)
@@ -86,7 +88,7 @@ func TestDownloadContextRejectsMappingBeforeTransportAndCollisionsBeforeInstall(
 					require.NoError(t, os.WriteFile(filepath.Join(dir, "same"), []byte("bytes"), 0o600))
 				}
 			}}
-			inputs := []domainartifact.ContextInput{{Name: "one", Directory: "."}}
+			inputs := []domainartifact.ContextInput{{Name: "one", Type: projecttype.Go, Directory: "."}}
 
 			switch mode {
 			case "escape":
@@ -96,9 +98,9 @@ func TestDownloadContextRejectsMappingBeforeTransportAndCollisionsBeforeInstall(
 			case "duplicate":
 				inputs = append(inputs, inputs[0])
 			case "collision":
-				inputs = append(inputs, domainartifact.ContextInput{Name: "two", Directory: "."})
+				inputs = append(inputs, domainartifact.ContextInput{Name: "two", Type: projecttype.Go, Directory: "."})
 			case "ambiguous npm":
-				inputs[0].UnpackNPM = true
+				inputs[0].Type = projecttype.NPM
 			}
 
 			destination := filepath.Join(root, "context")
@@ -111,6 +113,46 @@ func TestDownloadContextRejectsMappingBeforeTransportAndCollisionsBeforeInstall(
 			}
 
 			require.NoFileExists(t, filepath.Join(destination, "same"), "a failed context must not install a partial producer")
+		})
+	}
+}
+
+func TestDownloadContext_RequiresBuildOutputWithContent(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []struct {
+		name    string
+		kind    projecttype.Type
+		files   map[string]string
+		refused bool
+	}{
+		{name: "multi-module jar", kind: projecttype.Maven, files: map[string]string{"pom.xml": "p", "app/target/app.jar": "j"}},
+		{name: "war only", kind: projecttype.Maven, files: map[string]string{"target/app.war": "w"}},
+		{name: "one empty jar beside a good one", kind: projecttype.Gradle, files: map[string]string{"build/libs/a.jar": "", "build/libs/b.jar": "j"}},
+		{name: "empty jar beside a pom", kind: projecttype.Maven, files: map[string]string{"pom.xml": "p", "target/app.jar": ""}, refused: true},
+		{name: "no jar", kind: projecttype.Gradle, files: map[string]string{"build/notes.txt": "n"}, refused: true},
+		{name: "go binary", kind: projecttype.Go, files: map[string]string{"linux-amd64/app": "b"}},
+		{name: "empty binaries", kind: projecttype.Cargo, files: map[string]string{"linux-amd64/app": ""}, refused: true},
+		{name: "empty npm package", kind: projecttype.NPM, files: map[string]string{"app.tgz": ""}, refused: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			producer := &contextProducer{t: t, write: func(_ string, dir string) {
+				for name, body := range scenario.files {
+					file := filepath.Join(dir, name)
+					require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+					require.NoError(t, os.WriteFile(file, []byte(body), 0o600))
+				}
+			}}
+			inputs := []domainartifact.ContextInput{{Name: "one", Type: scenario.kind, Directory: "."}}
+
+			_, err := appartifact.DownloadContext(t.Context(), producer, io.Discard, inputs, provider.RunArtifactDownload{Dir: filepath.Join(t.TempDir(), "context")})
+			if scenario.refused {
+				require.ErrorIs(t, err, errs.ErrValidation)
+			} else {
+				require.NoError(t, err)
+			}
 		})
 	}
 }

@@ -60,7 +60,21 @@ func OverlayVerifiedDist(ctx context.Context, source, destination, expected, man
 		return fmt.Errorf("context overlay requires an existing directory: %w", errs.ErrValidation)
 	}
 
-	return installVerifiedDist(ctx, source, destination, expected, manifestRoot, domainrelease.WalkSafe, true)
+	return installVerifiedDist(ctx, source, destination, expected, manifestRoot, admitOverlay, true)
+}
+
+// admitOverlay admits an image context: regular files and directories only,
+// and at least one file with content.
+func admitOverlay(fsys fs.FS) error {
+	if err := domainrelease.WalkSafe(fsys); err != nil {
+		return err
+	}
+
+	if err := domainrelease.RequireContent(fsys); err != nil {
+		return fmt.Errorf("context overlay %w", err)
+	}
+
+	return nil
 }
 
 func requireStagedDistDigest(staged fs.FS, manifestRoot, expected string) error {

@@ -103,6 +103,37 @@ func WalkSafe(fsys fs.FS) error {
 	})
 }
 
+// RequireContent refuses a tree in which no file has content: a lost or
+// truncated hand-off would otherwise pass as files that are present.
+func RequireContent(fsys fs.FS) error {
+	found := false
+
+	if err := fs.WalkDir(fsys, ".", func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+
+		if found = info.Size() > 0; found {
+			return fs.SkipAll
+		}
+
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if !found {
+		return fmt.Errorf("holds no file with content; check what the build handed over: %w", errs.ErrValidation)
+	}
+
+	return nil
+}
+
 // digestFile pairs a file's path within fsys with the path that must be
 // written into the sha256sum manifest.
 type digestFile struct {

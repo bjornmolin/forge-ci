@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** an image build input is refused before the build when its
+  upload holds no output with content: a JAR or WAR for Maven and Gradle, a
+  file for Go and Cargo, a package for npm. A `--context-inputs-json` mapping
+  now names each input's `type`, which replaces `unpack-npm`.
+- An image build context handed over on Forgejo (`context-artifact`) or
+  GitLab (`image-context/`) is refused when no file in it has content.
+  GitLab now verifies `image-context/` by digest and refuses links in it, as
+  Forgejo does.
 - Image release tags only move forward. A promotion that runs, or is rerun,
   after a newer release's no longer moves a major alias or channel tag such
   as `:v1` or `:latest` away from the newer release. To move one back on

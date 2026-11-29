@@ -480,12 +480,16 @@ rc_build_handoff() {
   rc_engine release dist-digest --dist-dir "${handoff}/dist" --manifest-root . >"${handoff}/digest"
   # Files the Containerfiles copy that are not in the repository, laid over
   # the release checkout before each image build, as Forgejo's context-artifact.
+  # An empty image-context is none; the image jobs verify the rest by digest.
   if [ -e image-context ] || [ -L image-context ]; then
     if [ ! -d image-context ] || [ -L image-context ]; then
       echo 'ERROR: image-context must be a directory, not a link.' >&2
       return 1
     fi
-    cp -R -- image-context "${handoff}/image-context"
+    if [ -n "$(find image-context -mindepth 1 -print -quit)" ]; then
+      cp -R -- image-context "${handoff}/image-context"
+      rc_engine release dist-digest --dist-dir "${handoff}/image-context" --manifest-root . >"${handoff}/image-context.digest"
+    fi
   fi
 }
 
@@ -690,7 +694,12 @@ rc_images_build() {
   # The release commit's own time, read before the build's files are laid
   # over the checkout.
   created=$(TZ=UTC0 git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
-  if [ -d "${context}" ] && [ ! -L "${context}" ]; then cp -R -- "${context}/." .; fi
+  # The verified overlay refuses links, special files and a context in which no
+  # file has content, as on GitHub and Forgejo.
+  if [ -e "${context}.digest" ]; then
+    rc_engine release validate-dist --dist-dir "${context}" --manifest-root . \
+      --digest-file "${context}.digest" --overlay-dir . || return
+  fi
   local -a plan=(--plan "${CI_PROJECT_DIR}/_release-images-plan/plan.json" --image-repository "${RC_REGISTRY_IMAGE:?}"
     --release-tag "${RELEASE_TAG}" --release-sha "${RELEASE_SHA}" --server-url "${RC_SERVER_URL}" --repository "${CI_PROJECT_PATH}")
   (

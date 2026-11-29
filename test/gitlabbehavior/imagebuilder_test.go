@@ -393,8 +393,10 @@ func TestReleaseBuildHandoffRefusesAConsumerLedger(t *testing.T) {
 				t.Fatalf("hand-off refused: %v\n%s", err, output)
 			}
 
-			if _, err := os.Stat(filepath.Join(work, "project/_release-build/image-context/target/app.jar")); err != nil {
-				t.Fatalf("image-context was not handed off: %v", err)
+			for _, file := range []string{"image-context/target/app.jar", "image-context.digest"} {
+				if _, err := os.Stat(filepath.Join(work, "project/_release-build", file)); err != nil {
+					t.Fatalf("image-context was not handed off with its digest: %v", err)
+				}
 			}
 		})
 	}
@@ -414,9 +416,13 @@ func TestReleaseImageBuildHandsOffReadableLayouts(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := os.WriteFile(filepath.Join(project, "_release-build/image-context.digest"), []byte("digest"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	body := `rc_image_builder() { :; }; rc_release_checkout() { mkdir -p "${RC_WORK}/consumer"; cd "${RC_WORK}/consumer"; }; ` +
-		`git() { echo "git: $1" >&2; }; cp() { echo "cp: $*"; command cp "$@"; }; ` +
-		`rc_engine() { echo "engine: $3 token=${CI_JOB_TOKEN-unset} proxy=${CI_DEPENDENCY_PROXY_PASSWORD-unset} pull=${PARENT_REGISTRY_READ_TOKEN-unset}"; ` +
+		`git() { echo "git: $1" >&2; }; ` +
+		`rc_engine() { [ "$2" = validate-dist ] && { echo "overlay: $*"; return; }; echo "engine: $3 token=${CI_JOB_TOKEN-unset} proxy=${CI_DEPENDENCY_PROXY_PASSWORD-unset} pull=${PARENT_REGISTRY_READ_TOKEN-unset}"; ` +
 		`mkdir -p staged/app-arch-amd64/layout; touch staged/app-arch-amd64/app-amd64.json; }; ` +
 		`umask 077; rc_images_build amd64 buildah ''`
 
@@ -434,7 +440,7 @@ func TestReleaseImageBuildHandsOffReadableLayouts(t *testing.T) {
 		t.Fatalf("a build without image-plan fetched or saw the pull credential:\n%s", output)
 	}
 
-	if show, overlay := strings.Index(output, "git: show"), strings.Index(output, "cp: -R -- "+project+"/_release-build/image-context/."); show < 0 || overlay < 0 || show > overlay {
+	if show, overlay := strings.Index(output, "git: show"), strings.Index(output, "overlay: release validate-dist --dist-dir "+project+"/_release-build/image-context"); show < 0 || overlay < 0 || show > overlay {
 		t.Fatalf("the created label must be read from the release commit before the overlay:\n%s", output)
 	}
 

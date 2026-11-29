@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	domainartifact "github.com/diggsweden/forge-ci/internal/domain/artifact"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
@@ -93,7 +95,7 @@ func downloadContextProducer(ctx context.Context, downloader provider.RunArtifac
 		return err
 	}
 
-	admissionErr := domainrelease.WalkSafe(producerRoot.FS())
+	admissionErr := admitContextProducer(input, producerRoot.FS())
 	closeErr := producerRoot.Close()
 
 	if admissionErr != nil {
@@ -104,8 +106,42 @@ func downloadContextProducer(ctx context.Context, downloader provider.RunArtifac
 		return closeErr
 	}
 
-	if input.UnpackNPM {
+	if input.Type == projecttype.NPM {
 		return unpackContextNPM(out, root, input.Name)
+	}
+
+	return nil
+}
+
+// admitContextProducer refuses links and special files, and an upload with no
+// build output that has content: a lost or truncated output would otherwise
+// become an image that ships nothing.
+func admitContextProducer(input domainartifact.ContextInput, fsys fs.FS) error {
+	if err := domainrelease.WalkSafe(fsys); err != nil {
+		return err
+	}
+
+	delivered := false
+
+	if err := fs.WalkDir(fsys, ".", func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !input.Delivers(entry.Name()) {
+			return err
+		}
+
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+
+		delivered = delivered || info.Size() > 0
+
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	if !delivered {
+		return fmt.Errorf("context producer %q holds no %s build output with content; check what its build job uploaded: %w", input.Name, input.Type, errs.ErrValidation)
 	}
 
 	return nil

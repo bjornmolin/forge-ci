@@ -115,7 +115,7 @@ EXAMPLES (as a workflow step):
 
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
-| `--context-inputs-json` | exact producer mappings [{name,directory,unpack-npm}]; assemble a new image context in --dir and emit context-digest; conflicts with name, pattern and blob-store | string | `""` | n/a |
+| `--context-inputs-json` | exact producer mappings [{name,type,directory}]; assemble a new image context in --dir and emit context-digest; conflicts with name, pattern and blob-store | string | `""` | n/a |
 | `--name` | exact artifact name to download (omit with --pattern) | string | `""` | n/a |
 | `--pattern` | glob over artifact names; downloads every match (alternative to --name) | string | `""` | n/a |
 | `--merge-multiple` | with --pattern: flatten all matches into --dir instead of --dir/<name>/ | bool | `false` | n/a |

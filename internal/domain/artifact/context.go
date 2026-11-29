@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 )
 
 // ParseContextInputs rejects unknown fields and trailing documents.
@@ -30,12 +32,36 @@ func ParseContextInputs(body string) ([]ContextInput, error) {
 	return inputs, ValidateContextInputs(inputs)
 }
 
-// ContextInput selects one exact producer artifact and its relative placement.
-// UnpackNPM restores the package's own paths, rather than guessing dist/build.
+// ContextInput selects one exact producer artifact, the build that produced
+// it and its relative placement. An npm input is unpacked, which restores the
+// package's own paths rather than guessing dist/build.
 type ContextInput struct {
-	Name      string `json:"name"`
-	Directory string `json:"directory"`
-	UnpackNPM bool   `json:"unpack-npm,omitempty"`
+	Name      string           `json:"name"`
+	Type      projecttype.Type `json:"type"`
+	Directory string           `json:"directory"`
+}
+
+// Delivers reports a file that is this input's build output: an image built
+// without any would ship nothing.
+func (input ContextInput) Delivers(filename string) bool {
+	switch input.Type {
+	case projecttype.Maven, projecttype.Gradle:
+		return strings.HasSuffix(filename, ".jar") || strings.HasSuffix(filename, ".war")
+	case projecttype.NPM:
+		return strings.HasSuffix(filename, ".tgz")
+	case projecttype.Go, projecttype.Cargo:
+		// Their build uploads hold only the binaries, named by the
+		// project; the SBOM travels in an artifact of its own.
+		return true
+	case projecttype.Auto, projecttype.GradleAndroid, projecttype.XcodeIOS, projecttype.Python, projecttype.Meta, projecttype.Unknown:
+		return false
+	}
+
+	return false
+}
+
+func (input ContextInput) knownProducer() bool {
+	return slices.Contains([]projecttype.Type{projecttype.Maven, projecttype.NPM, projecttype.Gradle, projecttype.Go, projecttype.Cargo}, input.Type)
 }
 
 // ValidateContextInputs admits the complete mapping before any download.
@@ -49,6 +75,10 @@ func ValidateContextInputs(inputs []ContextInput) error {
 
 		if strings.ContainsAny(input.Name, "*?[") || input.Directory == "" || path.IsAbs(input.Directory) || path.Clean(input.Directory) != input.Directory || input.Directory == ".." || strings.HasPrefix(input.Directory, "../") || strings.ContainsAny(input.Directory, "\\\r\n\x00") {
 			return fmt.Errorf("context inputs require exact names and confined canonical directories: %w", errs.ErrInvalidConfig)
+		}
+
+		if !input.knownProducer() {
+			return fmt.Errorf("context input %q requires the type maven, npm, gradle, go or cargo: %w", input.Name, errs.ErrInvalidConfig)
 		}
 
 		key := input.Name + "\x00" + input.Directory
