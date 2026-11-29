@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
   with an image suffix, which overwrote the tag a stable release moves.
   Rename such a branch, for example to `v1-maintenance`.
+- GitHub keeps the run's Forge CI CLI for 2 days instead of 1, so an
+  environment approval of an image promotion may come up to 2 days after the
+  run started.
 - An image build context handed over on Forgejo (`context-artifact`) or
   GitLab (`image-context/`) is refused when no file in it has content.
   GitLab now verifies `image-context/` by digest and refuses links in it, as

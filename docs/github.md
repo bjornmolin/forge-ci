@@ -544,6 +544,9 @@ A signed `release-request/vX.Y.Z` tag starts `release-orchestrator.yml`:
 7. **Promotion**: `release-images-promote.yml` publishes final tags, then moves the
    same digest sequentially through named `dev`, `staging` and `production` stages.
    Staging and production wait on their configured GitHub Environments.
+   Approve within 2 days: promotion runs the Forge CI CLI this run built, and
+   the run keeps it that long. A later approval fails the promotion; see
+   [failed release recovery](failed-release-recovery.md).
    Promotion never rebuilds or re-signs; it retains journals and immutable
    destination evidence. Direct callers use `promote-stage.yml` with a checkpoint.
 

@@ -843,6 +843,45 @@ func (trial *GitHubTrial) RepositoryInventory(repo string) GitHubInventory {
 	return GitHubInventory{Runs: runs.GetTotalCount(), Tags: len(tags), Releases: len(releases)}
 }
 
+// CheckCanonicalCLIRetention checks that run kept its canonical CLI artifact,
+// forge-ci-canonical-linux-<run>-<attempt>-<engine commit>, for days: GitHub
+// expires an artifact that many days after its upload.
+func (trial *GitHubTrial) CheckCanonicalCLIRetention(repo string, run *github.WorkflowRun, engine GitHubEngine, days int) {
+	trial.tb.Helper()
+
+	name := fmt.Sprintf("forge-ci-canonical-linux-%d-%d-%s", run.GetID(), run.GetRunAttempt(), engine.Commit)
+
+	list, _, err := trial.api.Actions.ListWorkflowRunArtifacts(trial.tb.Context(), trial.org, repo, run.GetID(), &github.ListOptions{PerPage: 100})
+	if err != nil {
+		trial.tb.Fatalf("livetest: list the artifacts of run %d: %v", run.GetID(), err)
+	}
+
+	if list.GetTotalCount() != int64(len(list.Artifacts)) {
+		trial.tb.Fatalf("livetest: run %d lists %d of its %d artifacts", run.GetID(), len(list.Artifacts), list.GetTotalCount())
+	}
+
+	for _, artifact := range list.Artifacts {
+		if artifact.GetName() != name {
+			continue
+		}
+
+		// More than one day short of the retention is a shorter one; the
+		// hour above it allows for the upload's own time.
+		kept, retention := artifact.GetExpiresAt().Sub(artifact.GetCreatedAt().Time), time.Duration(days)*24*time.Hour
+		if kept <= retention-23*time.Hour || kept > retention+time.Hour {
+			trial.tb.Errorf("run %d keeps its canonical CLI %s for %s, want %d days", run.GetID(), name, kept, days)
+
+			return
+		}
+
+		trial.tb.Logf("run %d keeps its canonical CLI %s until %s, %d days", run.GetID(), name, artifact.GetExpiresAt(), days)
+
+		return
+	}
+
+	trial.tb.Errorf("run %d has no canonical CLI artifact %s", run.GetID(), name)
+}
+
 // SetVariable creates or updates a repository Actions variable.
 func (trial *GitHubTrial) SetVariable(repo, name, value string) {
 	trial.tb.Helper()

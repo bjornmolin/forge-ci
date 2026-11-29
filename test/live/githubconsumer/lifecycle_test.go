@@ -38,7 +38,8 @@ const lifecycleBranch = "development"
 //     (livetest.RequireSnapshotImages);
 //  4. a signed release request at the merged main, judged as the release
 //     trial's: main advanced by one signed release commit, the final tag, a
-//     release whose signatures verify, and the released images image= names;
+//     release whose signatures verify, the released images image= names,
+//     and the run's canonical CLI artifact kept for an approver's 2 days;
 //  5. the repository holds those three runs, two tags and one release, and
 //     nothing else.
 //
@@ -148,6 +149,9 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	}
 
 	checkImages(t, trial, repo, settings, final, engine, signing.trust, visibility.Private)
+	// canonical-cli-bootstrap.yml's artifact-retention-days: promotion reads
+	// the CLI after an environment approval.
+	trial.CheckCanonicalCLIRetention(repo, release, engine, 2)
 	t.Logf("lifecycle phase 4 release: %s requested at %s, run %d, %d assets", settings.Version, merge, release.GetID(), len(assets))
 
 	// Phase 5: the repository holds the lifecycle and nothing else.
