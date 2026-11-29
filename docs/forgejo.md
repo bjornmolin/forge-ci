@@ -915,7 +915,7 @@ A base image is a build input, not part of the
 release: its SBOM stays an attestation on the image and is not in the bundle.
 
 **Promotion** is the `promote` job: after signing, it moves the final tags of
-the images the build recorded. There is no `:dev`/`:staging` ladder. Base
+the images the build recorded. There is no `stage-*` promotion ladder. Base
 images have their own lifecycle, [Base images](#base-images):
 `base-images.yml`, `sign-container-images.yml`,
 `promote-base-container-images.yml` and `verify-base-container-images.yml`,

@@ -1015,7 +1015,7 @@ The parent resource group covers the child pipeline from the checks to the
 last publish job, so a second release waits until the first has finished.
 
 Promotion moves final tags in the publication project; there is no
-`:dev`/`:staging` ladder on GitLab. Each `Publish: images` attempt keeps its
+`stage-*` promotion ladder on GitLab. Each `Publish: images` attempt keeps its
 promotion journal as an artifact, also when it fails; keep the first failed
 attempt's journal if you may need to roll back. A failed pipeline rolls
 nothing back by itself. See
@@ -1508,7 +1508,7 @@ with multiple forge layouts, select GitLab explicitly with
   does not run Gradle: with `project-type: gradle` or `gradle-android` it
   uploads a Maven publication the build has already exported. Container
   images are built and published by `release` and `snapshot-images`.
-- **No `:dev`/`:staging` promotion ladder.**
+- **No `stage-*` promotion ladder.**
 - **No distro package registry.** GitLab has no RPM or Alpine registry, and
   its [Debian registry](https://docs.gitlab.com/user/packages/debian_repository/)
   is an experiment behind a feature flag that is off by default. A

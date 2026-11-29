@@ -25,6 +25,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or tag named like a release alias (`v1`, `v1.2`, `2`) or `latest`, also
   with an image suffix, which overwrote the tag a stable release moves.
   Rename such a branch, for example to `v1-maintenance`.
+- **Breaking:** signing with a GPG key where memory can be swapped out
+  warns and signs by default; it refused before. Set
+  `enforce-swap-protection: true` to keep refusing.
+- **Breaking:** the image promotion ladder moves `:stage-<stage><suffix>`
+  pointers, such as `:stage-dev` and `:stage-production-go`, instead of
+  `:dev` and `:staging`. Deployments that pull the old pointers switch to
+  the new names.
+- **Breaking:** removed CLI commands: `container base-images
+  authenticate-parent`, `container build-push-oci-image`, `container
+  extract-npm-tarball` (now `artifact extract-npm-tarball`), `container
+  ledger rollback`, `ledger sign`, `ledger validate-digests`, `container
+  materialize-build-secrets`, `container multiarch-image` with `assemble`
+  and `build-arch`, `container platform-plan`, `container release-images
+  build-prepared` and `validate`, `container runtime-images
+  download-digests` and `matrix`, and `container validate artifacts`,
+  `containerfile` and `release-context`. Added: `artifact
+  extract-npm-tarball`, `container base-images authenticate-promoted`,
+  `container release-images describe` and `direct-plan`, and `setup
+  parent-pull`.
 - The GitHub release summary lists image signing and the final image
   promotion, so a failure there names its step. `report release` takes
   `--sign-images-result` and `--promote-final-result`.

@@ -843,9 +843,10 @@ content-addressed npm snapshot (dist-tag `snapshot`, version
 container images**.
 
 Container images are built **once on the release path** (signed with cosign,
-SLSA-attested, SBOM-attested) and then promoted to the moving `:dev` → `:staging`
-→ `:release` tags by the build-once/promote-many ladder. A `:dev`-tagged image is
-therefore the *same signed digest* as a release build, but `:dev` is a moving
+SLSA-attested, SBOM-attested) and then promoted to the moving `:stage-dev` →
+`:stage-staging` → `:stage-production` pointers by the build-once/promote-many
+ladder. A `:stage-dev` image is therefore the *same signed digest* as a release
+build, but `:stage-dev` is a moving
 pointer that advances on every qualifying build, so pin by digest (`@sha256:…`)
 when you need a stable reference.
 
@@ -1336,16 +1337,18 @@ What this design does NOT defend against:
 
 ### Swap policy
 
-`release sign` and `release sbom-bundle --sign` refuse to run when the
-process's memory can be swapped out. The check reads `/proc/swaps`; if any
+`release sign` and `release sbom-bundle --sign` check whether the process's
+memory can be swapped out. The check reads `/proc/swaps`; if any
 line beyond the header is present, swap is active on the host. `/proc/swaps`
 is host-wide, so a job container sees the host's swap even when the container
 itself may not use it. The check then reads the process's cgroup v2 path from
 `/proc/self/cgroup` and `memory.swap.max` for that cgroup and each ancestor
 under `/sys/fs/cgroup`. If any of them is `0`, the kernel will not swap the
 job's memory out: signing proceeds and a `::notice::` names the cgroup.
-Otherwise, including on cgroup v1 or when the files cannot be read, the binary
-exits `EX_CONFIG` (78) with an actionable error message.
+Otherwise, including on cgroup v1 or when the files cannot be read, the check
+is a finding: by default the binary reports it as a warning and signs. With
+[`enforce-swap-protection`](admin-policy.md) true it exits `EX_CONFIG` (78)
+with an actionable error message instead.
 
 A job container started with swap disabled, memory-swap equal to memory, has `memory.swap.max` set to `0` and satisfies the policy on a host with swap. Configure it once in the runner setup:
 
