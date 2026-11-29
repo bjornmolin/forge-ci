@@ -11,7 +11,8 @@ of your organization runs it (in the fork itself, install it as
 pipeline), at the commit of `forge-ci` your consumers pin.
 Its first job publishes the layer's binary for that commit to your instance,
 without which no job of the layer runs. The others build and publish the
-signer image, for linux/amd64 and linux/arm64, and output the digest-pinned
+signer image, for linux/amd64 and linux/arm64 (or the architectures of the
+variable `CI_BOOTSTRAP_ARCHS`), and output the digest-pinned
 reference every consumer `release-workflow.yml` passes as `signer-image`. Its image
 builds need user namespaces: on a pool that denies them, a `request-runner`
 job borrows a runner, or the builds use kaniko; see
@@ -97,6 +98,9 @@ Then set, in that repository:
 - the variables `CI_RUNNER_LABEL` and `CI_RUNNER_LABEL_ARM64`, the amd64 and
   arm64 runner pools as JSON label arrays such as `["ci-builder"]`, and
   `SIGNER_REGISTRY_USER`, the user of the signer image registry;
+- on a pool of one architecture only, the variable `CI_BOOTSTRAP_ARCHS`; it
+  must cover every architecture consumers use the images on, see
+  [The signer image](../../docs/forgejo.md#the-signer-image);
 - the secret `ENGINE_PACKAGE_TOKEN`, a token that may write packages of
   `OWNER`, for the binary, and the secret `SIGNER_REGISTRY_TOKEN` for the
   image.

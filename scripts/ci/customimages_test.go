@@ -4,18 +4,29 @@
 package ci
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCustomSignerHelperResolvesDefaultAndExplicitDestination(t *testing.T) {
-	for _, repository := range []string{"", "registry.example/other/signer"} {
+	// The default destination also runs on a pool of one architecture.
+	for _, scenario := range []struct {
+		repository, variable, arch, layouts string
+		built                               []string
+	}{
+		{"", `["arm64"]`, "arm64", "--layout-source arm64=layouts-arm64", []string{"arm64"}},
+		{"registry.example/other/signer", "", "amd64", "--layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64", []string{"amd64", "arm64"}},
+	} {
+		repository := scenario.repository
+
 		t.Run(repository, func(t *testing.T) {
 			root := t.TempDir()
 			for _, dir := range []string{".git", "bin", ".engine/bin", "scripts/bootstrap"} {
@@ -48,7 +59,7 @@ func TestCustomSignerHelperResolvesDefaultAndExplicitDestination(t *testing.T) {
 			run := func(mode, repo string) {
 				cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/custom-images.sh"), mode)
 				cmd.Dir = root
-				cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"), "REAL_CLI_TEST_BINARY="+binary, "FORGE_CI_COMMIT_SHA="+strings.Repeat("a", 40), "CUSTOM_RECIPE_SHA="+strings.Repeat("b", 64), "CUSTOM_IMAGE_KIND=signer", "CUSTOM_SOURCE_REPOSITORY=OWNER/forge-ci", "FORGEJO_SERVER=https://forge.example", "CUSTOM_IMAGE_REPOSITORY="+repo, "CUSTOM_ARCH=amd64", "FORGEJO_OUTPUT="+output, "CALLS="+calls, "REGISTRY_AUTH_FILE=auth.json")
+				cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"), "REAL_CLI_TEST_BINARY="+binary, "FORGE_CI_COMMIT_SHA="+strings.Repeat("a", 40), "CUSTOM_RECIPE_SHA="+strings.Repeat("b", 64), "CUSTOM_IMAGE_KIND=signer", "CUSTOM_SOURCE_REPOSITORY=OWNER/forge-ci", "FORGEJO_SERVER=https://forge.example", "CUSTOM_IMAGE_REPOSITORY="+repo, "CUSTOM_ARCH="+scenario.arch, "CI_BOOTSTRAP_ARCHS="+scenario.variable, "FORGEJO_OUTPUT="+output, "CALLS="+calls, "REGISTRY_AUTH_FILE=auth.json")
 				body, err := cmd.CombinedOutput()
 				require.NoError(t, err, "%s", body)
 			}
@@ -71,6 +82,23 @@ func TestCustomSignerHelperResolvesDefaultAndExplicitDestination(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, 2, strings.Count(string(body), "--image-repository "+want+" "))
 			require.Contains(t, string(body), "--tags "+want+":signer-"+strings.Repeat("b", 40)+"-"+strings.Repeat("a", 40))
+			// The publisher downloads and admits the listed layouts, no others.
+			require.Contains(t, string(body), " "+scenario.layouts+" --prepublication-sboms")
+			require.Equal(t, len(scenario.built), strings.Count(string(body), "artifact download "))
+
+			// The real planner made the plan the build matrix is held to.
+			body, err = os.ReadFile(filepath.Join(root, ".git/custom-plan.json"))
+			require.NoError(t, err)
+
+			var plan pipeline.CustomImagesPlan
+			require.NoError(t, json.Unmarshal(body, &plan))
+
+			built := make([]string, 0, len(plan.Plan.Builds))
+			for _, build := range plan.Plan.Builds {
+				built = append(built, build.Arch)
+			}
+
+			require.Equal(t, scenario.built, built)
 		})
 	}
 
@@ -78,4 +106,40 @@ func TestCustomSignerHelperResolvesDefaultAndExplicitDestination(t *testing.T) {
 	require.Contains(t, workflow, "registry: ${{ needs.publish-engine-binary.outputs.image-repository }}")
 	require.Equal(t, 2, strings.Count(workflow, "CUSTOM_IMAGE_REPOSITORY: ${{ needs.publish-engine-binary.outputs.image-repository }}"))
 	require.Equal(t, 1, strings.Count(workflow, "custom-images.sh coordinates"))
+}
+
+// CI_BOOTSTRAP_ARCHS is checked before the engine is touched: a matrix leg of
+// any other name than arm64 would run on the amd64 pool.
+func TestCustomImagesHelperAdmitsOnlyBootstrapArchitectures(t *testing.T) {
+	admitted := map[string]string{
+		"":                     `["amd64","arm64"]`,
+		`["arm64"]`:            `["arm64"]`,
+		`[ "arm64", "amd64" ]`: `["arm64","amd64"]`,
+	}
+	for _, refused := range []string{"arm64", `"arm64"`, `[]`, `null`, `{"arch":"arm64"}`, `["x86_64"]`, `[["arm64"]]`, `["arm64","arm64"]`, `["amd64"] ["arm64"]`} {
+		admitted[refused] = ""
+	}
+
+	for variable, want := range admitted {
+		cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(reporoot.Path(t), "scripts/ci/custom-images.sh"), "archs")
+		cmd.Dir = t.TempDir()
+
+		cmd.Env = append(os.Environ(), "CI_BOOTSTRAP_ARCHS="+variable)
+
+		var stderr strings.Builder
+
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+
+		if want == "" {
+			require.Error(t, err, "%q must be refused", variable)
+			require.Contains(t, stderr.String(), "ERROR: the variable CI_BOOTSTRAP_ARCHS must be", variable)
+			require.Empty(t, string(out), variable)
+
+			continue
+		}
+
+		require.NoError(t, err, "%q: %s", variable, stderr.String())
+		require.Equal(t, want+"\n", string(out), variable)
+	}
 }

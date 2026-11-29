@@ -342,6 +342,67 @@ func TestPublishReleaseImagesRecordsEveryImageInOneLedger(t *testing.T) {
 	require.Empty(t, left)
 }
 
+// A bootstrap pool of one architecture: a custom policy naming it alone
+// publishes from its one layout source, with index evidence, an index of that
+// architecture, which the kaniko job image admission then accepts.
+func TestPublishReleaseImagesPublishesACustomPlanOfOneArchitecture(t *testing.T) {
+	fixture := newReleaseImagesPublishFixture(t)
+	repository, sha := fixture.in.Plan.Images[1].ImageRepository, fixture.in.ReleaseSHA
+
+	custom, err := pipeline.PlanCustomImages(pipeline.CustomImagesInput{
+		Kind: "kaniko-job", Repository: repository, SourceSHA: sha, CheckedOutSHA: sha, RecipeSHA: sha, Architectures: []string{"arm64"},
+	})
+	require.NoError(t, err)
+
+	image := custom.Plan.Images[0]
+	// The fixture's layouts carry the revision label alone; the recipe label
+	// requirement is per layout and the same for any architecture.
+	custom.Plan.Images[0].RequiredLabels = ""
+
+	root := filepath.Join(t.TempDir(), "layouts-arm64")
+	directory := filepath.Join(root, image.Name+"-arch-arm64")
+	tag := repository + ":" + image.CandidateTag + "-arm64"
+	_, staged := stagedLayout(t, t.Context(), filepath.Join(directory, "layout"), tag, "arm64")
+	digest, err := staged.Digest()
+	require.NoError(t, err)
+
+	body, err := json.Marshal(appcontainer.SignerImageArchMetadata{Arch: "arm64", Tag: tag, Digest: digest.String(), Ref: repository + "@" + digest.String()})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(directory, image.Name+"-arm64.json"), body, 0o600))
+
+	fixture.in.Plan, fixture.in.ReleaseTag = custom.Plan, image.FinalTagName
+	fixture.in.LayoutSources = map[string]string{"arm64": root}
+	fixture.in.PrepublicationSBOMs = true
+	fixture.in.Syft = &fakeImageEvidenceSyft{jsonBody: `{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}`}
+	require.NoError(t, fixture.publish(t))
+	require.Equal(t, []string{"linux/arm64"}, *fixture.gated)
+
+	body, err = os.ReadFile(filepath.Join(fixture.in.OutputDir, appcontainer.ReleaseImagesLedgerName))
+	require.NoError(t, err)
+	entries, err := imageledger.Parse(body)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	body, err = crane.Manifest(entries[0].Ref)
+	require.NoError(t, err)
+
+	var index struct {
+		Manifests []struct {
+			Digest   string            `json:"digest"`
+			Platform map[string]string `json:"platform"`
+		} `json:"manifests"`
+	}
+	require.NoError(t, json.Unmarshal(body, &index))
+	require.Len(t, index.Manifests, 1)
+	require.Equal(t, digest.String(), index.Manifests[0].Digest)
+	require.Equal(t, "arm64", index.Manifests[0].Platform["architecture"])
+
+	for arch, admitted := range map[string]bool{"arm64": true, "amd64": false} {
+		_, err = appcontainer.UsableImageDigest(t.Context(), ociregistry.NewAnonymous(), nil, appcontainer.UsableImageDigestInput{Ref: entries[0].Ref, Arch: arch})
+		require.Equal(t, admitted, err == nil, "%s: %v", arch, err)
+	}
+}
+
 // The gate decides before the first upload: a blocked layout publishes
 // nothing and leaves no ledger.
 func TestPublishReleaseImagesGatesBeforeAnyUpload(t *testing.T) {

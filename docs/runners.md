@@ -412,12 +412,13 @@ forge-ci with it.
 The job image is the one image no kaniko job can build. Its bootstrap,
 [examples/forgejo/kaniko-job-image.yml](../examples/forgejo/kaniko-job-image.yml),
 builds it once per architecture in kaniko's own debug image, on the pool's
-native amd64 and arm64 runners, from the pinned engine commit as a git
-context, and pushes each as a tag; a third job on the pool, with the engine,
-admits each tag only if its architecture and revision label match, and merges
-them into one index. Pin the index digest it prints as `CI_IMAGE_BUILDER_JOB_IMAGE`;
-a job on either architecture then pulls its own manifest. It runs by dispatch
-only, once the signer workflow has published the engine binary of its pin,
+native amd64 and arm64 runners (or those of
+[`CI_BOOTSTRAP_ARCHS`](forgejo.md#the-signer-image)), from the pinned engine
+commit as a git context, and pushes each as a tag; a third job on the pool,
+with the engine, admits each tag only if its architecture and revision label
+match, and merges them into one index. Pin the index digest it prints as
+`CI_IMAGE_BUILDER_JOB_IMAGE`; a job on any of those architectures then pulls
+its own manifest. It runs by dispatch only, once the signer workflow has published the engine binary of its pin,
 because its merge job runs that binary. Rebuild it when the Containerfile or
 the kaniko release moves; Renovate tracks both digests. A moved engine pin
 needs no rebuild: the image holds kaniko and its tools, and forge-ci comes

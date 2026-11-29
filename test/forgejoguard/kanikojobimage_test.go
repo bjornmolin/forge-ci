@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,7 +29,7 @@ const (
 // The kaniko job image is the one image kaniko jobs cannot build, so its
 // bootstrap builds each architecture in kaniko's own debug image, natively, on
 // the pool, from the pinned engine commit as a git context, and a job with the
-// engine merges the two into an index after checking each one's architecture
+// engine merges them into an index after checking each one's architecture
 // and revision. No action anywhere: the debug image has no Node. One secret.
 func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *testing.T) {
 	t.Parallel()
@@ -185,5 +186,59 @@ func TestSignerImageExampleSelectsTheBuilderByVariable(t *testing.T) {
 
 	if prepared != 1 {
 		t.Errorf("build job prepares the image builder %d times, want once", prepared)
+	}
+}
+
+// A pool may have runners of one architecture only, so both bootstrap examples
+// build those of the variable CI_BOOTSTRAP_ARCHS. A first job has the script
+// check it, before anything is published, and the matrices wait for that job.
+func TestBootstrapExamplesBuildTheArchitecturesOfOneVariable(t *testing.T) {
+	t.Parallel()
+
+	const (
+		matrix = `${{ fromJSON(vars.CI_BOOTSTRAP_ARCHS || '["amd64","arm64"]') }}`
+		check  = "custom-images.sh archs"
+	)
+
+	for _, example := range []struct {
+		path, checker string
+		matrices      []string
+	}{
+		{signerImageExample, publishBinaryJob, []string{signerRequestRunnerJob, signerBuildArchJob}},
+		{kanikoJobImageExample, "prepare", []string{kanikoBuildJob}},
+	} {
+		parsed := loadWorkflow(t, example.path)
+
+		if got := scalarString(mappingValue(parsed.env, "CI_BOOTSTRAP_ARCHS")); got != "${{ vars.CI_BOOTSTRAP_ARCHS }}" {
+			t.Errorf("%s: CI_BOOTSTRAP_ARCHS is %q, want the variable the script reads", example.path, got)
+		}
+
+		if !jobRunsStep(parsed.jobs[example.checker], check) {
+			t.Errorf("%s: job %s must check the variable with %q", example.path, example.checker, check)
+		}
+
+		for _, name := range example.matrices {
+			target := parsed.jobs[name]
+
+			if got := scalarString(mappingValue(mappingValue(mappingValue(target.node, "strategy"), "matrix"), "arch")); got != matrix {
+				t.Errorf("%s: job %s builds %q, want the variable's architectures %q", example.path, name, got, matrix)
+			}
+
+			if !slices.Contains(jobNeeds(target), example.checker) {
+				t.Errorf("%s: job %s must wait for %s, which checks the variable", example.path, name, example.checker)
+			}
+		}
+	}
+
+	// The engine binary is the signer example's first publication.
+	checked := false
+
+	for _, step := range loadWorkflow(t, signerImageExample).jobs[publishBinaryJob].steps() {
+		run := scalarString(mappingValue(step, "run"))
+		checked = checked || strings.Contains(run, check)
+
+		if strings.Contains(run, "engine-binary.sh publish") && !checked {
+			t.Errorf("%s publishes the engine binary before it checks the variable", signerImageExample)
+		}
 	}
 }

@@ -5,12 +5,25 @@ set -euo pipefail
 
 # Run from the authenticated engine checkout. Both coordinates are supplied by
 # the trusted workflow, never recovered from a builder-produced artifact.
+
+# The architectures of the variable CI_BOOTSTRAP_ARCHS, both when it is empty.
+# A matrix runs-on takes any value but arm64 for amd64, so nothing else passes.
+both='["amd64","arm64"]'
+if ! archs=$(jq -cse 'select(length == 1) | .[0] | select(type == "array" and length > 0 and . - ["amd64","arm64"] == [] and length == (unique | length))' <<<"${CI_BOOTSTRAP_ARCHS:-$both}"); then
+  echo 'ERROR: the variable CI_BOOTSTRAP_ARCHS must be a JSON array of "amd64", "arm64" or both, each once' >&2
+  exit 1
+fi
+# The one mode that needs no engine, for the steps before any build.
+if [ "${1:?}" = archs ]; then
+  printf '%s\n' "$archs"
+  exit 0
+fi
 source .engine/bin/lib-forge-ci.sh
 jq -n --arg kind "${CUSTOM_IMAGE_KIND:?}" --arg repo "${CUSTOM_IMAGE_REPOSITORY:-}" \
   --arg server "${FORGEJO_SERVER:?}" --arg source_repository "${CUSTOM_SOURCE_REPOSITORY:?}" \
   --arg source "${FORGE_CI_COMMIT_SHA:?}" --arg checkout "$(git rev-parse HEAD)" \
-  --arg recipe "${CUSTOM_RECIPE_SHA:?}" \
-  '{kind:$kind,repository:$repo,"server-url":$server,"source-repository":$source_repository,"source-sha":$source,"checked-out-sha":$checkout,"recipe-sha":$recipe,architectures:["amd64","arm64"]}' >.git/custom-policy.json
+  --arg recipe "${CUSTOM_RECIPE_SHA:?}" --argjson archs "$archs" \
+  '{kind:$kind,repository:$repo,"server-url":$server,"source-repository":$source_repository,"source-sha":$source,"checked-out-sha":$checkout,"recipe-sha":$recipe,architectures:$archs}' >.git/custom-policy.json
 (
   unset RELEASE_PLATFORMS
   run_forge_ci container release-images plan --custom-policy .git/custom-policy.json --output .git/custom-plan.json
@@ -33,8 +46,12 @@ build)
     --include-hidden --if-no-files error --retention-days 1
   ;;
 publish)
-  for arch in amd64 arm64; do
+  # Every listed architecture, and no other: the plan admits exactly these.
+  mapfile -t listed < <(jq -r '.[]' <<<"$archs")
+  layout_sources=()
+  for arch in "${listed[@]}"; do
     run_forge_ci artifact download --name "$name-layout-$arch" --dir "layouts-$arch"
+    layout_sources+=(--layout-source "$arch=layouts-$arch")
   done
   source scripts/bootstrap/install-syft.sh
   install_syft
@@ -42,7 +59,7 @@ publish)
   install_trivy
   status=0
   run_forge_ci container release-images publish "${common[@]}" \
-    --layout-source amd64=layouts-amd64 --layout-source arm64=layouts-arm64 \
+    "${layout_sources[@]}" \
     --prepublication-sboms --output-dir "$name-dist" --auth-file "${REGISTRY_AUTH_FILE:?}" || status=$?
   run_forge_ci artifact upload --name "$name-evidence" --dir "$name-dist" --if-no-files ignore --retention-days 30
   if [ "$status" -ne 0 ]; then exit "$status"; fi

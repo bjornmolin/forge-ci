@@ -3,6 +3,11 @@
 # Bootstrap the builder without depending on the job image being built. The
 # pinned debug executor receives a checksum-verified native engine and a
 # digest-bound source snapshot prepared by the trusted workflow.
+#
+# The index holds linux/amd64 and linux/arm64. A pool without runners of one of
+# them sets the variable CI_BOOTSTRAP_ARCHS to a JSON array of those it has,
+# such as ["arm64"]. The list must cover every architecture that consumers build
+# images for with kaniko.
 name: Kaniko job image
 on:
   workflow_dispatch:
@@ -14,6 +19,9 @@ env:
   FORGEJO_SERVER: ${{ forgejo.server_url }}
   FORGEJO_REPO: ${{ forgejo.repository }}
   FORGE_CI_PROVIDER: forgejo
+  # Empty is both. scripts/ci/custom-images.sh checks it; the build matrix reads
+  # the same variable.
+  CI_BOOTSTRAP_ARCHS: ${{ vars.CI_BOOTSTRAP_ARCHS }}
 jobs:
   prepare:
     name: Authenticate native engine and source context
@@ -37,12 +45,13 @@ jobs:
         id: prepare
         run: |
           set -euo pipefail
+          archs=$(bash scripts/ci/custom-images.sh archs)
           source .engine/bin/lib-forge-ci.sh
           fetch_forge_ci
           mkdir source
           git archive HEAD | tar -xf - -C source
-          jq -n --arg source "$FORGE_CI_COMMIT_SHA" --arg recipe "$CUSTOM_RECIPE_SHA" --arg repo "$KANIKO_JOB_IMAGE" \
-            '{kind:"kaniko-job",repository:$repo,"source-sha":$source,"checked-out-sha":$source,"recipe-sha":$recipe,architectures:["amd64","arm64"]}' >policy.json
+          jq -n --arg source "$FORGE_CI_COMMIT_SHA" --arg recipe "$CUSTOM_RECIPE_SHA" --arg repo "$KANIKO_JOB_IMAGE" --argjson archs "$archs" \
+            '{kind:"kaniko-job",repository:$repo,"source-sha":$source,"checked-out-sha":$source,"recipe-sha":$recipe,architectures:$archs}' >policy.json
           run_forge_ci container release-images plan --custom-policy policy.json --output source/custom-plan.json
           for arch in amd64 arm64; do
             read -r digest _ <".engine/bin/forge-ci-linux-$arch.sha256"
@@ -65,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(vars.CI_BOOTSTRAP_ARCHS || '["amd64","arm64"]') }}
     container:
       image: ghcr.io/osscontainertools/kaniko:v1.28.6-debug@sha256:7ab44d0131c3051b6dea128067e258c7afb5c4815082a93b9cf6c624f2140bf0
     defaults:

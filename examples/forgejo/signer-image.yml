@@ -35,7 +35,7 @@
 # Set the variables CI_RUNNER_LABEL and CI_RUNNER_LABEL_ARM64, the pool per
 # architecture as JSON label arrays (a single label is ["linux-amd64"]; all
 # labels in an array must match the selected runner), and SIGNER_REGISTRY_USER,
-# and two separate secrets. The two image builds run on that pool, native to
+# and two separate secrets. The image builds run on that pool, native to
 # their architecture because the build executes its steps and no leg may rely
 # on CPU emulation. They need user namespaces, which a pool that shares its
 # kernel denies; such a pool has two ways out, both by variables only. Build
@@ -51,8 +51,15 @@
 # The engine package and signer image must be readable without credentials.
 # Forks must publish from main; each job refuses a mistaken side-branch dispatch.
 #
-# The image is built for linux/amd64 and linux/arm64 and pushed to the
-# instance's own registry as
+# The image is built for linux/amd64 and linux/arm64. A pool without runners of
+# one of them sets the variable CI_BOOTSTRAP_ARCHS to a JSON array of those it
+# has, such as ["arm64"]; the image is then built, and runners requested, for
+# those alone. The list must cover the runner of every signer job of every
+# consumer. CI_RUNNER_LABEL then selects that pool, whatever its architecture,
+# and an arm64 build still reads CI_RUNNER_LABEL_ARM64. The engine binary is
+# published for both regardless: it is cross-compiled.
+#
+# The image is pushed to the instance's own registry as
 #
 #   <forge host>/<OWNER>/forge-ci-signer:signer-<recipe commit first 40 hex>-<engine commit>
 #
@@ -107,6 +114,9 @@ env:
   # Empty derives the forge-local image repository above. Otherwise this is the
   # reviewed destination, for example ghcr.io/OWNER/forge-ci-signer.
   SIGNER_IMAGE_REPOSITORY: ""
+  # Empty is both. scripts/ci/custom-images.sh checks it; the matrices below
+  # read the same variable.
+  CI_BOOTSTRAP_ARCHS: ${{ vars.CI_BOOTSTRAP_ARCHS }}
 jobs:
   # The independent rebuild. The checksum in the pinned commit was recorded
   # on its author's machine, from that machine's module cache. This job builds
@@ -152,6 +162,9 @@ jobs:
             echo "ERROR: engine checkout resolved to ${actual_sha}, not the pinned ${FORGE_CI_COMMIT_SHA}" >&2
             exit 1
           fi
+      # Before anything is built or published; every later job needs this one.
+      - name: Check the bootstrap architectures
+        run: bash scripts/ci/custom-images.sh archs
       - name: Set up the Go release of go.mod
         uses: https://code.forgejo.org/actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
         with:
@@ -201,7 +214,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(vars.CI_BOOTSTRAP_ARCHS || '["amd64","arm64"]') }}
     defaults:
       run:
         shell: bash
@@ -266,7 +279,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(vars.CI_BOOTSTRAP_ARCHS || '["amd64","arm64"]') }}
     defaults:
       run:
         shell: bash

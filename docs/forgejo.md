@@ -380,6 +380,7 @@ is unset.
 | Variable | Value |
 |---|---|
 | `CI_RUNNER_LABEL`, `CI_RUNNER_LABEL_ARM64` | JSON array of trusted runner labels, e.g. `["ci-builder"]` or `["linux","amd64"]`, of the amd64 and the arm64 pool. All labels must match. Plain and signing jobs run on `CI_RUNNER_LABEL`; native arm64 jobs, such as the signer image's arm64 build, on `CI_RUNNER_LABEL_ARM64`. |
+| `CI_BOOTSTRAP_ARCHS` | Optional: a JSON array of the architectures the [signer image](#the-signer-image) and the kaniko job image are built for, such as `["arm64"]`; unset, `["amd64","arm64"]`. Only those two example workflows read it. The engine binary is published for both regardless. |
 | `CI_RUNNER_LABEL_CONTAINER`, `CI_RUNNER_LABEL_CONTAINER_ARM64` | Optional, the same format: where jobs that build container images run instead of the pool, because they need user namespaces a shared pool may deny; see [Runners and runner lending](runners.md). |
 | `CI_RUNNER_LENDER`, `CI_RUNNER_LENDER_REPOSITORY` | Optional: the lender a request-runner job asks for an ephemeral runner, with the secret `CI_RUNNER_LENDER_TOKEN`; unset, nothing is borrowed. See [Runner lending](runners.md#runner-lending). |
 | `CI_IMAGE_BUILDER`, `CI_IMAGE_BUILDER_JOB_IMAGE` | The image builder type, `buildah` when unset, or `kaniko` to build on a pool that denies user namespaces, with the digest-pinned image the build jobs then run in. Set both once on the organization: the job image changes only when kaniko or its Containerfile does, not with the engine pin. See [Building on the pool with kaniko](runners.md#building-on-the-pool-with-kaniko). |
@@ -482,13 +483,23 @@ the workflow for it. Its first job publishes the layer's binary for the pinned
 commit, which the other jobs then run; see
 [The binary in the layer](#the-binary-in-the-layer). They check your copy of
 this repository out at that commit, verify the checkout, build the image for
-linux/amd64 and linux/arm64, push the manifest list to the instance's registry as
-`<host>/<engine owner>/forge-ci-signer`, and print the
-digest-pinned reference. Each architecture builds on a native runner of its
+linux/amd64 and linux/arm64 unless told otherwise, push the manifest list to
+the instance's registry as `<host>/<engine owner>/forge-ci-signer`, and print
+the digest-pinned reference. Each architecture builds on a native runner of its
 own architecture (`CI_RUNNER_LABEL` for amd64, `CI_RUNNER_LABEL_ARM64` for
 arm64), with that architecture's engine binary. The layer sets up no
 emulation, and the engine refuses to build an architecture other than its
 host's.
+
+A pool with runners of one architecture only sets the variable
+`CI_BOOTSTRAP_ARCHS` to a JSON array of those it has, such as `["arm64"]`.
+The signer and kaniko job image examples then request runners, build and
+publish for those alone, and refuse any other value before publishing
+anything. The list must cover the runner of every consumer's signer job and,
+with kaniko, every architecture consumers build images for. On an arm64-only
+pool, set both `CI_RUNNER_LABEL` and `CI_RUNNER_LABEL_ARM64` to it: plain
+jobs read the first. Changing the variable starts no run, so dispatch the
+workflow again.
 
 The image's OCI source and revision labels name the engine checkout it was
 built from. Consumers pin the digest it prints, not its descriptive tags.
@@ -2188,13 +2199,14 @@ first release:
    your copy and the commit of step 2, and run it. It needs the
    `CI_RUNNER_LABEL` variable (a native AMD64 runner),
    `CI_RUNNER_LABEL_ARM64` (a native ARM64 runner for the arm64 image
-   build, which never runs under emulation) and two
+   build, which never runs under emulation; for a pool of one architecture,
+   see [The signer image](#the-signer-image)) and two
    credentials: `ENGINE_PACKAGE_TOKEN` writes the engine owner's generic
    package on this forge; `SIGNER_REGISTRY_TOKEN`, with `SIGNER_REGISTRY_USER`,
    authenticates to the signer image registry.
    To host the signer on another registry, set the workflow's literal
    `SIGNER_IMAGE_REPOSITORY` to its full OCI repository without a tag or digest.
-   Both architecture builds and assembly use that destination; source labels
+   The architecture builds and assembly use that destination; source labels
    still identify the authenticated engine checkout.
    - Its first job builds the CLI of the pinned commit for both
      architectures from modules it downloads itself, stops unless each build
