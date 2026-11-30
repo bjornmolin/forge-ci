@@ -346,7 +346,7 @@ func TestKeylessReleaseOfShippedFixtures(t *testing.T) {
 		{demo: "hello-go-cli", event: livetest.TrialRelease, fixtures: "test/live/github-gpg", words: []string{"workflow=release-gpg.yml"}},
 		{demo: "hello-go-cli", event: livetest.TrialRelease, fixtures: "test/live/github-no-sboms", words: []string{"workflow=release-no-sboms.yml"}},
 		// GPG files beside a Cosign-key image: declared with a key and no log.
-		{demo: "hello-go-service", event: livetest.TrialRelease, fixtures: "test/live/github-gpg-files", words: []string{"workflow=release-gpg-files.yml", "image=my-service"}},
+		{demo: "hello-go-service", event: livetest.TrialRelease, fixtures: "test/live/github-gpg-files", words: []string{"workflow=release-gpg-files.yml"}},
 	} {
 		settings, err := livetest.ParseGitHubTrialSettings(tc.event, tc.words)
 		if err != nil {

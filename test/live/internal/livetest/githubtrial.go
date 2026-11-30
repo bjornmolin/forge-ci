@@ -96,6 +96,9 @@ type GitHubTrial struct {
 	hostedImageWorkflow     string
 	hostedImageVariant      string
 	hostedImageEvidenceRoot string
+	// hostedImagePrivate has the hosted image oracle read with the trial's
+	// credential, then require anonymous denial: CheckReleaseImageOutputs.
+	hostedImagePrivate bool
 	// evidence is the directory this trial retains its evidence in:
 	// WithEvidenceRoot. Empty, it is FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR.
 	evidence string
@@ -1499,46 +1502,6 @@ func (trial *GitHubTrial) CheckRelease(repo string, tree GitHubConsumerTree, wor
 	trial.checkReleaseFiles(repo, tree, final, method, profile, assets, names, trust, key)
 
 	return assets
-}
-
-// CheckImage verifies the consumer's promoted image at the release version
-// against trust. A public consumer's image is read as the host reads it, with
-// no credential of the trial's: it must be pullable by anyone. A private
-// consumer's is read with the trial's own registry credential
-// (privateRegistryEnv), which only the verifying cosign gets.
-func (trial *GitHubTrial) CheckImage(repo, image, final string, engine GitHubEngine, trust CosignTrust, private bool) string {
-	trial.tb.Helper()
-
-	reference := "ghcr.io/" + strings.ToLower(engine.Owner+"/"+repo) + "/" + image
-	cosign := HostTool(trial.tb, "cosign")
-
-	var env []string
-	if private {
-		env = trial.privateRegistryEnv()
-	}
-
-	for _, tag := range []string{final, strings.TrimPrefix(final, "v")} {
-		output, err := trial.outputEnv(trial.tempDir("verify"), env, cosign, append(append([]string{"verify"}, trust.verifyArgs(trial.org+"/"+repo)...), reference+":"+tag)...)
-		if err == nil {
-			trial.tb.Logf("image %s:%s verifies against %s", reference, tag, trust)
-
-			// A released image carries SLSA provenance by default, signed as
-			// the image is.
-			attested, err := trial.outputEnv(trial.tempDir("verify-provenance"), env, cosign,
-				append(append([]string{"verify-attestation", "--type", "slsaprovenance1"}, trust.verifyArgs(trial.org+"/"+repo)...), reference+":"+tag)...)
-			if err != nil {
-				trial.tb.Errorf("image %s:%s has no SLSA provenance that verifies against %s: %v\n%s", reference, tag, trust, err, attested)
-			}
-
-			return reference + ":" + tag
-		}
-
-		trial.tb.Logf("image %s:%s does not verify: %v\n%s", reference, tag, err, output)
-	}
-
-	trial.tb.Errorf("no promoted tag of %s for %s verifies", reference, final)
-
-	return ""
 }
 
 func (trial *GitHubTrial) evidenceRoot() string {

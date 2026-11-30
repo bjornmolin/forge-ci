@@ -42,7 +42,7 @@ const lifecycleBranch = "development"
 //     (livetest.RequireSnapshotImages);
 //  4. a signed release request at the merged main, judged as the release
 //     trial's: main advanced by one signed release commit, the final tag, a
-//     release whose signatures verify, the released images image= names,
+//     release whose signatures verify, every image the release declares,
 //     the run's canonical CLI artifact kept for an approver's 2 days, and,
 //     with a Code Scanning credential, each image scan in Code Scanning;
 //  5. the repository holds those three runs, two tags and one release, and
@@ -141,7 +141,7 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	key := trial.NewTrialGPGKey()
 	setReleaseSecrets(t, trial, repo, signing, key, releaseToken, false)
 
-	scans := codeScanningScans(t, settings, visibility, codeScanningToken)
+	scans := codeScanningScans(t, trial.ReleaseDeclaresImages(tree, settings.Workflow), visibility, codeScanningToken)
 	if scans {
 		trial.SetSecret(repo, "CODE_SCANNING_TOKEN", codeScanningToken)
 	}
@@ -160,7 +160,7 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 		trial.CheckPrivateReleaseAssets(repo, assets)
 	}
 
-	checkImages(t, trial, repo, settings, final, engine, signing.trust, visibility.Private)
+	trial.CheckReleaseImageOutputs(repo, tree, settings.Workflow, final, settings.Platforms, release.GetID(), signing.trust, visibility.Private)
 	// canonical-cli-bootstrap.yml's artifact-retention-days: promotion reads
 	// the CLI after an environment approval.
 	trial.CheckCanonicalCLIRetention(repo, release, engine, 2)
@@ -199,14 +199,14 @@ func hostedCodeScanningToken(t *testing.T) string {
 // Code Scanning and the lifecycle reads them back, and logs why not. Code
 // Scanning is free on a public repository only; a private one needs GitHub
 // Advanced Security, without which the release's upload fails.
-func codeScanningScans(t *testing.T, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, codeScanningToken string) bool {
+func codeScanningScans(t *testing.T, images bool, visibility livetest.ConsumerVisibility, codeScanningToken string) bool {
 	t.Helper()
 
 	switch {
 	case codeScanningToken == "":
 		t.Logf("no Code Scanning check: %s names no Code Scanning credential", livetest.GitHubCodeScanningTokenFileEnv)
-	case settings.Image == "":
-		t.Log("no Code Scanning check: the release names no image= to scan")
+	case !images:
+		t.Log("no Code Scanning check: the release declares no image to scan")
 	case visibility.Private:
 		t.Log("no Code Scanning check: a private consumer needs GitHub Advanced Security for Code Scanning")
 	default:

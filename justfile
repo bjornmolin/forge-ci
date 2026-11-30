@@ -1031,8 +1031,8 @@ test-live-image kind forge_lab budget="" cpus="" memory_mib="" compiler_jobs="":
 # two visibilities run side by side, unless the release publishes a package
 # the organization names apart from the repository (npm, Maven or an
 # image-name), when they run one after the other. Other
-# settings: workflow=<file> (not lifecycle), fixtures=<dir>, version=X.Y.Z and
-# image=<name> (release and lifecycle), history=<commits> (release), RELEASE_PLATFORMS=<linux/amd64 and/or
+# settings: workflow=<file> (not lifecycle), fixtures=<dir>, version=X.Y.Z
+# (release and lifecycle), history=<commits> (release), RELEASE_PLATFORMS=<linux/amd64 and/or
 # linux/arm64> (default linux/amd64), nanolinter-image= and
 # megalinter-image=<reference>, and CI_IMAGE_BUILDER=buildah|kaniko with,
 # for kaniko, CI_IMAGE_BUILDER_JOB_IMAGE=<digest reference>. The lifecycle runs the consumer's

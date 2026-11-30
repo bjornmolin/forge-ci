@@ -50,7 +50,7 @@ setup, evidence and cleanup.
 | GitLab lifecycle | `just test-live-consumer gitlab <checkout> lifecycle job-archive=<archive> build-archive=<archive> signer-archive=<archive> lint-archive=<archive> [setting ...]` | As the release; a demo with a service snapshot and a GitLab release, `hello-maven-service` or `hello-cargo-container` ([Lifecycle](#lifecycle)) |
 | GitLab snapshot | `just test-live-consumer gitlab <checkout> snapshot job-archive=<archive>` | Planned images, selected builder archive and any producer runtime archives; [snapshot admission](#snapshot); no readiness |
 | GitHub PR, development build or release | `just test-live-consumer github <checkout> <pull-request\|dev-release\|release> org=<org-id> [setting ...]` | Forge Lab's hosted `github run` session, consumer workflow fixtures and public engine images |
-| GitHub lifecycle | `just test-live-consumer github <checkout> lifecycle org=<org-id> [version=X.Y.Z] [image=<name>]` | As the release, plus the consumer's `release-snapshot-workflow.yml` fixture and the release credential; the `hello-maven-service`, `hello-cargo-container`, `hello-go-service` and `hello-npm-service` demos ([Lifecycle](#lifecycle)) |
+| GitHub lifecycle | `just test-live-consumer github <checkout> lifecycle org=<org-id> [version=X.Y.Z]` | As the release, plus the consumer's `release-snapshot-workflow.yml` fixture and the release credential; the `hello-maven-service`, `hello-cargo-container`, `hello-go-service` and `hello-npm-service` demos ([Lifecycle](#lifecycle)) |
 
 See [Forgejo trials](#trying-a-consumer), [GitLab acceptance](#gitlab-live-acceptance)
 and [GitHub trials](#trying-a-consumer-on-github). `just test-live` is the local
@@ -2735,7 +2735,7 @@ This hosted trial supports pull requests, independent development builds and sta
 selected consumer workflow and the release postconditions below, including
 keyless or key-based artifact verification. It is separate from the local
 `PAR-*` conformance suite and does not run every Forgejo/GitLab failure or
-recovery scenario. With `image=<name>`, private-consumer container signature
+recovery scenario. Private-consumer container signature
 verification pulls from GHCR on the controller with the session's
 management/Packages token, which the trial hands to that verification alone
 through its own temporary `DOCKER_CONFIG`; no host registry login is needed,
@@ -2926,13 +2926,17 @@ What it does, in order:
    Cosign key instead: the trial makes a passphrase-protected key pair, sets
    `RELEASE_COSIGN_PRIVATE_KEY`, `RELEASE_COSIGN_PASSPHRASE` and the
    `COSIGN_PUBLIC_KEY` variable, writes the key's digest into the workflow,
-   and verifies against the public key. With `image=<name>`, `ghcr.io/<org>/<repo>/<name>` at the version, with or
-   without its `v`, must verify with `cosign verify` too. A public
-   consumer's image is verified with no credential of the trial's. For a
+   and verifies against the public key. A release that declares images has
+   each verified by the same oracle as the image variants: planned from the
+   rendered declaration into `ghcr.io/<org>/<repo>`, every version, alias and
+   stage tag read back against the run's `release-image-checkpoint`, with its
+   signature, SLSA provenance and SBOM. A public
+   consumer's images are read with no credential of the trial's. For a
    private consumer the trial writes the hosted context's management/Packages
    token, under the context's actor, as the `ghcr.io` entry of a `config.json`
-   (mode 0600) in a new temporary directory (mode 0700) and passes that
-   directory as `DOCKER_CONFIG` to the verifying `cosign` only; the directory
+   (mode 0600) in a new temporary directory (mode 0700) and gives that
+   directory to the verifying `cosign` and registry reads only, then requires
+   each final tag to be denied to an anonymous reader; the directory
    is removed when the test ends. Do not log the host in to GHCR for this. The
    credential is not forwarded to consumer workflows. The snapshot oracle of a
    development build reads the images the same way: a public consumer's

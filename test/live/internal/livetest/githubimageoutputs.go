@@ -21,6 +21,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/domain/version"
+	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
@@ -42,29 +43,48 @@ var (
 	errHostedBundleInvalid       = errors.New("invalid Sigstore bundle")
 )
 
-// CheckFinalConsumerImageOutputs shares the variants' same-run, independently
-// planned checkpoint oracle. A final handoff never falls back to image= guesses.
-func (trial *GitHubTrial) CheckFinalConsumerImageOutputs(repo string, tree GitHubConsumerTree, workflow, final, platforms string, runID int64, trust CosignTrust) bool {
-	if trial.finalPackageAPI == nil {
-		return false
+// ReleaseDeclaresImages says whether the release workflow's rendered
+// declaration names any container image.
+func (trial *GitHubTrial) ReleaseDeclaresImages(tree GitHubConsumerTree, workflow string) bool {
+	trial.tb.Helper()
+
+	declared, err := githubReleaseDeclaration(tree.Dir, workflow)
+	if err != nil {
+		trial.tb.Fatalf("release images: %v", err)
 	}
 
-	owned := trial.finalOwnedPackages
-	if owned == nil || owned.repository != repo || owned.repositoryID != trial.RepositoryID(repo) || !owned.fresh || !owned.aggregate {
-		trial.tb.Fatalf("final image verifier differs from admitted package ownership")
+	return declared != nil && len(declared.Containers) > 0
+}
+
+// CheckReleaseImageOutputs verifies every image the release declares with the
+// variants' same-run checkpoint oracle, planned independently from the
+// rendered declaration. A release that declares no image has none to verify.
+// A private consumer's images are read with the trial's credential and must
+// then be denied to an anonymous reader.
+func (trial *GitHubTrial) CheckReleaseImageOutputs(repo string, tree GitHubConsumerTree, workflow, final, platforms string, runID int64, trust CosignTrust, private bool) {
+	trial.tb.Helper()
+
+	if !trial.ReleaseDeclaresImages(tree, workflow) {
+		return
 	}
 
-	run, _, err := trial.api.Actions.GetWorkflowRunByID(trial.tb.Context(), trial.org, repo, runID)
-	if err != nil || !admittedFinalImageRun(run, trial.org, repo, owned.repositoryID, runID, tree.Main, workflow) {
-		trial.tb.Fatalf("final image checkpoint differs from admitted repository/source/run")
+	if trial.finalPackageAPI != nil {
+		owned := trial.finalOwnedPackages
+		if owned == nil || owned.repository != repo || owned.repositoryID != trial.RepositoryID(repo) || !owned.fresh || !owned.aggregate {
+			trial.tb.Fatalf("final image verifier differs from admitted package ownership")
+		}
+
+		run, _, err := trial.api.Actions.GetWorkflowRunByID(trial.tb.Context(), trial.org, repo, runID)
+		if err != nil || !admittedFinalImageRun(run, trial.org, repo, owned.repositoryID, runID, tree.Main, workflow) {
+			trial.tb.Fatalf("final image checkpoint differs from admitted repository/source/run")
+		}
 	}
 
 	checked := *trial
 	checked.hostedImageVariant = hostedVariantSigned
 	checked.hostedImageEvidenceRoot = trial.evidenceRoot()
+	checked.hostedImagePrivate = private
 	checked.CheckHostedImageOutputs(repo, tree, workflow, final, platforms, hostedVariantSigned, runID, trust)
-
-	return true
 }
 
 func admittedFinalImageRun(run *githubapi.WorkflowRun, org, repo string, repositoryID, runID int64, source, workflow string) bool {
@@ -78,7 +98,7 @@ func admittedFinalImageRun(run *githubapi.WorkflowRun, org, repo string, reposit
 }
 
 // CheckHostedImageOutputs is the public shared-orchestrator oracle. It uses the
-// exact rendered declaration and the judged run's checkpoint, never image= hints.
+// exact rendered declaration and the judged run's checkpoint.
 func (trial *GitHubTrial) CheckHostedImageOutputs(repo string, tree GitHubConsumerTree, workflow, final, platforms, variant string, runID int64, trust CosignTrust) {
 	trial.tb.Helper()
 
@@ -152,6 +172,7 @@ func (trial *GitHubTrial) CheckHostedImageOutputs(repo string, tree GitHubConsum
 	}
 
 	reads := map[string]any{}
+	registry := trial.hostedRegistry()
 	phase = "declared-image-output-verification"
 
 	err = VerifyHostedImageOutputs(trial.tb.Context(), in, stages, func(ctx context.Context, ref string) (string, error) {
@@ -160,7 +181,7 @@ func (trial *GitHubTrial) CheckHostedImageOutputs(repo string, tree GitHubConsum
 			return "", err
 		}
 
-		descriptor, err := remote.Head(r, remote.WithContext(ctx))
+		descriptor, err := remote.Head(r, registry.options(ctx)...)
 
 		observed := ""
 		if descriptor != nil {
@@ -178,7 +199,7 @@ func (trial *GitHubTrial) CheckHostedImageOutputs(repo string, tree GitHubConsum
 
 		return descriptor.Digest.String(), nil
 	}, func(ctx context.Context, ref string) (HostedImageEvidence, error) {
-		got, err := trial.hostedImageEvidence(ctx, repo, ref, trust)
+		got, err := trial.hostedImageEvidence(ctx, repo, ref, trust, registry)
 		reads[ref] = map[string]any{fieldEvidence: got, "verification_succeeded": err == nil}
 		trial.retainHostedReadback(runID, "registry-readback", reads)
 
@@ -189,6 +210,12 @@ func (trial *GitHubTrial) CheckHostedImageOutputs(repo string, tree GitHubConsum
 	}
 
 	trial.tb.Logf("same-run checkpoint %d: every declared version/alias/stage and %s evidence verified", runID, variant)
+
+	if trial.hostedImagePrivate {
+		for _, image := range plan.Images {
+			trial.CheckPrivateImage(image.ImageRepository + ":" + image.FinalTagName)
+		}
+	}
 
 	passed = true
 }
@@ -361,6 +388,14 @@ func (trial *GitHubTrial) hostedSourcePlan(root, workflow, variant string, input
 		trial.tb.Fatalf("hosted images: %v", err)
 	}
 
+	return trial.admittedSourcePlan(root, workflow, body, variant, input)
+}
+
+// admittedSourcePlan is the plan of the release workflow body, which must
+// exercise the selected evidence variant.
+func (trial *GitHubTrial) admittedSourcePlan(root, workflow string, body []byte, variant string, input pipeline.ReleaseImagesInput) pipeline.ReleaseImagesPlan {
+	trial.tb.Helper()
+
 	trial.admitHostedWorkflow(body, variant)
 
 	plan := trial.releaseImagesPlan(root, workflow, body, input)
@@ -439,7 +474,49 @@ func (trial *GitHubTrial) admitHostedWorkflow(body []byte, variant string) {
 	}
 }
 
-func readHostedImageEvidence(ctx context.Context, ref string) (HostedImageEvidence, error) {
+// hostedRegistry is how the hosted oracle reads GHCR: anonymously, as anyone
+// reads a public consumer's images, or with the trial's own credential for a
+// private consumer's. The zero value reads anonymously. The host's Docker
+// configuration is consulted for neither.
+type hostedRegistry struct {
+	auth     authn.Authenticator // nil: anonymous
+	authFile string              // the Docker config holding auth, for the registry adapter
+	env      []string            // the environment cosign verifies with
+}
+
+// hostedRegistry is the registry access the trial's selected consumer needs.
+func (trial *GitHubTrial) hostedRegistry() hostedRegistry {
+	if !trial.hostedImagePrivate {
+		return hostedRegistry{}
+	}
+
+	dir := trial.privateRegistryDir()
+
+	return hostedRegistry{
+		auth:     &authn.Basic{Username: trial.actor, Password: trial.token},
+		authFile: filepath.Join(dir, "config.json"),
+		env:      []string{"DOCKER_CONFIG=" + dir},
+	}
+}
+
+func (registry hostedRegistry) options(ctx context.Context) []remote.Option {
+	options := []remote.Option{remote.WithContext(ctx)}
+	if registry.auth != nil {
+		options = append(options, remote.WithAuth(registry.auth))
+	}
+
+	return options
+}
+
+func (registry hostedRegistry) adapter() *ociregistry.Adapter {
+	if registry.auth == nil {
+		return ociregistry.NewAnonymous()
+	}
+
+	return ociregistry.WithAuthFile(registry.authFile)
+}
+
+func readHostedImageEvidence(ctx context.Context, ref string, registry hostedRegistry) (HostedImageEvidence, error) {
 	var got HostedImageEvidence
 
 	digest, err := name.NewDigest(ref)
@@ -454,27 +531,27 @@ func readHostedImageEvidence(ctx context.Context, ref string) (HostedImageEviden
 		return got, err
 	}
 
-	_, err = remote.Head(sig, remote.WithContext(ctx))
+	_, err = remote.Head(sig, registry.options(ctx)...)
 	if err == nil {
 		got.Signature = true
 	} else if !registryEvidenceMissing(err) {
 		return got, err
 	}
 
-	registry := ociregistry.NewAnonymous()
+	adapter := registry.adapter()
 
-	got.SLSA, err = registry.HasAttestation(ctx, ref, "https://slsa.dev/provenance/v1")
+	got.SLSA, err = adapter.HasAttestation(ctx, ref, "https://slsa.dev/provenance/v1")
 	if err != nil {
 		return got, err
 	}
 
-	got.SBOM, err = registry.HasAttestation(ctx, ref, "https://cyclonedx.org/bom")
+	got.SBOM, err = adapter.HasAttestation(ctx, ref, "https://cyclonedx.org/bom")
 	if err != nil {
 		return got, err
 	}
 	// Cosign 3 also stores signatures in OCI referrer bundles. An absent
 	// legacy tag alone is insufficient evidence of an unsigned image.
-	referrers, err := remote.Referrers(digest, remote.WithContext(ctx))
+	referrers, err := remote.Referrers(digest, registry.options(ctx)...)
 	if err != nil {
 		return got, err
 	}
@@ -485,7 +562,7 @@ func readHostedImageEvidence(ctx context.Context, ref string) (HostedImageEviden
 	}
 
 	for _, descriptor := range index.Manifests {
-		image, err := remote.Image(digest.Context().Digest(descriptor.Digest.String()), remote.WithContext(ctx))
+		image, err := remote.Image(digest.Context().Digest(descriptor.Digest.String()), registry.options(ctx)...)
 		if err != nil {
 			return got, err
 		}
@@ -537,8 +614,8 @@ func hostedLayerSignature(layer v1.Layer) (bool, error) {
 	return hostedBundleSignature(body)
 }
 
-func (trial *GitHubTrial) hostedImageEvidence(ctx context.Context, repo, ref string, trust CosignTrust) (HostedImageEvidence, error) {
-	got, err := readHostedImageEvidence(ctx, ref)
+func (trial *GitHubTrial) hostedImageEvidence(ctx context.Context, repo, ref string, trust CosignTrust, registry hostedRegistry) (HostedImageEvidence, error) {
+	got, err := readHostedImageEvidence(ctx, ref, registry)
 	if err != nil {
 		return got, err
 	}
@@ -554,7 +631,7 @@ func (trial *GitHubTrial) hostedImageEvidence(ctx context.Context, repo, ref str
 			args = append(args, "--type", kind)
 		}
 
-		_, err := trial.outputContext(ctx, trial.tempDir("image-evidence"), nil, cosign, append(args, ref)...)
+		_, err := trial.outputContext(ctx, trial.tempDir("image-evidence"), registry.env, cosign, append(args, ref)...)
 
 		return err
 	}

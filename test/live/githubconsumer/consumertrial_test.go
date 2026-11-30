@@ -125,8 +125,8 @@ func hostedReleaseToken(t *testing.T, settings livetest.GitHubTrialSettings) str
 // the run of the consumer's pull-request workflow on a pull request. For a
 // release it is the release run, and then what the engine promises of any
 // GitHub release: main advanced by one signed commit, the final tag exists,
-// the release offers assets whose Cosign bundles verify, and, with
-// image=<name>, the promoted image verifies too. Signatures verify against the
+// the release offers assets whose Cosign bundles verify, and every image the
+// release declares verifies too. Signatures verify against the
 // engine's keyless identity, or, when the fixture's release workflow pins a
 // `cosign-public-key-sha256`, against a Cosign key pair made for the trial.
 func TestGitHubLayer_ConsumerTrial(t *testing.T) {
@@ -331,29 +331,6 @@ func setReleaseSecrets(t *testing.T, trial *livetest.GitHubTrial, repo string, s
 	}
 }
 
-// checkImages verifies each released image image= names at the final tag: a
-// public consumer's without a credential of the trial's, a private consumer's
-// with the session's Packages token, and then that the same reference is
-// denied to an anonymous reader.
-func checkImages(t *testing.T, trial *livetest.GitHubTrial, repo string, settings livetest.GitHubTrialSettings, final string, engine livetest.GitHubEngine, trust livetest.CosignTrust, private bool) {
-	t.Helper()
-
-	if settings.Image == "" {
-		return
-	}
-
-	if private {
-		t.Log("private image verification reads GHCR with the session's Packages token, through a DOCKER_CONFIG only the verification gets")
-	}
-
-	for image := range strings.SplitSeq(settings.Image, ",") {
-		verified := trial.CheckImage(repo, image, final, engine, trust, private)
-		if private && verified != "" {
-			trial.CheckPrivateImage(verified)
-		}
-	}
-}
-
 func runTrial(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubEngine, root, fixtures string, settings livetest.GitHubTrialSettings, visibility livetest.ConsumerVisibility, releaseToken string) {
 	t.Helper()
 
@@ -492,8 +469,8 @@ func runTrial(t *testing.T, trial *livetest.GitHubTrial, engine livetest.GitHubE
 		trial.CheckPrivateReleaseAssets(repo, assets)
 	}
 
-	if imageVariant == "" && !trial.CheckFinalConsumerImageOutputs(repo, tree, settings.Workflow, final, settings.Platforms, run.GetID(), signing.trust) {
-		checkImages(t, trial, repo, settings, final, engine, signing.trust, visibility.Private)
+	if imageVariant == "" {
+		trial.CheckReleaseImageOutputs(repo, tree, settings.Workflow, final, settings.Platforms, run.GetID(), signing.trust, visibility.Private)
 	}
 
 	// A demo then shows a pull request, judged by the consumer's own

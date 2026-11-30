@@ -561,12 +561,12 @@ func TestParseGitHubTrialSettings(t *testing.T) {
 
 	pinned := "ghcr.io/o/nanolinter:go@sha256:" + strings.Repeat("d", 64)
 
-	release, err := ParseGitHubTrialSettings(TrialRelease, []string{"version=v1.2.3", "image=hello-cli", "nanolinter-image=" + pinned, "fixtures=tests/live/github"})
+	release, err := ParseGitHubTrialSettings(TrialRelease, []string{"version=v1.2.3", "nanolinter-image=" + pinned, "fixtures=tests/live/github"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if release.Workflow != "release-workflow.yml" || release.Version != "v1.2.3" || release.Image != "hello-cli" ||
+	if release.Workflow != "release-workflow.yml" || release.Version != "v1.2.3" ||
 		release.Fixtures != "tests/live/github" || release.Overrides["nanolinter-image"] != pinned {
 		t.Errorf("release settings = %+v", release)
 	}
@@ -615,6 +615,9 @@ func TestParseGitHubTrialSettings(t *testing.T) {
 		{TrialPullRequest, "RELEASE_PLATFORMS=linux/amd64, linux/arm64"},
 		{TrialPullRequest, "platforms=linux/amd64"},
 		{TrialRelease, "version=1.0"},
+		// The release's declaration names its images; the oracle reads them there.
+		{TrialRelease, "image=x"},
+		{TrialLifecycle, "image=x"},
 		{TrialRelease, "fixtures=../elsewhere"},
 		{TrialRelease, "runtime-image=x"},
 		{TrialRelease, "nanolinter-image=a b"},
@@ -633,44 +636,15 @@ func TestParseGitHubTrialSettings(t *testing.T) {
 	}
 }
 
-func TestParseGitHubTrialSettings_MultipleImages(t *testing.T) {
-	t.Parallel()
-
-	settings, err := ParseGitHubTrialSettings(TrialRelease, []string{"image=worker,keytool,bff"})
-	if err != nil || settings.Image != "worker,keytool,bff" {
-		t.Fatalf("multi-image selection = %+v, %v", settings, err)
-	}
-
-	for _, value := range []string{"worker,worker", "worker,", ",worker", "worker, keytool", "worker/../other"} {
-		if _, err := ParseGitHubTrialSettings(TrialRelease, []string{"image=" + value}); !errors.Is(err, errs.ErrValidation) {
-			t.Errorf("invalid image selection %q accepted: %v", value, err)
-		}
-	}
-}
-
-func TestParseGitHubTrialSettings_RejectsRepeatedImageSelectors(t *testing.T) {
-	t.Parallel()
-
-	for _, words := range [][]string{
-		{"image=worker", "image=bff"},
-		{"image=worker", "image=worker"},
-		{"image=worker,bff", "image=load-tests"},
-	} {
-		if _, err := ParseGitHubTrialSettings(TrialRelease, words); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), "supplied once") {
-			t.Errorf("repeated selectors %q silently dropped a verification target: %v", words, err)
-		}
-	}
-}
-
 func TestParseGitHubTrialSettings_DevelopmentRelease(t *testing.T) {
 	t.Parallel()
 
 	settings, err := ParseGitHubTrialSettings(TrialDevRelease, nil)
-	if err != nil || settings.Workflow != "release-snapshot-workflow.yml" || settings.Version != "" || settings.Image != "" {
+	if err != nil || settings.Workflow != "release-snapshot-workflow.yml" || settings.Version != "" {
 		t.Fatalf("development settings = %+v, %v", settings, err)
 	}
 
-	for _, word := range []string{"version=1.2.3", "image=app"} {
+	for _, word := range []string{"version=1.2.3"} {
 		if _, err := ParseGitHubTrialSettings(TrialDevRelease, []string{word}); !errors.Is(err, errs.ErrValidation) {
 			t.Errorf("stable-only setting %q accepted for development: %v", word, err)
 		}
@@ -708,13 +682,13 @@ func TestParseGitHubTrialSettings_ImageBuilder(t *testing.T) {
 	}
 }
 
-// A lifecycle takes the release's version and images; its workflows are the
-// fixed fixture names, so workflow= is refused.
+// A lifecycle takes the release's version; its workflows are the fixed
+// fixture names, so workflow= is refused.
 func TestParseGitHubTrialSettings_Lifecycle(t *testing.T) {
 	t.Parallel()
 
-	settings, err := ParseGitHubTrialSettings(TrialLifecycle, []string{"version=0.2.0", "image=app"})
-	if err != nil || settings.Workflow != "release-workflow.yml" || settings.Version != "v0.2.0" || settings.Image != "app" {
+	settings, err := ParseGitHubTrialSettings(TrialLifecycle, []string{"version=0.2.0"})
+	if err != nil || settings.Workflow != "release-workflow.yml" || settings.Version != "v0.2.0" {
 		t.Fatalf("lifecycle settings = %+v, %v", settings, err)
 	}
 

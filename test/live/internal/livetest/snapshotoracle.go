@@ -71,7 +71,7 @@ func LabSnapshotRegistry(tb TB, target Target, repo string) SnapshotRegistry {
 // orchestrator's default image repository: a public consumer's package is
 // read anonymously, since anyone must be able to pull it, and a private
 // one's with the context's actor and management/Packages token, the
-// credential CheckImage hands cosign. The host's Docker configuration is
+// credential the release image oracle reads with (hostedRegistry). The host's Docker configuration is
 // consulted for neither.
 func (trial *GitHubTrial) SnapshotRegistry(repo string, private bool) SnapshotRegistry {
 	trial.tb.Helper()

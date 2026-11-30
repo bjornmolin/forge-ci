@@ -87,21 +87,21 @@ func TestHostedSignatureRealCheckpoint(t *testing.T) {
 		}
 	}
 
-	got, err := readHostedImageEvidence(t.Context(), ref.Name())
+	got, err := readHostedImageEvidence(t.Context(), ref.Name(), hostedRegistry{})
 	require.NoError(t, err)
 	require.True(t, got.Signature, "real verified signature must be discovered")
 	t.Setenv("PATH", filepath.Dir(bin)+":/usr/bin:/bin")
 	t.Setenv("HOME", dir)
 	t.Setenv("DOCKER_CONFIG", dir)
 	trial := &GitHubTrial{tb: t}
-	got, err = trial.hostedImageEvidence(t.Context(), "fixture/image", ref.Name(), CosignTrust{key: filepath.Join(dir, "key.pub")})
+	got, err = trial.hostedImageEvidence(t.Context(), "fixture/image", ref.Name(), CosignTrust{key: filepath.Join(dir, "key.pub")}, hostedRegistry{})
 	require.NoError(t, err)
 	require.True(t, got.Signature)
 	command = exec.CommandContext(t.Context(), bin, "generate-key-pair", "--output-key-prefix", filepath.Join(dir, "foreign"))
 	command.Env = env
 	out, err = command.CombinedOutput()
 	require.NoError(t, err, "%s", out)
-	_, err = trial.hostedImageEvidence(t.Context(), "fixture/image", ref.Name(), CosignTrust{key: filepath.Join(dir, "foreign.pub")})
+	_, err = trial.hostedImageEvidence(t.Context(), "fixture/image", ref.Name(), CosignTrust{key: filepath.Join(dir, "foreign.pub")}, hostedRegistry{})
 	require.Error(t, err, "discovery must never bypass trusted-key verification")
 	require.NotEmpty(t, bundle)
 
@@ -124,10 +124,10 @@ func TestHostedSignatureRealCheckpoint(t *testing.T) {
 			hash, err := image.Digest()
 			require.NoError(t, err)
 			require.NoError(t, remote.Write(other.Context().Digest(hash.String()), image))
-			got, err := readHostedImageEvidence(t.Context(), other.Name())
+			got, err := readHostedImageEvidence(t.Context(), other.Name(), hostedRegistry{})
 			require.NoError(t, err)
 			require.True(t, got.Signature, "candidate discovery must reach cryptographic verification")
-			_, err = trial.hostedImageEvidence(t.Context(), "fixture/image", other.Name(), CosignTrust{key: filepath.Join(dir, "key.pub")})
+			_, err = trial.hostedImageEvidence(t.Context(), "fixture/image", other.Name(), CosignTrust{key: filepath.Join(dir, "key.pub")}, hostedRegistry{})
 			require.Error(t, err, "invalid signature must not be accepted")
 		})
 	}

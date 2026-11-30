@@ -439,7 +439,7 @@ func recoveryRefusalSteps(t *testing.T, jobs *github.Jobs) {
 func recoveryVerifySignatures(t *testing.T, trial *GitHubTrial, repo string, entries []imageledger.Entry, key TrialCosignKey, phase string) {
 	t.Helper()
 
-	env := trial.privateRegistryEnv()
+	env := []string{"DOCKER_CONFIG=" + trial.privateRegistryDir()}
 	if p := trial.sequencePackages; p != nil {
 		actor, _, err := p.api.Users.Get(Context(t), "")
 		require.NoError(t, err)

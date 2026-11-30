@@ -79,13 +79,12 @@ func (trial *GitHubTrial) CheckPrivateReleaseAssets(repo string, assets map[stri
 	}
 }
 
-// privateRegistryEnv is the environment that lets one child process pull the
-// organization's private packages from GHCR: DOCKER_CONFIG names a directory
-// of the trial's own, removed when the test ends, whose config.json holds the
-// context's management/Packages token for ghcr.io and nothing else. The host's
-// Docker configuration is neither read nor written, and no other child gets
-// the variable.
-func (trial *GitHubTrial) privateRegistryEnv() []string {
+// privateRegistryDir is a directory of the trial's own, removed when the test
+// ends, whose config.json holds the context's management/Packages token for
+// ghcr.io and nothing else. Named as DOCKER_CONFIG, it lets one child process
+// pull the organization's private packages from GHCR; the host's Docker
+// configuration is neither read nor written, and no other child gets it.
+func (trial *GitHubTrial) privateRegistryDir() string {
 	trial.tb.Helper()
 
 	config, err := dockerAuthConfig("ghcr.io", trial.actor, trial.token)
@@ -99,7 +98,7 @@ func (trial *GitHubTrial) privateRegistryEnv() []string {
 		trial.tb.Fatalf("livetest: write the trial's registry credential: %v", err)
 	}
 
-	return []string{"DOCKER_CONFIG=" + dir}
+	return dir
 }
 
 // CheckPrivateImage requires anonymous denial on the exact reference that just

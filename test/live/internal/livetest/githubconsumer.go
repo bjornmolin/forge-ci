@@ -308,7 +308,6 @@ type GitHubTrialSettings struct {
 	DemoPullRequest string
 	Fixtures        string            // the consumer's fixture directory; "" finds it
 	Version         string            // the release version, vX.Y.Z
-	Image           string            // comma-separated released image names to verify, or ""
 	Platforms       string            // RELEASE_PLATFORMS of the engine and the consumer
 	Fork            bool              // head=fork: the pull request comes from a fork of the consumer
 	History         int               // history=<commits>: that many commits under the consumer's, as a project has
@@ -453,12 +452,8 @@ func ParseGitHubTrialSettings(event string, words []string) (GitHubTrialSettings
 
 func (settings *GitHubTrialSettings) parseWord(word string) error {
 	key, value, found := strings.Cut(word, "=")
-	if key == settingImage && settings.Image != "" {
-		return fmt.Errorf("image must be supplied once as image=<name[,name...]>; repeated settings would omit earlier verification targets: %w", errs.ErrValidation)
-	}
-
 	if !found || value == "" || (!settings.setPlatforms(key, value) && !settings.setBuilder(key, value) && !settings.set(key, value)) {
-		return fmt.Errorf("setting %q: want workflow=<file> (not lifecycle), pull-request-workflow=<file> (release, for a demo), fixtures=<dir>, version=X.Y.Z or image=<name[,name...]> (release or lifecycle), "+
+		return fmt.Errorf("setting %q: want workflow=<file> (not lifecycle), pull-request-workflow=<file> (release, for a demo), fixtures=<dir>, version=X.Y.Z (release or lifecycle), "+
 			"head=fork (pull-request), history=<commits> (release), RELEASE_PLATFORMS=linux/amd64[,linux/arm64], "+
 			"CI_IMAGE_BUILDER=buildah|kaniko, CI_IMAGE_BUILDER_JOB_IMAGE=<reference> (kaniko), or nanolinter-image=/megalinter-image=<reference>: %w", word, errs.ErrValidation)
 	}
@@ -514,10 +509,6 @@ func (settings *GitHubTrialSettings) set(key, value string) bool {
 		settings.Version = "v" + version
 
 		return release && valid
-	case key == settingImage:
-		settings.Image = value
-
-		return release && validTrialImageNames(value)
 	case key == settingHistory:
 		return settings.setHistory(value)
 	case key == "head":
@@ -557,19 +548,4 @@ func (settings *GitHubTrialSettings) setWorkflow(key, value string) bool {
 
 	// A lifecycle runs the three fixed fixture workflows.
 	return settings.Event != TrialLifecycle && trialWorkflow.MatchString(value)
-}
-
-func validTrialImageNames(value string) bool {
-	seen := map[string]bool{}
-	validName := regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*$`)
-
-	for image := range strings.SplitSeq(value, ",") {
-		if !validName.MatchString(image) || seen[image] || strings.Contains("/"+image+"/", "/../") {
-			return false
-		}
-
-		seen[image] = true
-	}
-
-	return true
 }

@@ -41,7 +41,7 @@ func TestHostedImageRegistryEvidenceStorages(t *testing.T) {
 		digest, _ := empty.Image.Digest()
 		ref := repo.Digest(digest.String()).Name()
 
-		got, err := readHostedImageEvidence(t.Context(), ref)
+		got, err := readHostedImageEvidence(t.Context(), ref, hostedRegistry{})
 		if err != nil || got != (HostedImageEvidence{}) {
 			t.Fatalf("unsigned: %+v %v", got, err)
 		}
@@ -81,7 +81,7 @@ func TestHostedImageRegistryEvidenceStorages(t *testing.T) {
 
 		attach(signature, bundle, ".sig")
 
-		got, err = readHostedImageEvidence(t.Context(), ref)
+		got, err = readHostedImageEvidence(t.Context(), ref, hostedRegistry{})
 		if err != nil || got != (HostedImageEvidence{Signature: true}) {
 			t.Fatalf("signature storage legacy=%v: %+v %v", legacy, got, err)
 		}
@@ -95,14 +95,14 @@ func TestHostedImageRegistryEvidenceStorages(t *testing.T) {
 
 		attach(body, bundle, ".att")
 
-		got, err = readHostedImageEvidence(t.Context(), ref)
+		got, err = readHostedImageEvidence(t.Context(), ref, hostedRegistry{})
 		if err != nil || got != (HostedImageEvidence{Signature: true, SLSA: true}) {
 			t.Fatalf("SLSA without SBOM legacy=%v: %+v %v", legacy, got, err)
 		}
 
 		attach(`{`, bundle, ".att")
 
-		if _, err := readHostedImageEvidence(t.Context(), ref); err == nil {
+		if _, err := readHostedImageEvidence(t.Context(), ref, hostedRegistry{}); err == nil {
 			t.Fatalf("malformed stored evidence became absence, legacy=%v", legacy)
 		}
 	}

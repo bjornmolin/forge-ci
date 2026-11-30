@@ -98,7 +98,7 @@ var GitHubCells = []GitHubCell{
 	{Demo: "hello-go-cli", Event: TrialRelease, Settings: []string{"fixtures=test/live/github-no-sboms", "workflow=release-no-sboms.yml"}, Set: SetMedium},
 	{Demo: "hello-go-cli", Event: TrialRelease, Settings: []string{"fixtures=test/live/github-no-changelog", "workflow=release-no-changelog.yml"}, Set: SetMedium},
 	{Demo: "hello-go-cli", Event: TrialRelease, Settings: []string{"fixtures=test/live/github-gpg", "workflow=release-gpg.yml"}, Set: SetMedium},
-	{Demo: "hello-go-service", Event: TrialRelease, Settings: []string{"fixtures=test/live/github-gpg-files", "workflow=release-gpg-files.yml", "image=my-service"}, Set: SetMedium},
+	{Demo: "hello-go-service", Event: TrialRelease, Settings: []string{"fixtures=test/live/github-gpg-files", "workflow=release-gpg-files.yml"}, Set: SetMedium},
 	{Demo: "hello-meta", Event: TrialRelease, Settings: []string{"fixtures=test/live/github-draft", "workflow=release-draft.yml"}, Set: SetMedium},
 	{Demo: "hello-npm-package", Event: TrialPullRequest, Settings: []string{"fixtures=test/live/github-fork", "head=fork"}, Set: SetMedium, Only: visibilityPublic},
 

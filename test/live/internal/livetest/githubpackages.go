@@ -481,8 +481,7 @@ func (trial *GitHubTrial) admitFinalPackages(repo string, declared *config.Confi
 	}
 }
 
-// releasedImagePackages uses the producer planner, not container role names or
-// image= verification hints. The orchestrator's one run-owned GHCR repository
+// releasedImagePackages uses the producer planner, not container role names. The orchestrator's one run-owned GHCR repository
 // is the only admitted destination; image-name overrides are planner errors.
 func releasedImagePackages(org, repo string, declared *config.Config) ([]string, error) {
 	if declared == nil || len(declared.Containers) == 0 {

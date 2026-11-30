@@ -40,7 +40,7 @@ func TestGitHubLayer_FinalHostedSequence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	final, err := livetest.ParseGitHubTrialSettings(livetest.TrialRelease, []string{"version=0.2.0", "image=my-service", "RELEASE_PLATFORMS=linux/amd64"})
+	final, err := livetest.ParseGitHubTrialSettings(livetest.TrialRelease, []string{"version=0.2.0", "RELEASE_PLATFORMS=linux/amd64"})
 	if err != nil {
 		t.Fatal(err)
 	}

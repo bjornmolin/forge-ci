@@ -4,8 +4,6 @@
 package livetest
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,32 +17,42 @@ import (
 )
 
 // TestGitHubDemoReleasesPlanTheirImages runs the hosted release preflight
-// offline over every demo's GitHub release, so a demo whose images collide
-// fails here and not after a live cell has started.
+// offline over every demo's GitHub release workflow, so a demo whose images
+// collide, or whose images the signed oracle would refuse, fails here and not
+// after a live cell has started.
 func TestGitHubDemoReleasesPlanTheirImages(t *testing.T) {
 	t.Parallel()
 
-	const workflow = "release-workflow.yml"
-
-	consumers, err := filepath.Glob(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/*/consumer"))
+	workflows, err := filepath.Glob(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/*/consumer/test/live/github*/workflows/release*.yml"))
 	require.NoError(t, err)
-	require.NotEmpty(t, consumers)
+	require.NotEmpty(t, workflows)
 
-	for _, dir := range consumers {
-		body, err := os.ReadFile(filepath.Join(dir, "test/live/github/workflows", workflow)) //nolint:gosec // a fixture path under the repository root.
-		if errors.Is(err, fs.ErrNotExist) {
+	for _, path := range workflows {
+		workflow := filepath.Base(path)
+		if strings.Contains(workflow, "snapshot") {
 			continue
 		}
 
-		require.NoError(t, err)
-		t.Run(filepath.Base(filepath.Dir(dir)), func(t *testing.T) {
+		dir := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(path)))))
+		t.Run(filepath.Base(filepath.Dir(dir))+"/"+workflow, func(t *testing.T) {
 			t.Parallel()
+
+			body, err := os.ReadFile(path)
+			require.NoError(t, err)
 
 			declared, err := githubReleaseConfig(dir, workflow, string(body))
 			require.NoError(t, err)
 
 			_, err = releasedImagePackages("hanklankorg", "fci-demo", declared)
 			require.NoError(t, err)
+
+			if declared == nil || len(declared.Containers) == 0 {
+				return
+			}
+
+			trial := &GitHubTrial{tb: t, org: "hanklankorg"}
+			plan := trial.admittedSourcePlan(dir, workflow, body, hostedVariantSigned, pipeline.ReleaseImagesInput{ImageRepository: "ghcr.io/hanklankorg/fci-demo", Repository: "hanklankorg/fci-demo", ReleaseTag: "v0.2.0", ReleasePlatforms: "linux/amd64"})
+			require.NotEmpty(t, plan.Images)
 		})
 	}
 }
