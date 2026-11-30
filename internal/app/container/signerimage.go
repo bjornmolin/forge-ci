@@ -916,7 +916,7 @@ func writeSignerJSON(path string, value any) error {
 
 func recreateSignerMetadataDir(path string) error {
 	if !pathsafe.Relative(path) || filepath.Clean(path) == "." || strings.Contains(path, "\\") {
-		return fmt.Errorf("metadata-dir must be a safe relative directory: %s: %w", path, errs.ErrUsage)
+		return fmt.Errorf("metadata-dir must be a relative directory inside the working directory, not %s: %w", path, errs.ErrUsage)
 	}
 
 	root, err := pathsafe.MkdirRoot(filepath.Dir(path), 0o755)

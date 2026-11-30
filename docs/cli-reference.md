@@ -764,7 +764,7 @@ Requires --inputs-dir from the existing release-images fetch-inputs boundary. No
 | `--arch` | architecture to build, the host's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
-| `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
+| `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under, relative to and inside the working directory; keep it outside the build context by running from above the checkout with --source-dir (required) | string | `""` | n/a |
 | `--binaries-dir` | release asset root for declared binary paths; must not overlap metadata-dir | string | `"binaries"` | n/a |
 | `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
@@ -1033,7 +1033,7 @@ Builds a plan admitted by root-base plan using the existing native builder. Pare
 | `--arch` | architecture to build, the host's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
-| `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
+| `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under, relative to and inside the working directory; keep it outside the build context by running from above the checkout with --source-dir (required) | string | `""` | n/a |
 | `--binaries-dir` | release asset root for declared binary paths; must not overlap metadata-dir | string | `"binaries"` | n/a |
 | `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
@@ -1725,7 +1725,7 @@ EXAMPLE:
 | `--arch` | architecture to build, the host's own: amd64 or arm64 (required) | string | `""` | n/a |
 | `--source-dir` | release checkout the plan's Containerfile and context paths are relative to | string | `"."` | n/a |
 | `--created` | org.opencontainers.image.created value: the release commit's time, so the label names the source, not the build (required) | string | `""` | n/a |
-| `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under; keep it outside the build context (required) | string | `""` | n/a |
+| `--metadata-dir` | directory the staged <name>-arch-<arch> layouts are written under, relative to and inside the working directory; keep it outside the build context by running from above the checkout with --source-dir (required) | string | `""` | n/a |
 | `--binaries-dir` | release asset root for declared binary paths; must not overlap metadata-dir | string | `"binaries"` | n/a |
 | `--inputs-dir` | secret-free prepared inputs root, with a <name>-arch-<arch> fetch-inputs directory for every build with registry inputs; the others build unprepared | string | `""` | n/a |
 | `--image` | build only this planned image of --arch, for a job per image; an image the plan does not build on --arch is refused | string | `""` | n/a |
