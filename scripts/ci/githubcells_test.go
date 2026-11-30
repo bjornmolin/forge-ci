@@ -51,11 +51,18 @@ if [[ -n "${FAKE_RUNNING:-}" ]]; then
   sleep "${FAKE_HOLD:-0.3}"
   rmdir "$FAKE_RUNNING/$demo"
 fi
+[[ "$*" != *hello-commits* ]] || echo head1 >"$FAKE_HEAD"
 case "$*" in
 *hello-fails*) printf -- '--- FAIL: TestGitHubLayer_ConsumerTrial (1.00s)\n'; exit 1 ;;
 *hello-skips*) printf -- '--- SKIP: TestGitHubLayer_ConsumerTrial (1.00s)\n' ;;
 *) printf -- '--- PASS: TestGitHubLayer_ConsumerLifecycle (1.00s)\n' ;;
 esac
+`
+
+// fakeCellsGit stands for git: the checkout's HEAD is what FAKE_HEAD holds,
+// which a cell of hello-commits moves, as a commit during the run would.
+const fakeCellsGit = `#!/usr/bin/env bash
+cat "$FAKE_HEAD"
 `
 
 // medium is the run set and setting the tests run the script with.
@@ -74,15 +81,20 @@ func runGitHubCells(t *testing.T, args []string, env ...string) (string, int, []
 		t.Fatal(err)
 	}
 
-	for name, body := range map[string]string{"go": fakeCellsGo, "just": fakeCellsJust} {
+	for name, body := range map[string]string{"go": fakeCellsGo, "just": fakeCellsJust, "git": fakeCellsGit} {
 		mockbinary.WriteExecutable(t, filepath.Join(dir, name), []byte(body))
+	}
+
+	head := filepath.Join(dir, "head")
+	if err := os.WriteFile(head, []byte("head0\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), liveCommandBound)
 	defer cancel()
 
 	command := exec.CommandContext(ctx, "bash", append([]string{filepath.Join(reporoot.Path(t), "scripts", "ci", "run-github-cells.sh"), prepared, "4242"}, args...)...)
-	command.Env = append(os.Environ(), append(env, "GO="+filepath.Join(dir, "go"), "JUST="+filepath.Join(dir, "just"),
+	command.Env = append(os.Environ(), append(env, "GO="+filepath.Join(dir, "go"), "JUST="+filepath.Join(dir, "just"), "GIT="+filepath.Join(dir, "git"), "FAKE_HEAD="+head,
 		"FAKE_CALLS="+calls, "FORGE_CI_LIVE_EVIDENCE_ROOT="+evidence)...)
 	// A group of its own, as a terminal's: the fake's Ctrl-C stays in it.
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -174,6 +186,25 @@ func TestRunGitHubCells_PreparesOnceThenRunsEachCell(t *testing.T) {
 
 	if output, status, _, _ := runGitHubCells(t, medium, "FAKE_CELLS=public\thello-two\trelease\t"); status != 0 {
 		t.Errorf("a run whose cells all passed: status %d\n%s", status, output)
+	}
+}
+
+// Each cell checks the prepared engine is the checkout's HEAD, so once a
+// commit moves HEAD no further cell starts, and the run fails saying why.
+func TestRunGitHubCells_StartsNoCellOnceTheCheckoutMoves(t *testing.T) {
+	t.Parallel()
+
+	cells := "public\thello-one\trelease\t\n" +
+		"public\thello-commits\tpull-request\t\n" +
+		"public\thello-commits\trelease\t"
+
+	output, status, calls, verdicts := runGitHubCells(t, medium, "FAKE_CELLS="+cells)
+	if status != 1 || !strings.Contains(output, "the checkout moved from head0 to head1") || !strings.Contains(verdicts, "1 cell(s) did not start") {
+		t.Fatalf("status %d, want 1 naming the move\n%s\n%s", status, output, verdicts)
+	}
+
+	if slices.ContainsFunc(calls, func(call string) bool { return strings.Contains(call, "hello-commits release") }) {
+		t.Errorf("a cell started after the checkout moved: %q", calls)
 	}
 }
 

@@ -1069,7 +1069,10 @@ request runs public in every set. Before anything runs it refuses a setting
 a cell does not take, a set with the kaniko cell and no `kaniko-job-image=`,
 and a set with a release or lifecycle when
 `FORGE_CI_LIVE_GITHUB_RELEASE_TOKEN_FILE` is unset. It reads no credential
-itself and runs no cell twice. `visibility=public` (or `private`) runs that
+itself and runs no cell twice. Each cell checks that the prepared engine is
+the checkout's HEAD, so run it from a checkout nothing commits to, such as a
+worktree at the commit: once HEAD moves, no further cell starts and the run
+fails naming both commits. `visibility=public` (or `private`) runs that
 visibility of each cell alone and leaves out a cell without it: for an
 organization whose plan has no Actions minutes for private repositories,
 whose private jobs GitHub never starts.

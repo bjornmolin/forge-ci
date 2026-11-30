@@ -31,6 +31,11 @@
 # each cell, numbered in the run set's order, the exit status of each cell's
 # trial beside its log, and cells.txt with the run set, the set after of a
 # delta run, and each cell's line as it ends.
+#
+# Every cell checks that the prepared engine is the checkout's HEAD. A
+# commit in the checkout during the run would make each later cell refuse,
+# so once HEAD moves no further cell starts and the run fails saying so:
+# run it from a checkout nothing commits to.
 set -euo pipefail
 umask 077
 
@@ -38,6 +43,7 @@ script_dir=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 repo_root=$(CDPATH='' cd -- "$script_dir/../.." && pwd -P)
 go_bin=${GO:-go}
 just_bin=${JUST:-just}
+git_bin=${GIT:-git}
 
 if [[ $# -lt 3 || "$1" != /* || ! -d "$1/demos" || -z "$2" ]]; then
   printf 'usage: %s <absolute prepared directory> <organization id> <set=small|medium|full> [after=small|medium] [setting ...]\n' "$0" >&2
@@ -61,6 +67,8 @@ cells=$(cd -- "$repo_root" && FORGE_CI_LIVE_AFTER="$after" "$go_bin" run ./test/
   printf 'live: the %s set%s has no hosted GitHub cell\n' "$set" "${after:+ after $after}" >&2
   exit 2
 }
+
+head=$("$git_bin" -C "$repo_root" rev-parse --verify HEAD)
 
 log_root=${FORGE_CI_LIVE_EVIDENCE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/forge-ci/live-runs}
 [[ "$log_root" == /* ]] || {
@@ -144,12 +152,16 @@ done <<<"$cells"
 # ends the wait early, with no cell named. Each cell writes its trial's exit
 # status itself: a trapped signal that ends the wait as it reaps a cell
 # loses that status in bash, which later names the cell with status 0.
-status=0 ran=0
+status=0 ran=0 moved=
 declare -A running=() busy=()
 while :; do
+  if [[ -z "$moved" ]]; then
+    now=$("$git_bin" -C "$repo_root" rev-parse --verify HEAD)
+    [[ "$now" == "$head" ]] || moved=$now
+  fi
   waiting=()
   for cell in "${pending[@]}"; do
-    if [[ "$interrupted" -eq 0 && ${#running[@]} -lt $max_cells && -z "${busy[${demos[cell]}]:-}" ]]; then
+    if [[ "$interrupted" -eq 0 && -z "$moved" && ${#running[@]} -lt $max_cells && -z "${busy[${demos[cell]}]:-}" ]]; then
       read -ra settings <<<"${words[cell]}"
       {
         trial_status=0
@@ -183,6 +195,10 @@ done
 if [[ "$interrupted" -ne 0 ]]; then
   printf 'live: interrupted after %d cell(s)\n' "$ran" >&2
   exit 130
+fi
+if [[ -n "$moved" ]]; then
+  printf 'live: the checkout moved from %s to %s during the run, and the engine was prepared at the first; %d cell(s) did not start. Run from a checkout nothing commits to, such as a worktree at the commit.\n' "$head" "$moved" "${#pending[@]}" | tee -a "$run_dir/cells.txt" >&2
+  exit 1
 fi
 printf 'Live cells: %s\n' "$run_dir/cells.txt"
 exit "$status"
