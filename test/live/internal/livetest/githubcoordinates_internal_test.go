@@ -4,14 +4,50 @@
 package livetest
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
+	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	sdk "github.com/google/go-github/v91/github"
 	"github.com/stretchr/testify/require"
 )
+
+// TestGitHubDemoReleasesPlanTheirImages runs the hosted release preflight
+// offline over every demo's GitHub release, so a demo whose images collide
+// fails here and not after a live cell has started.
+func TestGitHubDemoReleasesPlanTheirImages(t *testing.T) {
+	t.Parallel()
+
+	const workflow = "release-workflow.yml"
+
+	consumers, err := filepath.Glob(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/*/consumer"))
+	require.NoError(t, err)
+	require.NotEmpty(t, consumers)
+
+	for _, dir := range consumers {
+		body, err := os.ReadFile(filepath.Join(dir, "test/live/github/workflows", workflow)) //nolint:gosec // a fixture path under the repository root.
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+
+		require.NoError(t, err)
+		t.Run(filepath.Base(filepath.Dir(dir)), func(t *testing.T) {
+			t.Parallel()
+
+			declared, err := githubReleaseConfig(dir, workflow, string(body))
+			require.NoError(t, err)
+
+			_, err = releasedImagePackages("hanklankorg", "fci-demo", declared)
+			require.NoError(t, err)
+		})
+	}
+}
 
 func TestReleasedImageCoordinatesUseProducerPlan(t *testing.T) {
 	for _, override := range []string{"", "hanklankorg/fci-consumer/my-service", "hanklankorg/foreign", "foreign/app"} {

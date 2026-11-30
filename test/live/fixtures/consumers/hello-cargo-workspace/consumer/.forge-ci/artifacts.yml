@@ -18,6 +18,9 @@ containers:
     extract:
       binary:
         paths: [/usr/local/bin/hello-worker]
+    # A release publishes to one repository, so the two images are tag
+    # variants there, as in release-images.yml.
+    tag-suffix: -worker
   - name: hello-keytool
     from: [hello-cargo-workspace]
     container-file: Containerfile
@@ -27,3 +30,4 @@ containers:
     extract:
       binary:
         paths: [/usr/local/bin/hello-keytool]
+    tag-suffix: -keytool

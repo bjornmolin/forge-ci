@@ -17,8 +17,8 @@ import (
 )
 
 // Run 660 published successfully; the ad-hoc driver then selected the binary
-// extraction declaration for image-only readback. Keep the engine's refusal:
-// readback must use the same signed-source declaration as the publishing job.
+// extraction declaration for image-only readback. Readback must use the same
+// signed-source declaration as the publishing job.
 func TestWorkspaceReadbackUsesThePublishingDeclaration(t *testing.T) {
 	t.Parallel()
 
@@ -45,12 +45,9 @@ func TestWorkspaceReadbackUsesThePublishingDeclaration(t *testing.T) {
 
 	require.True(t, found, "canonical workspace release must remain covered")
 	input := appconfig.EmitReleaseImagesPlanInput{
-		Config: appconfig.EmitConfigPlanInput{Path: filepath.Join(reporoot.Path(t), consumer, DefaultArtifactsConfig)},
+		Config: appconfig.EmitConfigPlanInput{Path: filepath.Join(reporoot.Path(t), consumer, declaration)},
 		Images: pipeline.ReleaseImagesInput{ImageRepository: "registry.example/owner/workspace", Repository: "owner/workspace", ReleaseTag: "v0.2.0", ReleasePlatforms: "linux/amd64"},
 	}
-	_, err := appconfig.ResolveReleaseImagesPlan(input, output.Annotator{})
-	require.Error(t, err, "the generic declaration lacks the publication tag variants")
-	input.Config.Path = filepath.Join(reporoot.Path(t), consumer, declaration)
 	plan, err := appconfig.ResolveReleaseImagesPlan(input, output.Annotator{})
 	require.NoError(t, err)
 	require.Len(t, plan.Images, 2)
