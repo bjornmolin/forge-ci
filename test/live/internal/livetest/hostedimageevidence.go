@@ -155,6 +155,6 @@ func (trial *GitHubTrial) retainHostedReadback(runID int64, name string, value a
 	trial.tb.Helper()
 
 	if err := writeHostedImageJSON(trial.hostedImageEvidenceRoot, fmt.Sprintf("hosted-image-run-%d-%s.json", runID, name), value); err != nil {
-		trial.tb.Fatalf("could not retain hosted image oracle readback")
+		trial.tb.Fatalf("could not retain hosted image oracle readback: %v", err)
 	}
 }

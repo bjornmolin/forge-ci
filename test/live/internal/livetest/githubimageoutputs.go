@@ -105,7 +105,7 @@ func (trial *GitHubTrial) CheckHostedImageOutputs(repo string, tree GitHubConsum
 	phase, passed := "checkpoint-download", false
 	defer func() {
 		if err := writeHostedImageJSON(trial.hostedImageEvidenceRoot, fmt.Sprintf("hosted-image-run-%d-oracle-result.json", runID), map[string]any{"passed": passed, "phase": phase}); err != nil {
-			trial.tb.Errorf("could not retain hosted oracle outcome")
+			trial.tb.Errorf("could not retain hosted oracle outcome: %v", err)
 		}
 	}()
 	// Preserve the native archive and identity before even parsing the local

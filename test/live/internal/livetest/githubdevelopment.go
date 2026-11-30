@@ -206,7 +206,7 @@ func (trial *GitHubTrial) retainRunCheckpoint(repo string, runID int64, selected
 
 	identity.ArtifactCreatedAt, identity.ArtifactUpdatedAt, identity.ArtifactExpiresAt = selected.CreatedAt, selected.UpdatedAt, selected.ExpiresAt
 	if err := writeHostedImageJSON(trial.hostedImageEvidenceRoot, hostedEvidencePrefix(runID, selected.GetID())+"-identity.json", identity); err != nil {
-		trial.tb.Fatalf("could not retain checkpoint native identity")
+		trial.tb.Fatalf("could not retain checkpoint native identity: %v", err)
 	}
 
 	archive, _ := trial.downloadArtifactRetained(repo, selected, hostedCheckpointLimit, func(file string) error { return retainHostedCheckpoint(trial.hostedImageEvidenceRoot, file, identity) })
@@ -382,7 +382,7 @@ func (trial *GitHubTrial) downloadArtifactRetained(repo string, artifact *github
 
 	if retain != nil {
 		if err := retain(file); err != nil {
-			trial.tb.Fatalf("could not retain original checkpoint archive before validation")
+			trial.tb.Fatalf("could not retain original checkpoint archive before validation: %v", err)
 		}
 	}
 
