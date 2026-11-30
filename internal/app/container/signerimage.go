@@ -878,8 +878,16 @@ func signerArchRef(root, arch, imageRepository, name, expectedTag string) (strin
 		return "", fmt.Errorf("image ref must be under %s: %s: %w", imageRepository, ref, errs.ErrValidation)
 	}
 
-	if meta.Arch != arch || meta.Tag != expectedTag || !domaincontainer.ValidDigest(meta.Digest) || ref != imageRepository+"@"+meta.Digest {
-		return "", fmt.Errorf("image metadata architecture, tag, digest and ref must agree: %w", errs.ErrValidation)
+	switch {
+	case meta.Arch != arch:
+		return "", fmt.Errorf("image metadata %s is for architecture %q, want %q: %w", metadataFile, meta.Arch, arch, errs.ErrValidation)
+	case meta.Tag != expectedTag:
+		// The tag names the run and attempt that built the layout, so a
+		// layout of an earlier attempt never matches a later one's.
+		return "", fmt.Errorf("image metadata %s was built as %s, want %s: a layout of another run or attempt; rerun all of the run's jobs, not only the failed ones: %w",
+			metadataFile, meta.Tag, expectedTag, errs.ErrValidation)
+	case !domaincontainer.ValidDigest(meta.Digest) || ref != imageRepository+"@"+meta.Digest:
+		return "", fmt.Errorf("image metadata %s: digest %q and ref %s must agree: %w", metadataFile, meta.Digest, ref, errs.ErrValidation)
 	}
 
 	return ref, nil
