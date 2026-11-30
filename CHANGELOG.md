@@ -132,6 +132,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On GitLab, a `container release-images plan` in the export commands
+  refused the project's own registry for want of a registry user. The
+  export jobs now set `REGISTRY_USER` to the job token's user, as
+  `Images: plan` does.
 - The npm Build SBOM tool installs without running its dependencies'
   install scripts. One of them downloaded a prebuilt native module from
   GitHub during the consumer's build.

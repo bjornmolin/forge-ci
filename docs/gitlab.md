@@ -750,7 +750,10 @@ architecture, never emulated. With `export-files: true`:
    check refuses, so the images and the exports build the same
    architectures; `build-runner-tags-linux-arm64` serves arm64 and never selects
    it. `EXPORT_PLATFORM` and `EXPORT_ARCH` name the
-   job's architecture, and the job holds no credential of its own once the
+   job's architecture. `EXPORT_IMAGE_REPOSITORY` and `REGISTRY_USER` name
+   the release's image repository and the user the job token logs in as
+   there, so a `container release-images plan` among the commands plans as
+   `Images: plan` does. The job holds no credential of its own once the
    builder is admitted. The commands write `dist/`, regular files and
    directories only.
 3. `Build: release files` lays every export's `dist/` into its own before

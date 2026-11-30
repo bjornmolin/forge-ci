@@ -526,6 +526,10 @@ rc_export_prepare() {
   rc_image_builder || return
   rc_release_checkout || return
   export EXPORT_IMAGE_REPOSITORY="${RC_REGISTRY_IMAGE:-}"
+  # The user the job token logs in as there, as "Images: plan" names it: the
+  # registry is not the server's host, so a release-images plan among the
+  # commands cannot take the owner, and refuses without it.
+  export REGISTRY_USER=gitlab-ci-token
   # kaniko deletes the root filesystem after a build; the kaniko job image's
   # tools under /kaniko take over then, as its own PATH has them.
   if [ "${CI_IMAGE_BUILDER}" = kaniko ]; then export PATH="${PATH}:/kaniko/tools:/kaniko"; fi

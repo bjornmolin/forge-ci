@@ -200,6 +200,20 @@ func TestReleaseImageHandoffsAreTheOnesTheirReadersRead(t *testing.T) {
 	}
 }
 
+// The export commands plan with the registry user "Images: plan" names: the
+// registry is not the server's host, so a plan without it is refused.
+func TestReleaseExportsPlanWithTheImagePlanUser(t *testing.T) {
+	t.Parallel()
+
+	if !strings.Contains(releaseShellFunction(t, "rc_plan_release_images"), "--registry-username gitlab-ci-token") {
+		t.Fatal("rc_plan_release_images no longer names gitlab-ci-token; keep rc_export_prepare's REGISTRY_USER the same")
+	}
+
+	if !strings.Contains(releaseShellFunction(t, "rc_export_prepare"), "export REGISTRY_USER=gitlab-ci-token") {
+		t.Error("rc_export_prepare does not give the export commands the registry user Images: plan names")
+	}
+}
+
 // releaseShellFunction is the body of one function of release.sh.
 func releaseShellFunction(t *testing.T, name string) string {
 	t.Helper()
