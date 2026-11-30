@@ -227,7 +227,11 @@ test -z "${REGISTRY_PASSWORD:-}${REGISTRY_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}
 printf '%s\n' "$@" > "$FIXTURE_ARGS"
 while (($#)); do
   case "$1" in
-    --output-dir|--metadata-dir) mkdir -p "$2"; printf 'layout\n' > "$2/result"; shift ;;
+    # As the engine does, refuse an output directory outside the one it runs in.
+    --output-dir|--metadata-dir|--binaries-dir)
+      case "$2" in /* | .. | ../*) echo "$1 must be relative: $2" >&2; exit 65 ;; esac
+      if [[ "$1" != --binaries-dir ]]; then mkdir -p "$2"; printf 'layout\n' > "$2/result"; fi
+      shift ;;
   esac
   shift
 done
