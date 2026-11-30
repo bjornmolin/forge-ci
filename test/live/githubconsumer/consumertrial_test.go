@@ -46,15 +46,16 @@ const (
 func openHostedConsumer(t *testing.T, events string) (string, int64, livetest.GitHubTrialSettings, string) {
 	t.Helper()
 
-	if os.Getenv(livetest.HostedImageVariantEnv) != "" {
-		if err := livetest.AdmitHostedImageEvidence(); err != nil {
-			t.Fatalf("hosted image evidence admission: %v", err)
-		}
-	}
-
 	root := os.Getenv(checkoutEnv)
 	if root == "" {
 		t.Skipf("no consumer checkout is named; run `just test-live-consumer github <checkout> %s org=<org-id>`", events)
+	}
+
+	// The image oracle of every release keeps its evidence in the directory
+	// the recipe names; refuse a missing or misplaced one before any
+	// repository exists.
+	if err := livetest.AdmitHostedImageEvidence(); err != nil {
+		t.Fatalf("hosted image evidence admission: %v", err)
 	}
 
 	organizationID, err := strconv.ParseInt(os.Getenv(organizationEnv), 10, 64)

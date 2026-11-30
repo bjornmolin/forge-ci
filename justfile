@@ -1118,6 +1118,9 @@ test-live-consumer forge repo event *settings:
         if [[ -n "${FORGE_LAB_GITHUB_CONTEXT:-}" && "$FORGE_LAB_GITHUB_CONTEXT" != /* ]]; then
             export FORGE_LAB_GITHUB_CONTEXT="{{ invocation_directory() }}/$FORGE_LAB_GITHUB_CONTEXT"
         fi
+        # The image oracle keeps its evidence outside the checkouts.
+        FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR=$(bash scripts/ci/live-evidence-dir.sh)
+        export FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR
         scenario=TestGitHubLayer_ConsumerTrial
         [[ $event != lifecycle ]] || scenario=TestGitHubLayer_ConsumerLifecycle
         GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off exec go test -tags=live -count=1 -buildvcs=false -timeout=5h -parallel=2 -v \
@@ -1254,6 +1257,8 @@ demo forge name *settings:
     if [[ -n "${FORGE_LAB_GITHUB_CONTEXT:-}" && "$FORGE_LAB_GITHUB_CONTEXT" != /* ]]; then
         export FORGE_LAB_GITHUB_CONTEXT="{{ invocation_directory() }}/$FORGE_LAB_GITHUB_CONTEXT"
     fi
+    FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR=$(bash scripts/ci/live-evidence-dir.sh)
+    export FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR
     GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -tags=live -count=1 -buildvcs=false -timeout=5h -v \
         -run="$scenario" ./test/live/githubconsumer/
 

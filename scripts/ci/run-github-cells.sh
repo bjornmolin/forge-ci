@@ -94,8 +94,10 @@ trial() {
   (
     trap - INT QUIT
     export FORGE_CI_LIVE_ENGINE_MODE="$mode"
-    unset FORGE_CI_LIVE_CONSUMER_VISIBILITY
+    unset FORGE_CI_LIVE_CONSUMER_VISIBILITY FORGE_CI_LIVE_SNAPSHOT_EVIDENCE
     [[ "$visibility" == both ]] || export FORGE_CI_LIVE_CONSUMER_VISIBILITY="$visibility"
+    # Each cell keeps its evidence beside its log.
+    export FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR="${log%.log}-evidence"
     exec "$just_bin" --justfile "$repo_root/justfile" test-live-consumer github "$prepared/demos/$demo" "$event" "org=$org" "$@"
   ) </dev/null >"$log" 2>&1
 }
