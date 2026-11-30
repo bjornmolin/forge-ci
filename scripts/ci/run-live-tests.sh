@@ -162,6 +162,12 @@ fi
 # the resolution the scenarios use.
 (cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight host-tools) >/dev/null
 
+# A full round (the full profile, or a prepared run of the full set) can
+# write tens of GiB. Forge Lab owns the floor and which filesystems the
+# road's jobs write to, so Go asks it, before anything is built, and refuses
+# with each filesystem's free GiB and the floor when the host lacks them.
+(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight full-release-headroom)
+
 # A run of both forges owns live.lock exclusively. A run of one endpoint
 # (LAB_ENDPOINTS) takes it shared and the lock of its lab account on that
 # endpoint exclusively: a run's scratch repositories and packages all sit

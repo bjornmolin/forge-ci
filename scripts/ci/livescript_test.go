@@ -62,6 +62,9 @@ run)
     esac
   elif [[ "${3:-}" == test-timeout ]]; then
     printf '%s\n' 3h
+  elif [[ "${3:-}" == full-release-headroom ]]; then
+    [[ -z "${FAKE_HEADROOM_REFUSES:-}" ]] || { printf "live preflight: a run of the full set needs Forge Lab's full-release host check to pass\n" >&2; exit 1; }
+    printf 'full-release headroom: fake\n'
   elif [[ "${3:-}" == runner-arch ]]; then
     printf '%s\n' arm64
   elif [[ "${3:-}" == prepared-source ]]; then
@@ -398,6 +401,10 @@ const hostToolsPreflight = "run ./test/live/internal/livetest/preflight host-too
 
 const timeoutPreflight = "run ./test/live/internal/livetest/preflight test-timeout"
 
+// headroomPreflight is the launcher's request, through Go, of Forge Lab's
+// full-release disk check.
+const headroomPreflight = "run ./test/live/internal/livetest/preflight full-release-headroom"
+
 // runScopePreflight is the launcher's Go resolution of LAB_ENDPOINTS, which
 // it locks the run by.
 const runScopePreflight = "run ./test/live/internal/livetest/preflight run-scope"
@@ -416,6 +423,12 @@ func requireGoCalls(t *testing.T, calls []string, wantTest string) {
 
 	if len(calls) < 2 || calls[1] != hostToolsPreflight {
 		t.Fatalf("go calls do not check host tools second:\n%s", strings.Join(calls, "\n"))
+	}
+
+	calls = append(calls[:1:1], calls[2:]...)
+
+	if len(calls) < 2 || calls[1] != headroomPreflight {
+		t.Fatalf("go calls do not ask for full-release headroom after the host tools:\n%s", strings.Join(calls, "\n"))
 	}
 
 	calls = append(calls[:1:1], calls[2:]...)
@@ -1024,8 +1037,26 @@ func TestRunLiveTests_RefusesWhileAnotherRunHoldsTheLock(t *testing.T) {
 		t.Fatalf("stderr does not name the held lock:\n%s", stderr)
 	}
 
-	if calls := run.goCalls(t); len(calls) != 4 || calls[0] != timeoutPreflight || calls[1] != "run ./test/live/internal/livetest/preflight" || calls[2] != hostToolsPreflight || calls[3] != runScopePreflight {
+	if calls := run.goCalls(t); len(calls) != 5 || calls[0] != timeoutPreflight || calls[1] != "run ./test/live/internal/livetest/preflight" || calls[2] != hostToolsPreflight || calls[3] != headroomPreflight || calls[4] != runScopePreflight {
 		t.Fatalf("expected only the preflight calls, got %v", calls)
+	}
+
+	requireNoEvidence(t, run)
+}
+
+// A full round that Forge Lab says the host has no room for stops before
+// it takes a lock or builds anything, and keeps no evidence.
+func TestRunLiveTests_FullReleaseHeadroomRefusalStopsFirst(t *testing.T) {
+	t.Parallel()
+	run := newLiveRun(t, "FAKE_HEADROOM_REFUSES=1")
+
+	_, stderr, status := run.exec(t, "full")
+	if status == 0 || !strings.Contains(stderr, "needs Forge Lab's full-release host check to pass") {
+		t.Fatalf("status %d, stderr:\n%s", status, stderr)
+	}
+
+	if calls := run.goCalls(t); len(calls) != 4 || calls[3] != headroomPreflight {
+		t.Fatalf("expected to stop at the headroom check, got %v", calls)
 	}
 
 	requireNoEvidence(t, run)

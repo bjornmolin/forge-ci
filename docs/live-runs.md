@@ -35,6 +35,15 @@ first, and leave room for the forges, compiler work and cleanup. Forgejo,
 GitLab and hosted GitHub lanes may overlap; runs on one forge share its
 runners and slow each other down. Reassess after each lane ends.
 
+A full round (`just test-live` without a scenario, or `just test-live-prepared`
+with `set=full`) first asks Forge Lab whether the host has the disk a full
+release run needs: `forge-labctl host verify --full-release compose` or
+`k3s`, for the road the run's endpoints are on. Forge Lab owns the floor
+(64 GiB) and which filesystems the road's jobs write to. The same check
+also fails on lab CA trust, DNS, missing tools, leftovers or reachability.
+On any failure the run stops before anything is built and quotes each FAIL
+line, such as a filesystem's free GiB; fix it, or run a smaller set.
+
 ## Choose a consumer trial
 
 All commands below run from Forge CI. Checkout and archive arguments are

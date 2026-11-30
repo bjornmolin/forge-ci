@@ -59,6 +59,8 @@ func main() {
 	// source label, its repository and its architecture, tab-separated.
 	// `preflight host-tools` refuses when a pinned host
 	// tool the scenarios run does not resolve to a real executable.
+	// `preflight full-release-headroom` refuses a full round when Forge Lab
+	// says the host lacks the disk a full release run needs.
 	if len(os.Args) == 2 {
 		fact, err := preflightFact(os.Args[1])
 		if err != nil {
@@ -477,6 +479,8 @@ func preflightFact(mode string) (string, error) {
 		return livetest.ConsumerTrialLayerURL()
 	case "github-kaniko-job-target":
 		return livetest.GitHubKanikoJobTarget(os.Getenv)
+	case "full-release-headroom":
+		return livetest.CheckFullReleaseHeadroom(context.Background())
 	case "host-tools":
 		return "host tools resolved: " + strings.Join(livetest.LauncherHostTools, " "), livetest.CheckHostTools(context.Background(), livetest.LauncherHostTools)
 	default:
@@ -501,6 +505,6 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight public-job-image <image> [<repo digest>...] (the image's public digest reference, read without a credential; nothing for a localhost/ build)")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")
-	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | run-scope | forgejo-account | consumer-trial-layer | host-tools] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; other modes read the forgeci lab contract)")
+	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | run-scope | forgejo-account | consumer-trial-layer | host-tools | full-release-headroom] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; full-release-headroom asks forge-labctl host verify --full-release before a full round; other modes read the forgeci lab contract)")
 	os.Exit(2)
 }
