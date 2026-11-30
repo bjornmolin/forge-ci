@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The live launcher keeps run logs for 5 days, not 30.
+- The live prepare refuses a `job-image=` not in local storage before it
+  builds anything; it failed at the image's publication after every build.
 - **Breaking:** an image build input is refused before the build when its
   upload holds no output with content: a JAR or WAR for Maven and Gradle, a
   file for Go and Cargo, a package for npm. A `--context-inputs-json` mapping

@@ -70,6 +70,12 @@ prepare() {
     job_images[$flavor]=$image
   done
   ((${#lanes[@]} > 0)) || fail 'name what to prepare for: forgejo, gitlab or a lane'
+  # Each job image is published from local storage, after the builds: one
+  # missing there would fail only then, so it is refused before them.
+  for flavor in "${flavors[@]}"; do
+    podman image exists "${job_images[$flavor]}" ||
+      fail "the $flavor job image ${job_images[$flavor]} is not in local storage; pull it first: podman pull ${job_images[$flavor]}"
+  done
 
   # Go resolves once before effects; every child inherits the same request.
   # shellcheck source=scripts/ci/image-build-settings.sh

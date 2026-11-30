@@ -386,6 +386,32 @@ esac
 	}
 }
 
+// A job image is published from local storage after every build, so one
+// that is not there is refused first, naming the pull that brings it.
+func TestPrepareLive_RefusesAJobImageNotInLocalStorage(t *testing.T) {
+	t.Parallel()
+
+	forgeLab := t.TempDir()
+	if err := os.WriteFile(filepath.Join(forgeLab, "justfile"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	bin := t.TempDir()
+	writeExecutable(t, filepath.Join(bin, "podman"), "#!/usr/bin/env bash\n[[ \"$*\" == 'image exists localhost/absent:dev' ]] && exit 1\nexit 0\n")
+
+	lane := newPrepareLane(t)
+	env := append(slices.Clone(lane.env), "PATH="+bin+string(os.PathListSeparator)+strings.TrimPrefix(lane.env[0], "PATH="))
+
+	stderr, status := runScript(t, lane.workDir, env, "prepare-live.sh", forgeLab, filepath.Join(t.TempDir(), "c"), "gitlab", "job-image=go:localhost/present:dev", "job-image=java:localhost/absent:dev")
+	if status != 2 || !strings.Contains(stderr, "the java job image localhost/absent:dev is not in local storage; pull it first: podman pull localhost/absent:dev") {
+		t.Fatalf("status %d, want the missing image refused (2)\n%s", status, stderr)
+	}
+
+	if calls := readLines(t, lane.argvFile); calls != nil {
+		t.Fatalf("a refused prepare ran %q", calls)
+	}
+}
+
 func TestPrepareLive_RefusesAnArgumentItCannotName(t *testing.T) {
 	t.Parallel()
 

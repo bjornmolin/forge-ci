@@ -658,8 +658,9 @@ a case's demo checks in, and the producer families of a snapshot
 (`go run ./test/live/internal/livetest/preflight prepared-runtime-targets . <forge or lane> ... flavor=<flavor> ...`
 lists them). Each nanolinter job image is published as `JOB_IMAGE_<FLAVOR>`
 and saved as `LINT_IMAGE_ARCHIVE_<FLAVOR>`, the flavor in capitals with `-` as
-`_`; a lane with a case of a flavor the prepare is not given is refused
-before anything is built:
+`_`; a lane with a case of a flavor the prepare is not given, and a job
+image not in local storage (`podman pull` it first), are refused before
+anything is built:
 
 ```bash
 just test-live-prepare ~/src/forge-lab ~/prepared/k3s \
