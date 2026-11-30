@@ -169,7 +169,7 @@ func rootBaseAssembleInput(in PublishRootBaseInput, image pipeline.ReleaseImage,
 		ManifestOutput: filepath.Join(evidence, "index-"+image.Name+".json"), RetryAttempts: in.RetryAttempts,
 		Evidence: &appcontainer.StagedLayoutEvidence{
 			Trivy: in.Trivy, Syft: in.Syft,
-			Gate: func(ctx context.Context, layout, platform string) error {
+			Gate: func(ctx context.Context, layout, platform, _ string) error {
 				return in.Gate(ctx, layout, platform, image.ScanSeverity)
 			},
 			TrivyOutputTemplate: filepath.Join(evidence, "trivy-results-"+image.Name+"-{arch}.json"),

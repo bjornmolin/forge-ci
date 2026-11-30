@@ -1585,13 +1585,11 @@ func (trial *GitHubTrial) restoreVariableAfter(repo, name, value string) {
 
 // engineRun waits for Self Runtime Container of commit and returns its
 // finished run. Preparing the engine is the request to make its images usable,
-// so with rerunFailed a run that ended in failure or was cancelled is rerun
-// whole, once, and the new attempt is the one returned: a dropped download in
-// one image build is otherwise final for the commit, since a second push of
-// the same commit starts no run. Every job reruns because the images' tags
-// name the attempt that built them: rerunning only the failed jobs would
-// publish beside layouts of the earlier attempt, which the publication
-// refuses. Reusing an engine only reads.
+// so with rerunFailed a run that ended in failure or was cancelled has its
+// failed jobs rerun, once, and the new attempt is the one returned: a dropped
+// download in one image build is otherwise final for the commit, since a
+// second push of the same commit starts no run. The publication admits the
+// layouts the earlier attempt built. Reusing an engine only reads.
 func (trial *GitHubTrial) engineRun(repo, commit string, rerunFailed bool) *github.WorkflowRun {
 	trial.tb.Helper()
 
@@ -1607,14 +1605,14 @@ func (trial *GitHubTrial) engineRun(repo, commit string, rerunFailed bool) *gith
 	trial.tb.Logf("engine build run %d attempt %d ended %s:", run.GetID(), run.GetRunAttempt(), run.GetConclusion())
 	trial.reportRun(repo, run, false)
 
-	if _, err := trial.api.Actions.RerunWorkflowByID(ctx, trial.org, repo, run.GetID()); err != nil {
-		trial.tb.Logf("engine build run %d ended %s and GitHub did not rerun it (the token needs Actions: write): %v",
+	if _, err := trial.api.Actions.RerunFailedJobsByID(ctx, trial.org, repo, run.GetID()); err != nil {
+		trial.tb.Logf("engine build run %d ended %s and GitHub did not rerun its failed jobs (the token needs Actions: write): %v",
 			run.GetID(), run.GetConclusion(), err)
 
 		return run
 	}
 
-	trial.tb.Logf("engine build run %d ended %s at attempt %d; asked GitHub once to rerun all of its jobs",
+	trial.tb.Logf("engine build run %d ended %s at attempt %d; asked GitHub once to rerun its failed jobs",
 		run.GetID(), run.GetConclusion(), run.GetRunAttempt())
 
 	deadline := time.Now().Add(githubEngineTimeout)

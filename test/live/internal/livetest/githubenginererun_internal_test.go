@@ -17,10 +17,9 @@ import (
 const engineBuildRun = "/repos/example-org/fc-forge-ci/actions/runs/77"
 
 // engineBuildTrial is a trial whose engine repository has one finished Self
-// Runtime Container run for commit, ended first. A rerun of the whole run is
-// counted and gives the run a second attempt that ended second; a rerun of
-// its failed jobs alone is refused, as the publication would refuse it, and so
-// is a rerun before the first attempt's jobs were read for its failures.
+// Runtime Container run for commit, ended first. A rerun of its failed jobs
+// is counted and gives the run a second attempt that ended second; a rerun
+// before the first attempt's jobs were read for its failures is refused.
 func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHubTrial, *atomic.Int32) {
 	t.Helper()
 
@@ -37,16 +36,13 @@ func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHu
 			}
 
 			_, _ = fmt.Fprintf(response, `{"workflow_runs":[`+run+`]}`, first, 1)
-		case "POST " + engineBuildRun + "/rerun":
+		case "POST " + engineBuildRun + "/rerun-failed-jobs":
 			if !listed.Load() {
 				t.Errorf("the engine build was rerun before its failed attempt was reported")
 			}
 
 			reruns.Add(1)
 			response.WriteHeader(http.StatusCreated)
-		case "POST " + engineBuildRun + "/rerun-failed-jobs":
-			t.Errorf("the engine build's failed jobs were rerun alone; their images would not match the earlier attempt's")
-			response.WriteHeader(http.StatusUnprocessableEntity)
 		case "GET " + engineBuildRun:
 			_, _ = fmt.Fprintf(response, run, second, 2)
 		case "GET " + engineBuildRun + "/jobs":
@@ -70,8 +66,8 @@ func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHu
 	return &GitHubTrial{tb: tb, api: client, org: "example-org", prefix: "fc-"}, reruns
 }
 
-// Preparing the engine reruns a build that failed or was cancelled, whole and
-// once, and judges the new attempt, whatever it ended as.
+// Preparing the engine reruns the failed jobs of a build that failed or was
+// cancelled, once, and judges the new attempt, whatever it ended as.
 func TestPrepareRerunsAFailedEngineBuildOnce(t *testing.T) {
 	t.Parallel()
 

@@ -291,8 +291,8 @@ func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, imag
 	evidence := &StagedLayoutEvidence{
 		Trivy: in.Trivy, Syft: in.Syft, Stderr: out,
 		TrivyOutputTemplate: filepath.Join(in.OutputDir, "trivy-results-"+image.Name+"-{arch}.json"),
-		Gate: func(ctx context.Context, layout, platform string) error {
-			if err := releaseImageScanReports(in.OutputDir, image, platform); err != nil {
+		Gate: func(ctx context.Context, layout, platform, imageRef string) error {
+			if err := releaseImageScanReports(in.OutputDir, image, platform, imageRef); err != nil {
 				return err
 			}
 
@@ -332,14 +332,16 @@ func releaseImageAssembleInput(out io.Writer, in PublishReleaseImagesInput, imag
 
 // Reports use the recorded scan, before its gate can refuse publication.
 // Each forge selects its report for upload; conversion never scans again.
-func releaseImageScanReports(directory string, image pipeline.ReleaseImage, platform string) error {
+// imageRef is the tag the layout was built under: an earlier attempt of the
+// run keeps its own.
+func releaseImageScanReports(directory string, image pipeline.ReleaseImage, platform, imageRef string) error {
 	arch := strings.TrimPrefix(platform, "linux/")
 	stem := image.Name + "-" + arch
 
 	in := appsecurity.TransformInput{
 		InputPath:  filepath.Join(directory, "trivy-results-"+stem+".json"),
 		OutputPath: filepath.Join(directory, "trivy-results-"+stem+".sarif"),
-		ImageRef:   image.ImageRepository + ":" + image.CandidateTag + "-" + arch,
+		ImageRef:   imageRef,
 	}
 	if err := appsecurity.TrivyToSARIF(in); err != nil {
 		return err

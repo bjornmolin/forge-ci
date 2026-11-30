@@ -115,6 +115,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   caller of `release-images-promote.yml` needs no change: without `ladder`
   it promotes its one stage as before.
 
+### Fixed
+
+- The runtime image publication refused every layout an earlier attempt of
+  its run built, so re-running only a run's failed jobs always failed
+  publication. It now admits a layout of any attempt of the same run and
+  commit, under that attempt's own tag; another run or commit is refused.
+  A failed runtime image build no longer needs re-running whole.
+
 ## [0.94.7] - 2026-11-30
 
 ### Added
@@ -247,6 +255,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove a package version a killed run left before a release
 - Remove the unused architecture cache
 - Remove the commands the shared path replaced
+||||||| parent of ce5b077fe (fix(container): publish layouts of any attempt of the run)
+- On GitLab, `Images: publish` of more than one image or platform failed
+  its artifact upload: GitLab takes one `container_scanning` report a job.
+  The publication now writes every finding into one
+  `gl-container-scanning.json`, each naming its image.
+- On GitLab, a `container release-images plan` in the export commands
+  refused the project's own registry for want of a registry user. The
+  export jobs now set `REGISTRY_USER` to the job token's user, as
+  `Images: plan` does.
+- The npm Build SBOM tool installs without running its dependencies'
+  install scripts. One of them downloaded a prebuilt native module from
+  GitHub during the consumer's build.
+- `docs/flows.md` listed `:release` as the last image promotion rung. The
+  reserved `release` stage writes the final tags first; the named stages
+  `dev`, `staging` and `production` follow and move `stage-<stage>`
+  pointers.
 
 ## [0.94.5] - 2026-11-24
 

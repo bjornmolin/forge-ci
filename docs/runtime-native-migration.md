@@ -37,6 +37,11 @@ and index inventory. Collection reads each target's evidence once and requires
 the complete planned architecture set before emitting smoke jobs. Native smoke
 receipts name the exact child digest and source commit.
 
+Every attempt of a run builds the same commit from the same inputs, so
+re-running only the failed jobs is enough. Publication admits a layout an
+earlier attempt of the run built, under that attempt's own tag, once its
+digest verifies. A layout of another run or commit is refused.
+
 Runtime signing checks source labels, actual native platforms, index bytes and
 retained inventories before using the shared ledger signer. It never regenerates
 inventories. Promotion requires a re-admitted plan, the trusted branch/full-SHA

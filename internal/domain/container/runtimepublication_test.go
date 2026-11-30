@@ -98,3 +98,26 @@ func TestRuntimePublicationPlanAcceptsSelectedBranch(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+// A layout of any attempt of the same run and commit stands for the run;
+// another run, commit, repository or architecture does not.
+func TestSameRunCandidateAdmitsOnlyAnotherAttemptOfTheRun(t *testing.T) {
+	t.Parallel()
+
+	const tag = "ghcr.io/o/runtime:staging-41-2-0123456789ab-amd64"
+
+	for other, want := range map[string]bool{
+		"ghcr.io/o/runtime:staging-41-1-0123456789ab-amd64": true,
+		"ghcr.io/o/runtime:staging-41-2-0123456789ab-amd64": true,
+		"ghcr.io/o/runtime:staging-42-1-0123456789ab-amd64": false,
+		"ghcr.io/o/runtime:staging-41-1-ba9876543210-amd64": false,
+		"ghcr.io/o/other:staging-41-1-0123456789ab-amd64":   false,
+		"ghcr.io/o/runtime:staging-41-1-0123456789ab-arm64": false,
+		"ghcr.io/o/runtime:staging-41-1-0123456789ab":       false,
+		"ghcr.io/o/runtime:v1.2.3":                          false,
+	} {
+		require.Equal(t, want, container.SameRunCandidate(tag, other), other)
+	}
+
+	require.False(t, container.SameRunCandidate("ghcr.io/o/runtime:v1", "ghcr.io/o/runtime:v1"), "a tag that is no candidate")
+}

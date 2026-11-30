@@ -154,7 +154,8 @@ type StagedLayoutEvidence struct {
 	// child digest, file name and checksum; it names no location.
 	IndexSBOMOutput string
 	// Gate judges a layout after its evidence is recorded; nil records only.
-	Gate func(ctx context.Context, layout, platform string) error
+	// imageRef is the tag the layout was built and is published under.
+	Gate func(ctx context.Context, layout, platform, imageRef string) error
 }
 
 // check scans every staged layout, so the evidence of all architectures is
@@ -203,7 +204,7 @@ func (e *StagedLayoutEvidence) check(ctx context.Context, out io.Writer, inputs 
 			SBOMOutput:  renderImageEvidenceTemplate(e.SBOMOutputTemplate, platform),
 		})
 		if err == nil && e.Gate != nil {
-			err = e.Gate(ctx, in.Directory, platform.Raw)
+			err = e.Gate(ctx, in.Directory, platform.Raw, in.ImageRef)
 		}
 
 		if err != nil {
@@ -520,14 +521,14 @@ func (s *StagedSignerImage) verifyLayouts(ctx context.Context, inspector LayoutI
 func stagedSignerInputs(ctx context.Context, registry LayoutInspector, in SignerImageAssembleInput, derived signerImageManifestDerived) ([]LayoutRecordInput, error) {
 	inputs := make([]LayoutRecordInput, 0, len(derived.Archs))
 	for _, arch := range derived.Archs {
-		tag := derived.ManifestTag + "-" + arch
-
 		root, err := signerLayoutRoot(in, arch)
 		if err != nil {
 			return nil, err
 		}
 
-		ref, err := signerArchRef(root, arch, derived.ImageRepository, derived.Name, tag)
+		// An earlier attempt of the run may have built the layout: it keeps
+		// the tag that names its attempt.
+		ref, tag, err := signerArchRef(root, arch, derived.ImageRepository, derived.Name, derived.ManifestTag+"-"+arch)
 		if err != nil {
 			return nil, err
 		}
@@ -856,41 +857,41 @@ func localScratchImage(name string) string {
 	return "localhost/" + name
 }
 
-func signerArchRef(root, arch, imageRepository, name, expectedTag string) (string, error) {
+func signerArchRef(root, arch, imageRepository, name, expectedTag string) (string, string, error) {
 	metadataFile := filepath.Join(root, name+"-arch-"+arch, name+"-"+arch+".json")
 
 	body, err := cliio.ReadRegularFile(metadataFile)
 	if err != nil {
-		return "", fmt.Errorf("image metadata missing: %s: %w", metadataFile, err)
+		return "", "", fmt.Errorf("image metadata missing: %s: %w", metadataFile, err)
 	}
 
 	var meta SignerImageArchMetadata
 	if err := json.Unmarshal(body, &meta); err != nil {
-		return "", fmt.Errorf("parse image metadata %s: %w: %w", metadataFile, err, errs.ErrInvalidConfig)
+		return "", "", fmt.Errorf("parse image metadata %s: %w: %w", metadataFile, err, errs.ErrInvalidConfig)
 	}
 
 	ref := meta.Ref
 	if !domaincontainer.ValidDigestPinnedRef(ref) {
-		return "", fmt.Errorf("image ref must be digest-pinned: %s: %w", ref, errs.ErrValidation)
+		return "", "", fmt.Errorf("image ref must be digest-pinned: %s: %w", ref, errs.ErrValidation)
 	}
 
 	if !strings.HasPrefix(ref, imageRepository+"@sha256:") {
-		return "", fmt.Errorf("image ref must be under %s: %s: %w", imageRepository, ref, errs.ErrValidation)
+		return "", "", fmt.Errorf("image ref must be under %s: %s: %w", imageRepository, ref, errs.ErrValidation)
 	}
 
 	switch {
 	case meta.Arch != arch:
-		return "", fmt.Errorf("image metadata %s is for architecture %q, want %q: %w", metadataFile, meta.Arch, arch, errs.ErrValidation)
-	case meta.Tag != expectedTag:
-		// The tag names the run and attempt that built the layout, so a
-		// layout of an earlier attempt never matches a later one's.
-		return "", fmt.Errorf("image metadata %s was built as %s, want %s: a layout of another run or attempt; rerun all of the run's jobs, not only the failed ones: %w",
+		return "", "", fmt.Errorf("image metadata %s is for architecture %q, want %q: %w", metadataFile, meta.Arch, arch, errs.ErrValidation)
+	case meta.Tag != expectedTag && !domaincontainer.SameRunCandidate(meta.Tag, expectedTag):
+		// The tag names the run, attempt and commit that built the layout.
+		// Any attempt of this run built the same commit from the same inputs.
+		return "", "", fmt.Errorf("image metadata %s was built as %s, want %s or another attempt of its run: a layout of another run or commit: %w",
 			metadataFile, meta.Tag, expectedTag, errs.ErrValidation)
 	case !domaincontainer.ValidDigest(meta.Digest) || ref != imageRepository+"@"+meta.Digest:
-		return "", fmt.Errorf("image metadata %s: digest %q and ref %s must agree: %w", metadataFile, meta.Digest, ref, errs.ErrValidation)
+		return "", "", fmt.Errorf("image metadata %s: digest %q and ref %s must agree: %w", metadataFile, meta.Digest, ref, errs.ErrValidation)
 	}
 
-	return ref, nil
+	return ref, meta.Tag, nil
 }
 
 // digestRawManifest is the content digest of the manifest the registry

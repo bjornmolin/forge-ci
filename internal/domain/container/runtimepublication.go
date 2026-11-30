@@ -45,7 +45,20 @@ type RuntimePublicationInput struct {
 var (
 	runtimeCoordinate = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 	runtimeRunID      = regexp.MustCompile(`^[0-9]+-[0-9]+$`)
+	// runtimeCandidate splits a candidate image tag around its run attempt:
+	// <repository>:staging-<run>-<attempt>-<commit>, maybe with an arch.
+	runtimeCandidate = regexp.MustCompile(`^(.+:staging-[0-9]+-)[0-9]+(-[0-9a-f]{12}(?:-[a-z0-9]+)?)$`)
 )
+
+// SameRunCandidate reports whether two runtime candidate tags name the same
+// run and commit, whatever attempt of the run each names. Every attempt of a
+// run builds the same commit from the same inputs, so a layout an earlier
+// attempt built stands for the run.
+func SameRunCandidate(tag, other string) bool {
+	a, b := runtimeCandidate.FindStringSubmatch(tag), runtimeCandidate.FindStringSubmatch(other)
+
+	return a != nil && b != nil && a[1] == b[1] && a[2] == b[2]
+}
 
 // RuntimePublicationBranch resolves the one branch selected by publication policy.
 func RuntimePublicationBranch(branch string) (string, error) {

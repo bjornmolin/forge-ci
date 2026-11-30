@@ -56,7 +56,7 @@ func prepareSignerImageManifest(ctx context.Context, registry SignerManifestRegi
 			return derived, err
 		}
 
-		ref, err := signerArchRef(root, arch, derived.ImageRepository, derived.Name, derived.ManifestTag+"-"+arch)
+		ref, _, err := signerArchRef(root, arch, derived.ImageRepository, derived.Name, derived.ManifestTag+"-"+arch)
 		if err != nil {
 			return derived, err
 		}

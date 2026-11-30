@@ -193,7 +193,7 @@ func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
 					TrivyOutputTemplate: "dist/trivy-{arch}.json",
 					SBOMOutputTemplate:  "dist/inventory-{arch}.json",
 					IndexSBOMOutput:     "dist/image-sbom.cyclonedx.json",
-					Gate: func(_ context.Context, _, platform string) error {
+					Gate: func(_ context.Context, _, platform, _ string) error {
 						gated = append(gated, platform)
 						if platform == blocked {
 							return errs.ErrValidation

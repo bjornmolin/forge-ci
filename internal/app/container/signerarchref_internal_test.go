@@ -15,15 +15,15 @@ import (
 )
 
 // A publication reads each architecture's layout metadata and names what
-// disagrees: a layout built by an earlier run attempt says so, with the way
-// out, rather than a bare refusal.
+// disagrees. A layout another attempt of the run built is admitted under its
+// own tag; one of another run or commit is refused.
 func TestSignerArchRefNamesWhatDisagrees(t *testing.T) {
 	t.Parallel()
 
 	const (
 		repository = "ghcr.io/example/runtime"
 		digest     = "sha256:" + "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
-		want       = repository + ":101-2-0123456789ab-amd64"
+		want       = repository + ":staging-101-2-0123456789ab-amd64"
 	)
 
 	good := SignerImageArchMetadata{Arch: "amd64", Tag: want, Digest: digest, Ref: repository + "@" + digest}
@@ -34,8 +34,10 @@ func TestSignerArchRefNamesWhatDisagrees(t *testing.T) {
 	}{
 		"agrees":               {func(*SignerImageArchMetadata) {}, ""},
 		"another architecture": {func(m *SignerImageArchMetadata) { m.Arch = "arm64" }, `for architecture "arm64", want "amd64"`},
-		"an earlier attempt": {func(m *SignerImageArchMetadata) { m.Tag = repository + ":101-1-0123456789ab-amd64" },
-			"was built as " + repository + ":101-1-0123456789ab-amd64, want " + want + ": a layout of another run or attempt; rerun all of the run's jobs"},
+		"an earlier attempt":   {func(m *SignerImageArchMetadata) { m.Tag = repository + ":staging-101-1-0123456789ab-amd64" }, ""},
+		"another run": {func(m *SignerImageArchMetadata) { m.Tag = repository + ":staging-102-1-0123456789ab-amd64" },
+			"was built as " + repository + ":staging-102-1-0123456789ab-amd64, want " + want + " or another attempt of its run: a layout of another run or commit"},
+		"another commit":                 {func(m *SignerImageArchMetadata) { m.Tag = repository + ":staging-101-1-ba9876543210-amd64" }, "a layout of another run or commit"},
 		"a digest the ref does not name": {func(m *SignerImageArchMetadata) { m.Digest = "sha256:" + strings.Repeat("cd", 32) }, "must agree"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -60,10 +62,10 @@ func TestSignerArchRefNamesWhatDisagrees(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			ref, err := signerArchRef(root, "amd64", repository, "runtime-base", want)
+			ref, tag, err := signerArchRef(root, "amd64", repository, "runtime-base", want)
 			if test.says == "" {
-				if err != nil || ref != good.Ref {
-					t.Fatalf("signerArchRef = %q, %v; want %s", ref, err, good.Ref)
+				if err != nil || ref != good.Ref || tag != meta.Tag {
+					t.Fatalf("signerArchRef = %q, %q, %v; want %s built as %s", ref, tag, err, good.Ref, meta.Tag)
 				}
 
 				return
