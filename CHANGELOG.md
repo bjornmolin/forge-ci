@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     and snapshot workflows are named `Check` and `Setup`, so they read
     `Check / Check: Go build pins` instead of `resolve-bootstrap / ...`.
     `generate-changelog.yml` takes `pin-check-name`, so each call names
-    its own pin check: `Check: commit message pins`, `Check: release notes
+    its own pin check: `Check: changelog pins`, `Check: release notes
     pins`.
   - GitLab: `Images: build amd64`, `arm64`: `Images: build (amd64)`,
     `(arm64)`. `Build: export amd64`, `arm64`: `Build: export (amd64)`,
@@ -81,8 +81,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Bump` is `Prepare: version, release commit and tag`, `Containers` is
   `Images: build and publish`, `Forge Release` is `Publish: release`,
   `Sign Images` is `Sign: images`, `Promote Image → final`, `dev`,
-  `staging` and `release` are `Promote: immutable release`, `dev`,
-  `staging` and `production`.
+  `staging` and `release` are `Promote: release`, `dev`, `staging` and
+  `production`, the names of the promotion jobs.
 
   Migration: a script that reads the summary text, such as the `# Release
   Summary` heading, the `## Job Status` table or `# 📋 Release
@@ -90,6 +90,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prerequisites` without `--checks-file` writes its table as before, under
   `## Release request checks`. A GitLab policy that lists the release jobs
   adds `Summary: release failed`.
+- **Breaking, GitHub:** the release has fewer calls, so a Go service's run
+  lists 58 rows instead of 66. The four calls of
+  `release-images-promote.yml` are one, `Promote`: its new `ladder` input
+  runs `dev`, `staging` and `production` in turn after the first stage,
+  each its own job with its own environment, rollback and journal, after
+  one `Check: promotion event`. Its pin check is `Check: image promotion
+  pins`, its first stage `Promote: <stage>`. A rung that ended before its
+  steps, such as one whose environment approval was rejected, is named in
+  the release summary as the rung that failed. The changelog and the
+  release commit message come from one `Prepare: changelog` call:
+  `generate-changelog.yml` takes `commit-message-file` and writes both. The
+  summary jobs say whose they are: `Summary: release`, `Summary: prepare`,
+  `Summary: build`, `Summary: publish`, `Summary: snapshot`, `Summary:
+  snapshot build`, `Summary: snapshot publish`, and on Forgejo and Arbinel
+  `Summary: release` and `Summary: snapshot images`.
+
+  Migration: the orchestrator's inputs are unchanged. A ruleset or
+  dashboard that matched `Promote: immutable release / Promote: images to
+  release`, `Promote: dev` and the other rungs, `Prepare: commit message`
+  or a bare `Summary` matches the new names.
+  The journal artifacts keep their names. A copied Forgejo release workflow
+  may keep `Summary`, or take the examples' `Summary: release`. A direct
+  caller of `release-images-promote.yml` needs no change: without `ladder`
+  it promotes its one stage as before.
 
 ## [0.94.7] - 2026-11-30
 

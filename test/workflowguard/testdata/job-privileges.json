@@ -40,7 +40,16 @@
   "release-images-build.yml jobs.publish": [
     "packages: write"
   ],
+  "release-images-promote.yml jobs.dev": [
+    "packages: write"
+  ],
+  "release-images-promote.yml jobs.production": [
+    "packages: write"
+  ],
   "release-images-promote.yml jobs.promote": [
+    "packages: write"
+  ],
+  "release-images-promote.yml jobs.staging": [
     "packages: write"
   ],
   "release-images-sign.yml jobs.sign": [
@@ -58,16 +67,7 @@
     "id-token: write",
     "packages: write"
   ],
-  "release-orchestrator.yml jobs.promote-dev": [
-    "packages: write"
-  ],
-  "release-orchestrator.yml jobs.promote-final": [
-    "packages: write"
-  ],
-  "release-orchestrator.yml jobs.promote-release": [
-    "packages: write"
-  ],
-  "release-orchestrator.yml jobs.promote-staging": [
+  "release-orchestrator.yml jobs.promote-images": [
     "packages: write"
   ],
   "release-orchestrator.yml jobs.sign-images": [

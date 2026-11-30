@@ -20,12 +20,28 @@ on:
       registry-username: {type: string, default: ''}
       dry-run: {type: boolean, default: false}
       cleanup: {type: boolean, default: false}
+      # The release ladder: after the first rung, `stage`, promote to dev,
+      # staging and production in turn, each its own job with its own
+      # environment and rollback journal. Without it only `stage` runs. With
+      # it, cleanup runs after production instead of after the first rung.
+      ladder: {type: boolean, default: false}
+      staging-environment: {type: string, default: ''}
+      production-environment: {type: string, default: ''}
+      production-repo: {type: string, default: ''}
+      production-registry: {type: string, default: ''}
+      production-registry-username: {type: string, default: ''}
     secrets:
       registry-password: {required: false}
       stage-registry-password: {required: false}
-concurrency:
-  group: release-images-${{ inputs['stage-repo'] || inputs['image-repository'] }}-${{ inputs.stage }}
-  cancel-in-progress: false
+      production-registry-password: {required: false}
+    outputs:
+      # Each rung's result, empty when it did not run or ended before its
+      # steps, and whether the ladder ran, for the summary.
+      first-result: {value: "${{ jobs.promote.outputs.result }}"}
+      dev-result: {value: "${{ jobs.dev.outputs.result }}"}
+      staging-result: {value: "${{ jobs.staging.outputs.result }}"}
+      production-result: {value: "${{ jobs.production.outputs.result }}"}
+      ladder: {value: "${{ inputs.ladder }}"}
 permissions:
   contents: read
 defaults:
@@ -36,11 +52,13 @@ jobs:
     name: Check
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
-      job-name: "Check: ${{ inputs.stage }} promotion pins"
+      job-name: "Check: image promotion pins"
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       images: runtime-image=${{ inputs['runtime-image'] }}
+  # One admission before any rung's environment can hand out credentials;
+  # each rung admits the event again in its own job.
   gate:
-    name: "Check: ${{ inputs.stage }} promotion event"
+    name: "Check: promotion event"
     needs: resolve-bootstrap
     runs-on: ubuntu-26.04
     container:
@@ -51,17 +69,30 @@ jobs:
       - name: Admit event before recovery can receive registry credentials
         run: forge-ci validate event-context
   promote:
-    name: "Promote: images to ${{ inputs.stage }}"
+    name: "Promote: ${{ inputs.stage }}"
     needs: [resolve-bootstrap, gate]
     runs-on: ubuntu-26.04
     container:
       image: ${{ inputs['runtime-image'] }}
     environment: ${{ inputs.environment }}
+    # One promotion of a destination stage at a time, across runs.
+    concurrency:
+      group: release-images-${{ inputs['stage-repo'] || inputs['image-repository'] }}-${{ inputs.stage }}
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
       packages: write
-    steps:
+    # The rung's stage and destination. The steps below are every rung's.
+    env:
+      RUNG_STAGE: ${{ inputs.stage }}
+      RUNG_REPO: ${{ inputs['stage-repo'] }}
+      RUNG_REGISTRY: ${{ inputs['stage-registry'] }}
+      RUNG_REGISTRY_USER: ${{ inputs['stage-registry-username'] }}
+      RUNG_CLEANUP: ${{ inputs.cleanup && !inputs.ladder }}
+    outputs:
+      result: ${{ steps.rung.outputs.result }}
+    steps: &rung-steps
       - name: Require original canonical success and approved identity
         shell: /bin/bash --noprofile --norc -peuo pipefail {0}
         env:
@@ -123,13 +154,14 @@ jobs:
         env: &promotion-env
           REGISTRY_PASSWORD: ${{ inputs['use-ci-token'] && github.token || secrets['registry-password'] }}
           REGISTRY_USER: ${{ inputs['registry-username'] || github.actor }}
-          STAGE_REGISTRY_PASSWORD: ${{ secrets['stage-registry-password'] }}
-          STAGE_REGISTRY_USER: ${{ inputs['stage-registry-username'] }}
+          # Only the rung with its own destination gets its password.
+          STAGE_REGISTRY_PASSWORD: ${{ github.job == 'promote' && secrets['stage-registry-password'] || github.job == 'production' && secrets['production-registry-password'] || '' }}
+          STAGE_REGISTRY_USER: ${{ env.RUNG_REGISTRY_USER }}
           IMAGE_REPOSITORY: ${{ inputs['image-repository'] }}
           RELEASE_TAG: ${{ inputs['release-tag'] }}
-          STAGE: ${{ inputs.stage }}
-          STAGE_REPO: ${{ inputs['stage-repo'] }}
-          STAGE_REGISTRY: ${{ inputs['stage-registry'] }}
+          STAGE: ${{ env.RUNG_STAGE }}
+          STAGE_REPO: ${{ env.RUNG_REPO }}
+          STAGE_REGISTRY: ${{ env.RUNG_REGISTRY }}
           DRY_RUN: ${{ inputs['dry-run'] }}
           FORGE_CI_PACKAGE_API_TOKEN: ${{ github.token }}
         run: |
@@ -147,13 +179,92 @@ jobs:
         if: ${{ always() && steps.canonical-bootstrap.outputs.verified == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: release-image-promotion-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs['checkpoint-artifact'] }}
+          name: release-image-promotion-${{ env.RUNG_STAGE }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs['checkpoint-artifact'] }}
           path: promotion-state/
           if-no-files-found: ignore
           retention-days: '30'
       - name: Cleanup candidates after the configured ladder
-        if: ${{ inputs.cleanup && !inputs['dry-run'] }}
+        if: ${{ env.RUNG_CLEANUP == 'true' && !inputs['dry-run'] }}
         env: *promotion-env
         run: |
           forge-ci container release-images cleanup --dist-dir evidence/dist --expected-image-repository "$IMAGE_REPOSITORY" \
             --tag "$RELEASE_TAG" --registry-username "$REGISTRY_USER"
+      - name: Record this rung's result
+        id: rung
+        if: ${{ always() }}
+        env:
+          RESULT: ${{ job.status }}
+        run: printf 'result=%s\n' "$RESULT" >>"$GITHUB_OUTPUT"
+  dev:
+    name: "Promote: dev"
+    needs: [resolve-bootstrap, gate, promote]
+    # The ladder's rungs run in turn, each after the one before succeeded;
+    # no status function, so the event gate's success is required too.
+    if: ${{ inputs.ladder && needs.promote.result == 'success' }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image'] }}
+    concurrency:
+      group: release-images-${{ inputs['image-repository'] }}-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      RUNG_STAGE: dev
+      RUNG_REPO: ''
+      RUNG_REGISTRY: ''
+      RUNG_REGISTRY_USER: ''
+      RUNG_CLEANUP: false
+    outputs:
+      result: ${{ steps.rung.outputs.result }}
+    steps: *rung-steps
+  staging:
+    name: "Promote: staging"
+    needs: [resolve-bootstrap, gate, dev]
+    if: ${{ inputs.ladder && needs.dev.result == 'success' }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image'] }}
+    environment: ${{ inputs['staging-environment'] }}
+    concurrency:
+      group: release-images-${{ inputs['image-repository'] }}-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      RUNG_STAGE: staging
+      RUNG_REPO: ''
+      RUNG_REGISTRY: ''
+      RUNG_REGISTRY_USER: ''
+      RUNG_CLEANUP: false
+    outputs:
+      result: ${{ steps.rung.outputs.result }}
+    steps: *rung-steps
+  production:
+    name: "Promote: production"
+    needs: [resolve-bootstrap, gate, staging]
+    if: ${{ inputs.ladder && needs.staging.result == 'success' }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs['runtime-image'] }}
+    environment: ${{ inputs['production-environment'] }}
+    concurrency:
+      group: release-images-${{ inputs['production-repo'] || inputs['image-repository'] }}-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      RUNG_STAGE: production
+      RUNG_REPO: ${{ inputs['production-repo'] }}
+      RUNG_REGISTRY: ${{ inputs['production-registry'] }}
+      RUNG_REGISTRY_USER: ${{ inputs['production-registry-username'] }}
+      RUNG_CLEANUP: ${{ inputs.cleanup }}
+    outputs:
+      result: ${{ steps.rung.outputs.result }}
+    steps: *rung-steps

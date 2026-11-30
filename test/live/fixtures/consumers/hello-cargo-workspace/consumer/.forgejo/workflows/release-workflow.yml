@@ -46,7 +46,7 @@ jobs:
       RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
   summary:
-    name: Summary
+    name: "Summary: release"
     if: ${{ always() && startsWith(forgejo.ref, 'refs/tags/') }}
     needs: [prepare, test, export, build, release-images, handoff, sign-and-publish]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}

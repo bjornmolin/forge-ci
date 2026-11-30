@@ -50,6 +50,26 @@ on:
         required: false
         default: "release-changelog"
         type: string
+      commit-message-file:
+        description: "Also write the release commit's message here, from commit-message-config, in the same job. Empty writes no message."
+        required: false
+        default: ""
+        type: string
+      commit-message-config:
+        description: "git-cliff configuration of the commit message"
+        required: false
+        default: "/opt/forge-ci/templates/gitcliff/minimal.toml"
+        type: string
+      commit-message-args:
+        description: "git-cliff arguments of the commit message"
+        required: false
+        default: "--latest --strip header"
+        type: string
+      commit-message-artifact:
+        description: "Artifact name of the commit message when uploading"
+        required: false
+        default: "minimal-changelog"
+        type: string
       pin-check-name:
         description: "Name of the job that checks this call's pinned inputs, so each call in a run names its own"
         required: false
@@ -104,6 +124,9 @@ jobs:
           CONFIG: ${{ inputs['changelog-config'] || '/opt/forge-ci/templates/gitcliff/default.toml' }}
           ARGS: ${{ inputs['git-cliff-args'] }}
           OUTPUT: ${{ inputs['output-file'] }}
+          MESSAGE_CONFIG: ${{ inputs['commit-message-config'] }}
+          MESSAGE_ARGS: ${{ inputs['commit-message-args'] }}
+          MESSAGE_OUTPUT: ${{ inputs['commit-message-file'] }}
           GITHUB_REPO: ${{ github.repository }}
           # The caller's ref: a release runs on its release-request tag.
           REF_TYPE: ${{ github.ref_type }}
@@ -134,11 +157,23 @@ jobs:
             history="$stable|^${final//./[.]}$"
             release_tag=(--tag "$final")
           fi
-          # shellcheck disable=SC2086
-          git-cliff --offline --config "$CONFIG" --tag-pattern "$history" "${release_tag[@]}" --output "$OUTPUT" $ARGS
+          # cliff CONFIG OUTPUT ARGS writes one file of this history.
+          cliff() {
+            # shellcheck disable=SC2086
+            git-cliff --offline --config "$1" --tag-pattern "$history" "${release_tag[@]}" --output "$2" $3
+          }
+          cliff "$CONFIG" "$OUTPUT" "$ARGS"
+          if [[ -n "$MESSAGE_OUTPUT" ]]; then
+            cliff "$MESSAGE_CONFIG" "$MESSAGE_OUTPUT" "$MESSAGE_ARGS"
+          fi
       - name: Verify Changelog Generation
         env:
           CHANGELOG_FILE: ${{ inputs['output-file'] }}
+        run: forge-ci release validate-changelog
+      - name: Verify Commit Message Generation
+        if: ${{ inputs['commit-message-file'] != '' }}
+        env:
+          CHANGELOG_FILE: ${{ inputs['commit-message-file'] }}
         run: forge-ci release validate-changelog
       - name: Stage Changelog Artifact
         if: ${{ inputs['upload-as-artifact'] }}
@@ -153,5 +188,20 @@ jobs:
         with:
           name: ${{ inputs['artifact-name'] }}
           path: .forge-ci/changelog-artifact/**
+          retention-days: "7"
+          if-no-files-found: warn
+      - name: Stage Commit Message Artifact
+        if: ${{ inputs['upload-as-artifact'] && inputs['commit-message-file'] != '' }}
+        env:
+          MESSAGE_FILE: ${{ inputs['commit-message-file'] }}
+        run: |
+          mkdir -p .forge-ci/commit-message-artifact
+          cp -- "$MESSAGE_FILE" ".forge-ci/commit-message-artifact/$(basename -- "$MESSAGE_FILE")"
+      - name: Upload Commit Message Artifact
+        if: ${{ inputs['upload-as-artifact'] && inputs['commit-message-file'] != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs['commit-message-artifact'] }}
+          path: .forge-ci/commit-message-artifact/**
           retention-days: "7"
           if-no-files-found: warn

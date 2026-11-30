@@ -127,6 +127,31 @@ func TestReleaseSummary_VerdictNamesTheFirstFailureAndItsRecovery(t *testing.T) 
 			failedAt: "Promote: staging", section: "#container-promotion-partially-completed", annotated: true,
 		},
 		{
+			name: "a rung that ended before its steps, after a successful one",
+			in: appsummary.ReleaseSummaryInput{
+				CreateReleaseResult: "success", SignImagesResult: "success", PromoteFinalResult: "success",
+				PromoteDevResult: "success", PromoteStagingResult: "", PromoteResult: "failure", PromoteLadder: true,
+			},
+			heading:  "# ✗ Release `v1.2.3` failed\n",
+			failedAt: "Promote: staging", section: "#container-promotion-partially-completed", annotated: true,
+		},
+		{
+			name: "a promotion call that ended before its first rung",
+			in: appsummary.ReleaseSummaryInput{
+				CreateReleaseResult: "success", SignImagesResult: "success", PromoteResult: "cancelled", PromoteLadder: true,
+			},
+			heading:  "# ✗ Release `v1.2.3` was cancelled\n",
+			failedAt: "Promote: release", section: "#container-promotion-partially-completed", annotated: true,
+		},
+		{
+			name: "a failed promotion call whose rungs all succeeded",
+			in: appsummary.ReleaseSummaryInput{
+				CreateReleaseResult: "success", SignImagesResult: "success", PromoteFinalResult: "success", PromoteResult: "failure",
+			},
+			heading:  "# ✗ Release `v1.2.3` failed\n",
+			failedAt: "Promote", section: "#container-promotion-partially-completed", annotated: true,
+		},
+		{
 			name:     "a cancelled run",
 			in:       appsummary.ReleaseSummaryInput{SetupResult: "success", PlanResult: "cancelled"},
 			heading:  "# ✗ Release `v1.2.3` was cancelled\n",

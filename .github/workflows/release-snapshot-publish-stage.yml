@@ -252,7 +252,7 @@ jobs:
           retention-days: "7"
           if-no-files-found: error
   summarize-snapshot-publish-stage:
-    name: Summary
+    name: "Summary: snapshot publish"
     needs: [resolve-bootstrap, npm, forge-packages, maven-central, cargo-container-first, go-container-first, sbom]
     if: always() && needs.resolve-bootstrap.result == 'success'
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

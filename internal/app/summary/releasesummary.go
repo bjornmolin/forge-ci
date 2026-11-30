@@ -42,15 +42,19 @@ type ReleaseSummaryInput struct {
 	PromoteDevResult     string
 	PromoteStagingResult string
 	PromoteReleaseResult string
-	// The stage calls' own results. A call that failed or was cancelled
-	// before its summary job reported still fails the release: a row of its
-	// own names it.
+	// The stage and promotion calls' own results. A call that failed or was
+	// cancelled before its summary job or a rung reported still fails the
+	// release: its first unreported row, or a row of its own, names it.
 	PrepareStageResult string
 	BuildStageResult   string
 	PublishStageResult string
-	PrepareStageJSON   string
-	BuildStageJSON     string
-	PublishStageJSON   string
+	PromoteResult      string
+	// PromoteLadder is set when the promotion call climbs dev, staging and
+	// production after its first rung.
+	PromoteLadder    bool
+	PrepareStageJSON string
+	BuildStageJSON   string
+	PublishStageJSON string
 	// BuildPlanJSON and PublishPlanJSON are the stage plans; a target they
 	// plan stays in the table when it was skipped, as a job a failure kept
 	// from running. Without them a skipped target is left out.
@@ -240,12 +244,7 @@ func githubReleaseRows(in ReleaseSummaryInput) ([]domainsummary.JobRow, error) {
 			{label: "Publish: release", result: in.CreateReleaseResult},
 			{label: "Sign: images", result: in.SignImagesResult, planned: publishPlan[pipeline.TargetContainers]},
 		},
-		[]releaseRow{
-			{label: "Promote: immutable release", result: in.PromoteFinalResult, planned: publishPlan[pipeline.TargetContainers]},
-			{label: "Promote: dev", result: in.PromoteDevResult},
-			{label: "Promote: staging", result: in.PromoteStagingResult},
-			{label: "Promote: production", result: in.PromoteReleaseResult},
-		},
+		promotionRows(in, publishPlan[pipeline.TargetContainers]),
 	)
 
 	rows := make([]domainsummary.JobRow, 0, len(all))
@@ -298,6 +297,45 @@ func withCallRow(rows []releaseRow, stage, call string) []releaseRow {
 	return append(rows, releaseRow{label: stage, result: call})
 }
 
+// promotionRows are the promotion rungs. A call that ended before its first
+// rung reported, skipped or in its pin check or event gate, is that rung's
+// result. A call that failed or was cancelled with no rung saying so names
+// the first rung that did not report after a successful one, or itself.
+func promotionRows(in ReleaseSummaryInput, planned bool) []releaseRow {
+	rungs := []releaseRow{
+		{label: "Promote: release", result: in.PromoteFinalResult, planned: planned},
+		{label: "Promote: dev", result: in.PromoteDevResult},
+		{label: "Promote: staging", result: in.PromoteStagingResult},
+		{label: "Promote: production", result: in.PromoteReleaseResult},
+	}
+	if rungs[0].result == "" {
+		rungs[0].result = in.PromoteResult
+	}
+
+	if !endedBadly(in.PromoteResult) || anyEndedBadly(rungs) {
+		return rungs
+	}
+
+	climbed := rungs[:1]
+	if in.PromoteLadder {
+		climbed = rungs
+	}
+
+	for i := range climbed {
+		if rungs[i].result == "" {
+			rungs[i].result = in.PromoteResult
+
+			return rungs
+		}
+
+		if rungs[i].result != string(domainsummary.ResultSuccess) {
+			break
+		}
+	}
+
+	return slices.Concat(rungs, []releaseRow{{label: "Promote", result: in.PromoteResult}})
+}
+
 // worstResult is the verdict the release's needed jobs and calls allow: a
 // failure, else a cancellation, else success.
 func worstResult(in ReleaseSummaryInput) domainsummary.Result {
@@ -305,7 +343,7 @@ func worstResult(in ReleaseSummaryInput) domainsummary.Result {
 
 	for _, result := range []string{
 		in.SetupResult, in.PlanResult, in.RequestResult, in.ReleaseTagResult, in.CreateReleaseResult,
-		in.SignImagesResult, in.PrepareStageResult, in.BuildStageResult, in.PublishStageResult,
+		in.SignImagesResult, in.PrepareStageResult, in.BuildStageResult, in.PublishStageResult, in.PromoteResult,
 	} {
 		switch result {
 		case string(domainsummary.ResultFailure):

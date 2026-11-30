@@ -34,7 +34,9 @@ import (
 // The ceilings hold the gain of the release-readability work; raise one only
 // with a reason in the commit.
 const (
-	githubReleaseRowCeiling  = 66
+	// GitHub was 66 rows before the work: one promotion call and one
+	// changelog call took off 8.
+	githubReleaseRowCeiling  = 58
 	forgejoReleaseJobCeiling = 21
 	// GitLab creates the on_failure "Summary: release failed" on every run
 	// and shows it skipped when the release passed.

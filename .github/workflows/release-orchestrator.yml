@@ -851,8 +851,16 @@ jobs:
       config-plan-json: ${{ needs.parse-config.outputs.config-plan-json }}
       cosign-public-key: ${{ needs.execute-publish-stage.outputs.cosign-public-key }}
       cosign-public-key-sha256: ${{ needs.execute-publish-stage.outputs.cosign-public-key-sha256 }}
-  promote-final:
-    name: "Promote: immutable release"
+  # ===== Stage 4b: Image promotion ladder (build-once / promote-many) =====
+  # One call: the final immutable release promotion, then, for a stable
+  # release, dev, staging and production in turn. Each rung is its own job
+  # after successful checkpoint verification and requested signing, with its
+  # own environment, and journals and can roll back its own rung before
+  # retaining evidence. Named stages retain immutable destination tags and
+  # move stage-<stage><suffix>. The legacy external release destination is
+  # the named production stage; reserved 'release' stays in the build repo.
+  promote-images:
+    name: Promote
     needs: [canonical-cli, parse-config, sign-images]
     if: ${{ !failure() && !cancelled() && needs.sign-images.result == 'success' }}
     permissions:
@@ -870,76 +878,18 @@ jobs:
       release-tag: ${{ needs.parse-config.outputs.release-tag }}
       stage: release
       environment: ${{ inputs['promote-release-environment'] }}
-      cleanup: ${{ fromJSON(needs.parse-config.outputs['release-plan-json']).policy.prerelease }}
-  # ===== Stage 4b: Image promotion ladder (build-once / promote-many) =====
-  # Every rung follows successful checkpoint verification, requested signing,
-  # and final release promotion. Named stages retain immutable destination
-  # tags and move stage-<stage><suffix>. The legacy external release destination
-  # is the named production stage; reserved 'release' stays in the build repo.
-  # Each helper journals and can roll back its own rung before retaining evidence.
-  promote-dev:
-    name: "Promote: dev"
-    needs: [canonical-cli, parse-config, sign-images, promote-final]
-    if: ${{ !failure() && !cancelled() && needs.promote-final.result == 'success' && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
-    permissions:
-      actions: read
-      contents: read
-      packages: write
-    uses: ./.github/workflows/release-images-promote.yml
-    with:
-      canonical-delivery-json: *release-canonical-delivery
-      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
-      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
-      image-repository: ${{ needs.parse-config.outputs.image-repository }}
-      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      stage: dev
-      runtime-image: ${{ inputs['runtime-image'] }}
-      release-tag: ${{ needs.parse-config.outputs.release-tag }}
-  promote-staging:
-    name: "Promote: staging"
-    needs: [canonical-cli, parse-config, sign-images, promote-dev]
-    if: ${{ !failure() && !cancelled() && needs.promote-dev.result == 'success' && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
-    permissions:
-      actions: read
-      contents: read
-      packages: write
-    uses: ./.github/workflows/release-images-promote.yml
-    with:
-      canonical-delivery-json: *release-canonical-delivery
-      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
-      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
-      image-repository: ${{ needs.parse-config.outputs.image-repository }}
-      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      stage: staging
-      runtime-image: ${{ inputs['runtime-image'] }}
-      environment: ${{ inputs['promote-staging-environment'] }}
-      release-tag: ${{ needs.parse-config.outputs.release-tag }}
-  promote-release:
-    name: "Promote: production"
-    needs: [canonical-cli, parse-config, sign-images, promote-staging]
-    if: ${{ !failure() && !cancelled() && needs.promote-staging.result == 'success' && !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
-    permissions:
-      actions: read
-      contents: read
-      packages: write
-    uses: ./.github/workflows/release-images-promote.yml
-    with:
-      canonical-delivery-json: *release-canonical-delivery
-      checkpoint-artifact: ${{ needs.sign-images.outputs.artifact-name }}
-      checkpoint-digest: ${{ needs.sign-images.outputs.digest }}
-      image-repository: ${{ needs.parse-config.outputs.image-repository }}
-      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      stage: production
-      runtime-image: ${{ inputs['runtime-image'] }}
-      environment: ${{ inputs['promote-release-environment'] }}
-      release-tag: ${{ needs.parse-config.outputs.release-tag }}
-      # Optional digital-sovereignty destination for the named production stage.
-      stage-repo: ${{ inputs['promote-release-repo'] }}
-      stage-registry: ${{ inputs['promote-release-registry'] }}
+      # A pre-release stops at the immutable release and cleans up there;
+      # a stable release cleans up after production.
       cleanup: true
-      stage-registry-username: ${{ inputs['registry-user'] }}
+      ladder: ${{ !fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease && fromJson(needs.parse-config.outputs['publish-stage-plan-json']).targets.containers.runs }}
+      staging-environment: ${{ inputs['promote-staging-environment'] }}
+      production-environment: ${{ inputs['promote-release-environment'] }}
+      # Optional digital-sovereignty destination for the named production stage.
+      production-repo: ${{ inputs['promote-release-repo'] }}
+      production-registry: ${{ inputs['promote-release-registry'] }}
+      production-registry-username: ${{ inputs['registry-user'] }}
     secrets:
-      stage-registry-password: ${{ secrets.PROMOTE_RELEASE_REGISTRY_PASSWORD }}
+      production-registry-password: ${{ secrets.PROMOTE_RELEASE_REGISTRY_PASSWORD }}
   # ===== Stage 5: Release =====
   # Release creation stays top-level because it is the public end of the pipeline.
   create-release:
@@ -995,7 +945,7 @@ jobs:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
   # ===== Stage 6: Summary =====
   release-summary:
-    name: Summary
+    name: "Summary: release"
     needs:
       - canonical-cli
       - resolve-bootstrap
@@ -1006,10 +956,7 @@ jobs:
       - execute-build-stage
       - execute-publish-stage
       - sign-images
-      - promote-final
-      - promote-dev
-      - promote-staging
-      - promote-release
+      - promote-images
       - create-release
     if: always() && needs.resolve-bootstrap.result == 'success'
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
@@ -1058,10 +1005,14 @@ jobs:
 
           # Image signing and promotion results (skipped when no container).
           SIGN_IMAGES_RESULT: ${{ needs.sign-images.result }}
-          PROMOTE_FINAL_RESULT: ${{ needs.promote-final.result }}
-          PROMOTE_DEV_RESULT: ${{ needs.promote-dev.result }}
-          PROMOTE_STAGING_RESULT: ${{ needs.promote-staging.result }}
-          PROMOTE_RELEASE_RESULT: ${{ needs.promote-release.result }}
+          # Each rung's result, and the call's own: a call that ended before
+          # a rung reported is that rung's result, or the call's own row.
+          PROMOTE_FINAL_RESULT: ${{ needs.promote-images.outputs.first-result }}
+          PROMOTE_DEV_RESULT: ${{ needs.promote-images.outputs.dev-result }}
+          PROMOTE_STAGING_RESULT: ${{ needs.promote-images.outputs.staging-result }}
+          PROMOTE_RELEASE_RESULT: ${{ needs.promote-images.outputs.production-result }}
+          PROMOTE_RESULT: ${{ needs.promote-images.result }}
+          PROMOTE_LADDER: ${{ needs.promote-images.outputs.ladder }}
 
           # Release-stage result.
           CREATE_RELEASE_RESULT: ${{ needs.create-release.result }}

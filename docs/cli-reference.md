@@ -4783,10 +4783,12 @@ EXAMPLE:
 | `--publish-stage-plan-json` | inline JSON of the publish-stage plan; a planned target stays listed when skipped | string | `""` | `$PUBLISH_STAGE_PLAN_JSON` |
 | `--failed-at` | the failure, when the caller knows the release failed but not which job did | string | `""` | n/a |
 | `--sign-images-result` | outcome of the image sign-images job (success/failure/skipped) | string | `""` | `$SIGN_IMAGES_RESULT` |
-| `--promote-final-result` | outcome of the image promote-final job (success/failure/skipped) | string | `""` | `$PROMOTE_FINAL_RESULT` |
-| `--promote-dev-result` | outcome of the image promote-dev job (success/failure/skipped) | string | `""` | `$PROMOTE_DEV_RESULT` |
-| `--promote-staging-result` | outcome of the image promote-staging job (success/failure/skipped) | string | `""` | `$PROMOTE_STAGING_RESULT` |
-| `--promote-release-result` | outcome of the image promote-release job (success/failure/skipped) | string | `""` | `$PROMOTE_RELEASE_RESULT` |
+| `--promote-final-result` | outcome of the first promotion rung, the release (success/failure/skipped) | string | `""` | `$PROMOTE_FINAL_RESULT` |
+| `--promote-dev-result` | outcome of the dev promotion rung (success/failure/skipped) | string | `""` | `$PROMOTE_DEV_RESULT` |
+| `--promote-staging-result` | outcome of the staging promotion rung (success/failure/skipped) | string | `""` | `$PROMOTE_STAGING_RESULT` |
+| `--promote-release-result` | outcome of the production promotion rung (success/failure/skipped) | string | `""` | `$PROMOTE_RELEASE_RESULT` |
+| `--promote-result` | outcome of the promotion call; a failure no rung reported fails the release | string | `""` | `$PROMOTE_RESULT` |
+| `--promote-ladder` | the promotion call climbs dev, staging and production after the release rung | bool | `false` | `$PROMOTE_LADDER` |
 | `--prepare-stage-result` | outcome of the prepare-stage call; a failure before its summary reported fails the release | string | `""` | `$PREPARE_STAGE_RESULT` |
 | `--build-stage-result` | outcome of the build-stage call; a failure before its summary reported fails the release | string | `""` | `$BUILD_STAGE_RESULT` |
 | `--publish-stage-result` | outcome of the publish-stage call; a failure before its summary reported fails the release | string | `""` | `$PUBLISH_STAGE_RESULT` |

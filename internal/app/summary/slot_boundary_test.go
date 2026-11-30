@@ -249,7 +249,7 @@ func TestBOMCountBoundary_RelativeExclusionsAndFileTypes(t *testing.T) {
 func TestPromotionRowsBoundary_CompleteAndNoncontradictory(t *testing.T) {
 	t.Parallel()
 
-	labels := []string{"Sign: images", "Promote: immutable release", "Promote: dev", "Promote: staging", "Promote: production"}
+	labels := []string{"Sign: images", "Promote: release", "Promote: dev", "Promote: staging", "Promote: production"}
 
 	for _, unset := range []bool{false, true} {
 		in := appsummary.ReleaseSummaryInput{Now: fixedNow(), CreateReleaseResult: "skipped"}

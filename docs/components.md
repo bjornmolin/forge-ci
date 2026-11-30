@@ -92,7 +92,10 @@ verifies run, attempt, engine and artifact identity before consuming the CLI.
 It supports GHCR job-token authentication and separate external registry
 reader/writer credentials. `release-images-sign.yml` verifies the file and image
 handoffs before per-image signing; `release-images-promote.yml` owns gated final
-and named-stage promotion with recovery journals. See
+and named-stage promotion with recovery journals: one stage, or with
+`ladder: true` the release ladder after it, `dev`, `staging` and
+`production` in turn, each its own job with its own environment
+(`staging-environment`, `production-environment`) and journal. See
 [the integration boundary](flows.md#github-shared-release-integration-boundary)
 and [the direct image API](github-release-images.md#direct-image-api).
 

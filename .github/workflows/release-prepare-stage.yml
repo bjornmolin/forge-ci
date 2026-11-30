@@ -123,25 +123,8 @@ jobs:
       git-cliff-args: ""
       output-file: "CHANGELOG.md"
       artifact-name: full-changelog
-  generate-minimal-changelog:
-    needs: [resolve-bootstrap]
-    name: "Prepare: commit message"
-    if: ${{ inputs['existing-release-sha'] == '' && fromJson(inputs['prepare-stage-plan-json']).targets.version_bump.runs }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/generate-changelog.yml
-    with:
-      runs-on: ${{ inputs['runs-on'] }}
-      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      release-policy: ${{ inputs['release-policy'] }}
-      branch: ${{ inputs['authorized-source-sha'] }}
-      runtime-image: ${{ inputs['runtime-image'] }}
-      upload-as-artifact: true
-      changelog-config: "/opt/forge-ci/templates/gitcliff/minimal.toml"
-      git-cliff-args: "--latest --strip header"
-      output-file: "minimal-changelog.txt"
-      artifact-name: minimal-changelog
-      pin-check-name: "Check: commit message pins"
+      # The release commit message, from the same history in the same job.
+      commit-message-file: "minimal-changelog.txt"
   prepare-version-files:
     name: "Prepare: version files without signing keys"
     needs: [resolve-bootstrap, generate-full-changelog]
@@ -248,8 +231,8 @@ jobs:
     name: "Prepare: version, release commit and tag"
     env:
       RELEASE_POLICY: ${{ inputs['release-policy'] }}
-    needs: [resolve-bootstrap, generate-full-changelog, generate-minimal-changelog, prepare-version-files]
-    if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.generate-full-changelog.result != 'failure' && needs.generate-minimal-changelog.result != 'failure' && needs.prepare-version-files.result != 'failure' && needs.prepare-version-files.result != 'cancelled' }}
+    needs: [resolve-bootstrap, generate-full-changelog, prepare-version-files]
+    if: ${{ !cancelled() && needs.resolve-bootstrap.result == 'success' && needs.generate-full-changelog.result != 'failure' && needs.prepare-version-files.result != 'failure' && needs.prepare-version-files.result != 'cancelled' }}
     runs-on: ubuntu-26.04
     permissions:
       actions: read
@@ -381,7 +364,7 @@ jobs:
         if: ${{ always() && steps.canonical-bootstrap.outputs.verified == 'true' && inputs['git-signing-method'] == 'ssh' }}
         run: forge-ci release ssh cleanup
   summarize-prepare-stage:
-    name: Summary
+    name: "Summary: prepare"
     needs: [resolve-bootstrap, version-bump]
     if: always() && needs.resolve-bootstrap.result == 'success'
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

@@ -387,7 +387,7 @@ jobs:
       enable-build-sbom: ${{ contains(matrix.artifact.effective_sboms, 'build') }}
       runtime-image: ${{ inputs['runtime-image-go'] }}
   summarize-publish-stage:
-    name: Summary
+    name: "Summary: publish"
     needs: [resolve-bootstrap, forge-packages, maven-central, xcode-ios, google-play, containers, cargo-container-first, go-container-first]
     if: always() && needs.resolve-bootstrap.result == 'success'
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

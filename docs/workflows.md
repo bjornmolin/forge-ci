@@ -205,8 +205,9 @@ The release runs in stages:
 5. `validate-release-tag` checks the final tag the prepare stage pushed
 6. `execute-build-stage` checks out that final tag
 7. `execute-publish-stage` checks out that final tag
-8. `create-release` and the `promote-dev` → `promote-staging` →
-   `promote-release` ladder run from the published build evidence
+8. `sign-images`, then `promote-images`, one call that promotes to
+   `release` and, for a stable release, climbs dev → staging → production;
+   `create-release` runs from the published build evidence
 9. `release-summary` joins release creation and all promotion outcomes
 
 The orchestrator controls the order. Preparation, build and publish fan out
@@ -222,9 +223,8 @@ graph TD
     E --> F[release-build-stage.yml]
     F --> G[release-publish-stage.yml]
     G --> H[release-create-github.yml]
-    G --> J[promote-dev]
-    J --> K[promote-staging]
-    K --> L[promote-release]
+    G --> J[sign-images]
+    J --> L[promote-images: release, dev, staging, production]
     H --> I[release-summary]
     L --> I
 

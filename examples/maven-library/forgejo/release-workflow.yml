@@ -321,7 +321,7 @@ jobs:
   # older Forgejo prints it in this job's log.
   # ===========================================================================
   summary:
-    name: Summary
+    name: "Summary: release"
     if: ${{ always() && startsWith(forgejo.ref, 'refs/tags/') }}
     needs: [prepare, build, sign-and-publish, publish-package]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}

@@ -125,7 +125,7 @@ jobs:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       images: |
         runtime-image=${{ inputs['runtime-image'] }}
-  # Generate full changelog for committing to repository
+  # The full changelog to commit and the release commit message.
   generate-full-changelog:
     needs: [resolve-bootstrap]
     name: "Prepare: changelog"
@@ -142,23 +142,8 @@ jobs:
       git-cliff-args: "" # Empty means full history
       output-file: "CHANGELOG.md"
       artifact-name: "full-changelog"
-  # Generate minimal changelog for commit message
-  generate-minimal-changelog:
-    needs: [resolve-bootstrap]
-    name: "Prepare: commit message"
-    permissions:
-      contents: read
-    uses: ./.github/workflows/generate-changelog.yml
-    with:
-      runs-on: ${{ inputs['runs-on'] }}
-      branch: ${{ github.sha }}
-      forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
-      runtime-image: ${{ inputs['runtime-image'] }}
-      upload-as-artifact: true
-      changelog-config: "/opt/forge-ci/templates/gitcliff/minimal.toml"
-      git-cliff-args: "--latest --strip header"
-      output-file: "minimal-changelog.txt"
-      artifact-name: "minimal-changelog"
+      # The release commit message, from the same history in the same job.
+      commit-message-file: "minimal-changelog.txt"
   prepare-version-files:
     needs: [resolve-bootstrap]
     name: "Prepare: native version files without signing keys"
@@ -215,7 +200,7 @@ jobs:
           if-no-files-found: error
   bump-version:
     name: "Prepare: version and release commit"
-    needs: [resolve-bootstrap, generate-full-changelog, generate-minimal-changelog, prepare-version-files]
+    needs: [resolve-bootstrap, generate-full-changelog, prepare-version-files]
     runs-on: ubuntu-26.04
     container:
       image: ${{ inputs['runtime-image'] }}

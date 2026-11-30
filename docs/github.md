@@ -570,7 +570,7 @@ matches a release job by name, match the new name:
 
 | Old job label | New job label |
 | --- | --- |
-| `Setup: check pinned inputs`, in a release or snapshot workflow, or in a direct call of a build, publish or SBOM workflow | `Check: <workflow> pins`, for example **Check: release pins**, **Check: Go build pins**, **Check: production promotion pins** |
+| `Setup: check pinned inputs`, in a release or snapshot workflow, or in a direct call of a build, publish or SBOM workflow | `Check: <workflow> pins`, for example **Check: release pins**, **Check: Go build pins**, **Check: image promotion pins** |
 | `Build: <artifact> (Go)`, and the same for Maven, npm, Gradle, Cargo, Android and Xcode | **Build: Go**, **Build: Maven**, ... |
 | `Build: <artifact> SBOM` | **Build: Go SBOM**, **Build: Cargo SBOM** |
 | `Publish: <artifact> to GitHub Packages`, `to Maven Central`, `to the App Store`, `to Google Play` | **Publish: GitHub Packages**, **Publish: Maven Central**, **Publish: App Store**, **Publish: Google Play** |
@@ -581,9 +581,10 @@ matches a release job by name, match the new name:
 | `Sign: images after verified release checkpoint` | **Sign: images** |
 | `checkpoint`, `sign` in `release-images-sign.yml` | **Sign: verify release checkpoint**, **Sign: image (name)** |
 | `Sign: release files (GPG)` | **Sign: release files with GPG** |
-| `Publish: immutable image release and moving aliases` | **Promote: immutable release** |
-| `Publish: images to dev`, `to staging`, `to release` | **Promote: dev**, **Promote: staging**, **Promote: production** |
-| `gate`, `promote` in `release-images-promote.yml` | **Check: (stage) promotion event**, **Promote: images to (stage)** |
+| `Publish: immutable image release and moving aliases`, `Publish: images to dev`, `to staging`, `to release`: four calls of `release-images-promote.yml` | One call, **Promote**, with **Promote: release**, **Promote: dev**, **Promote: staging**, **Promote: production** |
+| `gate`, `promote` in `release-images-promote.yml` | **Check: promotion event**, **Promote: (stage)** |
+| `Generate` and `Generate`, the changelog and commit message calls of the prepare stage and of `version-bump.yml` | One call, **Prepare: changelog**, that writes both |
+| `Summary` in the release, snapshot and stage workflows | **Summary: release**, **Summary: prepare**, **Summary: build**, **Summary: publish**, **Summary: snapshot**, **Summary: snapshot build**, **Summary: snapshot publish** |
 | `validate-test-selections` in the build stage | **Check: test selections** |
 | `Build Go Project` and its Maven, npm, Gradle, Cargo, Android and Xcode siblings inside the build workflows | **Build: Go**, **Build: Maven**, ..., **Build: signed Android**, **Build: signed Xcode** |
 | `Go SBOM`, `Cargo SBOM` inside the SBOM workflows | **Build: Go SBOM**, **Build: Cargo SBOM** |
@@ -591,8 +592,12 @@ matches a release job by name, match the new name:
 | `Generate` in `generate-changelog.yml` | **Prepare: changelog** |
 | `resolve-bootstrap` and `canonical-cli`, the calls that group the pin check and the engine build | **Check**, **Setup** |
 
-Only names changed: job IDs, `needs:`, stage names (`release` stays the
-reserved immutable stage) and artifact names are as before. **Build: Go**
+Stage names (`release` stays the reserved immutable stage) and artifact
+names are as before. So are job IDs and `needs:`, except where calls were
+folded into one: the orchestrator's `promote-final`, `promote-dev`,
+`promote-staging` and `promote-release` are one `promote-images`, and
+`generate-minimal-changelog` is gone into `generate-full-changelog` in the
+prepare stage and in `version-bump.yml`. **Build: Go**
 and the other build and publish jobs no longer read a matrix value in their
 name, so a target the plan skips shows its name instead of an unexpanded
 `${{ matrix.artifact.name }}`.

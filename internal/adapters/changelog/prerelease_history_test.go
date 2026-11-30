@@ -95,7 +95,7 @@ func TestPrereleaseAndFinalNotesUsePreviousStableBoundary(t *testing.T) {
 					output := filepath.Join(root, "release-notes.md")
 					cmd := exec.CommandContext(t.Context(), testenv.GNUExecutable(t, "bash"), "-euo", "pipefail", "-c", releaseNotesWorkflowScript(t))
 
-					cmd.Env = append(os.Environ(), "CONFIG="+config, "ARGS=--latest", "OUTPUT="+output, "GITHUB_REPO=owner/repo", "REF_TYPE=tag", "REF_NAME=release-request/"+tag, "RELEASE_POLICY=stable-prerelease")
+					cmd.Env = append(os.Environ(), "CONFIG="+config, "ARGS=--latest", "OUTPUT="+output, "MESSAGE_OUTPUT=", "GITHUB_REPO=owner/repo", "REF_TYPE=tag", "REF_NAME=release-request/"+tag, "RELEASE_POLICY=stable-prerelease")
 
 					log, err := cmd.CombinedOutput()
 					if err != nil {
@@ -236,7 +236,7 @@ func TestForkBuildNotesStartAtThePreviousForkBuild(t *testing.T) {
 			output := filepath.Join(root, "release-notes.md")
 			cmd := exec.CommandContext(t.Context(), testenv.GNUExecutable(t, "bash"), "-euo", "pipefail", "-c", releaseNotesWorkflowScript(t))
 
-			cmd.Env = append(os.Environ(), "CONFIG="+config, "ARGS=--latest", "OUTPUT="+output, "GITHUB_REPO=owner/repo", "REF_TYPE=tag", "REF_NAME=release-request/v0.94.4-acme.2", "RELEASE_POLICY=fork:acme")
+			cmd.Env = append(os.Environ(), "CONFIG="+config, "ARGS=--latest", "OUTPUT="+output, "MESSAGE_OUTPUT=", "GITHUB_REPO=owner/repo", "REF_TYPE=tag", "REF_NAME=release-request/v0.94.4-acme.2", "RELEASE_POLICY=fork:acme")
 
 			if log, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("post-tag release notes: %v\n%s", err, log)

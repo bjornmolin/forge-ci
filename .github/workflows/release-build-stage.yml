@@ -410,7 +410,7 @@ jobs:
   # alongside the container build. Pure container-first projects run zero
   # build jobs by design. Artifact-first cargo + go run here.
   summarize-build-stage:
-    name: Summary
+    name: "Summary: build"
     needs: [resolve-bootstrap, validate-test-selections, admit-signer-runner, maven, npm, gradle, go, cargo, gradle-android, xcode-ios]
     if: always() && needs.resolve-bootstrap.result == 'success' && needs.validate-test-selections.result == 'success' && (needs.admit-signer-runner.result == 'success' || needs.admit-signer-runner.result == 'skipped')
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

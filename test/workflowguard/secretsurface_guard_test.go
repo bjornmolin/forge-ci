@@ -52,10 +52,9 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 			"create-release": {"github.token", "secrets.RELEASE_GPG_PUBLIC_KEY", "secrets.RELEASE_TOKEN"},
 		},
 		"release-prepare-stage.yml": {
-			"resolve-bootstrap":          nil,
-			"generate-full-changelog":    nil,
-			"generate-minimal-changelog": nil,
-			"prepare-version-files":      {"github.token"},
+			"resolve-bootstrap":       nil,
+			"generate-full-changelog": nil,
+			"prepare-version-files":   {"github.token"},
 			"version-bump": {
 				"github.token",
 				"secrets.RELEASE_GPG_PASSPHRASE",
@@ -66,10 +65,9 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 			"summarize-prepare-stage": nil,
 		},
 		"version-bump.yml": {
-			"resolve-bootstrap":          nil,
-			"generate-full-changelog":    nil,
-			"generate-minimal-changelog": nil,
-			"prepare-version-files":      {"github.token"},
+			"resolve-bootstrap":       nil,
+			"generate-full-changelog": nil,
+			"prepare-version-files":   {"github.token"},
 			"bump-version": {
 				"github.token",
 				"secrets.RELEASE_GPG_PASSPHRASE",
@@ -106,7 +104,12 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 		"release-images-promote.yml": {
 			"resolve-bootstrap": nil,
 			"gate":              nil,
-			"promote":           {"github.token", "secrets['registry-password']", "secrets['stage-registry-password']"},
+			// The ladder's rungs share the promote job's steps; a rung reads
+			// only its own destination's password, by job id.
+			"promote":    {"github.token", "secrets['production-registry-password']", "secrets['registry-password']", "secrets['stage-registry-password']"},
+			"dev":        {"github.token", "secrets['production-registry-password']", "secrets['registry-password']", "secrets['stage-registry-password']"},
+			"staging":    {"github.token", "secrets['production-registry-password']", "secrets['registry-password']", "secrets['stage-registry-password']"},
+			"production": {"github.token", "secrets['production-registry-password']", "secrets['registry-password']", "secrets['stage-registry-password']"},
 		},
 		"base-image-lifecycle.yml": {
 			"resolve-bootstrap": nil,

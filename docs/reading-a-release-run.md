@@ -27,7 +27,7 @@ the other jobs run. Pull request runs use the same names.
 
 Each reusable workflow first checks the engine commit and runtime images it
 was given. These jobs say which workflow they check, for example **Check:
-Go build pins** or **Check: production promotion pins**, and sit in a
+Go build pins** or **Check: image promotion pins**, and sit in a
 **Check** group of their own on GitHub. A failure there means a pin in your
 calling workflow is wrong, not that the release failed.
 
@@ -49,35 +49,37 @@ Check / Check: release pins
 Setup / Setup: check build images, Setup: build Forge CI, Setup: verify Forge CI
 Check: plan
 Check: release request / Check / Check: release request pins, Check: release request
-Prepare / Check: prepare stage pins, Prepare: changelog, Prepare: commit message, Prepare: version ..., Summary
+Prepare / Check: prepare stage pins, Prepare: changelog, Prepare: version ..., Summary: prepare
 Prepare: check the release tag
-Build / Check: test selections, Build: Go (skipped), ..., Summary
+Build / Check: test selections, Build: Go (skipped), ..., Summary: build
 Publish / Images: build and publish / Images: plan, Images: build (my-service, amd64), ...
 Publish / Build: Go SBOM / Build: Go SBOM
 Publish: release / Publish: release notes, Publish: release files, Sign: release files, Publish: release
 Sign: images / Sign: verify release checkpoint, Sign: image (my-service)
-Promote: immutable release / Promote: images to release
-Promote: dev
-Promote: staging
-Promote: production
-Summary
+Promote / Check: image promotion pins, Check: promotion event, Promote: release, Promote: dev, Promote: staging, Promote: production
+Summary: release
 ```
 
-The rungs run in order. **Promote: immutable release** writes the final
+**Prepare: changelog** writes both the changelog and the release commit
+message in one job. The **Promote** call holds the whole ladder, and its
+rungs run in order, each only after the one before succeeded. **Promote:
+release**, the immutable release promotion, writes the final
 version tag and its moving aliases in the build repository; `release` is the
 reserved stage name for this step. The named stages `dev`, `staging` and
 `production` then move `stage-<stage>` pointers to the same digest.
-Each rung keeps its own journal as the
+A pre-release stops there. Each rung is its own job with its own
+environment, rollback and journal, kept as the
 `release-image-promotion-<stage>-<run_id>-<run_attempt>-<checkpoint>` artifact.
 
 On Forgejo, and on Arbinel, which runs the Forgejo workflows, the run page
 is one list, so jobs with the same stage prefix sit together: **Prepare:
 release**, **Build: release files**, **Images: build**, **Build: release
-hand-off**, **Publish: signed release** and **Summary**, with the jobs of
+hand-off**, **Publish: signed release** and **Summary: release**, with the jobs of
 each called workflow under them, such as **Images: plan**, **Images: build
 (amd64, my-service)**, **Sign: files and images** and **Promote: images**.
 On GitLab each stage is a column of the pipeline graph: `check`, `prepare`,
-`build`, `images`, `sign`, `publish`, then the summary. A job built once per
+`build`, `images`, `sign`, `publish`, then **Summary: release**, or
+**Summary: release failed** when a job failed. A job built once per
 architecture names it, such as **Images: build (arm64)**, and the base image
 jobs read **Images: base build (tools, arm64)**.
 

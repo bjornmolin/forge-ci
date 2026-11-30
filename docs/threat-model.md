@@ -68,7 +68,8 @@ Two assumptions sit under every row. Within one job, state persists between step
 ## Subprocess credential policy
 
 The GitHub shared release route also declares `release-images-build.yml/publish`
-and `release-images-promote.yml/promote` with `packages: write`, and
+and `release-images-promote.yml/promote` and its ladder rungs `dev`,
+`staging` and `production` with `packages: write`, and
 `release-images-sign.yml/sign` with `packages: write, id-token: write`.
 Their administrator-selected digest-pinned job images receive those permissions
 before steps start. Image builders receive no signing authority. The signer

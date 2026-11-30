@@ -520,7 +520,7 @@ jobs:
 
   # ===== Stage 3: Summary =====
   snapshot-release-summary:
-    name: Summary
+    name: "Summary: snapshot"
     needs:
       - execute-snapshot-images
       - canonical-cli

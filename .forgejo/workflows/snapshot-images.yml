@@ -637,7 +637,7 @@ jobs:
           run_forge_ci artifact upload --name "${SNAPSHOT_NAMESPACE}-receipt-${IMAGE_NAME}" --file "snapshot-receipts/${IMAGE_NAME}.json" --if-no-files error
           run_forge_ci artifact upload --name "${SNAPSHOT_NAMESPACE}-evidence-${IMAGE_NAME}" --dir "snapshot-evidence/${IMAGE_NAME}" --if-no-files ignore
   collect:
-    name: Summary
+    name: "Summary: snapshot images"
     needs: [coordinates, plan, build, publish]
     if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.plan.result == 'success' && ((needs.build.result == 'success' && needs.publish.result == 'success') || (needs.plan.outputs.enabled != 'true' && needs.build.result == 'skipped' && needs.publish.result == 'skipped')) }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

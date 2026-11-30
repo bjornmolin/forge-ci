@@ -75,6 +75,14 @@ func checkReleaseJobName(t *testing.T, where, name string) {
 		return
 	}
 
+	// A summary is a job, never a group, and each stage's summary says whose
+	// it is, so the run's job list tells them apart.
+	if name == "Summary" {
+		t.Errorf("%s: a bare %q; name it `Summary: <stage>`", where, name)
+
+		return
+	}
+
 	if !releaseJobName.MatchString(name) {
 		t.Errorf("%s: %q is not named `Stage: what (name, arch)` with a stage of %v", where, name, releaseStages)
 	}

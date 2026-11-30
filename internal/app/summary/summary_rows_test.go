@@ -120,7 +120,7 @@ func TestReleaseSummary_EachRowShowsItsOwnResult(t *testing.T) {
 		{"`Build: Go SBOM`", "publish", "go_container_first"},
 		{"`Publish: release`", "", "forge"},
 		{"`Sign: images`", "", "sign"},
-		{"`Promote: immutable release`", "", "final"},
+		{"`Promote: release`", "", "final"},
 		{"`Promote: dev`", "", "dev"},
 		{"`Promote: staging`", "", "staging"},
 		{"`Promote: production`", "", "release"},

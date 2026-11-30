@@ -169,17 +169,42 @@ func TestSharedReleaseCheckpointAndMutationGraph(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/release-orchestrator.yml"), &orchestrator))
 	require.Contains(t, orchestrator.Jobs["sign-images"].Needs, "create-release")
 	require.Contains(t, orchestrator.Jobs["sign-images"].If, "needs.create-release.result == 'success'")
-	require.Contains(t, orchestrator.Jobs["promote-final"].Needs, "sign-images")
-	require.Contains(t, orchestrator.Jobs["promote-final"].If, "needs.sign-images.result == 'success'")
-	require.Equal(t, "release", orchestrator.Jobs["promote-final"].With["stage"])
-	require.NotContains(t, orchestrator.Jobs["promote-final"].With, "stage-repo")
+	// One call promotes the whole ladder: the immutable release first, its
+	// own destination never external, then the rungs in turn.
+	promote := orchestrator.Jobs["promote-images"]
+	require.Contains(t, promote.Needs, "sign-images")
+	require.Contains(t, promote.If, "needs.sign-images.result == 'success'")
+	require.Equal(t, "release", promote.With["stage"])
+	require.NotContains(t, promote.With, "stage-repo")
+	require.Contains(t, promote.With["ladder"], "!fromJson(needs.parse-config.outputs['release-plan-json']).policy.prerelease")
 
-	for job, previous := range map[string]string{"promote-dev": "promote-final", "promote-staging": "promote-dev", "promote-release": "promote-staging"} {
-		require.Contains(t, orchestrator.Jobs[job].Needs, previous)
-		require.Contains(t, orchestrator.Jobs[job].If, "needs."+previous+".result == 'success'")
+	var ladder struct {
+		Jobs map[string]struct {
+			Needs       any               `yaml:"needs"`
+			If          string            `yaml:"if"`
+			Environment string            `yaml:"environment"`
+			Env         map[string]string `yaml:"env"`
+			Steps       []struct {
+				Name string `yaml:"name"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/release-images-promote.yml"), &ladder))
+
+	for rung, previous := range map[string]string{"dev": "promote", "staging": "dev", "production": "staging"} {
+		job := ladder.Jobs[rung]
+		require.Contains(t, job.Needs, any(previous), rung)
+		require.Contains(t, job.Needs, any("gate"), rung)
+		require.Contains(t, job.If, "inputs.ladder", rung)
+		require.Contains(t, job.If, "needs."+previous+".result == 'success'", rung)
+		require.Equal(t, rung, job.Env["RUNG_STAGE"], rung)
+		// Every rung runs the same steps: the gate, the journal and the rollback.
+		require.Equal(t, ladder.Jobs["promote"].Steps, job.Steps, rung)
 	}
 
-	require.Equal(t, "production", orchestrator.Jobs["promote-release"].With["stage"])
+	require.Equal(t, "${{ inputs['staging-environment'] }}", ladder.Jobs["staging"].Environment)
+	require.Equal(t, "${{ inputs['production-environment'] }}", ladder.Jobs["production"].Environment)
+	require.Equal(t, "${{ inputs['production-repo'] }}", ladder.Jobs["production"].Env["RUNG_REPO"])
 
 	var signer struct {
 		Jobs map[string]struct {
@@ -483,5 +508,8 @@ func TestGitHubPromotionJournalNameIsPerPublication(t *testing.T) {
 		}
 	}
 
-	require.Equal(t, []string{"release-image-promotion-${{ inputs.stage }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs['checkpoint-artifact'] }}"}, names)
+	// Each rung journals under its own stage: the promote job and the three
+	// ladder rungs share the step.
+	want := "release-image-promotion-${{ env.RUNG_STAGE }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs['checkpoint-artifact'] }}"
+	require.Equal(t, []string{want, want, want, want}, names)
 }

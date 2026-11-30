@@ -353,7 +353,7 @@ jobs:
   # alongside the container build — mirrors the prod release-build-stage
   # split.
   summarize-snapshot-build-stage:
-    name: Summary
+    name: "Summary: snapshot build"
     needs: [resolve-bootstrap, admit-signer-runner, maven, npm, gradle, go, cargo, gradle-android, xcode-ios]
     if: always() && needs.resolve-bootstrap.result == 'success' && (needs.admit-signer-runner.result == 'success' || needs.admit-signer-runner.result == 'skipped')
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
