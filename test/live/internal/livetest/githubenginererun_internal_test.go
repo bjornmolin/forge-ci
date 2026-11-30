@@ -19,11 +19,12 @@ const engineBuildRun = "/repos/example-org/fc-forge-ci/actions/runs/77"
 // engineBuildTrial is a trial whose engine repository has one finished Self
 // Runtime Container run for commit, ended first. A rerun of the whole run is
 // counted and gives the run a second attempt that ended second; a rerun of
-// its failed jobs alone is refused, as the publication would refuse it.
+// its failed jobs alone is refused, as the publication would refuse it, and so
+// is a rerun before the first attempt's jobs were read for its failures.
 func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHubTrial, *atomic.Int32) {
 	t.Helper()
 
-	reruns := &atomic.Int32{}
+	reruns, listed := &atomic.Int32{}, &atomic.Bool{}
 	run := `{"id":77,"head_sha":"` + commit + `","status":"completed","conclusion":"%s","run_attempt":%d}`
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -37,6 +38,10 @@ func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHu
 
 			_, _ = fmt.Fprintf(response, `{"workflow_runs":[`+run+`]}`, first, 1)
 		case "POST " + engineBuildRun + "/rerun":
+			if !listed.Load() {
+				t.Errorf("the engine build was rerun before its failed attempt was reported")
+			}
+
 			reruns.Add(1)
 			response.WriteHeader(http.StatusCreated)
 		case "POST " + engineBuildRun + "/rerun-failed-jobs":
@@ -45,6 +50,7 @@ func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHu
 		case "GET " + engineBuildRun:
 			_, _ = fmt.Fprintf(response, run, second, 2)
 		case "GET " + engineBuildRun + "/jobs":
+			listed.Store(true)
 			_, _ = response.Write([]byte(`{"total_count":0,"jobs":[]}`))
 		case "GET /repos/example-org/fc-forge-ci/commits/" + commit + "/check-runs":
 			_, _ = response.Write([]byte(`{"total_count":0,"check_runs":[]}`))

@@ -1022,6 +1022,14 @@ func announceNativeRun(run *github.WorkflowRun, announced map[int64]bool, notify
 // bounded log diagnostics for non-successful jobs.
 func (trial *GitHubTrial) ReportRun(repo string, run *github.WorkflowRun) {
 	trial.tb.Helper()
+	trial.reportRun(repo, run, true)
+}
+
+// reportRun is ReportRun; without passing, a passing job's log is not
+// retained, as for an attempt about to be rerun, whose failures alone explain
+// the rerun.
+func (trial *GitHubTrial) reportRun(repo string, run *github.WorkflowRun, passing bool) {
+	trial.tb.Helper()
 
 	ctx := trial.tb.Context()
 
@@ -1045,7 +1053,7 @@ func (trial *GitHubTrial) ReportRun(repo string, run *github.WorkflowRun) {
 			// A passing job is evidence too, and cleanup deletes the
 			// repository that holds its log, so it is retained whenever an
 			// evidence directory is set.
-			if trial.evidenceRoot() != "" {
+			if passing && trial.evidenceRoot() != "" {
 				trial.retainPassingJobLog(ctx, repo, run, job)
 			}
 
@@ -1593,6 +1601,11 @@ func (trial *GitHubTrial) engineRun(repo, commit string, rerunFailed bool) *gith
 	}
 
 	ctx := trial.tb.Context()
+
+	// The rerun replaces this attempt's jobs: keep what failed first, or a
+	// flake that the rerun passes leaves no trace.
+	trial.tb.Logf("engine build run %d attempt %d ended %s:", run.GetID(), run.GetRunAttempt(), run.GetConclusion())
+	trial.reportRun(repo, run, false)
 
 	if _, err := trial.api.Actions.RerunWorkflowByID(ctx, trial.org, repo, run.GetID()); err != nil {
 		trial.tb.Logf("engine build run %d ended %s and GitHub did not rerun it (the token needs Actions: write): %v",
