@@ -1533,7 +1533,9 @@ test-live-prepare forge_lab dir +lanes:
 # selects, each with the visibility it has in the set. after=small or
 # after=medium, a set below set=, runs what the set runs and that set did
 # not; small, medium after small and full after medium on one commit are
-# one full run. docs/live-runs.md, Run sets.
+# one full run. docs/live-runs.md, Run sets. The preflight refuses a
+# credential that would be stale within 12 hours: mint the contract right
+# before the run.
 #
 #   FORGE_CI_LIVE_CONSUMER_VISIBILITY=private just test-live-prepared ~/prepared/k3s forgejo '^TestForgejoLayer_ConsumerTrial$/^private$'
 #   just test-live-prepared ~/prepared/k3s forgejo '^TestForgejoLayer_ConsumerLifecycle$/^lifecycle$/^hello-maven-service$/^lifecycle$/^kaniko$/^public$'

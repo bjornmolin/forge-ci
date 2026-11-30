@@ -21,6 +21,12 @@ const (
 	maxCABytes     = 1024 * 1024
 	profileFull    = "full"
 	profileFocused = "focused"
+
+	// laneHorizon is how long a run of lanes must be able to use its
+	// credentials. Its cases run one after another for hours together,
+	// a medium or full lane eight to ten on Forge Lab, and each judges
+	// the credential again as it starts.
+	laneHorizon = 12 * time.Hour
 )
 
 // LivePreflightSummary is credential-free output for the shell entrypoint.
@@ -59,6 +65,10 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 	}
 
 	if err := checkSelectedLiveForges(lab, endpoints, now); err != nil {
+		return LivePreflightSummary{}, err
+	}
+
+	if err := checkCredentialsLastTheLanes(endpoints, now); err != nil {
 		return LivePreflightSummary{}, err
 	}
 
@@ -143,6 +153,35 @@ func checkSelectedLiveForges(lab *labcontract.Contract, endpoints map[provider.F
 
 		if err != nil {
 			return fmt.Errorf("%s destructive guard: %w", endpoint.Name, err)
+		}
+	}
+
+	return nil
+}
+
+// checkCredentialsLastTheLanes refuses a run of lanes, the full profile or a
+// prepared run, whose credentials the guard would refuse before laneHorizon
+// has passed. A credential without an expiry is stale a day after it was
+// minted, so one minted the day before would otherwise fail every case
+// that starts after that, hours into the run. A focused run of named
+// scenarios is judged at now alone, by checkSelectedLiveForges.
+func checkCredentialsLastTheLanes(endpoints map[provider.ForgeAPI]labcontract.Endpoint, now time.Time) error {
+	if os.Getenv(liveProfileEnv) != profileFull && os.Getenv(PreparedEnv) == "" {
+		return nil
+	}
+
+	end := now.Add(laneHorizon)
+
+	for _, forge := range liveForges {
+		endpoint, driven := endpoints[forge]
+		if !driven {
+			continue
+		}
+
+		if err := endpoint.Credential.CheckLifetime(end); err != nil {
+			return fmt.Errorf("%s credential will not last this run: a run of lanes starts cases for up to %s, and at %s %w; "+
+				"mint it again in Forge Lab with `just targets --account %s gitlab forgejo` right before the run, once no run holds the contract",
+				endpoint.Name, laneHorizon, end.Format(time.RFC3339), refused(err), labAccount)
 		}
 	}
 

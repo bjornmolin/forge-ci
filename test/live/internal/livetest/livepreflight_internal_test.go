@@ -334,3 +334,53 @@ func TestCheckLiveInputs_JudgesOnlyTheCredentialsTheRunUses(t *testing.T) {
 		})
 	}
 }
+
+// A run of lanes refuses, before it starts, a credential the guard would
+// refuse before the lanes end: a Forgejo credential minted the day before
+// a full round once failed every case that started after it turned a day
+// old. A focused run of named scenarios is judged at its start alone.
+func TestCheckLiveInputs_RefusesALaneRunItsCredentialCannotLast(t *testing.T) {
+	// The fixture's Forgejo credential, which has no expiry, is half a day
+	// old here: fresh now, stale before laneHorizon has passed.
+	halfADay := fixtureNow().Add(12 * time.Hour)
+
+	for _, test := range []struct {
+		name    string
+		env     map[string]string
+		now     time.Time
+		refused bool
+	}{
+		{"a focused run of named scenarios", nil, halfADay, false},
+		{"a prepared run", map[string]string{PreparedEnv: "/prepared"}, halfADay, true},
+		{"the full profile", map[string]string{liveProfileEnv: profileFull}, halfADay, true},
+		{"a prepared run on a fresh credential", map[string]string{PreparedEnv: "/prepared"}, fixtureNow(), false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			arrangePreflight(t, composeFixtureBody(t))
+
+			for key, value := range test.env {
+				t.Setenv(key, value)
+			}
+
+			_, err := CheckLiveInputs(test.now)
+			if !test.refused {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+
+				return
+			}
+
+			if !errors.Is(err, labcontract.ErrLifetime) || !errors.Is(err, errs.ErrValidation) {
+				t.Fatalf("a credential that cannot last the lanes = %v", err)
+			}
+
+			for _, want := range []string{"forgejo credential will not last this run", "up to 12h0m0s", "older than 24h0m0s",
+				"`just targets --account forgeci gitlab forgejo` right before the run"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("the refusal lacks %q: %v", want, err)
+				}
+			}
+		})
+	}
+}

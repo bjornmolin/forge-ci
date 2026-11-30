@@ -383,6 +383,12 @@ Forge Lab with `just targets --account forgeci gitlab forgejo` once no run holds
 it (see [Execution scopes and locks](#execution-scopes-and-locks)). An unscoped
 run is also told it can leave the stale endpoint out with `LAB_ENDPOINTS`.
 
+Each case judges the credential again as it starts. A run of lanes (the full
+profile, or any `just test-live-prepared` run) starts cases for hours, so its
+preflight also refuses a credential that would be stale 12 hours from now.
+Forgejo's credential has no expiry: mint the contract right before such a
+run, and before launching the Forgejo and GitLab lanes side by side.
+
 ## What the contract is, and what it is not
 
 The contract describes infrastructure: endpoints with their web, API and Git
