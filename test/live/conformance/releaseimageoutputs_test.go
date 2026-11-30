@@ -134,7 +134,7 @@ func requireLocalReleaseImageOutputs(t *testing.T, target livetest.Target, repo 
 	return plan
 }
 
-// promotionJournalArtifact is the name `Publish: images` gives the artifact
+// promotionJournalArtifact is the name `Promote: images` gives the artifact
 // that keeps its journal, before the run attempt; promotionJournalFile is
 // the one file in it.
 const (

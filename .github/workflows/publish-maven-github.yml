@@ -92,6 +92,7 @@ jobs:
   # Admits the engine commit and the runtime image by digest before the job
   # container starts.
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -101,7 +102,7 @@ jobs:
       images: |
         runtime-image=${{ inputs['runtime-image'] }}
   publish-maven-github:
-    name: Publish to GitHub Packages (${{ inputs['package-type'] }})
+    name: "Publish: GitHub Packages"
     needs: [resolve-bootstrap]
     runs-on: ubuntu-26.04
     timeout-minutes: 30

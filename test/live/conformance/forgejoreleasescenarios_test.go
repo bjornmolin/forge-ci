@@ -17,7 +17,7 @@ import (
 // The jobs of sign-and-publish-release.yml, by the names the layer gives them.
 const forgejoSignJob = "Sign: files and images"
 
-var forgejoPublishJobs = []string{"Publish: images", "Publish: packages", "Publish: release", "Publish: tidy up"}
+var forgejoPublishJobs = []string{"Promote: images", "Publish: packages", "Publish: release", "Publish: tidy up"}
 
 // A consumer's unsigned hand-off that already holds the provenance statement
 // is refused by the signing job before anything is signed.

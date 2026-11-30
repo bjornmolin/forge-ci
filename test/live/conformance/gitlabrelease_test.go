@@ -1383,11 +1383,11 @@ func gitLabReleaseRunnerRoles(buildTags, runnerTags []string, images, exports bo
 	}
 
 	if images {
-		expected["Images: build amd64"] = build
+		expected["Images: build (amd64)"] = build
 	}
 
 	if exports {
-		expected["Build: export amd64"] = build
+		expected["Build: export (amd64)"] = build
 	}
 
 	// A base stage's amd64 build runs on the privileged pool, as the amd64 image
@@ -1398,7 +1398,7 @@ func gitLabReleaseRunnerRoles(buildTags, runnerTags []string, images, exports bo
 	}
 
 	for _, stage := range stages {
-		expected["Base: build amd64 "+stage.Name()] = build
+		expected[gitlabpipeline.BaseJobName(gitlabpipeline.BaseJobBuild, stage.Name(), "amd64")] = build
 	}
 
 	return expected, nil
@@ -1706,10 +1706,11 @@ func requireGitLabBases(t *testing.T, ctx context.Context, client *gitlabapi.Cli
 		t.Fatal(err)
 	}
 
-	want, names := 0, make([]string, 0, len(stages))
+	want, names, promotions := 0, make([]string, 0, len(stages)), map[string]string{}
 	for _, stage := range stages {
 		want += len(stage.Flavors)
 		names = append(names, stage.Name())
+		promotions[gitlabpipeline.BaseJobName(gitlabpipeline.BaseJobPromote, stage.Name())] = stage.Name()
 	}
 
 	registry, err := livetest.RegistryHost(target)
@@ -1729,7 +1730,7 @@ func requireGitLabBases(t *testing.T, ctx context.Context, client *gitlabapi.Cli
 	traces, projections := map[string]string{}, []string{}
 
 	for _, job := range jobs {
-		stage, found := strings.CutPrefix(job.Name, "Base: sign and promote ")
+		stage, found := promotions[job.Name]
 		if !found {
 			continue
 		}

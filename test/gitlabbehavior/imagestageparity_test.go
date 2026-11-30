@@ -82,10 +82,10 @@ func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
 				"Images: plan": {stage: "images", needs: []map[string]any{
 					{"job": "Prepare: release commit and tag", "artifacts": false},
 					// An image-plan planner reads every promoted base.
-					{"job": "Base: all promoted", "artifacts": true, "optional": true},
+					{"job": "Images: bases promoted", "artifacts": true, "optional": true},
 				}, artifacts: []string{"_release-images-plan/"}},
-				"Images: build amd64":    {stage: "images", needs: append([]map[string]any{{"job": "Build: export amd64", "artifacts": true, "optional": true}}, needsOf("Images: plan", "Build: release files")...), artifacts: []string{"_release-images-amd64/"}},
-				"Images: build arm64":    {stage: "images", needs: append([]map[string]any{{"job": "Build: export arm64", "artifacts": true, "optional": true}}, needsOf("Images: plan", "Build: release files")...), artifacts: []string{"_release-images-arm64/"}},
+				"Images: build (amd64)":  {stage: "images", needs: append([]map[string]any{{"job": "Build: export (amd64)", "artifacts": true, "optional": true}}, needsOf("Images: plan", "Build: release files")...), artifacts: []string{"_release-images-amd64/"}},
+				"Images: build (arm64)":  {stage: "images", needs: append([]map[string]any{{"job": "Build: export (arm64)", "artifacts": true, "optional": true}}, needsOf("Images: plan", "Build: release files")...), artifacts: []string{"_release-images-arm64/"}},
 				"Images: publish":        {stage: "images", needs: publishNeeds, artifacts: []string{"_release-images/", "_release-image-scans/trivy-results-*.json", "_release-image-scans/gl-container-scanning.json"}},
 				"Sign: files and images": {stage: "sign", needs: needsOf("Images: publish"), artifacts: []string{"_release-sign/"}},
 			}
@@ -117,7 +117,7 @@ func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
 			}
 
 			for arch, tags := range map[string][]string{"amd64": {"privileged"}, "arm64": {"arm64"}} {
-				job := gitlab["Images: build "+arch]
+				job := gitlab["Images: build ("+arch+")"]
 				if job.builder != forgejoBuilder {
 					t.Fatalf("GitLab %s builds with %s, Forgejo with %s", arch, job.builder, forgejoBuilder)
 				}
@@ -141,11 +141,11 @@ func TestReleaseImageStageWithoutAnARM64Runner(t *testing.T) {
 
 	gitlab := renderGitLabImageStage(t, "true", "buildah", "[]")
 
-	if _, ok := gitlab["Images: build arm64"]; ok {
+	if _, ok := gitlab["Images: build (arm64)"]; ok {
 		t.Fatal("GitLab renders an arm64 build without an arm64 runner")
 	}
 
-	if _, ok := gitlab["Images: build amd64"]; !ok {
+	if _, ok := gitlab["Images: build (amd64)"]; !ok {
 		t.Fatal("GitLab renders no amd64 build")
 	}
 
@@ -270,8 +270,8 @@ func needsOf(jobs ...string) []map[string]any {
 // publishNeeds is what publishing needs whether or not an arm64 build runs:
 // that build is optional, so a policy without an arm64 runner still
 // publishes the amd64 image.
-var publishNeeds = append(needsOf("Images: plan", "Build: release files", "Images: build amd64"),
-	map[string]any{"job": "Images: build arm64", "artifacts": true, "optional": true})
+var publishNeeds = append(needsOf("Images: plan", "Build: release files", "Images: build (amd64)"),
+	map[string]any{"job": "Images: build (arm64)", "artifacts": true, "optional": true})
 
 // renderGitLabImageStage interpolates the release jobs' inputs, as GitLab
 // does, for a policy whose arm64 runner tags are arm64Tags, and keeps the

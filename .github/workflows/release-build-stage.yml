@@ -137,6 +137,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml

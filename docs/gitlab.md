@@ -608,7 +608,7 @@ the build and signing, as the Forgejo
    `publication-project` that is not a separate project. An empty
    `builder-job-image` GitLab already refuses as it creates the pipeline,
    since the image jobs then name no image.
-2. `Images: build amd64` and, with `build-runner-tags-linux-arm64`, `Images: build
+2. `Images: build (amd64)` and, with `build-runner-tags-linux-arm64`, `Images: build
    arm64` build every planned image of their architecture natively to OCI
    layouts in `builder-job-image`, with no registry write. The engine passes
    the build no credential of the job, but this is the trust `Build: release files` gives
@@ -689,7 +689,7 @@ opens it as the stdin of `container release-images build
 --build-secrets-file -` alone and deletes the file before the fetch and any
 build; a variable not of type File stops the job without printing it. GitLab
 masks none of the values. It also gives the variable to a child base's
-`Base: build` job of that environment, which deletes it before building;
+`Images: base build` job of that environment, which deletes it before building;
 every other release job, signing and publishing among them, refuses to run
 with it. The consumer's build code can read the values, and
 `image-builder: kaniko` is refused for every build of a job that holds them.
@@ -708,7 +708,7 @@ with this project's registry image, the one the plan publishes to, and
 reads the plan from its output: the `builds`/`images` JSON that
 `container release-images plan` emits, the contract of the Forgejo
 [resolved consumer image policy](forgejo.md#resolved-consumer-image-policy).
-With `base-stages`, `Images: plan` waits for `Base: all promoted` and the
+With `base-stages`, `Images: plan` waits for `Images: bases promoted` and the
 planner finds each promoted base's `{"ref":...,"input_id":...}` in
 `FORGE_CI_BASE_IMAGES_DIR/<flavor>.json`, as `Build: release files` does.
 The planner's words are split at spaces and run without a shell, without
@@ -743,7 +743,7 @@ architecture, never emulated. With `export-files: true`:
    an empty `builder-job-image`, or a `release-platforms` that names
    linux/arm64 without `build-runner-tags-linux-arm64`. Export commands without
    `export-files` would have no effect and are refused too.
-2. `Build: export amd64` and, with `build-runner-tags-linux-arm64`, `Build: export
+2. `Build: export (amd64)` and, with `build-runner-tags-linux-arm64`, `Build: export
    arm64` run the `export` commands on the release commit in
    `builder-job-image` with `image-builder`, as the image jobs do, for each
    architecture `release-platforms` selects; empty selects linux/amd64, the
@@ -790,7 +790,7 @@ holds the job token alone and runs no consumer code.
 
 | Job | When | Image | Does |
 |---|---|---|---|
-| `Prepare: version java`, `node`, `rust` | the plan bumps Maven, npm or Cargo projects | `runtime-image-<family>` | Runs that family's native version tool (`mvn versions:set`, `npm version`, Cargo) on the request for each of its planned projects, and hands over only the patch of their native version files and its digest; holds no credential. |
+| `Prepare: version (java)`, `node`, `rust` | the plan bumps Maven, npm or Cargo projects | `runtime-image-<family>` | Runs that family's native version tool (`mvn versions:set`, `npm version`, Cargo) on the request for each of its planned projects, and hands over only the patch of their native version files and its digest; holds no credential. |
 | `Build: java`, `node`, `go`, `rust`, `android` | the plan builds projects of the family | `runtime-image-<family>` | Runs `build` on the release commit with `FORGE_CI_BUILD_FAMILY` set to the family and `FORGE_CI_ARTIFACTS` to its planned artifacts, space-separated; hands on `dist/` and `image-context/` without a manifest. |
 | `Publish: npm packages` | an npm project lists `forge-packages` under `publish-to` | `runtime-image-node` | After `Publish: release`, publishes the signed release's packed packages to this project's package registry; see [Package publication](#package-publication). Runs no consumer command, on the signer's runner, and holds `RELEASE_PACKAGE_TOKEN` alone. |
 
@@ -800,7 +800,7 @@ android (Gradle Android); a family the plan uses needs its
 A Cargo or Go artifact built `container-first` is built by its Containerfile
 (see [Files exported from a Containerfile](#files-exported-from-a-containerfile)),
 not by a family job, though it is still version-bumped. When its `sboms` keep
-the build layer, `SBOM: go` or `SBOM: rust` writes its build SBOM from the
+the build layer, `Build: go SBOM` or `Build: rust SBOM` writes its build SBOM from the
 lockfile in the family's runtime image, on the build runner, since go and
 cargo read the project's configuration as a build does, and hands
 it on in `dist/sboms/`: the build commands declare it with `--sbom
@@ -953,11 +953,11 @@ and publish.
 | `Prepare: release commit and tag` | job | Verifies the version patches, applies the plan's bump, commits it with the changelog and pushes the signed release commit and final tag with `RELEASE_SSH_SIGNING_KEY`. |
 | `Build: <family>` | runtime | One per family the plan builds; checks out the final tag and runs `build` for the family's artifacts on `build-runner-tags-linux-amd64`; hands `dist/` and `image-context/` on. |
 | `Base: …` | see [Base images](#base-images) | One set per stage of `base-stages`: plans, builds, signs and promotes the project's base images before the release's files are built. |
-| `Build: export amd64`, `Build: export arm64` | builder | With `export-files: true`, run the `export` commands per architecture. See [Files exported from a Containerfile](#files-exported-from-a-containerfile). |
+| `Build: export (amd64)`, `Build: export (arm64)` | builder | With `export-files: true`, run the `export` commands per architecture. See [Files exported from a Containerfile](#files-exported-from-a-containerfile). |
 | `Build: release files` | job | On `build-runner-tags-linux-amd64`, checks out the final tag, lays the family and export files together and runs `build` to declare them; hands `dist/` on with its digest. |
-| `Images: plan`, `Images: build amd64`, `Images: build arm64`, `Images: publish` | job; builder for the builds | With `release-images: true`, plan, build and push the release's candidate images; `Images: plan` runs `image-plan` when set, and the builds hold the optional pull-only token and build secrets of `release/parent-pull`. See [Release images](#release-images). |
+| `Images: plan`, `Images: build (amd64)`, `Images: build (arm64)`, `Images: publish` | job; builder for the builds | With `release-images: true`, plan, build and push the release's candidate images; `Images: plan` runs `image-plan` when set, and the builds hold the optional pull-only token and build secrets of `release/parent-pull`. See [Release images](#release-images). |
 | `Sign: files and images` | signer | Imports images into the publication project, signs files, packages, provenance and images. |
-| `Publish: images` | signer | Moves final image tags, with a journal. |
+| `Promote: images` | signer | Moves final image tags, with a journal. |
 | `Publish: release` | signer | Creates the GitLab release with notes and assets. |
 | `Publish: tidy up` | signer | Removes candidate tags. |
 | `Summary: release` | job | After a successful release, prints the release overview as a "Summary" section of its log; holds no release secret. |
@@ -1020,7 +1020,7 @@ The parent resource group covers the child pipeline from the checks to the
 last publish job, so a second release waits until the first has finished.
 
 Promotion moves final tags in the publication project; there is no
-`stage-*` promotion ladder on GitLab. Each `Publish: images` attempt keeps its
+`stage-*` promotion ladder on GitLab. Each `Promote: images` attempt keeps its
 promotion journal as an artifact, also when it fails; keep the first failed
 attempt's journal if you may need to roll back. A failed pipeline rolls
 nothing back by itself. See
@@ -1069,13 +1069,13 @@ Each stage is these jobs, named after it, in the `build` stage:
 
 | Job | Image, runner | Holds | Does |
 |---|---|---|---|
-| `Base: plan <stage>` | job image, `runner-tags` | no release secret | Runs `base-plan` at the release commit and admits what it prints as one stage. A child's plan takes its parent from the hand-off of the parent's promotion. |
-| `Base: parent <stage>` (child only) | signer | `RELEASE_REGISTRY_TOKEN` | Verifies the promoted parent digest again against the pinned Cosign key. Hands off only the verified digest and input ID. |
-| `Base: build amd64 <stage>`, `Base: build arm64 <stage>` | `builder-job-image`, `build-runner-tags-linux-amd64` or `build-runner-tags-linux-arm64` | optional pull-only token, child only | One native job per architecture, as `Images: build`: pulls the verified parent of its architecture by digest before building, then produces OCI output layouts and hands on its own architecture's alone. The arm64 job exists only when `build-runner-tags-linux-arm64` is not `[]`. |
-| `Base: publish <stage>` | job image, `signer-runner-tags` | `RELEASE_REGISTRY_TOKEN` | Admits each build job's layouts apart, scans them and pushes each flavor's multi-arch index as an unsigned `staging-` candidate, as `Images: publish` does. Runs nothing of the project's. The job image must carry Syft. |
-| `Base: sign and promote <stage>` | signer | the Cosign key, `RELEASE_REGISTRY_TOKEN` | Signs the candidates and their SBOM and provenance, verifies each against the pinned key and the declared inputs, then moves the final tags. Hands each flavor's `{"ref":...,"input_id":...}` on. |
+| `Images: base plan <stage>` | job image, `runner-tags` | no release secret | Runs `base-plan` at the release commit and admits what it prints as one stage. A child's plan takes its parent from the hand-off of the parent's promotion. |
+| `Images: base parent <stage>` (child only) | signer | `RELEASE_REGISTRY_TOKEN` | Verifies the promoted parent digest again against the pinned Cosign key. Hands off only the verified digest and input ID. |
+| `Images: base build amd64 <stage>`, `Images: base build arm64 <stage>` | `builder-job-image`, `build-runner-tags-linux-amd64` or `build-runner-tags-linux-arm64` | optional pull-only token, child only | One native job per architecture, as `Images: build`: pulls the verified parent of its architecture by digest before building, then produces OCI output layouts and hands on its own architecture's alone. The arm64 job exists only when `build-runner-tags-linux-arm64` is not `[]`. |
+| `Images: base publish <stage>` | job image, `signer-runner-tags` | `RELEASE_REGISTRY_TOKEN` | Admits each build job's layouts apart, scans them and pushes each flavor's multi-arch index as an unsigned `staging-` candidate, as `Images: publish` does. Runs nothing of the project's. The job image must carry Syft. |
+| `Images: base sign and promote <stage>` | signer | the Cosign key, `RELEASE_REGISTRY_TOKEN` | Signs the candidates and their SBOM and provenance, verifies each against the pinned key and the declared inputs, then moves the final tags. Hands each flavor's `{"ref":...,"input_id":...}` on. |
 
-`Base: all promoted` gathers those hand-offs, and `Build: release files`
+`Images: bases promoted` gathers those hand-offs, and `Build: release files`
 waits for it.
 
 **The planner.** The plan job calls
@@ -1102,7 +1102,7 @@ jobs that reach it log in with `RELEASE_REGISTRY_USER` and
 `release/registry/signing` environments. The job token is never used for the
 registry: every job that runs the project's code holds one.
 
-**What the project's code can reach.** `Base: plan` and `Base: build` run
+**What the project's code can reach.** `Images: base plan` and `Images: base build` run
 the planner and the Containerfiles, the project's own code. They hold no
 release secret, but code in their container can read the job's own job
 token. The bases repository takes the release's registry credential alone,
@@ -1111,7 +1111,7 @@ not add the release project to the publication project's job-token
 allowlist.
 
 **What a child builds on.** A child's plan job needs its parent's
-`Base: sign and promote`, and its build needs its own `Base: parent`. A child
+`Images: base sign and promote`, and its build needs its own `Images: base parent`. A child
 is therefore planned and built only on a digest that a signer job verified
 against the pinned key, after the parent's promotion.
 
@@ -1123,12 +1123,12 @@ the base stage is the only source of base images.
 
 **A release that reuses a stage.** Final base tags are immutable. When every final tag of a
 stage already exists and verifies against the pinned key and the stage's
-declared inputs, `Base: sign and promote` signs nothing and hands the
+declared inputs, `Images: base sign and promote` signs nothing and hands the
 existing images on. The build and publish jobs of a reused stage still run.
 Bases are not rolled back with a failed release.
 
 **A promotion that stopped halfway.** Promotion moves a stage's final tags
-one by one. When `Base: sign and promote` fails between two of them, retry
+one by one. When `Images: base sign and promote` fails between two of them, retry
 the job: it finds some final tags, signs nothing, and promotes again.
 Promotion verifies every candidate's signature and lineage and requires each
 existing final tag to be the digest this stage staged before it moves a tag,
@@ -1141,9 +1141,9 @@ give a flavor that changes on its own a stage of its own.
 policy's `release-platforms`, the platforms the release images build, and
 its plan names the architectures of each flavor, `amd64`, `arm64` or both;
 the example's planner builds `linux/amd64` when it is empty. Each is built
-natively on its own runner, never emulated: `Base: plan` refuses an arm64
+natively on its own runner, never emulated: `Images: base plan` refuses an arm64
 build when `build-runner-tags-linux-arm64` is `[]`, as `Images: plan` does.
-`Base: publish` assembles each flavor's index from the layouts of every
+`Images: base publish` assembles each flavor's index from the layouts of every
 architecture the plan names.
 
 ### Package publication
@@ -1476,8 +1476,8 @@ deletes, or starts the pipeline of such jobs says `retry: 0`, so a
 `default: retry` of the including configuration does not reach it. That
 also switches off GitLab's retry of a runner failure. These jobs fail once,
 and a person decides whether to run them again: `Prepare: release commit
-and tag`, `Base: publish`, `Base: sign and promote`, `Images: publish`,
-`Sign: files and images`, `Publish: images`, `Publish: release`,
+and tag`, `Images: base publish`, `Images: base sign and promote`, `Images: publish`,
+`Sign: files and images`, `Promote: images`, `Publish: release`,
 `Publish: tidy up`, `Publish: npm packages`, the snapshot's publishing job,
 the two triggers and the `publish-*` components.
 
@@ -1494,7 +1494,7 @@ the two triggers and the `publish-*` components.
 | A release job fails uploading artifacts | The hand-off is over the instance's artifact limit; see [Artifact size](#artifact-size). |
 | An image build step ends with `exec format error` | A `RUN` step for another architecture on an unprivileged runner; emulation on the host does not reach a nested build. Build on a runner of that architecture. |
 | A project requested as SHA-256 is SHA-1 | The `support_sha256_repositories` feature flag was not enabled for the account when the project was created. |
-| `Base: sign and promote` refuses a stage as half promoted | Some final tags of the stage exist, and they are not what this stage signed. A stage is promoted or reused whole; see [Base images](#base-images). |
+| `Images: base sign and promote` refuses a stage as half promoted | Some final tags of the stage exist, and they are not what this stage signed. A stage is promoted or reused whole; see [Base images](#base-images). |
 | Findings do not appear on the Security tab | Display needs GitLab Ultimate, or the conversion was skipped; the job log says so. |
 
 `forge-ci doctor` in a job prints what the detected forge supports.

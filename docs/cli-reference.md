@@ -2708,10 +2708,10 @@ Plans the release's version bump and builds from the declaration, as
    'plan release' does, and writes what the GitLab release jobs read:
 
    --output               the generated part of the release child pipeline:
-                          one "Prepare: version <family>" job per toolchain
+                          one "Prepare: version (<family>)" job per toolchain
                           family whose projects the plan bumps with their
                           native tool, one "Build: <family>" job per family it
-                          builds, one "SBOM: <family>" job per family of the
+                          builds, one "Build: <family> SBOM" job per family of the
                           container-first artifacts whose build SBOM forge-ci
                            writes, "Publish: npm packages" for npm packages,
                            and "Publish: Android Maven packages" for exported

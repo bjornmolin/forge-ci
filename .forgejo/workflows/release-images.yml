@@ -238,7 +238,7 @@ jobs:
           } >>"${FORGEJO_OUTPUT}"
 
   plan:
-    name: "Check: plan"
+    name: "Images: plan"
     needs: coordinates
     if: ${{ needs.coordinates.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
@@ -365,12 +365,12 @@ jobs:
             --if-no-files error
 
   # The matrix jobs' rows hold only an image's name and architecture: Forgejo
-  # appends a row's values to the job's name, so "Build: image" reads
-  # "Build: image (amd64, <image>)". The build reads the rest from the plan
+  # appends a row's values to the job's name, so "Images: build" reads
+  # "Images: build (amd64, <image>)". The build reads the rest from the plan
   # file. One fetch job per architecture fetches every build of it that has
   # registry inputs, as GitLab's build job does.
   fetch-inputs:
-    name: "Fetch: registry inputs"
+    name: "Images: fetch registry inputs"
     needs: [coordinates, plan]
     if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && !cancelled() && needs.plan.outputs.fetch-required == 'true' }}
     runs-on: ${{ fromJSON(inputs[format('build-runs-on-linux-{0}', matrix.arch)] || inputs['runs-on']) }}
@@ -459,7 +459,7 @@ jobs:
           done
 
   build:
-    name: "Build: image"
+    name: "Images: build"
     needs: [coordinates, plan, fetch-inputs]
     if: ${{ !cancelled() && needs.coordinates.result == 'success' && needs.plan.result == 'success' && ((needs.plan.outputs.fetch-required == 'true' && needs.fetch-inputs.result == 'success') || (needs.plan.outputs.fetch-required == 'false' && (needs.fetch-inputs.result == 'skipped' || needs.fetch-inputs.result == 'success'))) }}
     # Each architecture builds on a runner of its own architecture: a build
@@ -654,7 +654,7 @@ jobs:
   # timeout is the per-image job's it replaced; the scans run one after
   # another, so a many-image release may need more.
   publish:
-    name: "Publish: image candidates"
+    name: "Images: publish"
     needs: [coordinates, plan, build]
     if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.build.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

@@ -4,7 +4,7 @@
 
 name: 'Cargo SBOM'
 description: >-
-  The build SBOMs of the release's container-first Cargo artifacts, a step of the consumer's own build job, as sbom-cargo.yml is on GitHub and "SBOM: rust" on GitLab: one `forge-ci sbom assemble --artifacts-config`, which writes the build SBOM of every container-first Cargo artifact the declaration plans one for from its lockfile, without building, into output-dir as <artifact>-<version>-<sha>-build-sbom.cyclonedx.json. Declare them with `release files declare --sbom '<output-dir>/*'`; the signer refuses a release whose SBOM bundle lacks one. The job brings cargo (see setup-toolchain) and runs on the prepared release commit. The step installs its pinned cargo-cyclonedx unless the job already has one on PATH. The step holds no secret.
+  The build SBOMs of the release's container-first Cargo artifacts, a step of the consumer's own build job, as sbom-cargo.yml is on GitHub and "Build: rust SBOM" on GitLab: one `forge-ci sbom assemble --artifacts-config`, which writes the build SBOM of every container-first Cargo artifact the declaration plans one for from its lockfile, without building, into output-dir as <artifact>-<version>-<sha>-build-sbom.cyclonedx.json. Declare them with `release files declare --sbom '<output-dir>/*'`; the signer refuses a release whose SBOM bundle lacks one. The job brings cargo (see setup-toolchain) and runs on the prepared release commit. The step installs its pinned cargo-cyclonedx unless the job already has one on PATH. The step holds no secret.
 inputs:
   version:
     description: >-

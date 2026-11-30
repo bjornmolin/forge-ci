@@ -106,7 +106,7 @@ env:
 
 jobs:
   coordinates:
-    name: Validate helper trust coordinates
+    name: "Check: signing coordinates"
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 5
     outputs:
@@ -186,7 +186,7 @@ jobs:
           } >>"${FORGEJO_OUTPUT}"
 
   sign-container-images:
-    name: Sign container images
+    name: "Sign: images"
     needs: coordinates
     if: ${{ needs.coordinates.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['signer-runs-on']) }}

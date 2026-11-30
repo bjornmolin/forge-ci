@@ -5,6 +5,65 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** release jobs on every forge follow one pattern, `Stage:
+  what (name, arch)`, with the stages Check, Prepare, Build, Images, Sign,
+  Publish, Promote and Summary, held by `test/lexiconguard`. Renamed:
+  - GitHub, the jobs inside the called workflows: `Build Go Project` and its
+    Maven, npm, Gradle, Cargo, Android and Xcode siblings: `Build: Go`,
+    `Build: Maven` and so on, the signed ones `Build: signed Android` and
+    `Build: signed Xcode`. `Go SBOM`, `Cargo SBOM`: `Build: Go SBOM`,
+    `Build: Cargo SBOM`. `Publish to Maven Central`, `to GitHub Packages
+    (<type>)`, `to App Store Connect`, `to Google Play`: `Publish: Maven
+    Central`, `Publish: GitHub Packages`, `Publish: App Store`, `Publish:
+    Google Play`. `Build & Publish Snapshot NPM Package`: `Publish: npm
+    snapshot`. `Generate`: `Prepare: changelog`. The jobs of
+    `snapshot-images.yml`, until now shown by their IDs: `Images: plan`,
+    `Build: artifact`, `Build: files`, `Images: build context`, `Images:
+    build`, `Images: publish` and `Summary: snapshot images`.
+  - GitHub, the calls of the pin check and of the engine build in release
+    and snapshot workflows are named `Check` and `Setup`, so they read
+    `Check / Check: Go build pins` instead of `resolve-bootstrap / ...`.
+    `generate-changelog.yml` takes `pin-check-name`, so each call names
+    its own pin check: `Check: commit message pins`, `Check: release notes
+    pins`.
+  - GitLab: `Images: build amd64`, `arm64`: `Images: build (amd64)`,
+    `(arm64)`. `Build: export amd64`, `arm64`: `Build: export (amd64)`,
+    `(arm64)`. `Prepare: version <family>`: `Prepare: version (<family>)`.
+    `SBOM: <family>`: `Build: <family> SBOM`. `Publish: images`: `Promote:
+    images`. The base stage jobs `Base: plan <stage>`, `Base: parent
+    <stage>`, `Base: build <arch> <stage>`, `Base: publish <stage>`, `Base:
+    sign and promote <stage>` and `Base: all promoted`: `Images: base plan
+    (<stage>)`, `Images: base parent (<stage>)`, `Images: base build
+    (<stage>, <arch>)`, `Images: base publish (<stage>)`, `Images: base sign
+    and promote (<stage>)` and `Images: bases promoted`.
+  - Forgejo and Arbinel: in `release-images.yml`, `Check: plan`, `Fetch:
+    registry inputs`, `Build: image` and `Publish: image candidates`:
+    `Images: plan`, `Images: fetch registry inputs`, `Images: build` and
+    `Images: publish`. In `sign-and-publish-release.yml`, `Publish: images`:
+    `Promote: images`. In `sign-container-images.yml`,
+    `promote-base-container-images.yml` and
+    `verify-base-container-images.yml`, `Validate helper trust
+    coordinates`: `Check: signing coordinates`; `Sign container images`:
+    `Sign: images`; `Promote base container images`: `Promote: base
+    images`; `Verify base container images`: `Check: verify base images`.
+    The examples' `Sign and publish: release` is `Publish: signed release`,
+    and the base images example's `Plan:`, `Base:` and `Flavors:` jobs are
+    `Images:`, `Sign:` and `Promote:` jobs.
+  - A build's refused `working-directory` says what it expected and where
+    to set it.
+
+  Migration: only display names changed; job IDs, `needs:` keys, artifact
+  names and the pull request jobs are unchanged. On GitLab, `needs:` and
+  retries name jobs, so a policy or script that names a renamed release job
+  (for example to retry `Publish: images`, now `Promote: images`) uses the
+  new name; the pinned template's own `needs:` follow. A copied Forgejo
+  release workflow may keep its old caller names, or take the examples'.
+  Update any ruleset, dashboard or script that matches a renamed job.
+
 ## [0.94.7] - 2026-11-30
 
 ### Added

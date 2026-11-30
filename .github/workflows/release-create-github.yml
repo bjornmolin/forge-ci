@@ -202,6 +202,7 @@ permissions:
   contents: read # Default permission; release creation uses RELEASE_TOKEN.
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -228,6 +229,7 @@ jobs:
       upload-as-artifact: true
       artifact-name: "release-changelog"
       changelog-config: ${{ inputs['changelog-config'] }}
+      pin-check-name: "Check: release notes pins"
   assemble-release:
     # Everything up to the checksums runs in the caller's runtime image. It
     # holds no write authority and no signing key: the image is the caller's

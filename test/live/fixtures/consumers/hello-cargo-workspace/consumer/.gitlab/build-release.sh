@@ -24,7 +24,7 @@ if ! forge-ci release notes --changelog-file CHANGELOG.md \
 fi
 
 # extract.binary: the export jobs' binaries, dist/linux-<arch>/<name>-linux-<arch>.
-# The "SBOM: rust" job has written the build SBOMs under dist/sboms/.
+# The "Build: rust SBOM" job has written the build SBOMs under dist/sboms/.
 forge-ci release files declare \
   --asset "dist/linux-*/hello-worker-linux-*" \
   --asset "dist/linux-*/hello-keytool-linux-*" \

@@ -265,7 +265,7 @@ func refuseColdBaseUnlessBuilt(test any, options []ScenarioOption) {
 // route a release's bases took.
 const (
 	basePublishJob = "Publish: unsigned base candidate"
-	baseVerifyJob  = "Verify base container images"
+	baseVerifyJob  = "Check: verify base images"
 )
 
 // BaseRouteSummary says whether a run built its bases or reused published

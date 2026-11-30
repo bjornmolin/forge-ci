@@ -34,18 +34,18 @@ func TestReleaseJobRejectsCredentialsOutsideItsRole(t *testing.T) {
 		{"Check: consumer checks", "RELEASE_REGISTRY_TOKEN"},
 		{"Check: consumer checks", "RELEASE_TOKEN"},
 		{"Prepare: changelog", "RELEASE_COSIGN_PRIVATE_KEY"},
-		{"Prepare: version java", "RELEASE_SSH_SIGNING_KEY"},
+		{"Prepare: version (java)", "RELEASE_SSH_SIGNING_KEY"},
 		{"Build: node", "RELEASE_TOKEN"},
 		{"Build: release files", "RELEASE_TOKEN"},
 		{"Build: release files", "RELEASE_REGISTRY_TOKEN"},
-		{"Build: export amd64", "RELEASE_REGISTRY_TOKEN"},
-		{"Images: build amd64", "RELEASE_REGISTRY_TOKEN"},
+		{"Build: export (amd64)", "RELEASE_REGISTRY_TOKEN"},
+		{"Images: build (amd64)", "RELEASE_REGISTRY_TOKEN"},
 		// The planner runs consumer code; the pull credential is the builds'.
 		{"Images: plan", "PARENT_REGISTRY_READ_TOKEN"},
 		{"Images: publish", "PARENT_REGISTRY_READ_TOKEN"},
 		{"Sign: files and images", "RELEASE_SSH_SIGNING_KEY"},
 		{"Sign: files and images", "RELEASE_TOKEN"},
-		{"Publish: images", "RELEASE_COSIGN_PRIVATE_KEY"},
+		{"Promote: images", "RELEASE_COSIGN_PRIVATE_KEY"},
 		{"Publish: release", "RELEASE_GPG_PRIVATE_KEY"},
 		{"Publish: tidy up", "RELEASE_SSH_SIGNING_KEY"},
 		{"Summary: release", "RELEASE_TOKEN"},
@@ -447,7 +447,7 @@ var releaseSecretHolders = map[string]string{
 	"RELEASE_REGISTRY_TOKEN":     "Sign: files and images",
 	"RELEASE_TOKEN":              "Publish: release",
 	"RELEASE_PACKAGE_TOKEN":      "Publish: npm packages",
-	"PARENT_REGISTRY_READ_TOKEN": "Images: build amd64",
+	"PARENT_REGISTRY_READ_TOKEN": "Images: build (amd64)",
 }
 
 // The package job holds the package token and no other release secret, and
@@ -530,13 +530,13 @@ func TestReleaseJobKeepsTheCredentialsOfItsRole(t *testing.T) {
 		{"Sign: files and images", "RELEASE_GPG_PASSPHRASE"},
 		{"Sign: files and images", "RELEASE_REGISTRY_TOKEN"},
 		{"Publish: release", "RELEASE_TOKEN"},
-		{"Publish: images", "RELEASE_REGISTRY_TOKEN"},
+		{"Promote: images", "RELEASE_REGISTRY_TOKEN"},
 		{"Publish: tidy up", "RELEASE_REGISTRY_TOKEN"},
 		{"Check: signing access", "RELEASE_COSIGN_PRIVATE_KEY"},
 		{"Check: publishing access", "RELEASE_TOKEN"},
 		{"Check: registry access", "RELEASE_REGISTRY_TOKEN"},
-		{"Images: build amd64", "PARENT_REGISTRY_READ_TOKEN"},
-		{"Images: build arm64", "PARENT_REGISTRY_READ_TOKEN"},
+		{"Images: build (amd64)", "PARENT_REGISTRY_READ_TOKEN"},
+		{"Images: build (arm64)", "PARENT_REGISTRY_READ_TOKEN"},
 	} {
 		t.Run(pair[0]+"/"+pair[1], func(t *testing.T) {
 			t.Parallel()

@@ -108,6 +108,7 @@ env:
   MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress --errors --fail-at-end -Dstyle.color=always"
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -118,7 +119,7 @@ jobs:
         runtime-image=${{ inputs['runtime-image'] }}
   publish-maven-central:
     needs: [resolve-bootstrap]
-    name: Publish to Maven Central
+    name: "Publish: Maven Central"
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     container:

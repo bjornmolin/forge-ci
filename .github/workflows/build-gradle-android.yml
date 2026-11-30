@@ -186,6 +186,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -197,7 +198,7 @@ jobs:
   build-variants:
     needs: [resolve-bootstrap]
     if: ${{ inputs.library || !inputs['enable-signing'] }}
-    name: Build Gradle Android
+    name: "Build: Android"
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 60
     container:
@@ -220,11 +221,11 @@ jobs:
           WORKING_DIRECTORY: ${{ inputs['working-directory'] }}
         run: |
           case "$WORKING_DIRECTORY" in
-            "") echo "working-directory must not be empty" >&2; exit 1 ;;
-            /*) echo "working-directory must be workspace-relative: $WORKING_DIRECTORY" >&2; exit 1 ;;
+            "") echo "ERROR: working-directory must not be empty: expected a path inside the repository; set the artifact's working-directory in artifacts.yml" >&2; exit 1 ;;
+            /*) echo "ERROR: working-directory must be workspace-relative: expected a path inside the repository, got $WORKING_DIRECTORY; set the artifact's working-directory in artifacts.yml" >&2; exit 1 ;;
           esac
           case "/$WORKING_DIRECTORY/" in
-            */../*) echo "working-directory must not contain parent-directory steps: $WORKING_DIRECTORY" >&2; exit 1 ;;
+            */../*) echo "ERROR: working-directory must not contain parent-directory steps: expected a path inside the repository, got $WORKING_DIRECTORY; set the artifact's working-directory in artifacts.yml" >&2; exit 1 ;;
           esac
       - &android-refuse-pr-context-trigger-publish-release-secrets-in-scope
         # Defense-in-depth: refuse PR-context triggers. ANDROID_KEYSTORE +
@@ -397,7 +398,7 @@ jobs:
   build-variants-signed:
     needs: [resolve-bootstrap]
     if: ${{ !inputs.library && inputs['enable-signing'] }}
-    name: Build Gradle Android (signed)
+    name: "Build: signed Android"
     # Holds the signing credentials: the hosted runner, never the caller's.
     runs-on: ubuntu-26.04
     timeout-minutes: 60

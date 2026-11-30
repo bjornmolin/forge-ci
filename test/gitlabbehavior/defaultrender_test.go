@@ -78,7 +78,7 @@ func TestReleaseWithoutReleaseImagesNeedsNoBuilderJobImage(t *testing.T) {
 
 	problems := gitlabrender.Problems(t, "templates/release.yml", map[string]any{"release-images": true})
 	if !slices.ContainsFunc(problems, func(problem string) bool {
-		return strings.Contains(problem, `job "Images: build amd64": image name is empty`)
+		return strings.Contains(problem, `job "Images: build (amd64)": image name is empty`)
 	}) {
 		t.Fatalf("an empty builder-job-image with release images was accepted:\n%s", strings.Join(problems, "\n"))
 	}

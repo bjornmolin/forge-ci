@@ -50,6 +50,11 @@ on:
         required: false
         default: "release-changelog"
         type: string
+      pin-check-name:
+        description: "Name of the job that checks this call's pinned inputs, so each call in a run names its own"
+        required: false
+        default: "Check: changelog pins"
+        type: string
       runtime-image:
         description: "forge-ci runtime image., pinned by digest (image@sha256:<64 hex>); the resolver refuses anything else before the job container starts."
         required: true
@@ -67,17 +72,18 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
-      job-name: "Check: changelog pins"
+      job-name: ${{ inputs['pin-check-name'] }}
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
       images: |
         runtime-image=${{ inputs['runtime-image'] }}
   generate-changelog:
     needs: [resolve-bootstrap]
-    name: Generate
+    name: "Prepare: changelog"
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 15
     permissions:

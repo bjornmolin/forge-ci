@@ -70,7 +70,7 @@ jobs:
           artifact-name: build-dist
           path: dist/
   sign-and-publish:
-    name: "Sign and publish: AAR release"
+    name: "Publish: signed AAR release"
     needs: [prepare, build]
     if: ${{ needs.prepare.result == 'success' && needs.build.result == 'success' }}
     uses: itiquette/forge-ci/.forgejo/workflows/sign-and-publish-release.yml@2f4e845cee96973d1082bf00a5a18689c1482148

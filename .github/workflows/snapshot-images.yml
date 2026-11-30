@@ -132,6 +132,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -146,6 +147,7 @@ jobs:
         runtime-image-node?=${{ inputs['runtime-image-node'] }}
         runtime-image-java?=${{ inputs['runtime-image-java'] }}
   plan:
+    name: "Images: plan"
     needs: [resolve-bootstrap]
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     timeout-minutes: 20
@@ -274,6 +276,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   build-artifacts:
+    name: "Build: artifact"
     needs: [resolve-bootstrap, plan]
     if: ${{ !inputs['use-build-artifacts'] && needs.plan.outputs.artifacts != '[]' }}
     strategy:
@@ -326,6 +329,7 @@ jobs:
   # run. The job reads the repository and writes nothing but that artifact:
   # no packages or release permission, and the build gets no token at all.
   build-files:
+    name: "Build: files"
     needs: [resolve-bootstrap, plan]
     if: ${{ inputs['publish-files'] && needs.plan.outputs.files != '[]' }}
     strategy:
@@ -377,6 +381,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   prepare-context:
+    name: "Images: build context"
     needs: [plan, build-artifacts]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build-artifacts.result == 'success' || needs.build-artifacts.result == 'skipped') }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
@@ -431,6 +436,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   build:
+    name: "Images: build"
     needs: [resolve-bootstrap, plan, prepare-context]
     if: ${{ !failure() && !cancelled() && needs.prepare-context.result == 'success' && needs.plan.outputs.builds != '[]' }}
     strategy:
@@ -559,6 +565,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   publish:
+    name: "Images: publish"
     needs: [plan, build]
     if: ${{ !failure() && !cancelled() && needs.build.result == 'success' && needs.plan.outputs.images != '[]' }}
     strategy:
@@ -623,6 +630,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   collect:
+    name: "Summary: snapshot images"
     needs: [plan, prepare-context, build, publish]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.prepare-context.result == 'success' && ((needs.build.result == 'success' && needs.publish.result == 'success') || (needs.plan.outputs.images == '[]' && needs.build.result == 'skipped' && needs.publish.result == 'skipped')) }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

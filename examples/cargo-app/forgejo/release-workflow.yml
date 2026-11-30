@@ -254,7 +254,7 @@ jobs:
   # the complete, enumerated signing hand-off (never `secrets: inherit`).
   # ===========================================================================
   sign-and-publish:
-    name: "Sign and publish: release"
+    name: "Publish: signed release"
     needs: [prepare, build]
     # job-graph-guard: allow reason="reads needs.prepare.outputs but is gated on needs.build.result=='success'; build needs prepare, so build can only succeed if prepare succeeded, making prepare.outputs always present"
     if: ${{ always() && needs.build.result == 'success' }}
@@ -327,4 +327,4 @@ jobs:
           forge-ci report release \
             --job "Prepare: release=${PREPARE_RESULT}" \
             --job "Build: release files=${BUILD_RESULT}" \
-            --job "Sign and publish: release=${PUBLISH_RESULT}"
+            --job "Publish: signed release=${PUBLISH_RESULT}"

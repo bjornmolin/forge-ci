@@ -17,9 +17,9 @@ import (
 // ReleaseFamilies are the GitLab release child's plan-driven jobs. The child
 // pipeline is templates/release-jobs.yml, which defines every job body, as
 // a hidden job per family, beside this generated file, which only names the
-// jobs the plan runs: one "Prepare: version <family>" per toolchain family
+// jobs the plan runs: one "Prepare: version (<family>)" per toolchain family
 // whose projects the plan bumps with their native tool, and one
-// "Build: <family>" per family the plan builds, one "SBOM: <family>" per
+// "Build: <family>" per family the plan builds, one "Build: <family> SBOM" per
 // family of the container-first artifacts whose build SBOM forge-ci writes,
 // package publishers when it sends npm or Android libraries to forge-packages,
 // and the jobs of each stage
@@ -175,11 +175,11 @@ func (f ReleaseFamilies) JobNames() []string {
 	return names
 }
 
-func versionJobName(family string) string { return "Prepare: version " + family }
+func versionJobName(family string) string { return "Prepare: version (" + family + ")" }
 
 func buildJobName(family string) string { return "Build: " + family }
 
-func sbomJobName(family string) string { return "SBOM: " + family }
+func sbomJobName(family string) string { return "Build: " + family + " SBOM" }
 
 // Jobs renders the generated part of the release child: each job extends its
 // family's hidden job of templates/release-jobs.yml. Without a family the file

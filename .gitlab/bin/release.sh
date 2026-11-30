@@ -9,7 +9,7 @@
 # policy sets one, and the "Images: build" jobs the consumer's Containerfiles,
 # with the job token alone and, for a parent fetch, the pull-only token. Package publication holds the
 # dedicated package credential and runs no consumer code. Of a base stage,
-# "Base: plan" runs the project's planner and "Base: build" its
+# "Images: base plan" runs the project's planner and "Images: base build" its
 # Containerfiles, with no release secret; the stage's other jobs run no
 # consumer code. Native artifacts carry data; they are never dotenv reports
 # or sourced.
@@ -349,19 +349,21 @@ rc_planned_jobs() {
 # planned build and SBOM jobs', so a child that diverged from the plan
 # cannot skip a build or an SBOM. The build commands then run with no family.
 rc_gather_families() {
-  local tree family job planned handoff
+  local tree family job name planned handoff
   local -a sources
   rc_planned_jobs "${RC_WORK:?}/planned-jobs" || return
-  for job in build:Build sbom:SBOM; do
+  for job in build sbom; do
     for family in java node go rust android; do
-      planned=false handoff="${CI_PROJECT_DIR}/_release-${job%%:*}-${family}"
-      if grep -qxF "${job#*:}: ${family}" "${RC_WORK}/planned-jobs"; then planned=true; fi
+      planned=false handoff="${CI_PROJECT_DIR}/_release-${job}-${family}"
+      name="Build: ${family}"
+      if [ "${job}" = sbom ]; then name="Build: ${family} SBOM"; fi
+      if grep -qxF "${name}" "${RC_WORK}/planned-jobs"; then planned=true; fi
       if [ "${planned}" = true ] && { [ ! -d "${handoff}" ] || [ -L "${handoff}" ]; }; then
-        echo "ERROR: the plan runs \"${job#*:}: ${family}\", which handed nothing on." >&2
+        echo "ERROR: the plan runs \"${name}\", which handed nothing on." >&2
         return 1
       fi
       if [ "${planned}" = false ] && { [ -e "${handoff}" ] || [ -L "${handoff}" ]; }; then
-        echo "ERROR: \"${job#*:}: ${family}\" handed files on, but the plan does not run it." >&2
+        echo "ERROR: \"${name}\" handed files on, but the plan does not run it." >&2
         return 1
       fi
     done
@@ -1066,11 +1068,11 @@ rc_publication_scope() {
 
 # The base stage: the policy's base-stages, a root and then the children of
 # a promoted parent, one stage at a time, as Forgejo's base-images.yml and
-# the signer workflows run one. "Base: plan" runs the project's planner and
-# the "Base: build" jobs, one native job per architecture as the image
+# the signer workflows run one. "Images: base plan" runs the project's planner and
+# the "Images: base build" jobs, one native job per architecture as the image
 # stage's, its Containerfiles; only a child build may receive a separate
-# pull-only credential. "Base: parent", "Base: publish" and
-# "Base: sign and promote" run nothing of the
+# pull-only credential. "Images: base parent", "Images: base publish" and
+# "Images: base sign and promote" run nothing of the
 # project's. The candidates go to the publication project's bases repository
 # with the release's registry credential: the job token writes no image
 # there, since every job that runs the project's code holds one.
@@ -1300,7 +1302,7 @@ rc_base_publish() {
   local stage=$1 parent=$2 handoff="${CI_PROJECT_DIR}/_release-base-publish" auth="${RC_WORK:?}/registry-auth.json"
   # The pinned job image must carry Syft. Never download a scanner here.
   command -v syft >/dev/null || {
-    echo 'ERROR: Base: publish requires Syft in job-image.' >&2
+    echo 'ERROR: Images: base publish requires Syft in job-image.' >&2
     return 1
   }
   rc_base_stage "${stage}" "${parent}" || return
@@ -1498,24 +1500,24 @@ rc_release_summary() {
   rc_checkout "${RELEASE_REQUEST_SHA:?}" || return
   rc_planned_jobs "${RC_WORK:?}/planned-jobs" || return
   for name in "Check: signing access" "Check: publishing access" "Check: registry access" \
-    "Check: release request" "Check: consumer checks" "Prepare: changelog" "Prepare: version java" \
-    "Prepare: version node" "Prepare: version rust" "Prepare: release commit and tag" "Build: java" \
-    "Build: node" "Build: go" "Build: rust" "Build: android" "Build: release files" "Images: plan" "Images: build amd64" \
-    "Images: build arm64" "Images: publish" "Sign: files and images" \
-    "Publish: images" "Publish: release" "Publish: tidy up" "Publish: npm packages"; do
+    "Check: release request" "Check: consumer checks" "Prepare: changelog" "Prepare: version (java)" \
+    "Prepare: version (node)" "Prepare: version (rust)" "Prepare: release commit and tag" "Build: java" \
+    "Build: node" "Build: go" "Build: rust" "Build: android" "Build: release files" "Images: plan" "Images: build (amd64)" \
+    "Images: build (arm64)" "Images: publish" "Sign: files and images" \
+    "Promote: images" "Publish: release" "Publish: tidy up" "Publish: npm packages"; do
     # A family job, and the package job, ran when the plan named it.
     case "${name}" in
     "Build: release files") ;;
-    "Prepare: version "* | "Build: "* | "Publish: npm packages") if ! grep -qxF "${name}" "${RC_WORK}/planned-jobs"; then continue; fi ;;
+    "Prepare: version ("* | "Build: "* | "Publish: npm packages") if ! grep -qxF "${name}" "${RC_WORK}/planned-jobs"; then continue; fi ;;
     esac
     if [ "${name}" = "Check: registry access" ] && [ "${images}" != true ] && [ -z "${RC_BASE_STAGES?}" ]; then continue; fi
     case "${name}" in "Images: "*) if [ "${images}" != true ]; then continue; fi ;; esac
-    if [ "${name}" = "Images: build arm64" ] && [ "${arm64_tags}" = '[]' ]; then continue; fi
+    if [ "${name}" = "Images: build (arm64)" ] && [ "${arm64_tags}" = '[]' ]; then continue; fi
     jobs+=(--job "${name}=success")
   done
   # The base jobs are the plan's as well, each named after its stage.
   while IFS= read -r name; do
-    case "${name}" in "Base: "*) jobs+=(--job "${name}=success") ;; esac
+    case "${name}" in "Images: base"*) jobs+=(--job "${name}=success") ;; esac
   done <"${RC_WORK}/planned-jobs"
   rc_engine report release --release-version "${RELEASE_TAG:?}" --release-branch "${RC_RELEASE_BRANCH:?}" \
     --release-actor "${GITLAB_USER_LOGIN:-}" "${jobs[@]}"

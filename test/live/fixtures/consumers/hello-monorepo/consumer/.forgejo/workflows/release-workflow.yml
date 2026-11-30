@@ -364,7 +364,7 @@ jobs:
   # the complete, enumerated signing hand-off (never `secrets: inherit`).
   # ===========================================================================
   sign-and-publish:
-    name: "Sign and publish: release"
+    name: "Publish: signed release"
     needs: [prepare, handoff]
     uses: itiquette/forge-ci/.forgejo/workflows/sign-and-publish-release.yml@2f4e845cee96973d1082bf00a5a18689c1482148
     with:
@@ -482,5 +482,5 @@ jobs:
             --job "Build: release files=${BUILD_RESULT}" \
             --job "Images: build=${IMAGES_RESULT}" \
             --job "Build: release hand-off=${HANDOFF_RESULT}" \
-            --job "Sign and publish: release=${PUBLISH_RESULT}" \
+            --job "Publish: signed release=${PUBLISH_RESULT}" \
             --job "Publish: package=${PACKAGE_RESULT}"

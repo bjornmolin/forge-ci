@@ -73,30 +73,36 @@ func ParseBaseStages(input string) ([]BaseStage, error) {
 	return stages, nil
 }
 
-// The base stage's jobs. A stage's jobs carry its name; the gate is one job.
-// The build is one job per architecture, "Base: build <arch> <stage>".
+// What a base stage's jobs do, named by BaseJobName. The build is one job
+// per architecture; the gate is one job.
 const (
-	jobBasePlan    = "Base: plan "
-	jobBaseParent  = "Base: parent "
-	jobBaseBuild   = "Base: build "
-	jobBasePublish = "Base: publish "
-	jobBasePromote = "Base: sign and promote "
-	jobBaseGate    = "Base: all promoted"
+	BaseJobPlan    = "plan"
+	BaseJobParent  = "parent"
+	BaseJobBuild   = "build"
+	BaseJobPublish = "publish"
+	BaseJobPromote = "sign and promote"
+	jobBaseGate    = "Images: bases promoted"
 	jobPrepare     = "Prepare: release commit and tag"
 )
 
+// BaseJobName names the job that does what for a base stage: `Images: base
+// <what> (<stage>)`, and a build `Images: base build (<stage>, <arch>)`.
+func BaseJobName(what, stage string, arch ...string) string {
+	return "Images: base " + what + " (" + strings.Join(append([]string{stage}, arch...), ", ") + ")"
+}
+
 // baseStageJobNames are the names of a stage's jobs, in the order they run.
 func baseStageJobNames(stage BaseStage) []string {
-	names := []string{jobBasePlan + stage.Name()}
+	names := []string{BaseJobName(BaseJobPlan, stage.Name())}
 	if stage.Parent != "" {
-		names = append(names, jobBaseParent+stage.Name())
+		names = append(names, BaseJobName(BaseJobParent, stage.Name()))
 	}
 
 	for _, arch := range baseBuildArchs {
 		names = append(names, baseBuildJobName(arch, stage))
 	}
 
-	return append(names, jobBasePublish+stage.Name(), jobBasePromote+stage.Name())
+	return append(names, BaseJobName(BaseJobPublish, stage.Name()), BaseJobName(BaseJobPromote, stage.Name()))
 }
 
 // baseBuildArchs are the architectures of a stage's native build jobs, the
@@ -105,7 +111,7 @@ func baseStageJobNames(stage BaseStage) []string {
 var baseBuildArchs = []string{"amd64", "arm64"}
 
 func baseBuildJobName(arch string, stage BaseStage) string {
-	return jobBaseBuild + arch + " " + stage.Name()
+	return BaseJobName(BaseJobBuild, stage.Name(), arch)
 }
 
 // baseJobNames are the generated base jobs: each stage's, then the gate.
@@ -149,24 +155,24 @@ func addBaseJobs(jobs map[string]any, stages []BaseStage) {
 	for _, stage := range stages {
 		name := stage.Name()
 		arguments := " '" + name + "' '" + stage.Parent + "'"
-		plan, parent := need(jobBasePlan+name, true), need(jobBaseParent+name, true)
+		plan, parent := need(BaseJobName(BaseJobPlan, name), true), need(BaseJobName(BaseJobParent, name), true)
 
 		planNeeds := []any{need(jobPrepare, false)}
 		buildNeeds := []any{plan}
 		publishNeeds := []any{plan, need(baseBuildJobName("amd64", stage), true), optionalNeed(baseBuildJobName("arm64", stage))}
 
 		if stage.Parent != "" {
-			promoted := need(jobBasePromote+builtBy[stage.Parent], true)
+			promoted := need(BaseJobName(BaseJobPromote, builtBy[stage.Parent]), true)
 			planNeeds = append(planNeeds, promoted)
 			buildNeeds = append(buildNeeds, parent)
 			publishNeeds = append(publishNeeds, parent)
-			jobs[jobBaseParent+name] = map[string]any{
+			jobs[BaseJobName(BaseJobParent, name)] = map[string]any{
 				keyExtends: ".forge-ci-release-base-parent", keyNeeds: []any{plan, promoted},
 				keyScript: []string{"rc_base_parent" + arguments},
 			}
 		}
 
-		jobs[jobBasePlan+name] = map[string]any{keyExtends: ".forge-ci-release-base-plan", keyNeeds: planNeeds, keyScript: []string{"rc_base_plan" + arguments}}
+		jobs[BaseJobName(BaseJobPlan, name)] = map[string]any{keyExtends: ".forge-ci-release-base-plan", keyNeeds: planNeeds, keyScript: []string{"rc_base_plan" + arguments}}
 
 		for _, arch := range baseBuildArchs {
 			extends := []any{".forge-ci-release-base-build-" + arch}
@@ -179,9 +185,9 @@ func addBaseJobs(jobs map[string]any, stages []BaseStage) {
 			}
 		}
 
-		jobs[jobBasePublish+name] = map[string]any{keyExtends: ".forge-ci-release-base-publish", keyNeeds: publishNeeds, keyScript: []string{"rc_base_publish" + arguments}}
-		jobs[jobBasePromote+name] = map[string]any{
-			keyExtends: ".forge-ci-release-base-promote", keyNeeds: []any{plan, need(jobBasePublish+name, true)},
+		jobs[BaseJobName(BaseJobPublish, name)] = map[string]any{keyExtends: ".forge-ci-release-base-publish", keyNeeds: publishNeeds, keyScript: []string{"rc_base_publish" + arguments}}
+		jobs[BaseJobName(BaseJobPromote, name)] = map[string]any{
+			keyExtends: ".forge-ci-release-base-promote", keyNeeds: []any{plan, need(BaseJobName(BaseJobPublish, name), true)},
 			keyScript: []string{"rc_base_promote" + arguments},
 		}
 
@@ -189,7 +195,7 @@ func addBaseJobs(jobs map[string]any, stages []BaseStage) {
 			builtBy[flavor] = name
 		}
 
-		gate = append(gate, need(jobBasePromote+name, true))
+		gate = append(gate, need(BaseJobName(BaseJobPromote, name), true))
 	}
 
 	if len(stages) > 0 {

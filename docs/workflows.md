@@ -31,10 +31,10 @@ One set of names holds on GitHub, Forgejo and GitLab.
 - **The jobs of a composed release** are `prepare`, `build` and
   `sign-and-publish`, in that order, with `preflight` before them where a
   project checks its request first.
-- **Job display names** start with the stage: `Check`, `Prepare`, `Build`,
-  `Sign`, `Publish`, `Summary`. GitLab's release image jobs (`Images: …`) and
-  the jobs of its snapshot child pipeline (`Snapshot: …`) are named for their
-  group.
+- **Job display names** start with the stage: `Setup`, `Check`, `Prepare`,
+  `Build`, `Images`, `Sign`, `Publish`, `Promote`, `Summary`, on every
+  forge. The jobs of GitLab's snapshot child pipeline (`Snapshot: …`) are
+  named for their group.
 
 ### Names that changed
 

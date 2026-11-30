@@ -85,7 +85,7 @@ func nativeGitLabStageRetry(t *testing.T, fixture ledgerFixture, prefix, destina
 		t.Fatal(err)
 	}
 
-	job := workflow["Publish: images"].(map[string]any)
+	job := workflow["Promote: images"].(map[string]any)
 	job["environment"] = map[string]any{"name": scope, "action": "prepare"}
 	job["variables"] = map[string]string{"FIXTURE_STAGE_DESTINATION": prefix, "FIXTURE_STAGE_REGISTRY_USER": fixture.target.CredentialUsername}
 	job["script"] = []string{prelude, `set -euo pipefail

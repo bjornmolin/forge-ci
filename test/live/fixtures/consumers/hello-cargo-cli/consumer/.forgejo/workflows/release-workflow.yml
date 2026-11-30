@@ -106,7 +106,7 @@ jobs:
           path: dist/
 
   sign-and-publish:
-    name: 'Sign and publish: release'
+    name: 'Publish: signed release'
     needs: [prepare, build]
     uses: itiquette/forge-ci/.forgejo/workflows/sign-and-publish-release.yml@c08b59fe61f4b926d80875ce850f6bdc695b1d9a
     with:
@@ -150,4 +150,4 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           PUBLISH_RESULT: ${{ needs.sign-and-publish.result }}
         run: |
-          forge-ci report release --job "Prepare: release=${PREPARE_RESULT}" --job "Build: release files=${BUILD_RESULT}" --job "Sign and publish: release=${PUBLISH_RESULT}"
+          forge-ci report release --job "Prepare: release=${PREPARE_RESULT}" --job "Build: release files=${BUILD_RESULT}" --job "Publish: signed release=${PUBLISH_RESULT}"

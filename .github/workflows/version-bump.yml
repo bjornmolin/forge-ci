@@ -116,6 +116,7 @@ permissions:
   contents: read # Default permission; the job uses RELEASE_TOKEN for pushes.
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml

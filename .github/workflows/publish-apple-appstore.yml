@@ -88,6 +88,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -96,7 +97,7 @@ jobs:
       forge-ci-sha: ${{ inputs['forge-ci-sha'] }}
   publish:
     needs: [resolve-bootstrap]
-    name: Publish to App Store Connect
+    name: "Publish: App Store"
     if: ${{ inputs.enabled }}
     # Publication stays on the GitHub-hosted runner; docs/runners.md says why.
     runs-on: macos-26

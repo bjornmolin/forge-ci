@@ -24,22 +24,22 @@ func TestReleaseArtifactsAreReadableWithoutOpeningPrivateFiles(t *testing.T) {
 
 	// Each producer job and the hand-off directory it leaves for the next.
 	for job, dir := range map[string]string{
-		"Prepare: changelog":     "_release-render",
-		"Prepare: version java":  "_release-bump-java",
-		"Prepare: version node":  "_release-bump-node",
-		"Prepare: version rust":  "_release-bump-rust",
-		"Build: java":            "_release-build-java",
-		"Build: node":            "_release-build-node",
-		"Build: go":              "_release-build-go",
-		"Build: rust":            "_release-build-rust",
-		"Build: android":         "_release-build-android",
-		"Build: release files":   "_release-build",
-		"Images: plan":           "_release-images-plan",
-		"Images: build amd64":    "_release-images-amd64",
-		"Images: build arm64":    "_release-images-arm64",
-		"Images: publish":        "_release-images",
-		"Sign: files and images": "_release-sign",
-		"Publish: images":        "_release-promote",
+		"Prepare: changelog":      "_release-render",
+		"Prepare: version (java)": "_release-bump-java",
+		"Prepare: version (node)": "_release-bump-node",
+		"Prepare: version (rust)": "_release-bump-rust",
+		"Build: java":             "_release-build-java",
+		"Build: node":             "_release-build-node",
+		"Build: go":               "_release-build-go",
+		"Build: rust":             "_release-build-rust",
+		"Build: android":          "_release-build-android",
+		"Build: release files":    "_release-build",
+		"Images: plan":            "_release-images-plan",
+		"Images: build (amd64)":   "_release-images-amd64",
+		"Images: build (arm64)":   "_release-images-arm64",
+		"Images: publish":         "_release-images",
+		"Sign: files and images":  "_release-sign",
+		"Promote: images":         "_release-promote",
 	} {
 		t.Run(job, func(t *testing.T) {
 			t.Parallel()
@@ -155,9 +155,9 @@ func TestReleaseFilesGatherExactlyThePlannedFamilies(t *testing.T) {
 	}{
 		"as planned":                  {handoffs: []string{"build-java", "sbom-rust"}},
 		"a planned build is gone":     {handoffs: []string{"sbom-rust"}, refusal: `the plan runs "Build: java", which handed nothing on`},
-		"a planned SBOM is gone":      {handoffs: []string{"build-java"}, refusal: `the plan runs "SBOM: rust", which handed nothing on`},
+		"a planned SBOM is gone":      {handoffs: []string{"build-java"}, refusal: `the plan runs "Build: rust SBOM", which handed nothing on`},
 		"an unplanned family's files": {handoffs: []string{"build-java", "sbom-rust", "build-node"}, refusal: `"Build: node" handed files on, but the plan does not run it`},
-		"an unplanned SBOM's files":   {handoffs: []string{"build-java", "sbom-rust", "sbom-go"}, refusal: `"SBOM: go" handed files on, but the plan does not run it`},
+		"an unplanned SBOM's files":   {handoffs: []string{"build-java", "sbom-rust", "sbom-go"}, refusal: `"Build: go SBOM" handed files on, but the plan does not run it`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -172,7 +172,7 @@ func TestReleaseFilesGatherExactlyThePlannedFamilies(t *testing.T) {
 			ctx := commandContext(t)
 
 			command := exec.CommandContext(ctx, componentBash(t), "--noprofile", "--norc", "-eu", "-c",
-				`source "$1"; rc_engine() { printf 'engine %s\n' "$*"; }; rc_planned_jobs() { printf 'Prepare: version java\nBuild: java\nSBOM: rust\n' >"$1"; }; rc_gather_families`,
+				`source "$1"; rc_engine() { printf 'engine %s\n' "$*"; }; rc_planned_jobs() { printf 'Prepare: version (java)\nBuild: java\nBuild: rust SBOM\n' >"$1"; }; rc_gather_families`,
 				"gather", script)
 			command.Env = []string{"PATH=/usr/bin:/bin", "CI_PROJECT_DIR=" + dir, "RC_WORK=" + t.TempDir()}
 

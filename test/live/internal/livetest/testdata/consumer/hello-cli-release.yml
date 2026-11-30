@@ -173,7 +173,7 @@ jobs:
           path: dist/
 
   sign-and-publish:
-    name: "Sign and publish: release"
+    name: "Publish: signed release"
     needs: [prepare, build]
     if: ${{ always() && needs.build.result == 'success' }}
     uses: examplescope/forge-ci/.forgejo/workflows/sign-and-publish-release.yml@b369db7d70af68fa93a4b404841c4ce2ddbf90c0

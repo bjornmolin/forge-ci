@@ -31,8 +31,8 @@ var retriedJobs = map[string][]string{
 		"Check: release request", "Check: consumer checks", "Prepare: changelog",
 		".forge-ci-release-version", ".forge-ci-release-build-family", ".forge-ci-release-sbom-family", "Build: release files",
 		".forge-ci-release-base-plan", ".forge-ci-release-base-parent", ".forge-ci-release-base-build",
-		".forge-ci-release-base-gate", ".forge-ci-release-exports", "Build: export amd64", "Build: export arm64",
-		"Images: plan", "Images: build amd64", "Images: build arm64", "Summary: release",
+		".forge-ci-release-base-gate", ".forge-ci-release-exports", "Build: export (amd64)", "Build: export (arm64)",
+		"Images: plan", "Images: build (amd64)", "Images: build (arm64)", "Summary: release",
 	},
 	"templates/snapshot-images.yml": {"Check: snapshot plan"},
 	// The single-job components: the check, the lints and the builds.
@@ -54,7 +54,7 @@ var retriedJobs = map[string][]string{
 var neverRetriedJobs = map[string][]string{
 	"templates/release-jobs.yml": {
 		".forge-ci-release", "Prepare: release commit and tag", ".forge-ci-release-base-publish", ".forge-ci-release-base-promote",
-		"Images: publish", "Sign: files and images", "Publish: images", "Publish: release", "Publish: tidy up",
+		"Images: publish", "Sign: files and images", "Promote: images", "Publish: release", "Publish: tidy up",
 		".forge-ci-release-publish-npm-packages",
 		".forge-ci-release-publish-android-maven",
 	},

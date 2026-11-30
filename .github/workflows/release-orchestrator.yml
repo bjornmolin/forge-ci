@@ -398,6 +398,7 @@ permissions:
   contents: read # Default permission; individual jobs declare additions.
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -408,6 +409,7 @@ jobs:
         runtime-image=${{ inputs['runtime-image'] }}
   # ===== Stage 0: Configuration And Policy =====
   canonical-cli:
+    name: Setup
     needs: [resolve-bootstrap]
     permissions:
       contents: read

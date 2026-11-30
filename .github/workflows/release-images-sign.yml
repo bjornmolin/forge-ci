@@ -40,6 +40,7 @@ defaults:
     shell: bash
 jobs:
   resolve-bootstrap:
+    name: Check
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
     with:
       job-name: "Check: image signing pins"

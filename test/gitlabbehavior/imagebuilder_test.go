@@ -97,7 +97,7 @@ func TestReleaseImageStageTakesItsSettingsFromThePolicy(t *testing.T) {
 		"amd64": `"true" == "true"`,
 		"arm64": `'true' == 'true' && '$[[ inputs.build-runner-tags-linux-arm64 ]]' != '[]'`,
 	} {
-		job := gitlabrender.ResolveExtends(t, withExports, withExports["Build: export "+arch].(map[string]any))
+		job := gitlabrender.ResolveExtends(t, withExports, withExports["Build: export ("+arch+")"].(map[string]any))
 
 		want := []any{
 			"selected=$(rc_export_selected " + arch + " '$[[ inputs.release-platforms ]]') || exit; if [ \"$selected\" = false ]; then exit 0; fi",
@@ -110,7 +110,7 @@ func TestReleaseImageStageTakesItsSettingsFromThePolicy(t *testing.T) {
 		}
 	}
 
-	exportJob := gitlabrender.ResolveExtends(t, withExports, withExports["Build: export amd64"].(map[string]any))
+	exportJob := gitlabrender.ResolveExtends(t, withExports, withExports["Build: export (amd64)"].(map[string]any))
 	if exportJob["image"].(map[string]any)["name"] != "$[[ inputs.builder-job-image ]]" || exportJob["variables"].(map[string]any)["RC_JOB_USER"] != "" {
 		t.Fatalf("exports must run in builder-job-image as its own user: %+v", exportJob)
 	}
@@ -123,7 +123,7 @@ func TestReleaseImageStageTakesItsSettingsFromThePolicy(t *testing.T) {
 		"amd64": "rc_images_build amd64 '$[[ inputs.image-builder ]]' '$[[ inputs.builder-job-image ]]'",
 		"arm64": "rc_images_build arm64 '$[[ inputs.image-builder ]]' '$[[ inputs.builder-job-image ]]'",
 	} {
-		job := body["Images: build "+arch].(map[string]any)
+		job := body["Images: build ("+arch+")"].(map[string]any)
 		if !reflect.DeepEqual(job["script"], []any{script}) ||
 			!reflect.DeepEqual(job["extends"], []any{".forge-ci-release-images", ".forge-ci-release-image-builder-$[[ inputs.image-builder ]]"}) {
 			t.Fatalf("the %s image job does not take its builder from the policy: %+v", arch, job)
@@ -157,7 +157,7 @@ func TestReleaseImageStageTakesItsSettingsFromThePolicy(t *testing.T) {
 		t.Fatal("kaniko builds need no tagged runner")
 	}
 
-	arm64Rule := body["Images: build arm64"].(map[string]any)["rules"].([]any)[0].(map[string]any)["if"]
+	arm64Rule := body["Images: build (arm64)"].(map[string]any)["rules"].([]any)[0].(map[string]any)["if"]
 	if arm64Rule != `'$[[ inputs.release-images ]]' == 'true' && '$[[ inputs.build-runner-tags-linux-arm64 ]]' != '[]'` {
 		t.Fatalf("the arm64 image job is not bound to its runner tags: %v", arm64Rule)
 	}
@@ -880,7 +880,7 @@ func TestImageBuildJobsRunInTheParentPullEnvironment(t *testing.T) {
 		body := releaseJobsBodyFor(t, builder)
 
 		for job, want := range map[string]string{
-			"Images: plan": "", "Images: build amd64": "release/parent-pull", "Images: build arm64": "release/parent-pull", "Images: publish": "",
+			"Images: plan": "", "Images: build (amd64)": "release/parent-pull", "Images: build (arm64)": "release/parent-pull", "Images: publish": "",
 		} {
 			fields := gitlabrender.ResolveExtends(t, body, body[job].(map[string]any))
 			environment, _ := fields["environment"].(map[string]any)

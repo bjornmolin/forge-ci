@@ -103,7 +103,7 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 		map[string]any{"job": "Prepare: changelog", "artifacts": true})
 
 	for _, family := range families["version"] {
-		prepareNeeds = append(prepareNeeds, map[string]any{"job": "Prepare: version " + family, "artifacts": true, "optional": true})
+		prepareNeeds = append(prepareNeeds, map[string]any{"job": "Prepare: version (" + family + ")", "artifacts": true, "optional": true})
 	}
 
 	if prepare := jobs["Prepare: release commit and tag"]; !reflect.DeepEqual(prepare.Needs, prepareNeeds) {
@@ -123,8 +123,8 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 	buildNeeds := make([]any, 0, 3+len(families["build"]))
 	buildNeeds = append(buildNeeds,
 		map[string]any{"job": "Prepare: release commit and tag", "artifacts": false},
-		map[string]any{"job": "Build: export amd64", "artifacts": true, "optional": true},
-		map[string]any{"job": "Build: export arm64", "artifacts": true, "optional": true},
+		map[string]any{"job": "Build: export (amd64)", "artifacts": true, "optional": true},
+		map[string]any{"job": "Build: export (arm64)", "artifacts": true, "optional": true},
 	)
 
 	for _, family := range families["build"] {
@@ -133,18 +133,18 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 
 	// The container-first build SBOMs, which no family build writes.
 	for _, family := range []string{"go", "rust"} {
-		buildNeeds = append(buildNeeds, map[string]any{"job": "SBOM: " + family, "artifacts": true, "optional": true})
+		buildNeeds = append(buildNeeds, map[string]any{"job": "Build: " + family + " SBOM", "artifacts": true, "optional": true})
 	}
 
 	// With base stages, the files wait for every base's promotion.
-	buildNeeds = append(buildNeeds, map[string]any{"job": "Base: all promoted", "artifacts": true, "optional": true})
+	buildNeeds = append(buildNeeds, map[string]any{"job": "Images: bases promoted", "artifacts": true, "optional": true})
 
 	if !reflect.DeepEqual(jobs["Build: release files"].Needs, buildNeeds) {
 		t.Fatal("build bypasses gated release preparation, a family build or an SBOM job")
 	}
 
 	for _, arch := range []string{"amd64", "arm64"} {
-		if !reflect.DeepEqual(jobs["Build: export "+arch].Needs, []any{map[string]any{"job": "Prepare: release commit and tag", "artifacts": false}}) {
+		if !reflect.DeepEqual(jobs["Build: export ("+arch+")"].Needs, []any{map[string]any{"job": "Prepare: release commit and tag", "artifacts": false}}) {
 			t.Fatalf("the %s export bypasses gated release preparation", arch)
 		}
 	}
@@ -168,9 +168,9 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 		".forge-ci-release-build-family":     "$[[ inputs.build-runner-tags-linux-amd64 ]]",
 		".forge-ci-release-sbom-family":      "$[[ inputs.build-runner-tags-linux-amd64 ]]",
 		".forge-ci-release-image-builder":    "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		"Images: build arm64":                "$[[ inputs.build-runner-tags-linux-arm64 ]]",
+		"Images: build (arm64)":              "$[[ inputs.build-runner-tags-linux-arm64 ]]",
 		".forge-ci-release-export-builder":   "$[[ inputs.build-runner-tags-linux-amd64 ]]",
-		"Build: export arm64":                "$[[ inputs.build-runner-tags-linux-arm64 ]]",
+		"Build: export (arm64)":              "$[[ inputs.build-runner-tags-linux-arm64 ]]",
 	}
 	for name, job := range jobs {
 		if job.Tags != scheduled[name] {
@@ -224,7 +224,7 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 func TestReleaseSummaryIncludesChecksAndOnlyThePlannedFamilyJobs(t *testing.T) {
 	t.Parallel()
 
-	for _, planned := range [][]string{nil, {"Prepare: version rust", "Build: java", "Build: node", "Base: plan base", "Base: all promoted"}} {
+	for _, planned := range [][]string{nil, {"Prepare: version (rust)", "Build: java", "Build: node", "Images: base plan (base)", "Images: bases promoted"}} {
 		t.Run(strings.Join(planned, ","), func(t *testing.T) {
 			t.Parallel()
 
@@ -244,7 +244,7 @@ rc_planned_jobs() { printf '%s' "${FAKE_PLANNED}" >"$1"; }; rc_release_summary`,
 			out, err := command.CombinedOutput()
 			// The plan's base jobs are listed with it, and the registry check they need.
 			bases := len(planned) > 0
-			if strings.Contains(string(out), "Base: plan base=success") != bases || strings.Contains(string(out), "Base: all promoted=success") != bases ||
+			if strings.Contains(string(out), "Images: base plan (base)=success") != bases || strings.Contains(string(out), "Images: bases promoted=success") != bases ||
 				strings.Contains(string(out), "Check: registry access=success") != bases {
 				t.Fatalf("summary misrepresents the base stage: %v\n%s", err, out)
 			}
@@ -257,7 +257,7 @@ rc_planned_jobs() { printf '%s' "${FAKE_PLANNED}" >"$1"; }; rc_release_summary`,
 				t.Errorf("summary did not plan the request:\n%s", out)
 			}
 
-			for _, job := range []string{"Prepare: version rust", "Prepare: version java", "Build: java", "Build: node", "Build: go"} {
+			for _, job := range []string{"Prepare: version (rust)", "Prepare: version (java)", "Build: java", "Build: node", "Build: go"} {
 				if strings.Contains(string(out), job+"=success") != slices.Contains(planned, job) {
 					t.Errorf("summary misrepresents %s:\n%s", job, out)
 				}

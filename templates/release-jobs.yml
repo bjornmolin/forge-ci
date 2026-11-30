@@ -549,13 +549,13 @@ stages: [check, prepare, build, images, sign, publish]
       artifacts: false
     - job: "Prepare: changelog"
       artifacts: true
-    - job: "Prepare: version java"
+    - job: "Prepare: version (java)"
       artifacts: true
       optional: true
-    - job: "Prepare: version node"
+    - job: "Prepare: version (node)"
       artifacts: true
       optional: true
-    - job: "Prepare: version rust"
+    - job: "Prepare: version (rust)"
       artifacts: true
       optional: true
   script:
@@ -693,10 +693,10 @@ stages: [check, prepare, build, images, sign, publish]
   needs:
     - job: "Prepare: release commit and tag"
       artifacts: false
-    - job: "Build: export amd64"
+    - job: "Build: export (amd64)"
       artifacts: true
       optional: true
-    - job: "Build: export arm64"
+    - job: "Build: export (arm64)"
       artifacts: true
       optional: true
     - job: "Build: java"
@@ -714,14 +714,14 @@ stages: [check, prepare, build, images, sign, publish]
     - job: "Build: android"
       artifacts: true
       optional: true
-    - job: "SBOM: go"
+    - job: "Build: go SBOM"
       artifacts: true
       optional: true
-    - job: "SBOM: rust"
+    - job: "Build: rust SBOM"
       artifacts: true
       optional: true
     # With base-stages, the files are built only after every base is promoted.
-    - job: "Base: all promoted"
+    - job: "Images: bases promoted"
       artifacts: true
       optional: true
   script:
@@ -738,10 +738,10 @@ stages: [check, prepare, build, images, sign, publish]
 # "Check: release plan" from these hidden jobs with the stage and its parent as
 # literals, as it names the family jobs. A root is five jobs and a child
 # six: the build is one native job per architecture, as the image stage's.
-# "Base: plan" runs the project's planner and "Base: build" its
+# "Images: base plan" runs the project's planner and "Images: base build" its
 # Containerfiles; only a child build may read a pull-only credential. The
-# others run nothing of the project's: "Base: parent" and "Base: publish" hold the release's registry
-# credential, and "Base: sign and promote" alone the key. A child's plan
+# others run nothing of the project's: "Images: base parent" and "Images: base publish" hold the release's registry
+# credential, and "Images: base sign and promote" alone the key. A child's plan
 # needs the promotion of its parent's stage, so no child is planned or built
 # before its parent is promoted and verified against the pinned key.
 .forge-ci-release-base-plan:
@@ -871,7 +871,7 @@ stages: [check, prepare, build, images, sign, publish]
   extends: .forge-ci-release-export-builder
 .forge-ci-release-export-builder-kaniko:
   extends: .forge-ci-release-export-builder
-"Build: export amd64":
+"Build: export (amd64)":
   extends: [.forge-ci-release-exports, ".forge-ci-release-export-builder-$[[ inputs.image-builder ]]"]
   retry: *forge-ci-release-retry
   before_script: [readonly rc_job_role=export, *forge-ci-release-start]
@@ -887,7 +887,7 @@ stages: [check, prepare, build, images, sign, publish]
   artifacts:
     expire_in: 1 day
     paths: [_release-export-amd64/]
-"Build: export arm64":
+"Build: export (arm64)":
   extends: [.forge-ci-release-exports, ".forge-ci-release-export-builder-$[[ inputs.image-builder ]]"]
   retry: *forge-ci-release-retry
   before_script: [readonly rc_job_role=export, *forge-ci-release-start]
@@ -948,7 +948,7 @@ stages: [check, prepare, build, images, sign, publish]
     - job: "Prepare: release commit and tag"
       artifacts: false
     # With base-stages, an image-plan planner reads every promoted base.
-    - job: "Base: all promoted"
+    - job: "Images: bases promoted"
       artifacts: true
       optional: true
   script:
@@ -956,7 +956,7 @@ stages: [check, prepare, build, images, sign, publish]
   artifacts:
     expire_in: 1 day
     paths: [_release-images-plan/]
-"Images: build amd64":
+"Images: build (amd64)":
   extends: [.forge-ci-release-images, ".forge-ci-release-image-builder-$[[ inputs.image-builder ]]"]
   before_script: [readonly rc_job_role=image-build, *forge-ci-release-start]
   retry: *forge-ci-release-retry
@@ -966,7 +966,7 @@ stages: [check, prepare, build, images, sign, publish]
     name: release/parent-pull
     action: prepare
   needs:
-    - job: "Build: export amd64"
+    - job: "Build: export (amd64)"
       artifacts: true
       optional: true
     - job: "Images: plan"
@@ -978,7 +978,7 @@ stages: [check, prepare, build, images, sign, publish]
   artifacts:
     expire_in: 1 day
     paths: [_release-images-amd64/]
-"Images: build arm64":
+"Images: build (arm64)":
   extends: [.forge-ci-release-images, ".forge-ci-release-image-builder-$[[ inputs.image-builder ]]"]
   before_script: [readonly rc_job_role=image-build, *forge-ci-release-start]
   retry: *forge-ci-release-retry
@@ -992,7 +992,7 @@ stages: [check, prepare, build, images, sign, publish]
     - if: >-
         '$[[ inputs.release-images ]]' == 'true' && '$[[ inputs.build-runner-tags-linux-arm64 ]]' != '[]'
   needs:
-    - job: "Build: export arm64"
+    - job: "Build: export (arm64)"
       artifacts: true
       optional: true
     - job: "Images: plan"
@@ -1015,9 +1015,9 @@ stages: [check, prepare, build, images, sign, publish]
       artifacts: true
     - job: "Build: release files"
       artifacts: true
-    - job: "Images: build amd64"
+    - job: "Images: build (amd64)"
       artifacts: true
-    - job: "Images: build arm64"
+    - job: "Images: build (arm64)"
       artifacts: true
       optional: true
   script:
@@ -1057,7 +1057,7 @@ stages: [check, prepare, build, images, sign, publish]
   artifacts:
     expire_in: 1 day
     paths: [_release-sign/]
-"Publish: images":
+"Promote: images":
   extends: .forge-ci-release-signer
   # Never a second attempt, whatever default the including configuration sets.
   retry: 0
@@ -1088,7 +1088,7 @@ stages: [check, prepare, build, images, sign, publish]
   needs:
     - job: "Sign: files and images"
       artifacts: true
-    - job: "Publish: images"
+    - job: "Promote: images"
       artifacts: false
   script:
     - rc_publish_release

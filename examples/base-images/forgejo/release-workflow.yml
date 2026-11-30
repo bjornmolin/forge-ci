@@ -98,7 +98,7 @@ jobs:
   # The root: planned by your code, built from nothing but the commit.
   # ===========================================================================
   base-plan:
-    name: "Plan: base"
+    name: "Images: plan bases"
     needs: prepare
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 10
@@ -122,7 +122,7 @@ jobs:
           set -euo pipefail
           printf 'plan=%s\n' "$(bash base-plan.sh base "${BASE_IMAGE_REPOSITORY:?}")" >>"${FORGEJO_OUTPUT:?}"
   base:
-    name: "Base: build and stage"
+    name: "Images: build bases"
     needs: [prepare, base-plan]
     uses: OWNER/forge-ci/.forgejo/workflows/base-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -137,7 +137,7 @@ jobs:
     secrets:
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
   base-sign:
-    name: "Base: sign"
+    name: "Sign: bases"
     needs: [prepare, base]
     uses: OWNER/forge-ci/.forgejo/workflows/sign-container-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -158,7 +158,7 @@ jobs:
       RELEASE_COSIGN_PASSPHRASE: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
   base-promote:
-    name: "Base: promote"
+    name: "Promote: bases"
     needs: [prepare, base, base-sign]
     uses: OWNER/forge-ci/.forgejo/workflows/promote-base-container-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -179,7 +179,7 @@ jobs:
   # The parent, authenticated: the one source of what the flavors build on.
   # ===========================================================================
   base-parent:
-    name: "Base: authenticate as parent"
+    name: "Images: authenticate as parent"
     needs: [prepare, base, base-promote]
     uses: OWNER/forge-ci/.forgejo/workflows/verify-base-container-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -201,7 +201,7 @@ jobs:
   # else, and built, signed and promoted as one stage.
   # ===========================================================================
   flavors-plan:
-    name: "Plan: flavors"
+    name: "Images: plan flavors"
     needs: [prepare, base-parent]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 10
@@ -227,7 +227,7 @@ jobs:
           set -euo pipefail
           printf 'plan=%s\n' "$(bash base-plan.sh tools,debug "${BASE_IMAGE_REPOSITORY:?}" "${PARENT_REF:?}" "${PARENT_INPUT_ID:?}")" >>"${FORGEJO_OUTPUT:?}"
   flavors:
-    name: "Flavors: build and stage"
+    name: "Images: build flavors"
     needs: [prepare, base-parent, flavors-plan]
     uses: OWNER/forge-ci/.forgejo/workflows/base-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -247,7 +247,7 @@ jobs:
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
       PARENT_REGISTRY_READ_TOKEN: ${{ secrets.PARENT_REGISTRY_READ_TOKEN }}
   flavors-sign:
-    name: "Flavors: sign"
+    name: "Sign: flavors"
     needs: [prepare, flavors]
     uses: OWNER/forge-ci/.forgejo/workflows/sign-container-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -268,7 +268,7 @@ jobs:
       RELEASE_COSIGN_PASSPHRASE: ${{ secrets.RELEASE_COSIGN_PASSPHRASE }}
       RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
   flavors-promote:
-    name: "Flavors: promote"
+    name: "Promote: flavors"
     needs: [prepare, flavors, flavors-sign]
     uses: OWNER/forge-ci/.forgejo/workflows/promote-base-container-images.yml@PIN_FORGE_CI_SHA
     with:
@@ -292,7 +292,7 @@ jobs:
   # image by digest. Zero signing-key references, ever.
   # ===========================================================================
   inventory:
-    name: "Build: image inventory"
+    name: "Images: inventory"
     needs: [prepare, base-promote, flavors-promote]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 10
@@ -328,7 +328,7 @@ jobs:
   # the complete, enumerated signing hand-off (never `secrets: inherit`).
   # ===========================================================================
   sign-and-publish:
-    name: "Sign and publish: release"
+    name: "Publish: signed release"
     needs: [prepare, inventory]
     uses: OWNER/forge-ci/.forgejo/workflows/sign-and-publish-release.yml@PIN_FORGE_CI_SHA
     with:

@@ -428,7 +428,7 @@ func failedGitLabPromotionJob(t *testing.T, jobs []*gitlabapi.Job) int64 {
 	var failed int64
 
 	for _, job := range jobs {
-		if job.Name == "Publish: images" {
+		if job.Name == "Promote: images" {
 			if job.Status == "failed" && job.ArtifactsFile.Size > 0 {
 				failed = job.ID
 			}
@@ -459,7 +459,7 @@ func gitlabPromotionRetryWorkflow(t *testing.T, prelude, ledger string) string {
 		Artifacts   map[string]any `yaml:"artifacts"`
 	}
 
-	promotionNode := jobs["Publish: images"]
+	promotionNode := jobs["Promote: images"]
 	if err := promotionNode.Decode(&promotion); err != nil {
 		t.Fatal(err)
 	}
@@ -468,12 +468,12 @@ func gitlabPromotionRetryWorkflow(t *testing.T, prelude, ledger string) string {
 		"stages":    []string{"promote", "publish", "cleanup"},
 		"default":   map[string]any{"image": livetest.ProbeImage},
 		"variables": map[string]string{"GIT_STRATEGY": "empty", "LEDGER_JSON": ledger},
-		"Publish: images": map[string]any{
+		"Promote: images": map[string]any{
 			"stage": "promote", "script": []string{prelude, gitlabPromotionRetryScript},
 			"after_script": promotion.AfterScript,
 			"artifacts":    promotion.Artifacts,
 		},
-		"Publish: release": map[string]any{"stage": "publish", "needs": []string{"Publish: images"}, "script": "test -s _release-promote/image-promotions.jsonl"},
+		"Publish: release": map[string]any{"stage": "publish", "needs": []string{"Promote: images"}, "script": "test -s _release-promote/image-promotions.jsonl"},
 		"Publish: tidy up": map[string]any{"stage": "cleanup", "needs": []string{"Publish: release"}, "script": "true"},
 	}
 

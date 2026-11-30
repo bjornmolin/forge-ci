@@ -144,6 +144,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -153,7 +154,7 @@ jobs:
   build-variants:
     needs: [resolve-bootstrap]
     if: ${{ !inputs['enable-code-signing'] }}
-    name: Build Xcode iOS
+    name: "Build: Xcode"
     runs-on: ${{ fromJSON(inputs['runs-on-darwin-arm64']) }}
     timeout-minutes: 60
     permissions:
@@ -168,11 +169,11 @@ jobs:
           WORKING_DIRECTORY: ${{ inputs['working-directory'] }}
         run: |
           case "$WORKING_DIRECTORY" in
-            "") echo "working-directory must not be empty" >&2; exit 1 ;;
-            /*) echo "working-directory must be workspace-relative: $WORKING_DIRECTORY" >&2; exit 1 ;;
+            "") echo "ERROR: working-directory must not be empty: expected a path inside the repository; set the artifact's working-directory in artifacts.yml" >&2; exit 1 ;;
+            /*) echo "ERROR: working-directory must be workspace-relative: expected a path inside the repository, got $WORKING_DIRECTORY; set the artifact's working-directory in artifacts.yml" >&2; exit 1 ;;
           esac
           case "/$WORKING_DIRECTORY/" in
-            */../*) echo "working-directory must not contain parent-directory steps: $WORKING_DIRECTORY" >&2; exit 1 ;;
+            */../*) echo "ERROR: working-directory must not contain parent-directory steps: expected a path inside the repository, got $WORKING_DIRECTORY; set the artifact's working-directory in artifacts.yml" >&2; exit 1 ;;
           esac
       - &xcode-checkout-repository
         name: Checkout repository
@@ -295,7 +296,7 @@ jobs:
   build-variants-signed:
     needs: [resolve-bootstrap]
     if: ${{ inputs['enable-code-signing'] }}
-    name: Build Xcode iOS (signed)
+    name: "Build: signed Xcode"
     # Holds the signing credentials, on the macOS runner the caller names: the
     # Xcode a project builds with decides the image, and only the caller
     # knows it. docs/runners.md, GitHub runners.

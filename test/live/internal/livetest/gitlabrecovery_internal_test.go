@@ -30,7 +30,7 @@ func TestGitLabRecoveryObservationAfterPolicyPublication(t *testing.T) {
 		{ID: 12, Name: "Images: publish", Status: "success"},
 		{ID: 13, Name: GitLabRecoveryCheckpoint, Status: "running"},
 		{ID: 14, Name: "Sign: files and images", Status: "created"},
-		{ID: 15, Name: "Publish: images", Status: "created"},
+		{ID: 15, Name: "Promote: images", Status: "created"},
 	}
 
 	publisher, checkpoint, err := GitLabRecoveryObservation(jobs)
@@ -126,7 +126,7 @@ func TestGitLabRecoveryPolicyDAG(t *testing.T) {
 		t.Fatal("checkpoint must follow completed file build and policy publication")
 	}
 
-	for _, name := range []string{"Sign: files and images", "Publish: images", "Publish: release", "Publish: tidy up"} {
+	for _, name := range []string{"Sign: files and images", "Promote: images", "Publish: release", "Publish: tidy up"} {
 		if !recoveryDepends(t, child, name, GitLabRecoveryCheckpoint) {
 			t.Fatalf("%s can escape the running checkpoint", name)
 		}

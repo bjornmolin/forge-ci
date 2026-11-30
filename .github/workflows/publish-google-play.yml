@@ -114,6 +114,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -124,7 +125,7 @@ jobs:
         runtime-image=${{ inputs['runtime-image'] }}
   publish:
     needs: [resolve-bootstrap]
-    name: Publish to Google Play
+    name: "Publish: Google Play"
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     container:

@@ -183,7 +183,7 @@ func (a ArtifactSets) BuildSBOMArtifacts() []string {
 // whose layers keep the build layer, in declaration order; nil when there
 // are none. forge-ci writes each one's build SBOM from its lockfile, in a job
 // of its own, on every forge: sbom-go.yml and sbom-cargo.yml on GitHub,
-// "SBOM: go" and "SBOM: rust" on GitLab, the sbom-go and sbom-cargo actions
+// "Build: go SBOM" and "Build: rust SBOM" on GitLab, the sbom-go and sbom-cargo actions
 // on Forgejo.
 func (a ArtifactSets) ContainerFirstBuildSBOMs() []PlannedArtifact {
 	var artifacts []PlannedArtifact

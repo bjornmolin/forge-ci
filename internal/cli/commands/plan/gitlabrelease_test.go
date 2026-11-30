@@ -55,7 +55,7 @@ func TestGitlabReleasePipelineCmd_WritesTheReleaseJobsFromTheDeclaration(t *test
 	}
 
 	want := map[string]string{
-		"Prepare: version java": ".forge-ci-release-version-java", "Prepare: version node": ".forge-ci-release-version-node",
+		"Prepare: version (java)": ".forge-ci-release-version-java", "Prepare: version (node)": ".forge-ci-release-version-node",
 		"Build: java": ".forge-ci-release-build-java", "Build: node": ".forge-ci-release-build-node",
 	}
 	if len(jobs) != len(want) {
@@ -90,7 +90,7 @@ func TestGitlabReleasePipelineCmd_WritesTheReleaseJobsFromTheDeclaration(t *test
 		t.Fatal(err)
 	}
 
-	if body, err := os.ReadFile(jobNames); err != nil || string(body) != "Prepare: version java\nPrepare: version node\nBuild: java\nBuild: node\n" {
+	if body, err := os.ReadFile(jobNames); err != nil || string(body) != "Prepare: version (java)\nPrepare: version (node)\nBuild: java\nBuild: node\n" {
 		t.Errorf("job names = %q, %v", body, err)
 	}
 

@@ -44,17 +44,17 @@ func TestBaseStageJobsHoldOnlyTheSecretsOfTheirRole(t *testing.T) {
 		job, image, tags, environment string
 		secrets                       []string
 	}{
-		{"Base: plan tools+debug", jobImage, ordinary, "", nil},
-		{"Base: parent tools+debug", signerImage, signer, "release/registry/promote", []string{registryToken}},
-		{"Base: build amd64 base", builderImage, build, "", nil},
-		{"Base: build arm64 base", builderImage, buildARM64, "", nil},
-		{"Base: build amd64 tools+debug", builderImage, build, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
-		{"Base: build arm64 tools+debug", builderImage, buildARM64, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
-		{"Base: publish tools+debug", jobImage, signer, "release/registry/promote", []string{registryToken}},
-		{"Base: sign and promote tools+debug", signerImage, signer, "release/registry/signing", []string{
+		{"Images: base plan (tools+debug)", jobImage, ordinary, "", nil},
+		{"Images: base parent (tools+debug)", signerImage, signer, "release/registry/promote", []string{registryToken}},
+		{"Images: base build (base, amd64)", builderImage, build, "", nil},
+		{"Images: base build (base, arm64)", builderImage, buildARM64, "", nil},
+		{"Images: base build (tools+debug, amd64)", builderImage, build, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
+		{"Images: base build (tools+debug, arm64)", builderImage, buildARM64, "release/parent-pull", []string{"PARENT_REGISTRY_READ_TOKEN"}},
+		{"Images: base publish (tools+debug)", jobImage, signer, "release/registry/promote", []string{registryToken}},
+		{"Images: base sign and promote (tools+debug)", signerImage, signer, "release/registry/signing", []string{
 			registryToken, "RELEASE_COSIGN_PRIVATE_KEY", "RELEASE_COSIGN_PASSPHRASE", "RELEASE_GPG_PRIVATE_KEY", "RELEASE_GPG_PASSPHRASE",
 		}},
-		{"Base: all promoted", jobImage, ordinary, "", nil},
+		{"Images: bases promoted", jobImage, ordinary, "", nil},
 	} {
 		t.Run(tc.job, func(t *testing.T) {
 			t.Parallel()

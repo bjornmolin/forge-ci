@@ -1108,7 +1108,7 @@ containers:
   - **GitLab** (`release-images: true`): a CI/CD variable
     `FORGE_CI_BUILD_SECRETS_JSON` of type **File**, protected and scoped to the
     `release/parent-pull` environment. GitLab gives it to that environment's
-    jobs, the `Images: build` jobs and a child base's `Base: build` job, which
+    jobs, the `Images: build` jobs and a child base's `Images: base build` job, which
     deletes it before building; every other release job refuses to run with
     it. GitLab cannot scope it to one build, so an `Images: build` job opens
     it for the build call's stdin and deletes the file before the fetch and

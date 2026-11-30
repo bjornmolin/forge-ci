@@ -27,13 +27,16 @@ the other jobs run. Pull request runs use the same names.
 
 Each reusable workflow first checks the engine commit and runtime images it
 was given. These jobs say which workflow they check, for example **Check:
-Go build pins** or **Check: production promotion pins**. A failure there
-means a pin in your calling workflow is wrong, not that the release failed.
+Go build pins** or **Check: production promotion pins**, and sit in a
+**Check** group of their own on GitHub. A failure there means a pin in your
+calling workflow is wrong, not that the release failed.
 
 A target that your `artifacts.yml` does not plan shows as skipped, under
 its static name: a Go service skips **Build: Maven**, **Publish: Maven
 Central** and the other targets it does not use. A skipped job is not a
-failure.
+failure. A job that runs once per image or architecture is a matrix: GitHub
+shows it as one row that expands to **Images: build (my-service, amd64)**
+and **Images: build (my-service, arm64)**, and Forgejo lists each row.
 
 ## A GitHub release, top to bottom
 
@@ -42,15 +45,15 @@ the job that calls it. For a container-first Go service, the jobs read as
 below, each as `calling job / called jobs`, in the order they run:
 
 ```text
-resolve-bootstrap / Check: release pins
-canonical-cli / Setup: check build images, Setup: build Forge CI, Setup: verify Forge CI
+Check / Check: release pins
+Setup / Setup: check build images, Setup: build Forge CI, Setup: verify Forge CI
 Check: plan
-Check: release request / Check: release request
-Prepare / Prepare: changelog, Prepare: commit message, Prepare: version ..., Summary
+Check: release request / Check / Check: release request pins, Check: release request
+Prepare / Check: prepare stage pins, Prepare: changelog, Prepare: commit message, Prepare: version ..., Summary
 Prepare: check the release tag
 Build / Check: test selections, Build: Go (skipped), ..., Summary
 Publish / Images: build and publish / Images: plan, Images: build (my-service, amd64), ...
-Publish / Build: Go SBOM / Go SBOM
+Publish / Build: Go SBOM / Build: Go SBOM
 Publish: release / Publish: release notes, Publish: release files, Sign: release files, Publish: release
 Sign: images / Sign: verify release checkpoint, Sign: image (my-service)
 Promote: immutable release / Promote: images to release
@@ -67,11 +70,16 @@ reserved stage name for this step. The named stages `dev`, `staging` and
 Each rung keeps its own journal as the
 `release-image-promotion-<stage>-<run_id>-<run_attempt>-<checkpoint>` artifact.
 
-On Forgejo the run page is one list, so jobs with the same stage prefix sit
-together: **Prepare: release**, **Build: release files**, **Images:
-build**, **Build: release hand-off**, **Sign and publish: release** and
-**Summary**. On GitLab each stage is a column of the pipeline graph:
-`check`, `prepare`, `build`, `images`, `sign`, `publish`, then the summary.
+On Forgejo, and on Arbinel, which runs the Forgejo workflows, the run page
+is one list, so jobs with the same stage prefix sit together: **Prepare:
+release**, **Build: release files**, **Images: build**, **Build: release
+hand-off**, **Publish: signed release** and **Summary**, with the jobs of
+each called workflow under them, such as **Images: plan**, **Images: build
+(amd64, my-service)**, **Sign: files and images** and **Promote: images**.
+On GitLab each stage is a column of the pipeline graph: `check`, `prepare`,
+`build`, `images`, `sign`, `publish`, then the summary. A job built once per
+architecture names it, such as **Images: build (arm64)**, and the base image
+jobs read **Images: base build (tools, arm64)**.
 
 ## When a job fails
 

@@ -197,9 +197,9 @@ it would restore or delete and changes nothing.
 
 The journal is kept with the run for 7 days, also when the promotion failed:
 
-- GitLab: the `Publish: images` job's artifact,
+- GitLab: the `Promote: images` job's artifact,
   `_release-promote/image-promotions.jsonl`.
-- Forgejo: the run artifact `release-promote-<attempt>` of `Publish: images`,
+- Forgejo: the run artifact `release-promote-<attempt>` of `Promote: images`,
   holding `image-promotions.jsonl`.
 
 It belongs to its attempt. A retry writes a journal for the registry state it
@@ -261,12 +261,12 @@ publishes runs once and waits for you.
 |---|---|---|
 | A `Check:` job, `Prepare: changelog` or `Prepare: version <family>` | Nothing outside the pipeline. | Fix the cause and retry the job. To start again, delete the request tag and push a new signed one at the head of the release branch. |
 | `Prepare: release commit and tag` | Nothing, or the release commit and the final `vX.Y.Z` tag, if the push went through. | If the final tag does not exist, fix the cause and retry the job. If it exists, the release cannot be finished: the later jobs need this one and never ran, and both a retry and a new request refuse an existing final tag. Leave the tag in place and release a new version. |
-| `Base: plan`, `Base: parent`, `Base: build <arch> <stage>` or `Base: all promoted` | The release commit and final tag, and the bases of any stage already promoted. | Retry the job. |
-| `Base: publish` | The above; unsigned candidate bases may be in the publication project's `bases` repository, pushed with the release registry credential. | Retry the job. |
-| `Base: sign and promote` | The above; some or all of the stage's final base tags may exist. | Retry the job. If every final tag of the stage exists and verifies, the stage is reused. If none exists, the job signs and promotes the stage. If only some exist, it signs nothing and promotes again, which completes the stage only when every candidate already carries a signature that verifies and each existing final tag is the digest this stage staged; otherwise it refuses before a tag moves. |
+| `Images: base plan`, `Images: base parent`, `Images: base build <arch> <stage>` or `Images: bases promoted` | The release commit and final tag, and the bases of any stage already promoted. | Retry the job. |
+| `Images: base publish` | The above; unsigned candidate bases may be in the publication project's `bases` repository, pushed with the release registry credential. | Retry the job. |
+| `Images: base sign and promote` | The above; some or all of the stage's final base tags may exist. | Retry the job. If every final tag of the stage exists and verifies, the stage is reused. If none exists, the job signs and promotes the stage. If only some exist, it signs nothing and promotes again, which completes the stage only when every candidate already carries a signature that verifies and each existing final tag is the digest this stage staged; otherwise it refuses before a tag moves. |
 | A `Build:` or `Images:` job | The release commit and final tag; after `Images: publish`, candidate images under `staging-<final tag>` in this project's registry. | Retry the job. Each of these jobs checks the release commit again first. |
 | `Sign: files and images` | The above, and images copied into the publication project under candidate tags. | Retry the job; it starts again from the same hand-off. |
-| `Publish: images` | Some final image tags may have moved. The job's promotion journal is kept as an artifact for 7 days, also on failure. | Retry the job, or roll back with the first failed attempt's journal: `forge-ci --provider gitlab container release-images rollback --journal image-promotions.jsonl --tag vX.Y.Z`, with the server, project, registry, publication image repository and credential flags under [Container promotion partially completed](#container-promotion-partially-completed). |
+| `Promote: images` | Some final image tags may have moved. The job's promotion journal is kept as an artifact for 7 days, also on failure. | Retry the job, or roll back with the first failed attempt's journal: `forge-ci --provider gitlab container release-images rollback --journal image-promotions.jsonl --tag vX.Y.Z`, with the server, project, registry, publication image repository and credential flags under [Container promotion partially completed](#container-promotion-partially-completed). |
 | `Publish: release` | Release files uploaded to the project, or the complete GitLab release. The job uploads every file first, then creates the release with all its links in one request. | Retry the job. It accepts an existing release only when its name, notes and every file match, and refuses to replace one that differs; nothing is updated in place. |
 | `Publish: npm packages` | Some packages may be published. | Retry the job: it leaves a version whose registry digest is the tarball's and publishes the rest. Other content under the same version fails it. |
 | `Publish: tidy up` | The release is complete; candidate tags remain in the publication project. | Retry the job. |

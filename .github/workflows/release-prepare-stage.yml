@@ -96,6 +96,7 @@ permissions:
   contents: read
 jobs:
   resolve-bootstrap:
+    name: Check
     permissions:
       contents: read
     uses: ./.github/workflows/resolve-forge-ci-bootstrap.yml
@@ -140,6 +141,7 @@ jobs:
       git-cliff-args: "--latest --strip header"
       output-file: "minimal-changelog.txt"
       artifact-name: minimal-changelog
+      pin-check-name: "Check: commit message pins"
   prepare-version-files:
     name: "Prepare: version files without signing keys"
     needs: [resolve-bootstrap, generate-full-changelog]

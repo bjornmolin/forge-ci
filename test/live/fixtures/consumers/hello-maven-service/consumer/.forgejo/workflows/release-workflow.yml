@@ -57,7 +57,7 @@ jobs:
           PUBLISH_RESULT: ${{ needs.sign-and-publish.result }}
         run: |
           forge-ci report release --job "Prepare: release=${PREPARE_RESULT}" --job "Build: release files=${BUILD_RESULT}" \
-            --job "Images: build=${IMAGES_RESULT}" --job "Build: release hand-off=${HANDOFF_RESULT}" --job "Sign and publish: release=${PUBLISH_RESULT}"
+            --job "Images: build=${IMAGES_RESULT}" --job "Build: release hand-off=${HANDOFF_RESULT}" --job "Publish: signed release=${PUBLISH_RESULT}"
   build:
     outputs:
       context-digest: ${{ steps.context.outputs.digest }}
@@ -142,7 +142,7 @@ jobs:
           artifact-name: build-dist
           path: dist/
   sign-and-publish:
-    name: 'Sign and publish: release'
+    name: 'Publish: signed release'
     needs: [prepare, handoff]
     uses: itiquette/forge-ci/.forgejo/workflows/sign-and-publish-release.yml@c08b59fe61f4b926d80875ce850f6bdc695b1d9a
     with:

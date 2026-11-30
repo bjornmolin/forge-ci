@@ -45,13 +45,13 @@ func TestPlanReleaseFamilies_NamesThePlannedFamiliesJobs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, gitlabpipeline.ReleaseFamilies{Version: []string{"java", "node"}, Build: []string{"java", "node", "go"}}, families)
 	assert.Equal(t, map[string]any{
-		"Prepare: version java": map[string]any{"extends": ".forge-ci-release-version-java"},
-		"Prepare: version node": map[string]any{"extends": ".forge-ci-release-version-node"},
-		"Build: java":           map[string]any{"extends": ".forge-ci-release-build-java"},
-		"Build: node":           map[string]any{"extends": ".forge-ci-release-build-node"},
-		"Build: go":             map[string]any{"extends": ".forge-ci-release-build-go"},
+		"Prepare: version (java)": map[string]any{"extends": ".forge-ci-release-version-java"},
+		"Prepare: version (node)": map[string]any{"extends": ".forge-ci-release-version-node"},
+		"Build: java":             map[string]any{"extends": ".forge-ci-release-build-java"},
+		"Build: node":             map[string]any{"extends": ".forge-ci-release-build-node"},
+		"Build: go":               map[string]any{"extends": ".forge-ci-release-build-go"},
 	}, families.Jobs())
-	assert.Equal(t, []string{"Prepare: version java", "Prepare: version node", "Build: java", "Build: node", "Build: go"}, families.JobNames())
+	assert.Equal(t, []string{"Prepare: version (java)", "Prepare: version (node)", "Build: java", "Build: node", "Build: go"}, families.JobNames())
 
 	// An npm project sent to forge-packages adds the package job; a Maven
 	// application's entry, which no forge publishes, or an npm target that
@@ -161,45 +161,45 @@ func TestBaseStages_OrderChildrenAfterTheirParentsPromotion(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{
-		"Base: plan base", "Base: build amd64 base", "Base: build arm64 base", "Base: publish base", "Base: sign and promote base",
-		"Base: plan tools+debug", "Base: parent tools+debug", "Base: build amd64 tools+debug", "Base: build arm64 tools+debug",
-		"Base: publish tools+debug", "Base: sign and promote tools+debug",
-		"Base: plan extra", "Base: parent extra", "Base: build amd64 extra", "Base: build arm64 extra", "Base: publish extra", "Base: sign and promote extra",
-		"Base: all promoted",
+		"Images: base plan (base)", "Images: base build (base, amd64)", "Images: base build (base, arm64)", "Images: base publish (base)", "Images: base sign and promote (base)",
+		"Images: base plan (tools+debug)", "Images: base parent (tools+debug)", "Images: base build (tools+debug, amd64)", "Images: base build (tools+debug, arm64)",
+		"Images: base publish (tools+debug)", "Images: base sign and promote (tools+debug)",
+		"Images: base plan (extra)", "Images: base parent (extra)", "Images: base build (extra, amd64)", "Images: base build (extra, arm64)", "Images: base publish (extra)", "Images: base sign and promote (extra)",
+		"Images: bases promoted",
 	}, families.JobNames())
 	assert.Len(t, jobs, 18)
 	assert.Equal(t, map[string]any{
 		"extends": ".forge-ci-release-base-plan", "script": []string{"rc_base_plan 'base' ''"},
 		"needs": []any{need("Prepare: release commit and tag", false)},
-	}, jobs["Base: plan base"])
+	}, jobs["Images: base plan (base)"])
 	assert.Equal(t, map[string]any{
 		"extends": ".forge-ci-release-base-plan", "script": []string{"rc_base_plan 'tools+debug' 'base'"},
-		"needs": []any{need("Prepare: release commit and tag", false), need("Base: sign and promote base", true)},
-	}, jobs["Base: plan tools+debug"])
+		"needs": []any{need("Prepare: release commit and tag", false), need("Images: base sign and promote (base)", true)},
+	}, jobs["Images: base plan (tools+debug)"])
 	assert.Equal(t, map[string]any{
 		"extends": ".forge-ci-release-base-parent", "script": []string{"rc_base_parent 'extra' 'debug'"},
-		"needs": []any{need("Base: plan extra", true), need("Base: sign and promote tools+debug", true)},
-	}, jobs["Base: parent extra"])
+		"needs": []any{need("Images: base plan (extra)", true), need("Images: base sign and promote (tools+debug)", true)},
+	}, jobs["Images: base parent (extra)"])
 
 	for _, arch := range []string{"amd64", "arm64"} {
 		assert.Equal(t, map[string]any{
 			"extends": []any{".forge-ci-release-base-build-" + arch, ".forge-ci-release-base-child-build"}, "script": []string{"rc_base_build 'extra' 'debug' " + arch},
-			"needs": []any{need("Base: plan extra", true), need("Base: parent extra", true)},
-		}, jobs["Base: build "+arch+" extra"])
+			"needs": []any{need("Images: base plan (extra)", true), need("Images: base parent (extra)", true)},
+		}, jobs["Images: base build (extra, "+arch+")"])
 		assert.Equal(t, map[string]any{
 			"extends": []any{".forge-ci-release-base-build-" + arch}, "script": []string{"rc_base_build 'base' '' " + arch},
-			"needs": []any{need("Base: plan base", true)},
-		}, jobs["Base: build "+arch+" base"])
+			"needs": []any{need("Images: base plan (base)", true)},
+		}, jobs["Images: base build (base, "+arch+")"])
 	}
 
 	assert.Equal(t, []any{
-		need("Base: plan extra", true), need("Base: build amd64 extra", true),
-		map[string]any{"job": "Base: build arm64 extra", "artifacts": true, "optional": true}, need("Base: parent extra", true),
-	}, jobs["Base: publish extra"].(map[string]any)["needs"])
-	assert.Equal(t, []any{need("Base: plan base", true), need("Base: publish base", true)}, jobs["Base: sign and promote base"].(map[string]any)["needs"])
+		need("Images: base plan (extra)", true), need("Images: base build (extra, amd64)", true),
+		map[string]any{"job": "Images: base build (extra, arm64)", "artifacts": true, "optional": true}, need("Images: base parent (extra)", true),
+	}, jobs["Images: base publish (extra)"].(map[string]any)["needs"])
+	assert.Equal(t, []any{need("Images: base plan (base)", true), need("Images: base publish (base)", true)}, jobs["Images: base sign and promote (base)"].(map[string]any)["needs"])
 	assert.Equal(t, map[string]any{"extends": ".forge-ci-release-base-gate", "needs": []any{
-		need("Base: sign and promote base", true), need("Base: sign and promote tools+debug", true), need("Base: sign and promote extra", true),
-	}}, jobs["Base: all promoted"])
+		need("Images: base sign and promote (base)", true), need("Images: base sign and promote (tools+debug)", true), need("Images: base sign and promote (extra)", true),
+	}}, jobs["Images: bases promoted"])
 
 	none, err := gitlabpipeline.ParseBaseStages("")
 	require.NoError(t, err)
@@ -252,10 +252,10 @@ func TestPlanReleaseFamilies_NamesTheContainerFirstSBOMJobs(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"go", "rust"}, families.SBOM)
-	assert.Equal(t, []string{"SBOM: go", "SBOM: rust"}, families.JobNames())
+	assert.Equal(t, []string{"Build: go SBOM", "Build: rust SBOM"}, families.JobNames())
 	assert.Equal(t, map[string]any{
-		"SBOM: go":   map[string]any{"extends": ".forge-ci-release-sbom-go"},
-		"SBOM: rust": map[string]any{"extends": ".forge-ci-release-sbom-rust"},
+		"Build: go SBOM":   map[string]any{"extends": ".forge-ci-release-sbom-go"},
+		"Build: rust SBOM": map[string]any{"extends": ".forge-ci-release-sbom-rust"},
 	}, families.Jobs())
 	require.ErrorIs(t, families.RequireImages(gitlabpipeline.RuntimeImages{Go: "go@sha256:0"}), errs.ErrUsage)
 	require.NoError(t, families.RequireImages(gitlabpipeline.RuntimeImages{Go: "go@sha256:0", Rust: "rust@sha256:0"}))

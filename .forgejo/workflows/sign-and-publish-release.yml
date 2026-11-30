@@ -803,7 +803,7 @@ jobs:
           exit "${status}"
 
   promote:
-    name: "Publish: images"
+    name: "Promote: images"
     needs: [coordinates, sign]
     if: ${{ needs.coordinates.result == 'success' && needs.sign.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}

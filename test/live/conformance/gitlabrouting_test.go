@@ -68,15 +68,15 @@ func TestGitLabReleaseRunnerRoles(t *testing.T) {
 
 			want := map[string]gitLabReleaseRunnerRole{
 				"Check: consumer checks": build, "Build: release files": build,
-				"Prepare: version java": ordinary, "Prepare: version node": ordinary,
+				"Prepare: version (java)": ordinary, "Prepare: version (node)": ordinary,
 				"Build: java": build, "Build: node": build, "Build: go": build,
 			}
 			if tc.images {
-				want["Images: build amd64"] = build
+				want["Images: build (amd64)"] = build
 			}
 
 			if tc.exports {
-				want["Build: export amd64"] = build
+				want["Build: export (amd64)"] = build
 			}
 
 			got, err := gitLabReleaseRunnerRoles(build.tags, ordinary.tags, tc.images, tc.exports, "", gitLabRoutingPlans(t))
@@ -101,7 +101,7 @@ func TestGitLabReleaseRunnerRoles(t *testing.T) {
 
 	got, err = gitLabReleaseRunnerRoles([]string{"build"}, []string{"ordinary"}, false, false, "", plans)
 	require.NoError(t, err)
-	require.Equal(t, gitLabReleaseRunnerRole{tags: []string{"build"}, role: runners.Build}, got["SBOM: rust"])
+	require.Equal(t, gitLabReleaseRunnerRole{tags: []string{"build"}, role: runners.Build}, got["Build: rust SBOM"])
 }
 
 func TestGitLabReleaseRunnerRolesSeparateVersionAndBuildPlans(t *testing.T) {
@@ -112,7 +112,7 @@ func TestGitLabReleaseRunnerRolesSeparateVersionAndBuildPlans(t *testing.T) {
 		version, build bool
 		generated      []string
 	}{
-		{"version only", true, false, []string{"Prepare: version java", "Prepare: version node"}},
+		{"version only", true, false, []string{"Prepare: version (java)", "Prepare: version (node)"}},
 		{"build only", false, true, []string{"Build: java", "Build: node", "Build: go"}},
 		{"undeclared", false, false, nil},
 	} {
@@ -175,17 +175,17 @@ func TestGitLabReleaseRunnerRoutingOracle(t *testing.T) {
 	}{
 		{name: "multi-family success"},
 		{name: "family on ordinary tags", target: "Build: go", mutation: "wrong tags", refusal: "requested tags"},
-		{name: "version on build tags", target: "Prepare: version java", mutation: "build tags", refusal: "requested tags"},
-		{name: "version on build runner", target: "Prepare: version java", mutation: "build runner", refusal: "build capability runner"},
+		{name: "version on build tags", target: "Prepare: version (java)", mutation: "build tags", refusal: "requested tags"},
+		{name: "version on build runner", target: "Prepare: version (java)", mutation: "build runner", refusal: "build capability runner"},
 		{name: "release files on ordinary tags", target: "Build: release files", mutation: "wrong tags", refusal: "requested tags"},
 		{name: "missing family", target: "Build: node", mutation: "missing", refusal: "missing successful jobs"},
-		{name: "missing version", target: "Prepare: version node", mutation: "missing", refusal: "missing successful jobs"},
+		{name: "missing version", target: "Prepare: version (node)", mutation: "missing", refusal: "missing successful jobs"},
 		{name: "missing release files", target: "Build: release files", mutation: "missing", refusal: "missing successful jobs"},
 		{name: "skipped family", target: "Build: java", mutation: "skipped", refusal: "requested tags"},
 		{name: "failed family", target: "Build: java", mutation: "failed", refusal: "requested tags"},
 		{name: "no family runner", target: "Build: java", mutation: "no runner", refusal: "requested tags"},
-		{name: "missing image", target: "Images: build amd64", mutation: "missing", refusal: "missing successful jobs"},
-		{name: "missing export", target: "Build: export amd64", mutation: "missing", refusal: "missing successful jobs"},
+		{name: "missing image", target: "Images: build (amd64)", mutation: "missing", refusal: "missing successful jobs"},
+		{name: "missing export", target: "Build: export (amd64)", mutation: "missing", refusal: "missing successful jobs"},
 		{name: "duplicate planned job", target: "Build: go", mutation: "duplicate", refusal: "duplicate planned job"},
 		{name: "unexpected tagged build", mutation: "unexpected build", refusal: "unrelated job"},
 		{name: "unexpected untagged build capability", mutation: "unexpected capability", refusal: "build capability runner"},

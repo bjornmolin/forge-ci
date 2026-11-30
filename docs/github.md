@@ -577,6 +577,7 @@ matches a release job by name, match the new name:
 | `Publish: <artifact> to Central snapshots` | **Publish: Maven Central snapshots** |
 | `Build and publish all release image candidates` | **Images: build and publish** |
 | `plan`, `fetch-inputs`, `build`, `public-sbom`, `publish`, `validate-only` in `release-images-build.yml` | **Images: plan**, **Images: fetch registry inputs**, **Images: build**, **Images: public SBOM**, **Images: publish**, **Images: check without publishing** |
+| `plan`, `build-artifacts`, `build-files`, `prepare-context`, `build`, `publish`, `collect` in `snapshot-images.yml` | **Images: plan**, **Build: artifact**, **Build: files**, **Images: build context**, **Images: build**, **Images: publish**, **Summary: snapshot images** |
 | `Sign: images after verified release checkpoint` | **Sign: images** |
 | `checkpoint`, `sign` in `release-images-sign.yml` | **Sign: verify release checkpoint**, **Sign: image (name)** |
 | `Sign: release files (GPG)` | **Sign: release files with GPG** |
@@ -584,6 +585,11 @@ matches a release job by name, match the new name:
 | `Publish: images to dev`, `to staging`, `to release` | **Promote: dev**, **Promote: staging**, **Promote: production** |
 | `gate`, `promote` in `release-images-promote.yml` | **Check: (stage) promotion event**, **Promote: images to (stage)** |
 | `validate-test-selections` in the build stage | **Check: test selections** |
+| `Build Go Project` and its Maven, npm, Gradle, Cargo, Android and Xcode siblings inside the build workflows | **Build: Go**, **Build: Maven**, ..., **Build: signed Android**, **Build: signed Xcode** |
+| `Go SBOM`, `Cargo SBOM` inside the SBOM workflows | **Build: Go SBOM**, **Build: Cargo SBOM** |
+| `Publish to Maven Central`, `to GitHub Packages (type)`, `to App Store Connect`, `to Google Play` inside the publish workflows | **Publish: Maven Central**, **Publish: GitHub Packages**, **Publish: App Store**, **Publish: Google Play** |
+| `Generate` in `generate-changelog.yml` | **Prepare: changelog** |
+| `resolve-bootstrap` and `canonical-cli`, the calls that group the pin check and the engine build | **Check**, **Setup** |
 
 Only names changed: job IDs, `needs:`, stage names (`release` stays the
 reserved immutable stage) and artifact names are as before. **Build: Go**
