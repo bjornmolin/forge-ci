@@ -28,20 +28,32 @@ const maxForgeReason = 4000
 // load may time one out, and that says nothing of the pipeline. Every other
 // failure is returned as it is, and the caller's context still ends the wait.
 func PollGitLabPipeline(ctx context.Context, client *gitlabapi.Client, project string, id int64) (*gitlabapi.Pipeline, error) {
-	var pipeline *gitlabapi.Pipeline
+	return askGitLabAgain(ctx, func() (*gitlabapi.Pipeline, *gitlabapi.Response, error) {
+		return client.Pipelines.GetPipeline(project, id, gitlabapi.WithContext(ctx))
+	})
+}
 
-	err := retry.Run(ctx, nil, 5, 10*time.Second, func() error {
-		read, _, err := client.Pipelines.GetPipeline(project, id, gitlabapi.WithContext(ctx))
+// ListGitLabPipelines lists a project's pipelines for a scenario that waits
+// on them or judges them, and asks again as PollGitLabPipeline does: a list
+// GitLab once left unanswered under load ended a lifecycle whose pipeline
+// was still running.
+func ListGitLabPipelines(ctx context.Context, client *gitlabapi.Client, project string, options *gitlabapi.ListProjectPipelinesOptions) ([]*gitlabapi.PipelineInfo, error) {
+	return askGitLabAgain(ctx, func() ([]*gitlabapi.PipelineInfo, *gitlabapi.Response, error) {
+		return client.Pipelines.ListProjectPipelines(project, options, gitlabapi.WithContext(ctx))
+	})
+}
+
+// askGitLabAgain makes one read of the forge, asking again up to five times
+// while the forge leaves it unanswered; any other failure ends it at once.
+func askGitLabAgain[T any](ctx context.Context, read func() (T, *gitlabapi.Response, error)) (T, error) {
+	return retry.Do(ctx, nil, 5, 10*time.Second, func() (T, error) {
+		answer, _, err := read()
 		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
-			return retry.Permanent(err)
+			return answer, retry.Permanent(err)
 		}
 
-		pipeline = read
-
-		return err
+		return answer, err
 	})
-
-	return pipeline, err
 }
 
 // GitLabPipelineAccount is GitLab's own account of why a pipeline did not

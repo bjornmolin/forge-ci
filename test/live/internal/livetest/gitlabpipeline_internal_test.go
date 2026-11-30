@@ -6,6 +6,7 @@ package livetest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -157,57 +158,93 @@ func (reads pipelineReads) RoundTrip(request *http.Request) (*http.Response, err
 }
 
 // A read the forge leaves unanswered is asked again and the answer returned;
-// a forge that never answers ends the poll with that error after five reads.
-func TestPollGitLabPipelineAsksAgainWhenAReadIsUnanswered(t *testing.T) {
-	for _, test := range []struct {
-		name       string
-		unanswered int
-		wantReads  int
-		wantStatus string
-	}{
-		{"answered on the third read", 2, 3, "success"},
-		{"never answered", 5, 5, ""},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				reads := 0
+// a forge that never answers ends the read with that error after five reads.
+// A pipeline's poll and the list of a ref's pipelines both wait this way.
+func TestGitLabPipelineReadsAskAgainWhenUnanswered(t *testing.T) {
+	reads := map[string]func(context.Context, *gitlabapi.Client) (string, error){
+		"poll": func(ctx context.Context, client *gitlabapi.Client) (string, error) {
+			pipeline, err := PollGitLabPipeline(ctx, client, "group/app", 10)
+			if err != nil {
+				return "", err
+			}
 
-				transport := pipelineReads(func(*http.Request) (*http.Response, error) {
-					reads++
-					if reads <= test.unanswered {
-						return nil, context.DeadlineExceeded
+			return pipeline.Status, nil
+		},
+		"list": func(ctx context.Context, client *gitlabapi.Client) (string, error) {
+			pipelines, err := ListGitLabPipelines(ctx, client, "group/app", &gitlabapi.ListProjectPipelinesOptions{Ref: new("main")})
+			if err != nil {
+				return "", err
+			}
+
+			if len(pipelines) != 1 {
+				return "", fmt.Errorf("listed %d pipelines, want 1", len(pipelines))
+			}
+
+			return pipelines[0].Status, nil
+		},
+	}
+
+	answers := map[string]string{
+		"/api/v4/projects/group%2Fapp/pipelines/10": `{"id":10,"status":"success"}`,
+		"/api/v4/projects/group%2Fapp/pipelines":    `[{"id":10,"status":"success"}]`,
+	}
+
+	for name, read := range reads {
+		for _, test := range []struct {
+			name       string
+			unanswered int
+			wantReads  int
+			wantStatus string
+		}{
+			{"answered on the third read", 2, 3, "success"},
+			{"never answered", 5, 5, ""},
+		} {
+			t.Run(name+"/"+test.name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					count := 0
+
+					transport := pipelineReads(func(request *http.Request) (*http.Response, error) {
+						count++
+						if count <= test.unanswered {
+							return nil, context.DeadlineExceeded
+						}
+
+						body, found := answers[request.URL.EscapedPath()]
+						if !found {
+							t.Errorf("unexpected read of %s", request.URL)
+						}
+
+						return &http.Response{
+							StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
+							Body: io.NopCloser(strings.NewReader(body)),
+						}, nil
+					})
+
+					client, err := gitlabapi.NewClient("token", gitlabapi.WithBaseURL("https://gitlab.example.invalid/api/v4"),
+						gitlabapi.WithHTTPClient(&http.Client{Transport: transport}), gitlabapi.WithoutRetries())
+					if err != nil {
+						t.Fatal(err)
 					}
 
-					return &http.Response{
-						StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
-						Body: io.NopCloser(strings.NewReader(`{"id":10,"status":"success"}`)),
-					}, nil
+					status, err := read(t.Context(), client)
+					if count != test.wantReads {
+						t.Fatalf("the forge was read %d times, want %d", count, test.wantReads)
+					}
+
+					if test.wantStatus == "" {
+						if !errors.Is(err, context.DeadlineExceeded) {
+							t.Fatalf("read of a forge that never answers: %q, %v, want the unanswered read's error", status, err)
+						}
+
+						return
+					}
+
+					if err != nil || status != test.wantStatus {
+						t.Fatalf("read: %q, %v, want status %s", status, err, test.wantStatus)
+					}
 				})
-
-				client, err := gitlabapi.NewClient("token", gitlabapi.WithBaseURL("https://gitlab.example.invalid/api/v4"),
-					gitlabapi.WithHTTPClient(&http.Client{Transport: transport}), gitlabapi.WithoutRetries())
-				if err != nil {
-					t.Fatal(err)
-				}
-
-				pipeline, err := PollGitLabPipeline(t.Context(), client, "group/app", 10)
-				if reads != test.wantReads {
-					t.Fatalf("the forge was read %d times, want %d", reads, test.wantReads)
-				}
-
-				if test.wantStatus == "" {
-					if !errors.Is(err, context.DeadlineExceeded) {
-						t.Fatalf("poll of a forge that never answers: %+v, %v, want the unanswered read's error", pipeline, err)
-					}
-
-					return
-				}
-
-				if err != nil || pipeline.Status != test.wantStatus {
-					t.Fatalf("poll: %+v, %v, want status %s", pipeline, err, test.wantStatus)
-				}
 			})
-		})
+		}
 	}
 }
 

@@ -436,7 +436,7 @@ func requireGitLabLifecyclePipeline(t *testing.T, ctx context.Context, client *g
 func requireGitLabPipelineIDs(t *testing.T, ctx context.Context, client *gitlabapi.Client, project string, want ...int64) {
 	t.Helper()
 
-	pipelines, _, err := client.Pipelines.ListProjectPipelines(project, &gitlabapi.ListProjectPipelinesOptions{PerPage: 100}, gitlabapi.WithContext(ctx))
+	pipelines, err := livetest.ListGitLabPipelines(ctx, client, project, &gitlabapi.ListProjectPipelinesOptions{PerPage: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +467,7 @@ func requireGitLabPipelineIDs(t *testing.T, ctx context.Context, client *gitlaba
 func requireGitLabLifecyclePipelines(t *testing.T, ctx context.Context, client *gitlabapi.Client, project, released string, lifecycle []int64, skippedRefs ...string) {
 	t.Helper()
 
-	pipelines, _, err := client.Pipelines.ListProjectPipelines(project, &gitlabapi.ListProjectPipelinesOptions{PerPage: 100}, gitlabapi.WithContext(ctx))
+	pipelines, err := livetest.ListGitLabPipelines(ctx, client, project, &gitlabapi.ListProjectPipelinesOptions{PerPage: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

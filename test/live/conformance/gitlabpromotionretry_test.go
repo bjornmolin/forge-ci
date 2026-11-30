@@ -61,7 +61,7 @@ func recoverGitLabConsumerAfterCandidate(t *testing.T, ctx context.Context, clie
 
 	awaitGitLabObservation(t, ctx, func() bool {
 		if parent == nil {
-			runs, _, err := client.Pipelines.ListProjectPipelines(project, &gitlabapi.ListProjectPipelinesOptions{Ref: new(requestTag)}, gitlabapi.WithContext(ctx))
+			runs, err := livetest.ListGitLabPipelines(ctx, client, project, &gitlabapi.ListProjectPipelinesOptions{Ref: new(requestTag)})
 			if err != nil || len(runs) > 1 {
 				t.Fatalf("locate the recovery request pipeline: %v; count=%d", err, len(runs))
 			}

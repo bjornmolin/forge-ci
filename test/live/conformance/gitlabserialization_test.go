@@ -146,7 +146,7 @@ func waitGitLabReleaseBridge(t *testing.T, ctx context.Context, client *gitlabap
 	var result *gitlabapi.Bridge
 
 	awaitGitLabObservation(t, ctx, func() bool {
-		runs, _, err := client.Pipelines.ListProjectPipelines(project, &gitlabapi.ListProjectPipelinesOptions{Ref: new(tag)}, gitlabapi.WithContext(ctx))
+		runs, err := livetest.ListGitLabPipelines(ctx, client, project, &gitlabapi.ListProjectPipelinesOptions{Ref: new(tag)})
 		if err != nil || len(runs) > 1 {
 			t.Fatalf("observe request pipeline: count=%d err=%v", len(runs), err)
 		}

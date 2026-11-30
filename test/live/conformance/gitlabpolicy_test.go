@@ -212,7 +212,7 @@ func waitGitLabPushPipeline(t *testing.T, ctx context.Context, client *gitlabapi
 	nextProgress := started
 
 	for {
-		runs, _, err := client.Pipelines.ListProjectPipelines(project, &gitlabapi.ListProjectPipelinesOptions{Ref: new(ref)}, gitlabapi.WithContext(ctx))
+		runs, err := livetest.ListGitLabPipelines(ctx, client, project, &gitlabapi.ListProjectPipelinesOptions{Ref: new(ref)})
 		if err != nil {
 			t.Fatal(err)
 		}
