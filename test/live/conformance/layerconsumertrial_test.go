@@ -600,7 +600,7 @@ func requireReleased(t *testing.T, scenario layerScenario, keys releaseKeys, set
 // awaitedPackages are the npm packages the consumer's release workflow
 // publishes to the owner's package registry, before the release is requested:
 // none may hold the version yet, since finding it afterwards would then show
-// nothing. The registry is the owner's and outlives the repository, so the
+// nothing, so a version an earlier run left is removed first. The registry is the owner's and outlives the repository, so the
 // version is removed when the test ends. A kept demo keeps its package.
 func awaitedPackages(t *testing.T, target livetest.Target, repo string, settings livetest.TrialSettings) []string {
 	t.Helper()
@@ -612,7 +612,7 @@ func awaitedPackages(t *testing.T, target livetest.Target, repo string, settings
 
 	for _, name := range packages {
 		if listed := livetest.PublishedPackageVersions(t, target, repo, "npm", name); slices.Contains(listed, settings.Version) {
-			t.Fatalf("the owner's package registry already holds %s@%s, which a release cannot publish again; remove it or request another version", name, settings.Version)
+			livetest.ClearLeftoverPackageVersions(t, target, repo, "npm", name, []string{settings.Version})
 		}
 
 		if livetest.DemoName() == "" {

@@ -49,7 +49,8 @@ type distroPackage struct {
 // awaitedDistroPackages are the distro packages the consumer's release
 // publishes to the owner's registries, before the release is requested, each
 // with what its registry lists by then. No registry may hold the version of
-// one yet, since the release would leave it as it is or be refused.
+// one yet, since the release would leave it as it is or be refused, so a
+// version an earlier run left is removed first.
 func awaitedDistroPackages(t *testing.T, target livetest.Target, repo string, settings livetest.TrialSettings) []distroPackage {
 	t.Helper()
 
@@ -64,7 +65,8 @@ func awaitedDistroPackages(t *testing.T, target livetest.Target, repo string, se
 		for _, registry := range livetest.DistroRegistries {
 			before := livetest.PublishedPackageVersions(t, target, repo, registry, name)
 			if held := livetest.DistroPackageVersions(before, settings.Version); len(held) != 0 {
-				t.Fatalf("the owner's %s registry already holds %s %v, which a release cannot publish again; remove it or request another version", registry, name, held)
+				livetest.ClearLeftoverPackageVersions(t, target, repo, registry, name, held)
+				before = livetest.PublishedPackageVersions(t, target, repo, registry, name)
 			}
 
 			awaited = append(awaited, distroPackage{registry: registry, name: name, before: before})

@@ -85,6 +85,42 @@ func DeletePublishedPackage(tb TB, target Target, repo, ecosystem, name, version
 	}
 }
 
+// ClearLeftoverPackageVersions removes, before a release is requested, the
+// versions of one package an earlier run left in the registry, as
+// NewScratchRepo deletes a leftover repository before it creates one. A run
+// killed before its cleanup leaves them: the Gitea family scopes packages to
+// the owner, so deleting the repository keeps them, and the release would be
+// refused or show nothing. They are no other run's: the launcher holds the
+// lab account's lock through each run and its cleanup. The demo account's
+// are kept demos, so there they are refused and not removed.
+func ClearLeftoverPackageVersions(tb TB, target Target, repo, ecosystem, name string, versions []string) {
+	tb.Helper()
+	requireAccepted(tb, target)
+
+	if len(versions) == 0 {
+		return
+	}
+
+	if err := refuseDemoDeletion(target); err != nil {
+		tb.Fatalf("livetest: the %s registry already holds %s %v, which a release cannot publish again: %v", ecosystem, name, versions, err)
+
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(Context(tb), timeoutAPI)
+	defer cancel()
+
+	for _, version := range versions {
+		if err := deletePublishedPackage(target, repo, ecosystem, name, version, packageRequests(ctx, target)); err != nil {
+			tb.Fatalf("livetest: remove the %s package %s@%s an earlier run left: %v", ecosystem, name, version, err)
+
+			return
+		}
+
+		tb.Logf("livetest: removed the %s package %s@%s an earlier run left", ecosystem, name, version)
+	}
+}
+
 type publishedPackage struct {
 	ID          int    `json:"id"`
 	Name        string `json:"name"`

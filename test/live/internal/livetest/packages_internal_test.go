@@ -139,3 +139,32 @@ func TestPackageCleanup_TrustFailureFailsTheTest(t *testing.T) {
 		t.Fatal("cleanup error must fail the test without aborting other cleanups")
 	}
 }
+
+// A leftover version is removed before a release in the trial account only:
+// the demo account's are kept demos, refused before any request. With no
+// leftover there is nothing to ask the forge.
+func TestClearLeftoverPackageVersions_RefusesTheDemoAccount(t *testing.T) {
+	t.Parallel()
+
+	for owner, wantFatal := range map[string]bool{demoAccount: true, labAccount: false} {
+		// packages.invalid with no CA file: any request would fail the test.
+		target := Target{accepted: true, Forge: provider.ForgeForgejo, Host: "packages.invalid", Owner: owner, CAFile: t.TempDir()}
+
+		recorder := &recordingTB{}
+		ClearLeftoverPackageVersions(recorder, target, "fci-repo", "npm", "fci-package", nil)
+
+		if recorder.fatal != "" || len(recorder.errors) != 0 {
+			t.Fatalf("%s: nothing to clear must ask nothing: %+v", owner, recorder)
+		}
+
+		if !wantFatal {
+			continue
+		}
+
+		ClearLeftoverPackageVersions(recorder, target, "demo-repo", "npm", "fci-package", []string{"1.2.3"})
+
+		if !strings.Contains(recorder.fatal, "holds kept demos") {
+			t.Fatalf("%s: a kept demo's package must be refused before any request, not removed: %q", owner, recorder.fatal)
+		}
+	}
+}

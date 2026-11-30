@@ -313,10 +313,11 @@ func gitlabConsumerProfileOf(t *testing.T, consumerRoot string, settings livetes
 	return settings, profile
 }
 
-// awaitGitLabPackages refuses, before the release is requested, a project
-// whose package registry already holds a planned package at the release's
-// version: finding it afterwards would then show nothing. The registry is
-// the project's and goes with it; the version is removed when the test ends
+// awaitGitLabPackages removes, before the release is requested, a planned
+// package the project's registry already holds at the release's version:
+// finding it afterwards would then show nothing. The registry is the
+// project's and goes with it, so this is the one rule of every forge rather
+// than a leftover expected here; the version is removed when the test ends
 // all the same, and a kept demo keeps its package.
 func awaitGitLabPackages(t *testing.T, target livetest.Target, repo string, packages []string, finalTag string) {
 	t.Helper()
@@ -325,7 +326,7 @@ func awaitGitLabPackages(t *testing.T, target livetest.Target, repo string, pack
 
 	for _, name := range packages {
 		if listed := livetest.PublishedPackageVersions(t, target, repo, "npm", name); slices.Contains(listed, version) {
-			t.Fatalf("the project's package registry already holds %s@%s, which a release cannot publish again", name, version)
+			livetest.ClearLeftoverPackageVersions(t, target, repo, "npm", name, []string{version})
 		}
 
 		if livetest.DemoName() == "" {

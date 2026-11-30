@@ -439,7 +439,10 @@ provider.
 `NewScratchRepo` deletes **before** it creates, so a run that died between
 create and cleanup cannot make "start from empty" a lie; anything a forge
 scopes to the *owner* rather than the repository (packages) is swept explicitly
-and versioned per run, because deleting the repository does not remove it; and
+and versioned per run, because deleting the repository does not remove it, and
+a release removes a version of its own packages that an earlier, killed run left
+before it is requested (`ClearLeftoverPackageVersions`; the demo account's are
+refused instead); and
 fixtures pre-check that state is absent, so "it was published" cannot be
 mistaken for "it was already published". Scratch repositories are created,
 deleted and swept through the contract module's repository lifecycle, bounded
