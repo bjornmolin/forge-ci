@@ -5,9 +5,11 @@ package errs
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // nameResolution, connectFailure and readTimeout are the kinds several
@@ -166,7 +168,9 @@ func TransportEvidence(line string) (string, string, bool) {
 // checksum or signature the tool refused is the tool's failure, whatever
 // else the report says, and a 429 alone is a rate limit. A transport failure
 // counts only when nothing answered, and is the dependency being
-// unavailable. Only that and the rate limit are worth another attempt.
+// unavailable. Only that and the rate limit are worth another attempt. A
+// full disk outweighs both: it is the job's own setup, and the tool's
+// answers after it are its consequence.
 //
 // The report is the tool's own error lines and nothing it repeats from what
 // it read: the caller selects them (TrivyReport, MiseReport, GoReport,
@@ -178,6 +182,8 @@ func ToolFailure(report string) error {
 
 	for line := range strings.SplitSeq(report, "\n") {
 		switch {
+		case diskFull.MatchString(line):
+			return ErrPrerequisite
 		case answers(line):
 			if rateLimited.MatchString(line) {
 				limited = true
@@ -201,6 +207,10 @@ func ToolFailure(report string) error {
 	}
 }
 
+// diskFull is the operating system's error of a disk or a quota that is
+// full, ENOSPC and EDQUOT as Go words them. Asking again finds the same disk.
+var diskFull = regexp.MustCompile(`\bno space left on device\b|\bdisk quota exceeded\b`)
+
 func answers(line string) bool {
 	for _, answer := range answerEvidence {
 		if answer.MatchString(line) {
@@ -220,22 +230,56 @@ func Retriable(class error) bool {
 // a path, a name or a message from the scanned content.
 var scannedField = regexp.MustCompile(`\b[A-Za-z_]+="(?:[^"\\]|\\.)*"`)
 
-// trivyFatal is the line Trivy ends on: its level, after the timestamp.
-var trivyFatal = regexp.MustCompile(`^(?:\S+\s+)?FATAL\b`)
+// trivyFatal is the line Trivy ends on: its level, after the timestamp. A
+// progress bar writes no newline, so the timestamp may follow its output on
+// the same line.
+var trivyFatal = regexp.MustCompile(`(?:^(?:\S+\s+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)\s+)FATAL\b`)
 
 // TrivyReport is Trivy's own error report in its output: the FATAL line it
-// ends on and the lines of that error after it, without the fields that
-// repeat scanned content. Its other lines describe what it scanned.
+// ends on, from its timestamp, and the lines of that error after it, without
+// the fields that repeat scanned content. Its other lines describe what it
+// scanned.
 func TrivyReport(output string) string {
 	lines := strings.Split(output, "\n")
 
 	for at, line := range slices.Backward(lines) {
-		if trivyFatal.MatchString(line) {
+		if fatal := trivyFatal.FindStringIndex(line); fatal != nil {
+			lines[at] = line[fatal[0]:]
+
 			return scannedField.ReplaceAllString(strings.Join(lines[at:], "\n"), "")
 		}
 	}
 
 	return ""
+}
+
+// maxReportExcerpt bounds the report a tool's error quotes. A Go tool's
+// error ends on its cause, so the end is kept.
+const maxReportExcerpt = 1024
+
+// TrivyFailure is the error of a Trivy that failed: what its report says, on
+// one bounded line, wrapping the class ToolFailure reads from it.
+func TrivyFailure(output string) error {
+	report := TrivyReport(output)
+	class := ToolFailure(report)
+
+	said := strings.Join(strings.Fields(report[len(trivyFatal.FindString(report)):]), " ")
+	said = strings.TrimPrefix(said, "Fatal error ")
+
+	if len(said) > maxReportExcerpt {
+		cut := len(said) - maxReportExcerpt
+		for cut < len(said) && !utf8.RuneStart(said[cut]) {
+			cut++
+		}
+
+		said = "..." + said[cut:]
+	}
+
+	if said == "" {
+		return class
+	}
+
+	return fmt.Errorf("%s: %w", said, class)
 }
 
 // MiseReport is mise's own error report in its output: its "mise ERROR"

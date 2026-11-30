@@ -156,6 +156,7 @@ func runRawContainerTrivy(ctx context.Context, trivy TrivyOps, out, stderr io.Wr
 		"--platform", in.Platform,
 		"--scanners", in.Scanners,
 		"--skip-version-check",
+		"--no-progress",
 		"--format", "json",
 		"--output", output,
 	}, security.TrivyDBSourceArgs(), []string{in.ImageRef})
@@ -168,7 +169,7 @@ func runRawContainerTrivy(ctx context.Context, trivy TrivyOps, out, stderr io.Wr
 	}
 
 	if code != 0 {
-		return fmt.Errorf("trivy image %s exited with status %d: %w", in.ImageRef, code, errs.ToolFailure(errs.TrivyReport(said.String())))
+		return fmt.Errorf("trivy image %s exited with status %d: %w", in.ImageRef, code, errs.TrivyFailure(said.String()))
 	}
 
 	return nil

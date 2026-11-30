@@ -97,7 +97,7 @@ func TestRawContainerScan_RunsTrivyValidatesJSONAndWritesOutput(t *testing.T) {
 	}
 
 	want := slices.Concat(
-		[]string{"image", "--timeout", "7m", "--platform", "linux/arm64", "--scanners", "vuln,secret", "--skip-version-check", "--format", "json", "--output", output},
+		[]string{"image", "--timeout", "7m", "--platform", "linux/arm64", "--scanners", "vuln,secret", "--skip-version-check", "--no-progress", "--format", "json", "--output", output},
 		security.TrivyDBSourceArgs(),
 		[]string{"forge.example/example/app@sha256:deadbeef"},
 	)

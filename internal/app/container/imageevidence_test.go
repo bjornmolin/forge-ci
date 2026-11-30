@@ -154,7 +154,7 @@ func TestImageEvidence_OCILayoutScansAndWritesOptionalSBOM(t *testing.T) {
 	assertPrivateEvidenceOutput(t, stagedTrivy, trivyOut)
 
 	wantArgs := slices.Concat(
-		[]string{"image", "--input", layout, "--scanners", "vuln", "--skip-version-check", "--timeout", "30m", "--format", "json", "--output", stagedTrivy},
+		[]string{"image", "--input", layout, "--scanners", "vuln", "--skip-version-check", "--no-progress", "--timeout", "30m", "--format", "json", "--output", stagedTrivy},
 		security.TrivyDBSourceArgs(),
 	)
 

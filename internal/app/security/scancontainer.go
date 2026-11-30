@@ -118,7 +118,8 @@ func ScanContainer(
 	annot output.Annotator,
 	in ScanContainerInput,
 ) error {
-	if _, err := appenforcement.Resolve(ctx); err != nil {
+	policy, err := appenforcement.Resolve(ctx)
+	if err != nil {
 		return err
 	}
 
@@ -154,7 +155,7 @@ func ScanContainer(
 	_, _ = fmt.Fprintf(out, "🔍 Container vulnerability scan\n")
 	_, _ = fmt.Fprintf(out, "   Image: %s\n", in.ImageRef)
 	_, _ = fmt.Fprintf(out, "   Reported severities: %s\n", severity)
-	_, _ = fmt.Fprintf(out, "   Blocking: %s or above with a fixed package, and unfixed CRITICAL\n", threshold)
+	_, _ = fmt.Fprintf(out, "   Blocking: %s\n", blockingRule(policy, threshold))
 	_, _ = fmt.Fprintf(out, "   Approved findings: %s\n\n", cmp.Or(ignoreFile, "none (no .trivyignore.yaml)"))
 
 	if scanErr := runTrivyContainerScan(ctx, trivy, out, stderr, rawReport, severity, ignoreFile, in); scanErr != nil {
@@ -229,6 +230,16 @@ func ScanContainer(
 	annot.Warningf("%s; reported under non-enforcing admin policy", msg)
 
 	return reportErr
+}
+
+// blockingRule says what the gate blocks on, and that nothing does when the
+// admin policy does not enforce vulnerabilities.
+func blockingRule(policy enforcement.Policy, threshold string) string {
+	if !policy.EnforceVulnerabilities {
+		return "none, " + enforcement.Setting(enforcement.Vulnerabilities) + " is off: findings are reported only"
+	}
+
+	return threshold + " or above with a fixed package, and unfixed CRITICAL"
 }
 
 // gateFindings splits the findings the gate blocks on from those it only
@@ -327,8 +338,10 @@ const containerScanTimeout = "30m"
 // runTrivyContainerScan invokes `trivy image --format json` against
 // the image ref and writes the JSON output to jsonPath. It scans for
 // vulnerabilities only, the one result the gate and its reports read.
-// `--exit-code 0` keeps the scan-gate decision inside the Go code. Trivy
-// runs outside the caller's directory, so every path is made absolute.
+// `--exit-code 0` keeps the scan-gate decision inside the Go code, and
+// `--no-progress` keeps the error Trivy ends on on a line of its own: without
+// a terminal, its progress bar writes no newline. Trivy runs outside the
+// caller's directory, so every path is made absolute.
 func runTrivyContainerScan(ctx context.Context, trivy TrivyOps, out, stderr io.Writer, jsonPath, severity, ignoreFile string, in ScanContainerInput) error {
 	paths, err := absPaths(jsonPath, ignoreFile, in.OCILayout)
 	if err != nil {
@@ -345,6 +358,7 @@ func runTrivyContainerScan(ctx context.Context, trivy TrivyOps, out, stderr io.W
 		"--pkg-types", "os,library",
 		"--scanners", "vuln",
 		"--skip-version-check",
+		"--no-progress",
 		"--timeout", containerScanTimeout,
 		"--exit-code", "0",
 	}
@@ -372,7 +386,7 @@ func runTrivyContainerScan(ctx context.Context, trivy TrivyOps, out, stderr io.W
 	}
 
 	if code != 0 {
-		return fmt.Errorf("trivy image exited with status %d: %w", code, errs.ToolFailure(errs.TrivyReport(said.String())))
+		return fmt.Errorf("trivy image exited with status %d: %w", code, errs.TrivyFailure(said.String()))
 	}
 
 	return nil
@@ -390,7 +404,7 @@ func trivyDatabases(ctx context.Context, trivy TrivyOps, stderr io.Writer) (secu
 	}
 
 	if code != 0 {
-		return security.TrivyDatabases{}, fmt.Errorf("trivy version exited with status %d: %w", code, errs.ToolFailure(errs.TrivyReport(said.String())))
+		return security.TrivyDatabases{}, fmt.Errorf("trivy version exited with status %d: %w", code, errs.TrivyFailure(said.String()))
 	}
 
 	return security.ParseTrivyDatabases(body.Bytes())

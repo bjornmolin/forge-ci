@@ -339,6 +339,7 @@ func TestScanContainer_ImageScanArgsCarryThresholdAndExitZero(t *testing.T) {
 		"--pkg-types", "os,library",
 		"--scanners", "vuln",
 		"--skip-version-check",
+		"--no-progress",
 		"--timeout", "30m",
 		"--exit-code", "0",
 		"--db-repository", "ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2",
@@ -739,6 +740,73 @@ func TestScanContainer_FailsWhenTrivyCannotNameItsDatabase(t *testing.T) {
 				if _, statErr := os.Stat(path); !errors.Is(statErr, os.ErrNotExist) {
 					t.Errorf("%s installed for a scan that failed: %v", path, statErr)
 				}
+			}
+		})
+	}
+}
+
+// failingTrivy is a Trivy whose scan fails with what it printed.
+type failingTrivy struct{ said string }
+
+func (f failingTrivy) RunInherit(_ context.Context, _, stderr io.Writer, _ ...string) (int, error) {
+	_, _ = io.WriteString(stderr, f.said)
+
+	return 1, nil
+}
+
+// A scan Trivy could not finish says why, in the class of that reason: a
+// full disk is the job's setup, not the image failing the gate. The FATAL
+// line follows the bar of the download that filled the disk, as the lab's
+// run of 2026-11-30 printed it.
+func TestScanContainer_FailedScanSaysWhy(t *testing.T) {
+	const said = "2026-11-30T18:36:30Z\tINFO\t[javadb] Downloading Java DB...\n" +
+		"961.68 MiB / 961.68 MiB [------->] 100.00% 12.28 MiB p/s 1m19s2026-11-30T18:37:49Z\tFATAL\tFatal error\t" +
+		"run error: image scan error: failed to download /tmp/trivy-1/javadb.tar.gz: write /root/.cache/trivy/java-db/trivy-java.db: no space left on device\n"
+
+	dir := t.TempDir()
+
+	err := appsecurity.ScanContainer(t.Context(), failingTrivy{said: said}, io.Discard, io.Discard, output.Annotator{}, appsecurity.ScanContainerInput{
+		ImageRef:         "img",
+		JSONFile:         filepath.Join(dir, "trivy.json"),
+		SARIFFile:        filepath.Join(dir, "report.sarif"),
+		GitLabReportFile: filepath.Join(dir, "gitlab.json"),
+	})
+
+	const want = "trivy image exited with status 1: run error: image scan error: failed to download /tmp/trivy-1/javadb.tar.gz: " +
+		"write /root/.cache/trivy/java-db/trivy-java.db: no space left on device: prerequisite missing or misconfigured"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v\nwant %s", err, want)
+	}
+
+	if !errors.Is(err, errs.ErrPrerequisite) || errors.Is(err, errs.ErrValidation) {
+		t.Errorf("err = %v, want a prerequisite and no validation failure", err)
+	}
+}
+
+// The header says what the gate will block, and under a non-enforcing
+// policy that nothing does.
+func TestScanContainer_HeaderNamesWhatBlocks(t *testing.T) {
+	for enforced, want := range map[bool]string{
+		true:  "   Blocking: CRITICAL or above with a fixed package, and unfixed CRITICAL\n",
+		false: "   Blocking: none, enforce-vulnerabilities is off: findings are reported only\n",
+	} {
+		t.Run(strconv.FormatBool(enforced), func(t *testing.T) {
+			dir := t.TempDir()
+			ctx := appenforcement.WithAdmin(t.Context(), enforcement.Admin{enforcement.Vulnerabilities: strconv.FormatBool(enforced)})
+
+			var out bytes.Buffer
+
+			if err := appsecurity.ScanContainer(ctx, &recordingTrivy{writeJSON: []byte(`{"Results":[]}`)}, &out, io.Discard, output.Annotator{}, appsecurity.ScanContainerInput{
+				ImageRef:         "img",
+				JSONFile:         filepath.Join(dir, "trivy.json"),
+				SARIFFile:        filepath.Join(dir, "report.sarif"),
+				GitLabReportFile: filepath.Join(dir, "gitlab.json"),
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := out.String(); !strings.Contains(got, want) || strings.Count(got, "Blocking:") != 1 {
+				t.Errorf("header =\n%s\nwant the one line %q", got, want)
 			}
 		})
 	}

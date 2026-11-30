@@ -10,8 +10,10 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
@@ -128,6 +130,9 @@ func TestToolFailureLetsAnAnswerOutweighAnUnreachedHost(t *testing.T) {
 		"error: could not download file from 'https://static.example/dist/channel-rust-1.90.0.toml' to '/tmp/x': error sending request for url (https://static.example/dist/channel-rust-1.90.0.toml): operation timed out\n": errs.ErrDependencyUnavailable,
 		"error: could not download file from 'https://static.example/dist/channel-rust-1.90.0.toml' to '/tmp/x': checksum failed\n":                                                                                           errs.ErrValidation,
 		"npm error code E404\nnpm error 404 Not Found - GET https://registry.example/pkg\n":                                                                                                                                   errs.ErrValidation,
+		"FATAL write /root/.cache/trivy/java-db/trivy-java.db: no space left on device\n":                                                                                                                                     errs.ErrPrerequisite,
+		refused + "\t* write /root/.cache/trivy/db/trivy.db: no space left on device\n":                                                                                                                                       errs.ErrPrerequisite,
+		"write /home/runner/.cache/x: disk quota exceeded\n":                                                                                                                                                                  errs.ErrPrerequisite,
 		"": errs.ErrValidation,
 	} {
 		if got := errs.ToolFailure(output); !errors.Is(got, want) {
@@ -300,5 +305,44 @@ func TestIsTransportLeavesOutCertificatesAndAlerts(t *testing.T) {
 		if got := errs.IsTransport(scenario.err); got != scenario.want {
 			t.Errorf("%s: IsTransport = %v, want %v", name, got, scenario.want)
 		}
+	}
+}
+
+// Trivy's progress bar writes no newline, so without a terminal its FATAL
+// line can follow the bar on one line. The report begins at the timestamp,
+// and the error quotes it on one bounded line with the class it reads.
+func TestTrivyFailureQuotesTheFatalErrorAfterAProgressBar(t *testing.T) {
+	t.Parallel()
+
+	const (
+		bar   = "961.68 MiB / 961.68 MiB [------->] 100.00% 210.32 KiB p/s ETA 0s961.68 MiB / 961.68 MiB [------->] 100.00% 12.28 MiB p/s 1m19s"
+		fatal = "2026-11-30T18:37:49Z\tFATAL\tFatal error\trun error: image scan error: write /root/.cache/trivy/java-db/trivy-java.db: no space left on device"
+	)
+
+	if got := errs.TrivyReport("2026-11-30T18:36:30Z\tINFO\tDownloading Java DB...\n" + bar + fatal + "\n"); got != fatal+"\n" {
+		t.Errorf("TrivyReport = %q, want %q", got, fatal+"\n")
+	}
+
+	err := errs.TrivyFailure(bar + fatal + "\n")
+	if want := "run error: image scan error: write /root/.cache/trivy/java-db/trivy-java.db: no space left on device: prerequisite missing or misconfigured"; err.Error() != want {
+		t.Errorf("TrivyFailure = %q, want %q", err, want)
+	}
+
+	if !errors.Is(err, errs.ErrPrerequisite) {
+		t.Errorf("TrivyFailure = %v, want a prerequisite", err)
+	}
+
+	list := errs.TrivyFailure("FATAL\tFatal error\tinit error: 1 error occurred:\n\t* Get \"https://mirror.example/v2/\": dial tcp: lookup mirror.example: no such host\n")
+	if want := `init error: 1 error occurred: * Get "https://mirror.example/v2/": dial tcp: lookup mirror.example: no such host: dependency unavailable`; list.Error() != want {
+		t.Errorf("TrivyFailure = %q, want %q", list, want)
+	}
+
+	if silent := errs.TrivyFailure(bar); !errors.Is(silent, errs.ErrValidation) || silent.Error() != errs.ErrValidation.Error() {
+		t.Errorf("TrivyFailure without a report = %v, want the bare class", silent)
+	}
+
+	long := errs.TrivyFailure("FATAL\t" + strings.Repeat("é", 2000) + ": no space left on device\n")
+	if text := long.Error(); !strings.HasPrefix(text, "...") || !utf8.ValidString(text) || len(text) > 1100 || !strings.Contains(text, "no space left on device") {
+		t.Errorf("a long report = %q, want its end, bounded", text)
 	}
 }

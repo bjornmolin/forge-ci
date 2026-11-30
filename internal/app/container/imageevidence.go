@@ -439,6 +439,7 @@ func runImageEvidenceTrivy(ctx context.Context, trivy ImageEvidenceTrivy, out, s
 		"--input", input,
 		"--scanners", "vuln",
 		"--skip-version-check",
+		"--no-progress",
 		"--timeout", imageEvidenceTrivyTimeout,
 		"--format", "json",
 		"--output", output,
@@ -457,7 +458,7 @@ func runImageEvidenceTrivy(ctx context.Context, trivy ImageEvidenceTrivy, out, s
 	}
 
 	if code != 0 {
-		return fmt.Errorf("trivy image --input %s exited with status %d: %w", layout, code, errs.ToolFailure(errs.TrivyReport(said.String())))
+		return fmt.Errorf("trivy image --input %s exited with status %d: %w", layout, code, errs.TrivyFailure(said.String()))
 	}
 
 	return nil
