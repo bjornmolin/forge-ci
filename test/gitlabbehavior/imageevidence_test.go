@@ -39,7 +39,7 @@ func TestImageHandoffRetainsEvidenceWithoutSARIF(t *testing.T) {
 	require.NoError(t, os.Mkdir(images, 0o750))
 	require.NoError(t, os.Mkdir(dist, 0o750))
 
-	names := []string{"release-images.json", "index-app.json", "trivy-results-app-amd64.json", "gl-container-scanning-app-amd64.json", "app-analyzed-container-index-sbom.cyclonedx.json", "app-analyzed-container-amd64-sbom.cyclonedx.json"}
+	names := []string{"release-images.json", "index-app.json", "trivy-results-app-amd64.json", "gl-container-scanning.json", "app-analyzed-container-index-sbom.cyclonedx.json", "app-analyzed-container-amd64-sbom.cyclonedx.json"}
 	for _, name := range append(append([]string{}, names...), "trivy-results-app-amd64.sarif") {
 		require.NoError(t, os.WriteFile(filepath.Join(images, name), []byte(name), 0o600))
 	}

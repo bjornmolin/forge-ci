@@ -86,7 +86,7 @@ func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
 				}, artifacts: []string{"_release-images-plan/"}},
 				"Images: build amd64":    {stage: "images", needs: append([]map[string]any{{"job": "Build: export amd64", "artifacts": true, "optional": true}}, needsOf("Images: plan", "Build: release files")...), artifacts: []string{"_release-images-amd64/"}},
 				"Images: build arm64":    {stage: "images", needs: append([]map[string]any{{"job": "Build: export arm64", "artifacts": true, "optional": true}}, needsOf("Images: plan", "Build: release files")...), artifacts: []string{"_release-images-arm64/"}},
-				"Images: publish":        {stage: "images", needs: publishNeeds, artifacts: []string{"_release-images/", "_release-image-scans/trivy-results-*.json", "_release-image-scans/gl-container-scanning-*.json"}},
+				"Images: publish":        {stage: "images", needs: publishNeeds, artifacts: []string{"_release-images/", "_release-image-scans/trivy-results-*.json", "_release-image-scans/gl-container-scanning.json"}},
 				"Sign: files and images": {stage: "sign", needs: needsOf("Images: publish"), artifacts: []string{"_release-sign/"}},
 			}
 			if len(gitlab) != len(want) {

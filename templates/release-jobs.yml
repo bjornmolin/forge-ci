@@ -1028,9 +1028,9 @@ stages: [check, prepare, build, images, sign, publish]
     paths:
       - _release-images/
       - _release-image-scans/trivy-results-*.json
-      - _release-image-scans/gl-container-scanning-*.json
+      - _release-image-scans/gl-container-scanning.json
     reports:
-      container_scanning: _release-image-scans/gl-container-scanning-*.json
+      container_scanning: _release-image-scans/gl-container-scanning.json
 # Signing reads one hand-off, chosen by the policy: the build's, or with
 # release images the publishing job's, which carries the build's dist with the
 # ledger joined to it and is digested again.

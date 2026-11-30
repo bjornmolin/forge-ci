@@ -341,7 +341,7 @@ jobs:
           name: runtime-evidence-${{ matrix.target }}
           path: |
             dist/
-            !dist/gl-container-scanning-*.json
+            !dist/gl-container-scanning.json
           if-no-files-found: ignore
           retention-days: 5
       - name: Upload trivy SARIF to Code Scanning

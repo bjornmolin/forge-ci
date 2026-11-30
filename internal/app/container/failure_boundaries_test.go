@@ -20,14 +20,19 @@ import (
 )
 
 func TestPublishReleaseImages_LastImageConversionFailurePublishesNothing(t *testing.T) {
-	for _, report := range []string{"trivy-results-worker-amd64.sarif", "gl-container-scanning-worker-amd64.json"} {
+	for _, report := range []string{"trivy-results-worker-amd64.sarif", "gl-container-scanning.json"} {
 		t.Run(report, func(t *testing.T) {
 			fixture := newReleaseImagesPublishFixture(t)
 			gate := fixture.in.Gate
 			fixture.in.Gate = func(ctx context.Context, layout, platform, severity string) error {
-				// The first image has completed conversion. Block only the later
-				// image's report output, without replacing either real converter.
-				require.NoError(t, os.MkdirAll(filepath.Join(fixture.in.OutputDir, report), 0o700))
+				// At its last platform the first image has completed conversion.
+				// Block only the later image's report output, without replacing
+				// either real converter. The GitLab report is the publication's
+				// one, which the first image has written.
+				if platform == "linux/arm64" {
+					require.NoError(t, os.RemoveAll(filepath.Join(fixture.in.OutputDir, report)))
+					require.NoError(t, os.MkdirAll(filepath.Join(fixture.in.OutputDir, report), 0o700))
+				}
 
 				return gate(ctx, layout, platform, severity)
 			}

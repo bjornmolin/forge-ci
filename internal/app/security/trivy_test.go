@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -168,6 +169,41 @@ func TestTrivyToGitLabContainer_RoundTrip(t *testing.T) {
 
 	if vuln.Location.Dependency.Package.Name != "musl" || vuln.Location.Dependency.Version != "1.2.4" {
 		t.Errorf("dependency mapping = %+v", vuln.Location.Dependency)
+	}
+}
+
+// GitLab takes one container-scanning report a job: with Append, each scan
+// adds its findings, under its own image, to the report already there.
+func TestTrivyToGitLabContainer_AppendKeepsEveryImage(t *testing.T) {
+	t.Parallel()
+	fsys := testfs.NewReal(t)
+	in := fsys.WriteFile("trivy.json", []byte(`{
+		"ArtifactName": "img",
+		"Results": [{"Target": "x", "Vulnerabilities": [{
+			"VulnerabilityID": "CVE-Y", "PkgName": "musl", "InstalledVersion": "1.2.4", "Severity": "HIGH"
+		}]}]
+	}`))
+	out := fsys.Path("gl.json")
+
+	for _, image := range []string{"registry.example/app:v1-amd64", "registry.example/worker:v1-amd64"} {
+		count, err := appsecurity.TrivyToGitLabContainer(appsecurity.TransformInput{InputPath: in, OutputPath: out, ImageRef: image, Append: true})
+		if err != nil || count != 1 {
+			t.Fatalf("TrivyToGitLabContainer(%s) = %d, %v; want this scan's 1 finding", image, count, err)
+		}
+	}
+
+	var report domainsecurity.GitLabReport
+	if err := json.Unmarshal(fsys.ReadFile("gl.json"), &report); err != nil {
+		t.Fatal(err)
+	}
+
+	images := make([]string, 0, len(report.Vulnerabilities))
+	for _, vuln := range report.Vulnerabilities {
+		images = append(images, vuln.Location.Image)
+	}
+
+	if want := []string{"registry.example/app:v1-amd64", "registry.example/worker:v1-amd64"}; !slices.Equal(images, want) {
+		t.Fatalf("the report's findings are of %v, want %v", images, want)
 	}
 }
 

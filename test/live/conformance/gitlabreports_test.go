@@ -117,7 +117,7 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 				t.Fatal("missing native report producer")
 			}
 
-			address := fmt.Sprintf("%s/api/v4/projects/%s/jobs/%d/artifacts/_release-image-scans/gl-container-scanning-fixture.json", target.BaseURL(), url.PathEscape(project), producer)
+			address := fmt.Sprintf("%s/api/v4/projects/%s/jobs/%d/artifacts/_release-image-scans/gl-container-scanning.json", target.BaseURL(), url.PathEscape(project), producer)
 
 			body := livetest.Download(t, target, address, 1<<20)
 			if err := livetest.RetainAcceptanceEvidence(t, fmt.Sprintf("gitlab-report-%d-%d.json", run.ID, producer), body); err != nil {
@@ -213,7 +213,7 @@ func gitlabReportWorkflow(t *testing.T, prelude string, raw []byte, blocking boo
 		t.Fatal(err)
 	}
 
-	script := "mkdir -p _release-image-scans\nprintf '%s' '" + base64.StdEncoding.EncodeToString(raw) + "' | base64 -d > _release-image-scans/trivy-results-fixture.json\n./forge-ci security report to-gitlab-container --input _release-image-scans/trivy-results-fixture.json --output _release-image-scans/gl-container-scanning-fixture.json\n"
+	script := "mkdir -p _release-image-scans\nprintf '%s' '" + base64.StdEncoding.EncodeToString(raw) + "' | base64 -d > _release-image-scans/trivy-results-fixture.json\n./forge-ci security report to-gitlab-container --input _release-image-scans/trivy-results-fixture.json --output _release-image-scans/gl-container-scanning.json\n"
 	if blocking {
 		script += "echo 'fixture: blocking finding after report conversion'\nexit 42\n"
 	}

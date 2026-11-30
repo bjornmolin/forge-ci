@@ -639,7 +639,9 @@ the build and signing, as the Forgejo
    with the job token, records it in `release-images.json` with the scan
    results, and joins them to the build's `dist/` in a hand-off of its own,
    digested again. A finding in any image leaves the registry untouched.
-   It writes each image's index SBOM and platform inventories into the
+   The findings of every image and platform go into one
+   `container_scanning` report, `gl-container-scanning.json`, since GitLab
+   takes one a job; each finding names its image. It writes each image's index SBOM and platform inventories into the
    release's SBOM bundle, under the names in
    [SBOM generation](sbom.md#delivery-and-verification), beside the build's SBOMs, and the checksums file
    lists that bundle; the job holds no signing key, and the provenance

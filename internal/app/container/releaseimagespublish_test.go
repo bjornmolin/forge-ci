@@ -442,7 +442,7 @@ func TestPublishReleaseImagesRetainsScanReportsWhenGateFails(t *testing.T) {
 		for _, name := range []string{
 			"trivy-results-app-" + arch + ".json",
 			"trivy-results-app-" + arch + ".sarif",
-			"gl-container-scanning-app-" + arch + ".json",
+			"gl-container-scanning.json",
 		} {
 			body, err := os.ReadFile(filepath.Join(fixture.in.OutputDir, name))
 			require.NoError(t, err)

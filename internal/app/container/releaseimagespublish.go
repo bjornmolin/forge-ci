@@ -345,11 +345,18 @@ func releaseImageScanReports(directory string, image pipeline.ReleaseImage, plat
 		return err
 	}
 
-	in.OutputPath = filepath.Join(directory, "gl-container-scanning-"+stem+".json")
+	// GitLab takes one container-scanning report a job: every image and
+	// platform of the publication adds its findings to the one.
+	in.OutputPath = filepath.Join(directory, releaseImagesGitLabReport)
+	in.Append = true
 	_, err := appsecurity.TrivyToGitLabContainer(in)
 
 	return err
 }
+
+// releaseImagesGitLabReport is the GitLab container-scanning report of a
+// publication, in its output directory.
+const releaseImagesGitLabReport = "gl-container-scanning.json"
 
 func releaseImageSBOMFile(in PublishReleaseImagesInput, image pipeline.ReleaseImage) (string, error) {
 	mapping, err := mapReleaseImageEvidence(image, in.ReleaseTag, in.ReleaseSHA)

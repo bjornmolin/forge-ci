@@ -43,11 +43,17 @@ type TransformInput struct {
 	ImageRef     string // Trivy transforms only; ignored by the SAST transform
 	// Databases are the Trivy databases the scan read (Trivy transforms only).
 	Databases security.TrivyDatabases
+	// Append adds the scan's findings to the GitLab report already at
+	// OutputPath, when there is one (GitLab container transform only).
+	Append bool
 }
 
 // TrivyToGitLabContainer loads the Trivy JSON at InputPath, transforms
 // it to the container-scanning shape (location.image / operating_system),
-// and writes the result.
+// and writes the result. With Append the result also holds the findings of
+// the report it replaces: GitLab takes one container-scanning report a job,
+// so a job scanning several images or platforms keeps them in one, each
+// finding naming its image. It returns the count of this scan's findings.
 func TrivyToGitLabContainer(in TransformInput) (int, error) {
 	if err := validateReportPaths(in.InputPath, in.OutputPath); err != nil {
 		return 0, err
@@ -69,11 +75,42 @@ func TrivyToGitLabContainer(in TransformInput) (int, error) {
 		Now:          now,
 		Databases:    in.Databases,
 	})
+	found := len(gl.Vulnerabilities)
+
+	if in.Append {
+		if err := appendToGitLabReport(in.OutputPath, gl); err != nil {
+			return 0, err
+		}
+	}
+
 	if err := writeJSON(in.OutputPath, gl); err != nil {
 		return 0, err
 	}
 
-	return len(gl.Vulnerabilities), nil
+	return found, nil
+}
+
+// appendToGitLabReport puts the findings of the report at path before gl's,
+// and its start time in place of gl's. No report there leaves gl as it is.
+func appendToGitLabReport(path string, gl *security.GitLabReport) error {
+	data, err := cliio.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("read GitLab report %q: %w", path, err)
+	}
+
+	var held security.GitLabReport
+	if err := json.Unmarshal(data, &held); err != nil {
+		return fmt.Errorf("parse GitLab report %q: %w: %w", path, err, errs.ErrMalformedInput)
+	}
+
+	gl.Vulnerabilities = append(held.Vulnerabilities, gl.Vulnerabilities...)
+	gl.Scan.StartTime = held.Scan.StartTime
+
+	return nil
 }
 
 // TrivyToSARIF loads the Trivy JSON at InputPath, transforms it via the

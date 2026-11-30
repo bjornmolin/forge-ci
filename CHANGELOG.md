@@ -132,6 +132,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On GitLab, `Images: publish` of more than one image or platform failed
+  its artifact upload: GitLab takes one `container_scanning` report a job.
+  The publication now writes every finding into one
+  `gl-container-scanning.json`, each naming its image.
 - On GitLab, a `container release-images plan` in the export commands
   refused the project's own registry for want of a registry user. The
   export jobs now set `REGISTRY_USER` to the job token's user, as

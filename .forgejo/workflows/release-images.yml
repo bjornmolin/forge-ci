@@ -836,6 +836,6 @@ jobs:
             --name "${IMAGE_ARTIFACT_NAMESPACE:?}" \
             --path "${GITHUB_WORKSPACE:?}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/*" \
             --path "!${GITHUB_WORKSPACE}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/*.sarif" \
-            --path "!${GITHUB_WORKSPACE}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/gl-container-scanning-*.json" \
+            --path "!${GITHUB_WORKSPACE}/image-artifacts/${IMAGE_ARTIFACT_NAMESPACE}/gl-container-scanning.json" \
             --retention-days 1 \
             --if-no-files ignore
