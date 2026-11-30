@@ -41,16 +41,25 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git fetch --quiet --depth=1 origin "$FORGE_CI_COMMIT_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$FORGE_CI_COMMIT_SHA"
-      - name: Freeze context and expected native engine checksums
-        id: prepare
+      # Its own step: jq it installs on a bare runner is on PATH from the
+      # next step on.
+      - name: Check the bootstrap architectures
+        id: archs
         run: |
           set -euo pipefail
           archs=$(bash scripts/ci/custom-images.sh archs)
+          printf 'archs=%s\n' "$archs" >>"$FORGEJO_OUTPUT"
+      - name: Freeze context and expected native engine checksums
+        id: prepare
+        env:
+          ARCHS: ${{ steps.archs.outputs.archs }}
+        run: |
+          set -euo pipefail
           source .engine/bin/lib-forge-ci.sh
           fetch_forge_ci
           mkdir source
           git archive HEAD | tar -xf - -C source
-          jq -n --arg source "$FORGE_CI_COMMIT_SHA" --arg recipe "$CUSTOM_RECIPE_SHA" --arg repo "$KANIKO_JOB_IMAGE" --argjson archs "$archs" \
+          jq -n --arg source "$FORGE_CI_COMMIT_SHA" --arg recipe "$CUSTOM_RECIPE_SHA" --arg repo "$KANIKO_JOB_IMAGE" --argjson archs "$ARCHS" \
             '{kind:"kaniko-job",repository:$repo,"source-sha":$source,"checked-out-sha":$source,"recipe-sha":$recipe,architectures:$archs}' >policy.json
           run_forge_ci container release-images plan --custom-policy policy.json --output source/custom-plan.json
           for arch in amd64 arm64; do

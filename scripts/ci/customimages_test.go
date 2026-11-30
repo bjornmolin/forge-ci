@@ -143,3 +143,39 @@ func TestCustomImagesHelperAdmitsOnlyBootstrapArchitectures(t *testing.T) {
 		require.Equal(t, want+"\n", string(out), variable)
 	}
 }
+
+// The bootstrap jobs run on a bare runner, which need not have jq: the helper
+// installs the pinned one before it reads any JSON, and keeps its stdout for
+// its answer.
+func TestCustomImagesHelperInstallsJQWhereTheRunnerHasNone(t *testing.T) {
+	tools := t.TempDir()
+	for _, tool := range []string{"bash", "dirname", "uname", "mktemp", "mkdir", "rm", "chmod", "install", "sha256sum", "grep", "head", "tr"} {
+		path, err := exec.LookPath(tool)
+		if err != nil {
+			continue
+		}
+
+		require.NoError(t, os.Symlink(path, filepath.Join(tools, tool)))
+	}
+
+	marker := filepath.Join(t.TempDir(), "curl-url")
+	require.NoError(t, os.WriteFile(filepath.Join(tools, "curl"), []byte("#!/usr/bin/env bash\nfor arg; do case $arg in https://*) printf '%s' \"$arg\" >\"$CURL_MARKER\" ;; esac; done\nexit 22\n"), 0o700)) //nolint:gosec // the test's own stand-in
+
+	cmd := exec.CommandContext(t.Context(), filepath.Join(tools, "bash"), filepath.Join(reporoot.Path(t), "scripts/ci/custom-images.sh"), "archs")
+	cmd.Dir = t.TempDir()
+	cmd.Env = []string{"PATH=" + tools, "HOME=" + cmd.Dir, "CI_TEMP_DIR=" + cmd.Dir, "CURL_MARKER=" + marker, "LC_ALL=C"}
+
+	var stderr strings.Builder
+
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+
+	require.Error(t, err, "the stand-in download fails")
+	require.Empty(t, string(out))
+	require.Contains(t, stderr.String(), "Installing jq (version: 1.8.2)")
+	require.NotContains(t, stderr.String(), "CI_BOOTSTRAP_ARCHS")
+
+	url, readErr := os.ReadFile(marker)
+	require.NoError(t, readErr)
+	require.Regexp(t, `^https://github\.com/jqlang/jq/releases/download/jq-1\.8\.2/jq-(linux|macos)-(amd64|arm64)$`, string(url))
+}

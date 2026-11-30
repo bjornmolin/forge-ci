@@ -6,6 +6,14 @@ set -euo pipefail
 # Run from the authenticated engine checkout. Both coordinates are supplied by
 # the trusted workflow, never recovered from a builder-produced artifact.
 
+# The bootstrap jobs run on the bare runner, before any image with jq exists.
+# Install the pinned one there; stdout stays this script's answer.
+if ! command -v jq >/dev/null; then
+  # shellcheck source=../bootstrap/install-jq.sh
+  source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../bootstrap/install-jq.sh"
+  install_jq >&2
+fi
+
 # The architectures of the variable CI_BOOTSTRAP_ARCHS, both when it is empty.
 # A matrix runs-on takes any value but arm64 for amd64, so nothing else passes.
 both='["amd64","arm64"]'
