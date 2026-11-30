@@ -80,7 +80,7 @@ case "$*" in
 *runner-arch*) echo amd64 ;;
 *forgejo-account*) [[ ${FAKE_LAB_ACCOUNT:-} != refuse ]] || exit 2; echo "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
 *consumer-trial-layer*) echo https://fixture.invalid/source ;;
-*prepared-runtime-targets* | *prepared-env-check*) ;;
+*prepared-runtime-targets* | *prepared-env-check* | *public-job-image*) ;;
 *github-kaniko-job-target*) printf '%s\t%s\t%s\n' https://github.com/Example-Org/fci-forge-ci ghcr.io/example-org/forge-ci-live-kaniko-job amd64 ;;
 *) exit 89 ;;
 esac

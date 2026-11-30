@@ -20,7 +20,9 @@
 #
 # Go owns the cells and their settings (livetest.GitHubCells) and refuses,
 # before anything runs, a setting a cell does not take, a lint flavor with no
-# nanolinter-image=<flavor>:<reference>, a kaniko cell with no
+# nanolinter-image=<flavor>:<reference> and no public image the prepared
+# directory recorded (PUBLIC_JOB_IMAGE_<FLAVOR> of a lab prepare's
+# prepared.env, which a hand-given one overrides), a kaniko cell with no
 # kaniko-job-image=<reference>, and a release with no
 # FORGE_CI_LIVE_GITHUB_RELEASE_TOKEN_FILE. This script reads no credential.
 # It starts no hosted session: run it inside Forge Lab's guarded one, as a
@@ -62,7 +64,9 @@ if [[ "${1:-}" == after=* ]]; then
 fi
 
 # go run gives any refusal status 1; a set or a setting Go refuses is a usage error.
-cells=$(cd -- "$repo_root" && FORGE_CI_LIVE_AFTER="$after" "$go_bin" run ./test/live/internal/livetest/preflight github-cells "$set" "$@") || exit 2
+prepared_env=
+[[ ! -f "$prepared/prepared.env" ]] || prepared_env=$prepared
+cells=$(cd -- "$repo_root" && FORGE_CI_LIVE_AFTER="$after" FORGE_CI_LIVE_PREPARED="$prepared_env" "$go_bin" run ./test/live/internal/livetest/preflight github-cells "$set" "$@") || exit 2
 [[ -n "$cells" ]] || {
   printf 'live: the %s set%s has no hosted GitHub cell\n' "$set" "${after:+ after $after}" >&2
   exit 2

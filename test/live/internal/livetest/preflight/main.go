@@ -241,7 +241,10 @@ func relativePackages(verdict *livetest.LiveRunVerdict) {
 // `prepared-runtime-targets <repository> <forgejo|gitlab|lane>...
 // [flavor=<job-image flavor>...]` prints the runtime targets the prepare
 // builds for those lanes of the Go tables, one a line, and refuses a case
-// whose nanolinter image is of another flavor. The focused modes are of
+// whose nanolinter image is of another flavor; `public-job-image <image>
+// [<repo digest>...]` prints the public reference of a job-image= the
+// prepare records for the hosted GitHub cells, nothing for a local build,
+// given the image's digests in local storage. The focused modes are of
 // `just test-live-prepared` (focused).
 func prepared(mode string, args []string) error {
 	switch {
@@ -263,6 +266,13 @@ func prepared(mode string, args []string) error {
 		targets, err := livetest.PreparedRuntimeTargets(args[0], names, flavors)
 		for _, target := range targets {
 			fmt.Println(target)
+		}
+
+		return err
+	case mode == "public-job-image" && len(args) >= 1:
+		public, err := livetest.PublicJobImage(context.Background(), args[0], args[1:])
+		if public != "" {
+			fmt.Println(public)
 		}
 
 		return err
@@ -488,6 +498,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight prepared-env-check <prepared.env>")
 	fmt.Fprintln(os.Stderr, "       preflight gitlab-consumer-scenario | gitlab-lifecycle-settings (validates FORGE_CI_LIVE_CONSUMER_SETTINGS)")
 	fmt.Fprintln(os.Stderr, "       preflight prepared-runtime-targets <repository> <forgejo|gitlab|lane>... [flavor=<flavor>...]")
+	fmt.Fprintln(os.Stderr, "       preflight public-job-image <image> [<repo digest>...] (the image's public digest reference, read without a credential; nothing for a localhost/ build)")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")
 	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | run-scope | forgejo-account | consumer-trial-layer | host-tools] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; other modes read the forgeci lab contract)")

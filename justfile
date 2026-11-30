@@ -1593,9 +1593,11 @@ test-live-affected base forge set="set=full":
 # (npm, Maven or an image-name), which the two would share. after=small or
 # after=medium right after the set runs the cells and visibilities of the
 # set that the set after did not. Run it inside Forge
-# Lab's hosted session, as a single trial: it starts no session. Before
-# anything runs it refuses a setting a cell does not take, a lint flavor
-# with no image, a set with the kaniko cell and no kaniko-job-image=, and a
+# Lab's hosted session, as a single trial: it starts no session. Each lint
+# flavor takes the public image the lab prepare recorded in the directory's
+# prepared.env (PUBLIC_JOB_IMAGE_<FLAVOR>), or nanolinter-image=, which wins.
+# Before anything runs it refuses a setting a cell does not take, a lint
+# flavor with no image, a set with the kaniko cell and no kaniko-job-image=, and a
 # set with a
 # release or a lifecycle when FORGE_CI_LIVE_GITHUB_RELEASE_TOKEN_FILE is
 # unset. The run directory, under the live runs' root, gets a log of the
@@ -1603,12 +1605,12 @@ test-live-affected base forge set="set=full":
 # the set after, then a line a cell: passed, failed or not-covered. No cell
 # is run again, and any that did not pass fails the recipe. docs/live-runs.md, Hosted GitHub cells.
 #
-#   just test-live-github-cells ~/prepared/k3s <org-id> set=medium kaniko-job-image=<digest reference> nanolinter-image=java:<digest reference> nanolinter-image=go:<digest reference> ...
-#   just test-live-github-cells ~/prepared/k3s <org-id> set=full after=medium kaniko-job-image=<digest reference> nanolinter-image=java:<digest reference> ...
+#   just test-live-github-cells ~/prepared/k3s <org-id> set=medium kaniko-job-image=<digest reference>
+#   just test-live-github-cells ~/prepared/k3s <org-id> set=full after=medium kaniko-job-image=<digest reference>
 [arg('dir', help='Absolute prepared directory from just test-live-prepare')]
 [arg('org', help='Numeric ID of the organization the hosted session authorizes')]
 [arg('set', help='set=small, set=medium or set=full: the run set whose cells run')]
-[arg('settings', help='after=small or after=medium first for a delta run, then nanolinter-image=<flavor>:<digest reference> for each lint flavor the cells pin, kaniko-job-image=<digest reference> for the kaniko cell (medium and full), and key=value settings for every cell: megalinter-image=, RELEASE_PLATFORMS=')]
+[arg('settings', help='after=small or after=medium first for a delta run, then nanolinter-image=<flavor>:<digest reference> for a lint flavor the prepared directory has no public image of, kaniko-job-image=<digest reference> for the kaniko cell (medium and full), and key=value settings for every cell: megalinter-image=, RELEASE_PLATFORMS=')]
 [doc('Live; run the hosted GitHub cells of a run set in the hosted session')]
 [group('live')]
 test-live-github-cells dir org set="set=full" *settings:

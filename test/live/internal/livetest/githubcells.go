@@ -167,8 +167,10 @@ func (cell GitHubCell) variant() bool {
 // below the full one, or the only one it can run with), the demo, the event and the cell's settings with the
 // run's own (extra), tab-separated, the settings space-separated. The run
 // names its lint images per flavor, nanolinter-image=<flavor>:<reference> as
-// the prepare's job-image= does, and a cell gets the image of the flavor its
-// demo's pull-request fixture pins (githubFixtureLintFlavor). A variant takes
+// the prepare's job-image= does; a flavor it does not name takes the public
+// image the prepared directory (FORGE_CI_LIVE_PREPARED) recorded for it,
+// PUBLIC_JOB_IMAGE_<FLAVOR>, when it has one. A cell gets the image of the
+// flavor its demo's pull-request fixture pins (githubFixtureLintFlavor). A variant takes
 // its own settings alone. A cell that builds with kaniko gets the run's
 // kaniko-job-image=<reference> as its CI_IMAGE_BUILDER_JOB_IMAGE. A delta run
 // (FORGE_CI_LIVE_AFTER) has what set runs and its set after did not
@@ -206,6 +208,11 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 
 	after, err := ParseLiveAfter(set, getenv(liveAfterEnv))
 	if err != nil {
+		return nil, err
+	}
+
+	// Read once the run's own words are admitted, so a usage error comes first.
+	if err := preparedLintImages(getenv(PreparedEnv), lintImages); err != nil {
 		return nil, err
 	}
 
@@ -330,6 +337,37 @@ func githubCellLintImages(extra []string) (map[string]string, []string, error) {
 	return images, rest, nil
 }
 
+// preparedLintImages adds to images, for each flavor it has none of, the
+// public image the prepared directory dir recorded, if dir is named.
+func preparedLintImages(dir string, images map[string]string) error {
+	if dir == "" {
+		return nil
+	}
+
+	env, err := ReadPreparedEnvFile(filepath.Join(dir, PreparedEnvFile))
+	if err != nil {
+		return err
+	}
+
+	for key, image := range env {
+		flavorKey, public := strings.CutPrefix(key, preparedPublicJobImagePrefix)
+		if !public {
+			continue
+		}
+
+		flavor := strings.ReplaceAll(strings.ToLower(flavorKey), "_", "-")
+		if !jobImageFlavor.MatchString(flavor) || !pinnedImage.MatchString(image) {
+			return fmt.Errorf("%s: %s=%s: want a digest-pinned reference: %w", dir, key, image, errs.ErrValidation)
+		}
+
+		if _, named := images[flavor]; !named {
+			images[flavor] = image
+		}
+	}
+
+	return nil
+}
+
 // githubCellKanikoJobImage takes the run's one kaniko-job-image=<reference>
 // word out of extra and returns the reference, empty for none, with the other
 // words.
@@ -394,7 +432,7 @@ func githubCellLintImage(root, demo string, images map[string]string) ([]string,
 
 	image, named := images[flavor]
 	if !named {
-		return nil, fmt.Errorf("its fixture lints with the %s flavor: pass nanolinter-image=%s:<repository>@sha256:<digest> of an image GitHub's runners can pull: %w",
+		return nil, fmt.Errorf("its fixture lints with the %s flavor: pass nanolinter-image=%s:<repository>@sha256:<digest> of an image GitHub's runners can pull, or prepare the directory with job-image=%[2]s:<registry image>: %w",
 			flavor, flavor, errs.ErrUsage)
 	}
 

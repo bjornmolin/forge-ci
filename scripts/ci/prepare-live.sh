@@ -17,7 +17,9 @@
 # nanolinter image too, and saves it as an archive. It exports every demo as
 # a one-commit checkout under <dir>/demos/<name>, and writes
 # <dir>/prepared.env: KEY=value lines of image references and archive paths,
-# no secrets. The file is never sourced.
+# no secrets. The file is never sourced. A job-image= pulled from a registry
+# is also recorded by its public digest, PUBLIC_JOB_IMAGE_<FLAVOR>, which the
+# hosted GitHub cells lint with (run-github-cells.sh); a local build is not.
 set -euo pipefail
 umask 077
 
@@ -48,7 +50,7 @@ prepare() {
   # lane is a name the preflight knows or refuses.
   local argument flavor image key
   local -a flavors=() lanes=() resources=()
-  local -A job_images=()
+  local -A job_images=() public_images=()
   for argument in "$@"; do
     case "$argument" in
     build-*=* | compiler-jobs=*)
@@ -75,6 +77,21 @@ prepare() {
   for flavor in "${flavors[@]}"; do
     podman image exists "${job_images[$flavor]}" ||
       fail "the $flavor job image ${job_images[$flavor]} is not in local storage; pull it first: podman pull ${job_images[$flavor]}"
+  done
+  # Its public reference is read now too: the one the registry serves for
+  # its tag must be the image in local storage, which the lab gets. Only the
+  # hosted GitHub cells take it, so one that cannot be read is left out with
+  # the reason, and the lab's prepare goes on; a cell of that flavor then
+  # needs nanolinter-image= given.
+  local digests
+  local -a held
+  for flavor in "${flavors[@]}"; do
+    digests=$(podman image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${job_images[$flavor]}") || exit 2
+    mapfile -t held <<<"$digests"
+    public_images[$flavor]=$(preflight public-job-image "${job_images[$flavor]}" "${held[@]}") || {
+      printf 'prepare-live: no public %s job image recorded; the hosted GitHub cells need nanolinter-image=%s:<reference>\n' "$flavor" "$flavor" >&2
+      public_images[$flavor]=
+    }
   done
 
   # Go resolves once before effects; every child inherits the same request.
@@ -158,6 +175,7 @@ prepare() {
     key=${flavor^^}
     key=${key//-/_}
     entries+=("JOB_IMAGE_$key=$value" "LINT_IMAGE_ARCHIVE_$key=$lint_archive")
+    [[ -z "${public_images[$flavor]}" ]] || entries+=("PUBLIC_JOB_IMAGE_$key=${public_images[$flavor]}")
   done
 
   # Written beside its place, checked as a run will read it, then moved in.

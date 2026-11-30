@@ -249,6 +249,60 @@ func TestGitHubCellRunsLintEachDemoWithItsFlavor(t *testing.T) {
 	}
 }
 
+// A run on a lab prepared directory lints each flavor it names no image for
+// with the public image the prepare recorded, PUBLIC_JOB_IMAGE_<FLAVOR>; one
+// it names wins, and a recorded image not pinned by digest is refused.
+func TestGitHubCellRunsTakeThePreparedPublicLintImages(t *testing.T) {
+	t.Parallel()
+
+	root := reporoot.Path(t)
+	recorded := func(t *testing.T, lines ...string) func(string) string {
+		t.Helper()
+
+		dir := t.TempDir()
+
+		body := "PREPARED_COMMIT=" + strings.Repeat("d", 40) + "\n" + strings.Join(lines, "\n") + "\n"
+		if err := os.WriteFile(filepath.Join(dir, PreparedEnvFile), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		return func(name string) string {
+			switch name {
+			case GitHubReleaseTokenFileEnv:
+				return "/a/file"
+			case PreparedEnv:
+				return dir
+			}
+
+			return ""
+		}
+	}
+
+	flavors := []string{"core", "go", "java", "javascript-typescript", "kotlin", "rust"}
+
+	all := make([]string, 0, len(flavors))
+	for _, flavor := range flavors {
+		all = append(all, preparedPublicJobImagePrefix+flavorEnvKey(flavor)+"="+githubTestLintImage(flavor))
+	}
+
+	runs, err := GitHubCellRuns(root, SetSmall, nil, recorded(t, all...))
+	if err != nil || !slices.Contains(runs, "both\thello-gradle\tpull-request\tnanolinter-image="+githubTestLintImage("kotlin")) {
+		t.Fatalf("the recorded kotlin image was not taken: %q, %v", runs, err)
+	}
+
+	mine := "ghcr.io/o/mine@sha256:" + strings.Repeat("b", 64)
+
+	runs, err = GitHubCellRuns(root, SetSmall, []string{"nanolinter-image=kotlin:" + mine}, recorded(t, all...))
+	if err != nil || !slices.Contains(runs, "both\thello-gradle\tpull-request\tnanolinter-image="+mine) {
+		t.Fatalf("a named kotlin image did not win over the recorded one: %q, %v", runs, err)
+	}
+
+	unpinned := append(slices.Clone(all[:4]), preparedPublicJobImagePrefix+"KOTLIN=ghcr.io/o/nanolinter-kotlin:latest")
+	if _, err := GitHubCellRuns(root, SetSmall, nil, recorded(t, unpinned...)); !errors.Is(err, errs.ErrValidation) {
+		t.Fatalf("a recorded image not pinned by digest gave %v", err)
+	}
+}
+
 // A cell that builds with kaniko gets the run's kaniko job image as its
 // consumer's CI_IMAGE_BUILDER_JOB_IMAGE, and no other cell does; a run of a
 // set with such a cell is refused before it starts when it names no kaniko

@@ -661,9 +661,13 @@ a case's demo checks in, and the producer families of a snapshot
 (`go run ./test/live/internal/livetest/preflight prepared-runtime-targets . <forge or lane> ... flavor=<flavor> ...`
 lists them). Each nanolinter job image is published as `JOB_IMAGE_<FLAVOR>`
 and saved as `LINT_IMAGE_ARCHIVE_<FLAVOR>`, the flavor in capitals with `-` as
-`_`; a lane with a case of a flavor the prepare is not given, and a job
-image not in local storage (`podman pull` it first), are refused before
-anything is built:
+`_`. One pulled from a registry is also recorded by the digest its tag names
+there, `PUBLIC_JOB_IMAGE_<FLAVOR>`, which the hosted GitHub cells lint with;
+a local build (`localhost/`) has none, and one whose tag cannot be read or
+now names another image than local storage holds is left out with the
+reason, the lab's prepare going on. A lane with a case of a flavor the
+prepare is not given, and a job image not in local storage (`podman pull` it
+first), are refused before anything is built:
 
 ```bash
 just test-live-prepare ~/src/forge-lab ~/prepared/k3s \
@@ -1032,9 +1036,15 @@ One recipe runs a set of them:
 ```bash
 export FORGE_CI_LIVE_GITHUB_RELEASE_TOKEN_FILE=<file>
 just test-live-github-cells <dir> <org-id> set=medium \
-  kaniko-job-image=<digest reference> \
-  nanolinter-image=java:<digest reference> nanolinter-image=go:<digest reference> ...
+  kaniko-job-image=<digest reference>
 ```
+
+`<dir>` is a lab prepared directory: its demos are the cells' consumers, and
+its `prepared.env` names, for each `job-image=` the prepare pulled from a
+registry, the public image GitHub's runners lint with,
+`PUBLIC_JOB_IMAGE_<FLAVOR>`. Prepare `job-image=core:<image>` too for the
+cells that lint with the core flavor. `kaniko-job-image=` stays a setting
+of the run: it is published to the organization's own packages.
 
 Start it inside the hosted session, as a single trial; it starts none. It
 prepares the engine once, then runs the cells with the engine reused, up to
@@ -1062,9 +1072,10 @@ names the subtest before each line it switches to (`=== CONT`, `=== NAME`),
 and the cell passes on the top-level `--- PASS` line alone. Each demo's
 pull-request fixture pins its Nanolinter flavor by a placeholder digest
 (`nanolinter:kotlin@sha256:0...`), so the run names one public image per
-flavor, `nanolinter-image=<flavor>:<digest reference>` as the prepare's
-`job-image=` does, and each cell lints with the image of its flavor. If a
-cell's flavor has no image, nothing runs. The other settings after the set
+flavor, the prepared directory's `PUBLIC_JOB_IMAGE_<FLAVOR>` or a
+`nanolinter-image=<flavor>:<digest reference>` setting, which wins, and
+each cell lints with the image of its flavor. If a cell's flavor has no
+image, nothing runs. The other settings after the set
 go to every cell but a variant, whose fixture root has workflows of its own
 that take none. Each cell runs with its own visibility, whatever
 `FORGE_CI_LIVE_CONSUMER_VISIBILITY` the caller has set; the fork pull

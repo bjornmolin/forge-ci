@@ -329,7 +329,7 @@ func TestPrepareLive_PublishesUnderTheContractAccount(t *testing.T) {
 			writeExecutable(t, filepath.Join(bin, "podman"), `#!/usr/bin/env bash
 case "$*" in
 info*) echo amd64 ;;
-"image exists"* | build* | save*) ;;
+"image exists"* | "image inspect"* | build* | save*) ;;
 *) exit 88 ;;
 esac
 `)

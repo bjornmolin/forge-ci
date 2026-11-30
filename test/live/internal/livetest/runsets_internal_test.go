@@ -324,11 +324,14 @@ func TestDeltaRunRefusesASetAfterNotBelowItsSet(t *testing.T) {
 
 		_, err := FocusedRowRuns("^TestForgejoLayer_")
 		_, cellsErr := GitHubCellRuns(reporoot.Path(t), test.set, githubTestRunWords(), func(name string) string {
-			if name == liveAfterEnv {
+			switch name {
+			case liveAfterEnv:
 				return test.after
+			case GitHubReleaseTokenFileEnv:
+				return "/a/file"
 			}
 
-			return "/a/file"
+			return ""
 		})
 
 		if errors.Is(err, errs.ErrUsage) != test.refused || errors.Is(cellsErr, errs.ErrUsage) != test.refused {

@@ -63,6 +63,10 @@ const (
 	preparedJobImagePrefix     = "JOB_IMAGE_"
 	preparedRuntimeImagePrefix = "RUNTIME_IMAGE_"
 	preparedLintArchivePrefix  = "LINT_IMAGE_ARCHIVE_"
+	// preparedPublicJobImagePrefix, followed by flavorEnvKey(flavor), is the
+	// public digest reference of a job-image= pulled from a registry, which
+	// the hosted GitHub cells lint with.
+	preparedPublicJobImagePrefix = "PUBLIC_JOB_IMAGE_"
 )
 
 // jobImageFlavor is a job-image= flavor, as the prepare accepts it.
