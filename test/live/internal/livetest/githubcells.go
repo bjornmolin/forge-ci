@@ -219,25 +219,9 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 			continue
 		}
 
-		// A variant's fixture root has workflows of its own, and none takes
-		// the run's settings: the trial refuses a setting no fixture passes.
-		words := slices.Clone(cell.Settings)
-		if !cell.variant() {
-			lint, err := githubCellLintImage(root, cell.Demo, lintImages)
-			if err != nil {
-				return nil, fmt.Errorf("%s %s: %w", cell.Demo, cell.Event, err)
-			}
-
-			words = append(append(words, extra...), lint...)
-		}
-
-		words, err = githubCellKanikoWords(cell, words, kanikoJobImage)
+		words, err := githubCellWords(root, cell, extra, lintImages, kanikoJobImage)
 		if err != nil {
 			return nil, err
-		}
-
-		if _, err := ParseGitHubTrialSettings(cell.Event, words); err != nil {
-			return nil, fmt.Errorf("%s %s: %w", cell.Demo, cell.Event, err)
 		}
 
 		if (cell.Event == TrialRelease || cell.Event == TrialLifecycle) && getenv(GitHubReleaseTokenFileEnv) == "" {
@@ -254,6 +238,33 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 	}
 
 	return runs, nil
+}
+
+// githubCellWords are the settings one cell's trial is given, refused here
+// as the trial would refuse them.
+func githubCellWords(root string, cell GitHubCell, extra []string, lintImages map[string]string, kanikoJobImage string) ([]string, error) {
+	// A variant's fixture root has workflows of its own, and none takes the
+	// run's settings: the trial refuses a setting no fixture passes.
+	words := slices.Clone(cell.Settings)
+	if !cell.variant() {
+		lint, err := githubCellLintImage(root, cell.Demo, lintImages)
+		if err != nil {
+			return nil, fmt.Errorf("%s %s: %w", cell.Demo, cell.Event, err)
+		}
+
+		words = append(append(words, extra...), lint...)
+	}
+
+	words, err := githubCellKanikoWords(cell, words, kanikoJobImage)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := ParseGitHubTrialSettings(cell.Event, words); err != nil {
+		return nil, fmt.Errorf("%s %s: %w", cell.Demo, cell.Event, err)
+	}
+
+	return words, nil
 }
 
 // githubCellRunVisibility takes the run's one visibility=<public|private>
