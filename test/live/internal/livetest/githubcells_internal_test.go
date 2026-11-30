@@ -290,6 +290,55 @@ func TestGitHubCellRunsGiveAKanikoCellTheRunsJobImage(t *testing.T) {
 	}
 }
 
+// A run's visibility= keeps that visibility of each cell alone and leaves
+// out a cell that runs with the other only; it never reaches a cell.
+func TestGitHubCellRunsKeepTheRunsOneVisibility(t *testing.T) {
+	t.Parallel()
+
+	root := reporoot.Path(t)
+	release := func(name string) string {
+		if name == GitHubReleaseTokenFileEnv {
+			return "/a/file"
+		}
+
+		return ""
+	}
+
+	all, err := GitHubCellRuns(root, SetMedium, githubTestRunWords(), release)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runs, err := GitHubCellRuns(root, SetMedium, append(githubTestRunWords(), "visibility=public"), release)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	private := 0
+
+	for _, run := range all {
+		if strings.HasPrefix(run, "private\t") {
+			private++
+		}
+	}
+
+	if private == 0 || len(runs) != len(all)-private {
+		t.Fatalf("public run has %d of %d cells, want all but the %d private-only ones", len(runs), len(all), private)
+	}
+
+	for _, run := range runs {
+		if !strings.HasPrefix(run, "public\t") || strings.Contains(run, "visibility=") {
+			t.Errorf("cell %q: want it public, without the run's visibility=", run)
+		}
+	}
+
+	for _, words := range [][]string{{"visibility=internal"}, {"visibility="}, {"visibility=public", "visibility=private"}} {
+		if _, err := GitHubCellRuns(root, SetMedium, append(githubTestRunWords(), words...), release); !errors.Is(err, errs.ErrUsage) || !strings.Contains(err.Error(), "visibility=") {
+			t.Errorf("%q: gave %v, want a usage refusal", words, err)
+		}
+	}
+}
+
 // The cells' kaniko job image is published as the organization's GHCR
 // package, labelled with the session's engine repository, which
 // publish-container.yml admits it by, for the hosted runners' architecture.

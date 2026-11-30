@@ -173,7 +173,10 @@ func (cell GitHubCell) variant() bool {
 // kaniko-job-image=<reference> as its CI_IMAGE_BUILDER_JOB_IMAGE. A delta run
 // (FORGE_CI_LIVE_AFTER) has what set runs and its set after did not
 // (GitHubCell.Visibilities): the cells outside the set after, and of a cell
-// the set after ran with one visibility, the other one.
+// the set after ran with one visibility, the other one. A run's
+// visibility=<public|private> keeps that visibility of each cell alone, and
+// leaves out a cell without it, for an organization that cannot run the
+// other: one whose plan has no Actions minutes for private repositories.
 //
 // Everything a cell would be refused for later is refused here, before
 // anything runs: a setting its event does not take, a lint flavor the run
@@ -196,6 +199,11 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 		return nil, err
 	}
 
+	only, extra, err := githubCellRunVisibility(extra)
+	if err != nil {
+		return nil, err
+	}
+
 	after, err := ParseLiveAfter(set, getenv(liveAfterEnv))
 	if err != nil {
 		return nil, err
@@ -204,7 +212,9 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 	var runs []string
 
 	for _, cell := range GitHubCells {
-		visibilities := cell.Visibilities(set, after)
+		visibilities := slices.DeleteFunc(cell.Visibilities(set, after), func(visibility string) bool {
+			return only != "" && visibility != only
+		})
 		if len(visibilities) == 0 {
 			continue
 		}
@@ -244,6 +254,32 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 	}
 
 	return runs, nil
+}
+
+// githubCellRunVisibility takes the run's one visibility=<public|private>
+// word out of extra, and returns it with the other words; none is both.
+func githubCellRunVisibility(extra []string) (string, []string, error) {
+	var (
+		only string
+		rest []string
+	)
+
+	for _, word := range extra {
+		value, named := strings.CutPrefix(word, "visibility=")
+		if !named {
+			rest = append(rest, word)
+
+			continue
+		}
+
+		if only != "" || value != visibilityPublic && value != visibilityPrivate {
+			return "", nil, fmt.Errorf("setting %q: want one visibility=public or visibility=private: %w", word, errs.ErrUsage)
+		}
+
+		only = value
+	}
+
+	return only, rest, nil
 }
 
 // githubFixtureLintFlavor is the Nanolinter flavor a demo's pull-request
