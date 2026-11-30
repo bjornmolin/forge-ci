@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/container"
+	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -69,7 +70,7 @@ type consumerPRCase struct {
 func applicationTestPRCase(t *testing.T, adverseTest string) consumerPRCase {
 	t.Helper()
 
-	enforced := livetest.AdminInputs(t, nil)["enforce-application-tests"].(bool)
+	enforced := livetest.AdminEnforces(t, enforcement.ApplicationTests)
 	pr := consumerPRCase{fixture: layerConsumerPRFixture, gate: consumerPRBuildJob, independent: []string{"Verify consumer release isolation"}}
 
 	if adverseTest != "" {
@@ -91,7 +92,7 @@ func applicationTestPRCase(t *testing.T, adverseTest string) consumerPRCase {
 func lintPRCase(t *testing.T, source string, unavailable bool) consumerPRCase {
 	t.Helper()
 
-	enforced := livetest.AdminInputs(t, nil)["enforce-lint"].(bool)
+	enforced := livetest.AdminEnforces(t, enforcement.Lint)
 	image := consumerPRLinterlessImage
 
 	if !unavailable {

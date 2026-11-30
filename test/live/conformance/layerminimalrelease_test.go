@@ -25,6 +25,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
@@ -179,7 +180,7 @@ func runLayerRelease(t *testing.T, name string, private bool, objectFormat, adve
 
 	scenario := newLayerScenario(t, name, private, objectFormat)
 	target, repo := scenario.target, scenario.repo
-	enforced := livetest.AdminInputs(t, nil)["enforce-application-tests"].(bool)
+	enforced := livetest.AdminEnforces(t, enforcement.ApplicationTests)
 	blocked := adverseTest != "" && (enforced || adverseTest == consumerPRCompileError)
 
 	keys := newReleaseKeys(t, target)

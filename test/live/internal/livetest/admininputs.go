@@ -73,6 +73,34 @@ func AdminInputs(tb TB, inputs map[string]any) map[string]any {
 	return inputs
 }
 
+// AdminEnforces is the administrator setting for check that a harness-owned
+// run takes effect with: the explicit override, else the embedded policy,
+// which every entry point's input default matches.
+func AdminEnforces(tb TB, check enforcement.Check) bool {
+	tb.Helper()
+
+	values, err := readAdminInputs(os.Getenv)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	if value, ok := values[enforcement.Setting(check)]; ok {
+		return value
+	}
+
+	policy, err := enforcement.Current()
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	enforced, err := policy.Enforces(check)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	return enforced
+}
+
 // ComponentAdminInputs is AdminInputs for an include of one of the layer's
 // GitLab components: it adds only the administrator settings the component
 // declares, read from templates/<component>.yml at the layer's commit, since
