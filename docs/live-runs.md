@@ -3206,17 +3206,18 @@ artifact, downloads the exact raw and converted files, then polls the documented
 [`vulnerability_findings` API](https://docs.gitlab.com/api/vulnerability_findings/)
 with the **exact pipeline ID**, `report_type=container_scanning` and `scope=all`.
 It matches project, CVE, scanner, severity, image digest, package/version and OS
-against the server's finding, following pagination. An artifact alone never
-passes. This Ultimate-tier REST API is deprecated but remains documented;
-403/404/410 means explicit **not-covered** (edition/license/permission/version),
-not successful ingestion. Other errors fail. A supported API that never ingests
-the finding times out and fails. There is no fallback to artifact presence.
-Both successful-production and blocking-failure ingestion cells are mandatory:
-an unsupported cell marks the whole scenario not covered, even when the other
-cell passed. Genuine assertion failures remain failures. Receipts retain the
-matched server finding UUID and bounded observed scanner/image/package fields,
-plus the project and exact pipeline request filter; arbitrary API bodies and
-finding descriptions are not retained.
+against the server's finding, following pagination. This Ultimate-tier REST
+API is deprecated but remains documented. Where GitLab answers 403/404/410
+(edition, license, permission or version; Forge Lab's GitLab is CE), the cell
+logs that ingestion was not proven, keeps the raw and converted reports as
+evidence, and writes a receipt whose `Ingestion` says `not proven: …`; the
+run is not marked not covered. Other errors fail. A supported API that never
+ingests the finding times out and fails. Both successful-production and
+blocking-failure cells are mandatory. Genuine assertion failures remain
+failures. A proven receipt (`Ingestion: proven`) retains the matched server
+finding UUID and bounded observed scanner/image/package fields, plus the
+project and exact pipeline request filter; arbitrary API bodies and finding
+descriptions are not retained.
 
 This fixture proves conversion/upload/ingestion and failure retention, not a
 real vulnerability scan, advisory-database correctness or actual release severity

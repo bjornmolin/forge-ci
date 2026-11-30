@@ -14,8 +14,10 @@ import (
 	"strings"
 )
 
-// ErrGitLabFindingsUnavailable is not successful ingestion. The live scenario
-// records not-covered when the Ultimate-only API is unavailable/forbidden.
+// ErrGitLabFindingsUnavailable is not successful ingestion. Where the
+// Ultimate-only API is unavailable or forbidden (the lab's CE GitLab), the
+// live scenario logs it and retains the uploaded report, with a receipt that
+// says ingestion was not proven.
 var ErrGitLabFindingsUnavailable = errors.New("GitLab vulnerability findings API unavailable: provider version, license or project permission")
 
 // ErrGitLabFindingNotObserved means the current findings contain no exact match.

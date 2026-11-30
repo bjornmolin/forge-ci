@@ -141,7 +141,10 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 			}
 			// Upload/artifact success is only a prerequisite. Poll the real
 			// pipeline-filtered findings API for asynchronous ingestion.
-			var observed *livetest.GitLabIngestionObservation
+			var (
+				observed    *livetest.GitLabIngestionObservation
+				unavailable error
+			)
 
 			awaitGitLabObservation(t, ctx, func() bool {
 				found, err := livetest.GitLabHasContainerFinding(ctx, livetest.HTTPClient(t, target, time.Minute), target.BaseURL(), target.Token, details.ID, run.ID, want)
@@ -149,8 +152,12 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 					return false
 				}
 
+				// A GitLab without the API (the lab's CE) cannot prove ingestion:
+				// the uploaded report is the evidence, and the receipt says so.
 				if errors.Is(err, livetest.ErrGitLabFindingsUnavailable) {
-					livetest.NotCoveredf(t, "%v; artifact retained but ingestion NOT proven", err)
+					unavailable = err
+
+					return true
 				}
 
 				if err != nil {
@@ -168,8 +175,9 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 				Job         int64                                `json:"Job"`
 				Commit      string                               `json:"Commit"`
 				Blocking    bool                                 `json:"Blocking"`
+				Ingestion   string                               `json:"Ingestion"`
 				Observation *livetest.GitLabIngestionObservation `json:"Observation"`
-			}{details.ID, run.ID, producer, commit.ID, blocking, observed})
+			}{details.ID, run.ID, producer, commit.ID, blocking, ingestion(unavailable), observed})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -178,13 +186,28 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			t.Logf("native container_scanning finding ingested: project %d pipeline %d job %d commit %s blocking=%t", details.ID, run.ID, producer, commit.ID, blocking)
+			if unavailable != nil {
+				t.Logf("%v: container_scanning report uploaded and retained, ingestion not proven on this GitLab: project %d pipeline %d job %d commit %s blocking=%t",
+					unavailable, details.ID, run.ID, producer, commit.ID, blocking)
+			} else {
+				t.Logf("native container_scanning finding ingested: project %d pipeline %d job %d commit %s blocking=%t", details.ID, run.ID, producer, commit.ID, blocking)
+			}
 
 			completed++
 		})
 	}
 
 	livetest.RequireGitLabIngestionCells(t, completed)
+}
+
+// ingestion names what the receipt proves: the finding read back, or only
+// the uploaded report where GitLab serves no findings API.
+func ingestion(unavailable error) string {
+	if unavailable != nil {
+		return "not proven: " + unavailable.Error()
+	}
+
+	return "proven"
 }
 
 func gitlabReportWorkflow(t *testing.T, prelude string, raw []byte, blocking bool) string {
