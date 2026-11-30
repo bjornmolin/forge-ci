@@ -50,7 +50,7 @@ Environment:
   LAB_TARGETS_FILE        the lab contract (default:
                           $XDG_STATE_HOME/forge-lab/targets/forgeci.json)
   FORGE_CI_LIVE_EVIDENCE_ROOT
-                          absolute directory for the run logs, kept 30 days
+                          absolute directory for the run logs, kept 5 days
                           (default: $XDG_STATE_HOME/forge-ci/live-runs)
   FORGE_CI_LIVE_TEST_TIMEOUT
                            bounded process watchdog; defaults to 3h, or 8h
@@ -218,15 +218,16 @@ sanitize_live_log() {
     -e "s/((\\bauth|token|password|passwd|secret|client_secret)[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^,\"'[:space:]}]+/\\1[REDACTED]/Ig"
 }
 
-# The log survives the run under the XDG state directory (30-day retention),
+# The log survives the run under the XDG state directory for retention_days,
 # because the live tier is human-invoked and has no CI artifact to retrieve.
+retention_days=5
 log_root=${FORGE_CI_LIVE_EVIDENCE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/forge-ci/live-runs}
 [[ "$log_root" == /* ]] || {
   printf 'FORGE_CI_LIVE_EVIDENCE_ROOT must be absolute, got %q\n' "$log_root" >&2
   exit 2
 }
 install -d -m 0700 -- "$log_root"
-find "$log_root" -mindepth 1 -maxdepth 1 -type d -name '20??????T??????Z-*' -mtime +30 -exec rm -rf -- {} +
+find "$log_root" -mindepth 1 -maxdepth 1 -type d -name '20??????T??????Z-*' -mtime +"$retention_days" -exec rm -rf -- {} +
 run_dir="$log_root/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 install -d -m 0700 -- "$run_dir"
 log="$run_dir/live-run.log"
@@ -472,6 +473,6 @@ if [[ "$interrupted" -ne 0 ]]; then
   verdict=interrupted
 fi
 printf 'Live result: %s\n' "$verdict"
-printf 'Live log: %s (retained for 30 days)\n' "$log"
+printf 'Live log: %s (retained for %s days)\n' "$log" "$retention_days"
 [[ ! -f "$run_dir/verdict.json" ]] || printf 'Live verdict: %s\n' "$run_dir/verdict.json"
 exit "$status"

@@ -375,7 +375,7 @@ func TestRunLiveTests_HappyPathRunsTheSuiteAndKeepsARedactedLog(t *testing.T) {
 				t.Fatalf("stdout does not start with the preflight report and name the runner architecture:\n%s", stdout)
 			}
 
-			if !strings.HasSuffix(stdout, "Live result: passed\nLive log: "+logPath+" (retained for 30 days)\n") {
+			if !strings.HasSuffix(stdout, "Live result: passed\nLive log: "+logPath+" (retained for 5 days)\n") {
 				t.Fatalf("stdout does not end with the verdict and the log line:\n%s", stdout)
 			}
 		})

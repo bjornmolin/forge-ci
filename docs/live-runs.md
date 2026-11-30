@@ -182,7 +182,7 @@ suite refuses a stale credential; mint a fresh contract in Forge Lab. See
 ### Evidence and the verdict
 
 The launcher keeps a credential-redacted log of each run under
-`${XDG_STATE_HOME:-$HOME/.local/state}/forge-ci/live-runs/<run>` for 30 days
+`${XDG_STATE_HOME:-$HOME/.local/state}/forge-ci/live-runs/<run>` for 5 days
 (`FORGE_CI_LIVE_EVIDENCE_ROOT` moves it) and prints the path at the end.
 
 The run ends with one `Live result:` line: `passed`, `failed`, `interrupted`,
