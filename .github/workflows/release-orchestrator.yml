@@ -1000,7 +1000,9 @@ jobs:
       - canonical-cli
       - resolve-bootstrap
       - parse-config
+      - validate-prerequisites
       - execute-prepare-stage
+      - validate-release-tag
       - execute-build-stage
       - execute-publish-stage
       - sign-images
@@ -1028,6 +1030,22 @@ jobs:
           RELEASE_BRANCH: ${{ inputs.branch }}
           RELEASE_COMMIT: ${{ needs.execute-prepare-stage.outputs.release-sha || github.sha }}
           RELEASE_ACTOR: ${{ github.actor }}
+
+          # The checks before preparation, so a failure there is named.
+          SETUP_RESULT: ${{ needs.canonical-cli.result }}
+          PLAN_RESULT: ${{ needs.parse-config.result }}
+          REQUEST_RESULT: ${{ needs.validate-prerequisites.result }}
+          RELEASE_TAG_RESULT: ${{ needs.validate-release-tag.result }}
+
+          # The stage plans: a planned target a failure skipped stays listed.
+          BUILD_STAGE_PLAN_JSON: ${{ needs.parse-config.outputs.build-stage-plan-json }}
+          PUBLISH_STAGE_PLAN_JSON: ${{ needs.parse-config.outputs.publish-stage-plan-json }}
+
+          # The stage calls' own results: a call that ended before its
+          # summary job wrote result-json still fails the release.
+          PREPARE_STAGE_RESULT: ${{ needs.execute-prepare-stage.result }}
+          BUILD_STAGE_RESULT: ${{ needs.execute-build-stage.result }}
+          PUBLISH_STAGE_RESULT: ${{ needs.execute-publish-stage.result }}
 
           # Release preparation result.
           PREPARE_STAGE_RESULT_JSON: ${{ needs.execute-prepare-stage.outputs.result-json }}

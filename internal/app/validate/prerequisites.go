@@ -527,7 +527,7 @@ func canonicalIndex(name string) int {
 // one consolidated table.
 func WritePrerequisitesSummary(ctx context.Context, sink ci.SummarySink, result PrerequisitesResult) error {
 	var builder strings.Builder
-	builder.WriteString("## Release Prerequisites\n\n")
+	builder.WriteString("## Release request checks\n\n")
 	builder.WriteString("| Check | Status |\n")
 	builder.WriteString("|-------|--------|\n")
 
@@ -547,7 +547,7 @@ func WritePrerequisitesSummary(ctx context.Context, sink ci.SummarySink, result 
 	}
 
 	if result.HasFailures() {
-		builder.WriteString("\n### ✗ One or more prerequisites failed\n\n")
+		builder.WriteString("\n### ✗ One or more release request checks failed\n\n")
 
 		for _, c := range result.Checks {
 			if c.Err != nil {
@@ -565,6 +565,28 @@ func WritePrerequisitesSummary(ctx context.Context, sink ci.SummarySink, result 
 	}
 
 	return sink.Append(ctx, builder.String())
+}
+
+// PrerequisiteChecks is the result as the release request's report reads
+// it: each check's outcome, its skip reason or the first line of its
+// failure, and the checks' warnings.
+func (r PrerequisitesResult) PrerequisiteChecks() domainsummary.PrerequisiteChecks {
+	out := domainsummary.PrerequisiteChecks{Version: domainsummary.PrerequisiteChecksVersion, Warnings: collectWarnings(r)}
+
+	for _, c := range r.Checks {
+		check := domainsummary.PrerequisiteCheck{Name: c.Name, Result: domainsummary.ResultSuccess}
+
+		switch {
+		case c.Skipped:
+			check.Result, check.Reason = domainsummary.ResultSkipped, c.SkipReason
+		case c.Err != nil:
+			check.Result, check.Reason = domainsummary.ResultFailure, errorOneLine(c.Err)
+		}
+
+		out.Checks = append(out.Checks, check)
+	}
+
+	return out
 }
 
 // collectWarnings gathers the ⚠️-prefixed lines that validators write to

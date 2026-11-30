@@ -33,6 +33,18 @@ func jobStatusTable(t *testing.T, body string) []string {
 	return strings.Split(table, "\n")
 }
 
+// releaseJobsTable extracts the release summary's folded Jobs table.
+func releaseJobsTable(t *testing.T, body string) []string {
+	t.Helper()
+
+	_, rest, found := strings.Cut(body, "## Jobs\n\n| Job | Status |\n|-----|--------|\n")
+	require.True(t, found, body)
+
+	table, _, _ := strings.Cut(rest, "\n\n")
+
+	return strings.Split(table, "\n")
+}
+
 // oneHotStages sets every row's source to success except failed, which fails.
 func oneHotStages(t *testing.T, rows []summaryRow, failed int) (map[string]string, map[string]string) {
 	t.Helper()
@@ -91,27 +103,27 @@ func TestReleaseSummary_EachRowShowsItsOwnResult(t *testing.T) {
 	t.Parallel()
 
 	rows := []summaryRow{
-		{"Version Bump", "prepare", "version_bump"},
-		{"Build Maven", "build", "maven"},
-		{"Build NPM", "build", "npm"},
-		{"Build Gradle", "build", "gradle"},
-		{"Build Go", "build", "go"},
-		{"Build Cargo", "build", "cargo"},
-		{"Build Gradle Android", "build", "gradle_android"},
-		{"Build Xcode", "build", "xcode_ios"},
-		{"Publish Forge Packages", "publish", "forge_packages"},
-		{"Publish Maven Central", "publish", "maven_central"},
-		{"Publish Apple App Store", "publish", "xcode_ios"},
-		{"Publish Google Play", "publish", "google_play"},
-		{"Containers", "publish", "containers"},
-		{"Cargo SBOM", "publish", "cargo_container_first"},
-		{"Go SBOM", "publish", "go_container_first"},
-		{"Sign Images", "", "sign"},
-		{"Promote Image → final", "", "final"},
-		{"Promote Image → dev", "", "dev"},
-		{"Promote Image → staging", "", "staging"},
-		{"Promote Image → release", "", "release"},
-		{"Forge Release", "", "forge"},
+		{"`Prepare: version, release commit and tag`", "prepare", "version_bump"},
+		{"`Build: Maven`", "build", "maven"},
+		{"`Build: npm`", "build", "npm"},
+		{"`Build: Gradle`", "build", "gradle"},
+		{"`Build: Go`", "build", "go"},
+		{"`Build: Cargo`", "build", "cargo"},
+		{"`Build: Android`", "build", "gradle_android"},
+		{"`Build: Xcode`", "build", "xcode_ios"},
+		{"`Publish: GitHub Packages`", "publish", "forge_packages"},
+		{"`Publish: Maven Central`", "publish", "maven_central"},
+		{"`Publish: App Store`", "publish", "xcode_ios"},
+		{"`Publish: Google Play`", "publish", "google_play"},
+		{"`Images: build and publish`", "publish", "containers"},
+		{"`Build: Cargo SBOM`", "publish", "cargo_container_first"},
+		{"`Build: Go SBOM`", "publish", "go_container_first"},
+		{"`Publish: release`", "", "forge"},
+		{"`Sign: images`", "", "sign"},
+		{"`Promote: immutable release`", "", "final"},
+		{"`Promote: dev`", "", "dev"},
+		{"`Promote: staging`", "", "staging"},
+		{"`Promote: production`", "", "release"},
 	}
 
 	for failed := range rows {
@@ -124,7 +136,7 @@ func TestReleaseSummary_EachRowShowsItsOwnResult(t *testing.T) {
 			PromoteDevResult: inputs["dev"], PromoteStagingResult: inputs["staging"], PromoteReleaseResult: inputs["release"],
 			CreateReleaseResult: inputs["forge"], Now: fixedNow(),
 		}))
-		require.Equal(t, wantOneHot(rows, failed), jobStatusTable(t, sink.buf.String()), rows[failed].label)
+		require.Equal(t, wantOneHot(rows, failed), releaseJobsTable(t, sink.buf.String()), rows[failed].label)
 	}
 }
 

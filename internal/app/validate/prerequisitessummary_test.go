@@ -107,7 +107,7 @@ func TestWritePrerequisitesSummary_LiftsWarningsIntoACallout(t *testing.T) {
 
 	// A run with warnings but no failures is still a pass; the callout
 	// must not manufacture a failure section.
-	if strings.Contains(body, "One or more prerequisites failed") {
+	if strings.Contains(body, "One or more release request checks failed") {
 		t.Errorf("warnings were reported as failures:\n%s", body)
 	}
 }
@@ -171,7 +171,7 @@ func TestWritePrerequisitesSummary_WholeReportForSeveralFailures(t *testing.T) {
 		appvalidate.ValidatorOutcome{Name: "cargo", Output: "ok\n  ⚠️ toolchain pin is a symlink\n"},
 	)
 
-	want := "## Release Prerequisites\n\n" +
+	want := "## Release request checks\n\n" +
 		"| Check | Status |\n" +
 		"|-------|--------|\n" +
 		"| ref-type | ✓ Passed |\n" +
@@ -179,7 +179,7 @@ func TestWritePrerequisitesSummary_WholeReportForSeveralFailures(t *testing.T) {
 		"| tag-signature | ✗ Failed |\n" +
 		"| maven-central | − Skipped (no maven-central target) |\n" +
 		"| cargo | ✓ Passed |\n" +
-		"\n### ✗ One or more prerequisites failed\n\n" +
+		"\n### ✗ One or more release request checks failed\n\n" +
 		"- **tag-format**: tag &#39;&#91;v1&#93;(https&#58;//attacker.invalid)&#39; is not semver\n" +
 		"- **tag-signature**: permission denied\n" +
 		"\n> [!WARNING]\n" +

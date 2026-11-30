@@ -50,6 +50,7 @@ var releaseJobRoles = map[string]string{
 	"Publish: npm packages":                       "packages",
 	"Publish: Android Maven packages":             "packages",
 	"Summary: release":                            "summary",
+	"Summary: release failed":                     "summary",
 	"Images: base plan (base)":                    "base-plan",
 	"Images: base build (base, amd64)":            "base-build",
 	"Images: base build (base, arm64)":            "base-build",

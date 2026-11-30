@@ -5,6 +5,7 @@ package validate
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 
 	"github.com/urfave/cli/v3"
@@ -15,6 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
+	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
@@ -24,7 +26,7 @@ import (
 func prerequisitesCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "prerequisites",
-		Usage: "run all release-prerequisite validators concurrently and append a summary table",
+		Usage: "run all release-prerequisite validators concurrently and append a summary table, or write it to --checks-file",
 		Description: `EXAMPLE:
    forge-ci validate prerequisites --tag v1.2.3 --ref-type tag --repository org/app`,
 		Flags: []cli.Flag{
@@ -40,6 +42,7 @@ func prerequisitesCmd() *cli.Command {
 			&cli.BoolFlag{Name: "has-maven-central-target", Sources: cli.EnvVars("HAS_MAVEN_CENTRAL_TARGET"), Usage: "the plan targets Maven Central (enables credential check)"},
 			&cli.BoolFlag{Name: "has-maven-central-signing-key", Sources: cli.EnvVars("HAS_RELEASE_GPG_PRIVATE_KEY"), Usage: "the workflow has the private signing key needed by Maven Central (presence only; no key value)"},
 			&cli.BoolFlag{Name: "has-cargo-target", Sources: cli.EnvVars("HAS_CARGO_TARGET"), Usage: "the plan targets crates.io (enables Cargo prerequisites check)"},
+			&cli.StringFlag{Name: "checks-file", Sources: cli.EnvVars("PREREQUISITE_CHECKS_FILE"), Usage: "write the checks' outcomes as JSON here for 'report status prerequisites', instead of a summary table of their own"},
 			&cli.BoolFlag{Name: "has-jvm-target", Sources: cli.EnvVars("HAS_JVM_TARGET"), Usage: "the plan includes a Maven/Gradle/Gradle-Android artifact (enables JVM reproducibility check)"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
@@ -83,7 +86,7 @@ func prerequisitesCmd() *cli.Command {
 					PublishStagePlanJSON: os.Getenv("PUBLISH_STAGE_PLAN_JSON"),
 					ConfigPlanJSON:       os.Getenv("CONFIG_PLAN_JSON"),
 				})
-				if writeErr := appvalidate.WritePrerequisitesSummary(ctx, dependencies.SummarySink, result); writeErr != nil && runErr == nil {
+				if writeErr := writePrerequisiteChecks(ctx, dependencies, cmd.String("checks-file"), result); writeErr != nil && runErr == nil {
 					return writeErr
 				}
 
@@ -95,4 +98,19 @@ func prerequisitesCmd() *cli.Command {
 			})
 		},
 	}
+}
+
+// writePrerequisiteChecks hands the outcomes to the release request's report
+// when a checks file is named, and appends the checks' own table otherwise.
+func writePrerequisiteChecks(ctx context.Context, dependencies *deps.Deps, path string, result appvalidate.PrerequisitesResult) error {
+	if path == "" {
+		return appvalidate.WritePrerequisitesSummary(ctx, dependencies.SummarySink, result)
+	}
+
+	data, err := json.Marshal(result.PrerequisiteChecks())
+	if err != nil {
+		return err
+	}
+
+	return cliio.WriteFile(path, data, 0o600)
 }

@@ -961,6 +961,7 @@ and publish.
 | `Publish: release` | signer | Creates the GitLab release with notes and assets. |
 | `Publish: tidy up` | signer | Removes candidate tags. |
 | `Summary: release` | job | After a successful release, prints the release overview as a "Summary" section of its log; holds no release secret. |
+| `Summary: release failed` | job | After a failed release, `.post`, `when: on_failure`: prints the verdict, the next step and the recovery guide link, pointing at the pipeline's first failed job; holds no release secret. |
 
 Each job's role is fixed in the template and decides which secret it may
 see, its user and its work directory; no job trusts `CI_JOB_NAME`.

@@ -134,7 +134,7 @@ func TestPrerequisites_MetadataFailuresDegradeSectionBySection(t *testing.T) {
 
 			body := sink.buf.String()
 			for _, want := range append(tc.want,
-				"## ⚙️ Configuration\n", "## 🔑 Required Secrets Status\n", "### ✗ Prerequisites validation failed\n",
+				"## ⚙️ Configuration\n", "## 🔑 Required Secrets Status\n", "# ✗ Release request checks failed\n",
 				"| Tag Signature | Unconfirmed | Signature presence is not verification; see the prerequisite job result |\n",
 				"*Generated at: 2026-05-10 14:30:00 UTC*",
 			) {

@@ -36,7 +36,9 @@ import (
 const (
 	githubReleaseRowCeiling  = 66
 	forgejoReleaseJobCeiling = 21
-	gitlabReleaseJobCeiling  = 20
+	// GitLab creates the on_failure "Summary: release failed" on every run
+	// and shows it skipped when the release passed.
+	gitlabReleaseJobCeiling = 21
 )
 
 // goServiceTargets are the plan targets a container-first Go service runs.

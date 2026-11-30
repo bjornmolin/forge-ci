@@ -1492,6 +1492,15 @@ rc_cleanup_release() {
     --expected-image-repository "${RC_PUBLICATION_IMAGE_REPOSITORY}"
 }
 
+# rc_release_failure_summary reports a release whose pipeline failed, from
+# the "Summary: release failed" job. The job token reads no other job's
+# result, so the verdict points at the first failed job of the pipeline
+# graph, with the next step and the recovery guide.
+rc_release_failure_summary() {
+  rc_engine report release --release-version "${RELEASE_TAG:?}" --release-branch "${RC_RELEASE_BRANCH:?}" \
+    --release-actor "${GITLAB_USER_LOGIN:-}" --failed-at "the first failed job of this pipeline"
+}
+
 # rc_release_summary writes the release overview. Its job runs only when every
 # scheduled release job succeeded, so each included row is a success by construction.
 rc_release_summary() {

@@ -38,7 +38,7 @@ func TestSummary_AppendFailureContract(t *testing.T) {
 					TagName: "v2.3.4", ProjectTypes: "npm", JobStatus: "success", Now: fixedNow(),
 				})
 			},
-			wantReport: []string{"Release Prerequisites Validation Report\n", "- **Tag:** `v2.3.4`\n", "All selected prerequisite checks passed!\n", "*Generated at: 2026-05-10 14:30:00 UTC*\n"},
+			wantReport: []string{"Release request checks passed\n", "- **Tag:** `v2.3.4`\n", "Release preflight completed.\n", "*Generated at: 2026-05-10 14:30:00 UTC*\n"},
 		},
 		{
 			name: "PRSummary",
@@ -68,7 +68,7 @@ func TestSummary_AppendFailureContract(t *testing.T) {
 					ReleaseVersion: "v3.4.5", CreateReleaseResult: "success", Now: fixedNow(),
 				})
 			},
-			wantReport: []string{"# Release Summary\n", "| **Version** | `v3.4.5` |\n", "| Forge Release | \u2713 |\n", "| **Released At** | 2026-05-10 14:30:00 UTC |\n"},
+			wantReport: []string{"# \u2713 Release `v3.4.5` succeeded\n", "| **Version** | `v3.4.5` |\n", "| `Publish: release` | \u2713 |\n", "| **Released At** | 2026-05-10 14:30:00 UTC |\n"},
 		},
 		{
 			name: "QualityCheckStatus",

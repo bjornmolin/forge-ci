@@ -5,7 +5,9 @@ package report
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -15,6 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
+	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	domainsummary "github.com/diggsweden/forge-ci/internal/domain/summary"
@@ -176,6 +179,7 @@ func statusPrerequisitesCmd() *cli.Command {
 			&cli.BoolFlag{Name: "sign-artifacts", Sources: cli.EnvVars("SIGN_ARTIFACTS"), Usage: "GPG signing was requested for release artifacts"},
 			&cli.BoolFlag{Name: "require-allowlisted-signer", Sources: cli.EnvVars("REQUIRE_ALLOWLISTED_SIGNER"), Usage: "the signer-allowlist gate is enforced for this release"},
 			&cli.StringFlag{Name: "job-status", Sources: cli.EnvVars("JOB_STATUS"), Usage: "validator job outcome (success/failure/cancelled)"},
+			&cli.StringFlag{Name: "checks-file", Sources: cli.EnvVars("PREREQUISITE_CHECKS_FILE"), Usage: "the checks' outcomes 'validate prerequisites --checks-file' wrote; the report opens with their verdict"},
 			&cli.StringFlag{Name: "publish-to", Sources: cli.EnvVars("PUBLISH_TO"), Usage: "comma/space/newline-separated publish targets in the plan (maven-central/npm/…)"},
 			&cli.BoolFlag{Name: "has-release-gpg-private-key", Sources: cli.EnvVars("HAS_RELEASE_GPG_PRIVATE_KEY"), Usage: "the GPG private-key secret is configured"},
 			&cli.BoolFlag{Name: "has-release-gpg-passphrase", Sources: cli.EnvVars("HAS_RELEASE_GPG_PASSPHRASE"), Usage: "the GPG passphrase secret is configured"},
@@ -186,8 +190,14 @@ func statusPrerequisitesCmd() *cli.Command {
 			&cli.BoolFlag{Name: "has-npm-token", Sources: cli.EnvVars("HAS_NPM_TOKEN"), Usage: "the npm token secret is configured"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
+			checks, err := readPrerequisiteChecks(cmd.String("checks-file"))
+			if err != nil {
+				return err
+			}
+
 			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
 				return appsummary.Prerequisites(ctx, d.SummarySink, git.New(), appsummary.PrerequisitesSummaryInput{
+					Checks:                   checks,
 					TagName:                  cmd.String("tag"),
 					ReleasePolicy:            cmd.String("release-policy"),
 					CommitSHA:                cmd.String("commit"),
@@ -252,4 +262,29 @@ func statusQualityCheckCmd() *cli.Command {
 			})
 		},
 	}
+}
+
+// readPrerequisiteChecks reads the checks file, when one is named. A named
+// file that is missing is checks that ended before they wrote it: the report
+// still says the job failed, from its status.
+func readPrerequisiteChecks(path string) (*domainsummary.PrerequisiteChecks, error) {
+	if path == "" {
+		return nil, nil //nolint:nilnil // no checks file is no checks, not an error
+	}
+
+	data, err := cliio.ReadRegularFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil //nolint:nilnil // the checks ended before writing; the job status reports it
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	checks, err := domainsummary.ParsePrerequisiteChecks(data)
+	if err != nil {
+		return nil, err
+	}
+
+	return &checks, nil
 }

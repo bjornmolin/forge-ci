@@ -249,13 +249,14 @@ func TestBOMCountBoundary_RelativeExclusionsAndFileTypes(t *testing.T) {
 func TestPromotionRowsBoundary_CompleteAndNoncontradictory(t *testing.T) {
 	t.Parallel()
 
+	labels := []string{"Sign: images", "Promote: immutable release", "Promote: dev", "Promote: staging", "Promote: production"}
+
 	for _, unset := range []bool{false, true} {
 		in := appsummary.ReleaseSummaryInput{Now: fixedNow(), CreateReleaseResult: "skipped"}
 
 		icons := []string{"\u2713", "\u2717", "\u2713", "\u2717", "\u2717"}
-		if unset {
-			icons = []string{"\u2212", "\u2212", "\u2212", "\u2212", "\u2212"}
-		} else {
+
+		if !unset {
 			in.SignImagesResult = "success"
 			in.PromoteFinalResult = "failure"
 			in.PromoteDevResult = "success"
@@ -268,7 +269,17 @@ func TestPromotionRowsBoundary_CompleteAndNoncontradictory(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		for i, prefix := range []string{"| Sign Images |", "| Promote Image \u2192 final |", "| Promote Image \u2192 dev |", "| Promote Image \u2192 staging |", "| Promote Image \u2192 release |"} {
+		for i, label := range labels {
+			prefix := "| `" + label + "` |"
+			// A promotion the release did not run is not one of its jobs.
+			if unset {
+				if strings.Contains(sink.buf.String(), prefix) {
+					t.Fatalf("unrun %q listed: %s", label, &sink.buf)
+				}
+
+				continue
+			}
+
 			row := prefix + " " + icons[i] + " |\n"
 			if strings.Count(sink.buf.String(), prefix) != 1 || !strings.Contains(sink.buf.String(), row) {
 				t.Fatalf("row=%q summary=%s", row, &sink.buf)

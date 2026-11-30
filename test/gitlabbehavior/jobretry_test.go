@@ -32,7 +32,7 @@ var retriedJobs = map[string][]string{
 		".forge-ci-release-version", ".forge-ci-release-build-family", ".forge-ci-release-sbom-family", "Build: release files",
 		".forge-ci-release-base-plan", ".forge-ci-release-base-parent", ".forge-ci-release-base-build",
 		".forge-ci-release-base-gate", ".forge-ci-release-exports", "Build: export (amd64)", "Build: export (arm64)",
-		"Images: plan", "Images: build (amd64)", "Images: build (arm64)", "Summary: release",
+		"Images: plan", "Images: build (amd64)", "Images: build (arm64)", "Summary: release", "Summary: release failed",
 	},
 	"templates/snapshot-images.yml": {"Check: snapshot plan"},
 	// The single-job components: the check, the lints and the builds.

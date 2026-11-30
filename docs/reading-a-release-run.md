@@ -84,7 +84,14 @@ jobs read **Images: base build (tools, arm64)**.
 ## When a job fails
 
 1. Open the **Summary** job of the release, or of the stage that failed.
-   It lists every planned job with its result.
+   It opens with the verdict: the result, the first job that failed, the
+   next step and the recovery guide section for it. The planned jobs and
+   their results are folded under it. On GitHub the failed job is also an
+   annotation on the run page. On GitLab a failed release gets `Summary:
+   release failed`, which points at the pipeline's first failed job, since
+   a job there cannot read another job's result. The release request check
+   writes one report: the checks that refused it and why, then the tag,
+   commit, configuration and secrets.
 2. Open the first failed job. Jobs after it are skipped or cancelled because
    of it, so their state says nothing new.
 3. Read the `ERROR:` line. A check says what it expected, what it got and

@@ -85,7 +85,7 @@ func TestPrerequisites_TagSection(t *testing.T) {
 
 	body := sink.buf.String()
 	for _, want := range []string{
-		"# 📋 Release Prerequisites Validation Report",
+		"<summary>Checks, tag, commit, configuration and secrets</summary>",
 		"## 🏷️ Release Tag",
 		"- **Tag:** `v1.0.0`",
 		"- **Type:** tag",
@@ -98,7 +98,7 @@ func TestPrerequisites_TagSection(t *testing.T) {
 		"- **Author:** Author &#60;author&#64;example.invalid&#62;",
 		"- **Message:** fix&#58; bug\n",
 		"- **Date:** 2026-05-09",
-		"### ✓ All selected prerequisite checks passed!",
+		"# ✓ Release request checks passed",
 		"| Release Type | 🎯 Stable | Production release |",
 		"| Release Token | ✓ Pass | Valid GitHub token |",
 	} {
@@ -333,7 +333,7 @@ func TestPrerequisites_FailedJobStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(sink.buf.String(), "### ✗ Prerequisites validation failed") {
+	if !strings.Contains(sink.buf.String(), "# ✗ Release request checks failed") {
 		t.Errorf("expected failure header: %s", sink.buf.String())
 	}
 }
@@ -416,5 +416,51 @@ func TestPrerequisites_MissingReleaseTokenShown(t *testing.T) {
 	body := sink.buf.String()
 	if !strings.Contains(body, "| Release Token | ✗ Fail | Missing RELEASE_TOKEN |") {
 		t.Errorf("missing release token row: %s", body)
+	}
+}
+
+// The checks' outcomes and the request report are one report: the failed
+// checks and their reasons come first, every check is listed under them.
+func TestPrerequisites_ChecksOpenTheReport(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeSummarySink{}
+
+	err := appsummary.Prerequisites(context.Background(), sink, &fakeGitInfo{}, appsummary.PrerequisitesSummaryInput{
+		TagName:   "v1.0.0",
+		RefType:   provider.RefTypeTag,
+		JobStatus: domainsummary.ResultFailure,
+		Forge:     provider.ForgeGitHub,
+		Checks: &domainsummary.PrerequisiteChecks{
+			Version: domainsummary.PrerequisiteChecksVersion,
+			Checks: []domainsummary.PrerequisiteCheck{
+				{Name: "release token", Result: domainsummary.ResultSuccess},
+				{Name: "signer allowlist", Result: domainsummary.ResultFailure, Reason: "expected an allowlisted signer, got none"},
+				{Name: "maven central", Result: domainsummary.ResultSkipped, Reason: "not a publish target"},
+			},
+			Warnings: []string{"the GPG public key is not published"},
+		},
+		Now: fixedNow(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := sink.buf.String()
+	for _, want := range []string{
+		"# ✗ Release request checks failed\n",
+		"- **Failed at:** `Check: signer allowlist`: expected an allowlisted signer, got none\n",
+		"- **Next step:** Nothing was written.",
+		"- **Warning:** the GPG public key is not published\n",
+		"| release token | ✓ |  |\n",
+		"| maven central | − | not a publish target |\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Index(body, "Failed at") > strings.Index(body, "<details>") {
+		t.Errorf("the verdict must come before the details:\n%s", body)
 	}
 }

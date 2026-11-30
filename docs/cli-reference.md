@@ -4760,7 +4760,7 @@ EXAMPLE:
 
 ### `forge-ci report release`
 
-append the release step-summary (job table + release/packages/run links)
+append the release step-summary: the verdict, where it failed and the next step, then the jobs and links
 
 ```
 EXAMPLE:
@@ -4775,11 +4775,21 @@ EXAMPLE:
 | `--release-actor` | user who triggered the release | string | `""` | `$RELEASE_ACTOR` |
 | `--run-url` | URL of the CI run linked from the summary | string | `""` | `$CI_RUN_URL`, `$CI_PIPELINE_URL` |
 | `--create-release-result` | outcome of the create-release step (success/failure/skipped) | string | `""` | `$CREATE_RELEASE_RESULT` |
+| `--setup-result` | outcome of the engine build (success/failure/skipped) | string | `""` | `$SETUP_RESULT` |
+| `--plan-result` | outcome of the release plan job (success/failure/skipped) | string | `""` | `$PLAN_RESULT` |
+| `--request-result` | outcome of the release request check (success/failure/skipped) | string | `""` | `$REQUEST_RESULT` |
+| `--release-tag-result` | outcome of the final tag check (success/failure/skipped) | string | `""` | `$RELEASE_TAG_RESULT` |
+| `--build-stage-plan-json` | inline JSON of the build-stage plan; a planned target stays listed when skipped | string | `""` | `$BUILD_STAGE_PLAN_JSON` |
+| `--publish-stage-plan-json` | inline JSON of the publish-stage plan; a planned target stays listed when skipped | string | `""` | `$PUBLISH_STAGE_PLAN_JSON` |
+| `--failed-at` | the failure, when the caller knows the release failed but not which job did | string | `""` | n/a |
 | `--sign-images-result` | outcome of the image sign-images job (success/failure/skipped) | string | `""` | `$SIGN_IMAGES_RESULT` |
 | `--promote-final-result` | outcome of the image promote-final job (success/failure/skipped) | string | `""` | `$PROMOTE_FINAL_RESULT` |
 | `--promote-dev-result` | outcome of the image promote-dev job (success/failure/skipped) | string | `""` | `$PROMOTE_DEV_RESULT` |
 | `--promote-staging-result` | outcome of the image promote-staging job (success/failure/skipped) | string | `""` | `$PROMOTE_STAGING_RESULT` |
 | `--promote-release-result` | outcome of the image promote-release job (success/failure/skipped) | string | `""` | `$PROMOTE_RELEASE_RESULT` |
+| `--prepare-stage-result` | outcome of the prepare-stage call; a failure before its summary reported fails the release | string | `""` | `$PREPARE_STAGE_RESULT` |
+| `--build-stage-result` | outcome of the build-stage call; a failure before its summary reported fails the release | string | `""` | `$BUILD_STAGE_RESULT` |
+| `--publish-stage-result` | outcome of the publish-stage call; a failure before its summary reported fails the release | string | `""` | `$PUBLISH_STAGE_RESULT` |
 | `--prepare-stage-result-json` | inline JSON of the prepare-stage result table | string | `""` | `$PREPARE_STAGE_RESULT_JSON` |
 | `--build-stage-result-json` | inline JSON of the build-stage result table | string | `""` | `$BUILD_STAGE_RESULT_JSON` |
 | `--publish-stage-result-json` | inline JSON of the publish-stage result table | string | `""` | `$PUBLISH_STAGE_RESULT_JSON` |
@@ -4873,6 +4883,7 @@ EXAMPLE:
 | `--sign-artifacts` | GPG signing was requested for release artifacts | bool | `false` | `$SIGN_ARTIFACTS` |
 | `--require-allowlisted-signer` | the signer-allowlist gate is enforced for this release | bool | `false` | `$REQUIRE_ALLOWLISTED_SIGNER` |
 | `--job-status` | validator job outcome (success/failure/cancelled) | string | `""` | `$JOB_STATUS` |
+| `--checks-file` | the checks' outcomes 'validate prerequisites --checks-file' wrote; the report opens with their verdict | string | `""` | `$PREREQUISITE_CHECKS_FILE` |
 | `--publish-to` | comma/space/newline-separated publish targets in the plan (maven-central/npm/…) | string | `""` | `$PUBLISH_TO` |
 | `--has-release-gpg-private-key` | the GPG private-key secret is configured | bool | `false` | `$HAS_RELEASE_GPG_PRIVATE_KEY` |
 | `--has-release-gpg-passphrase` | the GPG passphrase secret is configured | bool | `false` | `$HAS_RELEASE_GPG_PASSPHRASE` |
@@ -5845,7 +5856,7 @@ EXAMPLE:
 
 ### `forge-ci validate prerequisites`
 
-run all release-prerequisite validators concurrently and append a summary table
+run all release-prerequisite validators concurrently and append a summary table, or write it to --checks-file
 
 ```
 EXAMPLE:
@@ -5866,6 +5877,7 @@ EXAMPLE:
 | `--has-maven-central-target` | the plan targets Maven Central (enables credential check) | bool | `false` | `$HAS_MAVEN_CENTRAL_TARGET` |
 | `--has-maven-central-signing-key` | the workflow has the private signing key needed by Maven Central (presence only; no key value) | bool | `false` | `$HAS_RELEASE_GPG_PRIVATE_KEY` |
 | `--has-cargo-target` | the plan targets crates.io (enables Cargo prerequisites check) | bool | `false` | `$HAS_CARGO_TARGET` |
+| `--checks-file` | write the checks' outcomes as JSON here for 'report status prerequisites', instead of a summary table of their own | string | `""` | `$PREREQUISITE_CHECKS_FILE` |
 | `--has-jvm-target` | the plan includes a Maven/Gradle/Gradle-Android artifact (enables JVM reproducibility check) | bool | `false` | `$HAS_JVM_TARGET` |
 
 ### `forge-ci validate release-author`

@@ -63,6 +63,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   new name; the pinned template's own `needs:` follow. A copied Forgejo
   release workflow may keep its old caller names, or take the examples'.
   Update any ruleset, dashboard or script that matches a renamed job.
+- **Breaking:** the release summaries open with the verdict: the result,
+  the first job that failed, the next step and a link to its section of
+  [Failed release recovery](docs/failed-release-recovery.md). The jobs,
+  release details and links are folded under it, and a target the plan
+  does not run is no longer listed. On GitHub the release summary names
+  the plan, the release request and final tag checks too, and the failed
+  job is also an `::error` annotation; a stage call that ended before its
+  summary job reported is a failed row of its own, `Prepare`, `Build` or
+  `Publish`, so the verdict never reads success over a failed call. The
+  release request has one report:
+  `validate prerequisites --checks-file` hands its checks' outcomes to
+  `report status prerequisites --checks-file`, which lists them first,
+  instead of each writing a table of its own. GitLab adds `Summary: release
+  failed`, a `.post` job that runs `when: on_failure` and points at the
+  pipeline's first failed job. Its rows read the stage names: `Version
+  Bump` is `Prepare: version, release commit and tag`, `Containers` is
+  `Images: build and publish`, `Forge Release` is `Publish: release`,
+  `Sign Images` is `Sign: images`, `Promote Image → final`, `dev`,
+  `staging` and `release` are `Promote: immutable release`, `dev`,
+  `staging` and `production`.
+
+  Migration: a script that reads the summary text, such as the `# Release
+  Summary` heading, the `## Job Status` table or `# 📋 Release
+  Prerequisites Validation Report`, reads the new headings. `validate
+  prerequisites` without `--checks-file` writes its table as before, under
+  `## Release request checks`. A GitLab policy that lists the release jobs
+  adds `Summary: release failed`.
 
 ## [0.94.7] - 2026-11-30
 

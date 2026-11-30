@@ -235,13 +235,17 @@ jobs:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          # The outcomes go to the one report below, not a table of their own.
+          PREREQUISITE_CHECKS_FILE: ${{ runner.temp }}/prerequisite-checks.json
         run: forge-ci validate prerequisites --enforce-reproducible-builds="$ADMIN_REPRODUCIBLE_BUILDS"
-      # Secrets-presence summary stays as a separate step — it reports a
-      # different shape (which secrets are configured, regardless of
-      # whether they were exercised by the validators above).
+      # The one release-request report: the checks' verdict first, then the
+      # tag, commit, configuration and which secrets are configured. It runs
+      # when an earlier step failed too; the checks file exists only when the
+      # checks ran.
       - name: Generate Validation Summary
         if: always()
         env:
+          PREREQUISITE_CHECKS_FILE: ${{ steps.prerequisites.outcome != 'skipped' && format('{0}/prerequisite-checks.json', runner.temp) || '' }}
           TAG_NAME: ${{ github.ref_name }}
           RELEASE_POLICY: ${{ inputs['release-policy'] }}
           COMMIT_SHA: ${{ github.sha }}

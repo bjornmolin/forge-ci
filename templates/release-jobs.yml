@@ -1179,3 +1179,18 @@ stages: [check, prepare, build, images, sign, publish]
       optional: true
   script:
     - rc_release_summary '$[[ inputs.release-images ]]' '$[[ inputs.build-runner-tags-linux-arm64 ]]'
+# The verdict of a release whose pipeline failed: "Summary: release" runs
+# only when every job before it passed. It runs after every earlier stage,
+# when one of their jobs failed, and names the next step and the recovery
+# guide. The job token reads no other job's result, so it points at the
+# first failed job of the pipeline graph instead of naming it. It downloads
+# nothing.
+"Summary: release failed":
+  extends: .forge-ci-release
+  stage: .post
+  when: on_failure
+  dependencies: []
+  before_script: [readonly rc_job_role=summary, *forge-ci-release-start]
+  retry: *forge-ci-release-retry
+  script:
+    - rc_release_failure_summary

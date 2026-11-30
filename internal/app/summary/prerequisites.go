@@ -49,7 +49,10 @@ type PrerequisitesSummaryInput struct {
 	SignArtifacts            bool
 	RequireAllowlistedSigner bool
 	JobStatus                domainsummary.Result
-	PublishTo                string // "maven-central,npmjs,forge-packages" CSV
+	// Checks are the release-request checks' outcomes from `validate
+	// prerequisites --checks-file`; nil when the checks wrote no file.
+	Checks    *domainsummary.PrerequisiteChecks
+	PublishTo string // "maven-central,npmjs,forge-packages" CSV
 	// Forge selects the guide a failed job points at; local or unknown
 	// forges get no link.
 	Forge provider.ForgeAPI
@@ -79,6 +82,11 @@ func Prerequisites(ctx context.Context, sink ci.SummarySink, gitr gitInfoOps, in
 	}
 
 	var builder strings.Builder
+
+	writeVerdict(&builder, in)
+	_, _ = fmt.Fprintf(&builder, "\n<details>\n<summary>Checks, tag, commit, configuration and secrets</summary>\n\n")
+	writeChecks(&builder, in.Checks)
+
 	if err := writeTagInfo(ctx, &builder, gitr, in); err != nil {
 		return err
 	}
@@ -89,9 +97,8 @@ func Prerequisites(ctx context.Context, sink ci.SummarySink, gitr gitInfoOps, in
 
 	writeConfiguration(&builder, in)
 	writeSecretsStatus(&builder, in)
-	writeJobStatus(&builder, in)
 	writeValidationResults(&builder, in)
-	_, _ = fmt.Fprintf(&builder, "\n---\n*Generated at: %s*\n", now.UTC().Format("2006-01-02 15:04:05 UTC"))
+	_, _ = fmt.Fprintf(&builder, "\n</details>\n\n*Generated at: %s*\n", now.UTC().Format("2006-01-02 15:04:05 UTC"))
 
 	return sink.Append(ctx, builder.String())
 }
@@ -165,7 +172,6 @@ func sortedCSV(values map[string]bool) string {
 }
 
 func writeTagInfo(ctx context.Context, builder *strings.Builder, gitr gitInfoOps, in PrerequisitesSummaryInput) error {
-	_, _ = fmt.Fprintf(builder, "# 📋 Release Prerequisites Validation Report\n\n")
 	_, _ = fmt.Fprintf(builder, "## 🏷️ Release Tag\n")
 	_, _ = fmt.Fprintf(builder, "- **Tag:** %s\n", domainsummary.InlineCode(in.TagName))
 	_, _ = fmt.Fprintf(builder, "- **Type:** %s\n", in.RefType)
@@ -318,21 +324,55 @@ func writeSecretsStatus(builder *strings.Builder, in PrerequisitesSummaryInput) 
 	}
 }
 
-func writeJobStatus(builder *strings.Builder, in PrerequisitesSummaryInput) {
-	_, _ = fmt.Fprintf(builder, "\n")
+// writeVerdict says first whether the release request may go on, which
+// checks refused it and why, and where the fix is.
+func writeVerdict(builder *strings.Builder, in PrerequisitesSummaryInput) {
+	var failed []domainsummary.PrerequisiteCheck
+	if in.Checks != nil {
+		failed = in.Checks.Failed()
+	}
 
-	if in.JobStatus == domainsummary.ResultSuccess {
-		_, _ = fmt.Fprintf(builder, "### ✓ All selected prerequisite checks passed!\n")
-		_, _ = fmt.Fprintf(builder, "Release preflight completed.\n")
+	if in.JobStatus == domainsummary.ResultSuccess && len(failed) == 0 {
+		_, _ = fmt.Fprintf(builder, "# ✓ Release request checks passed\n\nRelease preflight completed.\n")
 	} else {
-		_, _ = fmt.Fprintf(builder, "### ✗ Prerequisites validation failed\n")
+		_, _ = fmt.Fprintf(builder, "# ✗ Release request checks failed\n\n")
+
+		for _, check := range failed {
+			_, _ = fmt.Fprintf(builder, "- **Failed at:** %s: %s\n", domainsummary.InlineCode("Check: "+check.Name), domainsummary.LiteralText(check.Reason))
+		}
+
+		_, _ = fmt.Fprintf(builder, "- **Next step:** Nothing was written. Fix what the failed check names, then run the same release request again.\n")
 
 		if guide := in.Forge.TroubleshootingGuide(); guide != "" {
-			_, _ = fmt.Fprintf(builder, "Each symptom and its fix is in the guide's Troubleshooting table:\n%s\n", guide)
+			_, _ = fmt.Fprintf(builder, "- [Troubleshooting](%s): each symptom and its fix\n", guide)
 		} else {
-			_, _ = fmt.Fprintf(builder, "Review the failed checks before attempting release.\n")
+			_, _ = fmt.Fprintf(builder, "- Review the failed checks before attempting release.\n")
 		}
 	}
+
+	if in.Checks == nil {
+		return
+	}
+
+	for _, warning := range in.Checks.Warnings {
+		_, _ = fmt.Fprintf(builder, "- **Warning:** %s\n", domainsummary.LiteralText(warning))
+	}
+}
+
+// writeChecks lists every release-request check and its outcome.
+func writeChecks(builder *strings.Builder, checks *domainsummary.PrerequisiteChecks) {
+	if checks == nil || len(checks.Checks) == 0 {
+		return
+	}
+
+	_, _ = fmt.Fprintf(builder, "## Checks\n\n| Check | Status | Note |\n|-------|--------|------|\n")
+
+	for _, check := range checks.Checks {
+		_, _ = fmt.Fprintf(builder, "| %s | %s | %s |\n", domainsummary.LiteralText(check.Name),
+			domainsummary.StatusIcon(string(check.Result)), domainsummary.LiteralText(check.Reason))
+	}
+
+	_, _ = fmt.Fprintf(builder, "\n")
 }
 
 func writeValidationResults(builder *strings.Builder, in PrerequisitesSummaryInput) {
