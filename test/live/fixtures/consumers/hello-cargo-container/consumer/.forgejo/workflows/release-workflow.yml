@@ -185,10 +185,15 @@ jobs:
           ARCH: ${{ matrix.arch }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release-tag }}
           RELEASE_SHA: ${{ needs.prepare.outputs.release-sha }}
+          SERVER_URL: ${{ forgejo.server_url }}
+          REPOSITORY: ${{ forgejo.repository }}
         run: |
           set -euo pipefail
-          forge-ci container release-images plan --file .forge-ci/release-images.yml --release-tag "$RELEASE_TAG" --output ../native-plan.json
-          image=$(jq -er '.images[0]["image-repository"]' ../native-plan.json)
+          # The forge's own registry, as the plan defaults it, named so the
+          # build is checked against the same repository.
+          image="${SERVER_URL#*://}/${REPOSITORY,,}"
+          forge-ci container release-images plan --file .forge-ci/release-images.yml --release-tag "$RELEASE_TAG" \
+            --image-repository "$image" --output ../native-plan.json
           mkdir -p .git/native-engine
           install -m 0700 "$(command -v forge-ci)" .git/native-engine/forge-ci
           engine="$PWD/.git/native-engine/forge-ci"
