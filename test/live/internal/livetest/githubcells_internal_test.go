@@ -397,7 +397,7 @@ func githubTestLintImage(flavor string) string {
 
 // githubTestLintImages names an image for every flavor the fixtures pin.
 func githubTestLintImages() []string {
-	flavors := []string{"core", "go", "java", "javascript-typescript", "kotlin", "rust", "swift"}
+	flavors := []string{"core", "go", "java", "javascript-typescript", "kotlin", "rust"}
 	words := make([]string, 0, len(flavors))
 
 	for _, flavor := range flavors {

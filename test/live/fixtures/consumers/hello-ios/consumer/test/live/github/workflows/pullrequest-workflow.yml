@@ -19,6 +19,8 @@ jobs:
       forge-ci-sha: v0.90.0
       project-type: xcode-ios
       lint-engine: nanolinter
-      nanolinter-image: codefloe.com/itiquette/nanolinter:swift@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      # The Swift checks run as jobs of their own on macOS; Nanolinter
+      # publishes no Swift flavor, so the gate lints with the core one.
+      nanolinter-image: codefloe.com/itiquette/nanolinter:core@sha256:0000000000000000000000000000000000000000000000000000000000000000
       runtime-image: ghcr.io/diggsweden/forge-ci-runtime-base:v0.90.0
       canonical-builder-image: ghcr.io/diggsweden/forge-ci-runtime-go-1.27:v0.90.0
