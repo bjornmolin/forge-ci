@@ -188,7 +188,9 @@ A refusal for a missing capability exits **78** (`EX_CONFIG`): change the
 configuration or the forge. Exit **69** (`EX_UNAVAILABLE`) means only that a
 registry, forge or download host could not be reached or was overloaded, and
 is worth retrying. A tool missing from the job also exits 78, since a retry
-finds the same job.
+finds the same job. A tool that ran and failed for a reason the engine does
+not read from its own error, such as a build step, ends `tool failed` and
+exits 1.
 
 Behavior when a capability is absent:
 

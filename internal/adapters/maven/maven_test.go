@@ -189,7 +189,7 @@ func TestRunInherit_ATransferFromAnUnreachedHostIsAnUnavailableDependency(t *tes
 		failures = `[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project app: There are test failures.`
 	)
 
-	for ended, want := range map[string]error{absent: errs.ErrDependencyUnavailable, failures: errs.ErrValidation} {
+	for ended, want := range map[string]error{absent: errs.ErrDependencyUnavailable, failures: errs.ErrToolFailed} {
 		m := mockbinary.New(t)
 		m.Add("mvn", `printf '%s\n' '`+warned+`' '[INFO] BUILD FAILURE' '`+ended+`'; exit 1`)
 

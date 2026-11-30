@@ -516,7 +516,7 @@ func TestImageEvidence_OnePlatformFailingLeavesItsPeersAndNoLayouts(t *testing.T
 		trivy := &fakeImageEvidenceTrivy{codes: []int{3, 0, 5}}
 
 		err := appcontainer.ImageEvidence(context.Background(), copier, trivy, nil, io.Discard, io.Discard, input(work))
-		require.ErrorIs(t, err, errs.ErrValidation)
+		require.ErrorIs(t, err, errs.ErrToolFailed)
 		require.Contains(t, err.Error(), "exited with status 3")
 		require.NotContains(t, err.Error(), "status 5")
 
@@ -569,8 +569,8 @@ func TestImageEvidence_RetriesAFailedScanWithinTheAttemptBound(t *testing.T) {
 	}{
 		{name: "passes on the third attempt", codes: []int{1, 2, 0}, wantCalls: 3, said: trivyOffline},
 		{name: "bound exhausted", codes: []int{1, 2, 3}, wantCalls: 3, wantErr: "exited with status 3", said: trivyOffline, wantClass: errs.ErrDependencyUnavailable},
-		{name: "a failure that is not the network", codes: []int{1, 0}, wantCalls: 1, wantErr: "exited with status 1", said: "FATAL\tFatal error\trun error: image scan error: unable to initialize the scanner\n", wantClass: errs.ErrValidation},
-		{name: "a failure that says nothing", codes: []int{1, 0}, wantCalls: 1, wantErr: "exited with status 1", wantClass: errs.ErrValidation},
+		{name: "a failure that is not the network", codes: []int{1, 0}, wantCalls: 1, wantErr: "exited with status 1", said: "FATAL\tFatal error\trun error: image scan error: unable to initialize the scanner\n", wantClass: errs.ErrToolFailed},
+		{name: "a failure that says nothing", codes: []int{1, 0}, wantCalls: 1, wantErr: "exited with status 1", wantClass: errs.ErrToolFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

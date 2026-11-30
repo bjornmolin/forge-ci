@@ -173,7 +173,7 @@ func TestContainerReportBoundary_StatusShapeAndAliases(t *testing.T) {
 
 		// A scan Trivy fails is Trivy's failure; only one the network
 		// stopped is an unavailable dependency.
-		if mode == "status" && (!errors.Is(err, errs.ErrValidation) || errors.Is(err, errs.ErrDependencyUnavailable)) {
+		if mode == "status" && (!errors.Is(err, errs.ErrToolFailed) || errors.Is(err, errs.ErrDependencyUnavailable)) {
 			t.Fatalf("status err=%v", err)
 		}
 

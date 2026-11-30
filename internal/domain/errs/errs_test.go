@@ -40,6 +40,7 @@ func TestExitCodeFromError_MapsSentinelsToExitCodes(t *testing.T) {
 		{name: "missing_input", err: errs.ErrMissingInput, want: errs.ExitCodeNoInput, wraps: true},
 		{name: "release_not_found", err: errs.ErrReleaseNotFound, want: errs.ExitCodeNoInput},
 		{name: "validation", err: errs.ErrValidation, want: errs.ExitCodeValidation, wraps: true},
+		{name: "tool_failed", err: errs.ErrToolFailed, want: errs.ExitCodeValidation, wraps: true},
 		{name: "malformed_input", err: errs.ErrMalformedInput, want: errs.ExitCodeDataErr, wraps: true},
 		{name: "permission_denied", err: errs.ErrPermissionDenied, want: errs.ExitCodeNoPerm, wraps: true},
 		{name: "dependency_unavailable", err: errs.ErrDependencyUnavailable, want: errs.ExitCodeUnavailable, wraps: true},

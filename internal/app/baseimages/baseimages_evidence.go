@@ -69,7 +69,14 @@ func verifyBaseImageEvidence(ctx context.Context, verifier imageEvidenceVerifier
 		_, _ = fmt.Fprintln(out, "ERROR: failed to verify base image signature and lineage after retries")
 		printBaseImageVerificationError(out, expected.Flavor, digest, lastVerifyStep, lastCosignErr)
 
-		return fmt.Errorf("base images: failed to verify base image signature and lineage: %w", errs.ToolFailure(errs.CosignReport(string(lastCosignErr))))
+		// Evidence cosign did not verify, for a reason its report does not
+		// name, is evidence that failed verification.
+		class := errs.ToolFailure(errs.CosignReport(string(lastCosignErr)))
+		if errors.Is(class, errs.ErrToolFailed) {
+			class = errs.ErrValidation
+		}
+
+		return fmt.Errorf("base images: failed to verify base image signature and lineage: %w", class)
 	}
 
 	_, _ = fmt.Fprintf(out, "Verified base image signature and lineage: flavor=%s digest=%s\n", expected.Flavor, digest)

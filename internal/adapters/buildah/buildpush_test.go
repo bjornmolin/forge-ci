@@ -90,7 +90,7 @@ func TestNativeBuildClassifiesTheErrorBuildahEndsOn(t *testing.T) {
 
 	for said, want := range map[string]error{
 		unreached: errs.ErrDependencyUnavailable,
-		`Error: building at STEP "RUN ./fetch": while running runtime: exit status 1`: errs.ErrValidation,
+		`Error: building at STEP "RUN ./fetch": while running runtime: exit status 1`: errs.ErrToolFailed,
 	} {
 		bins := mockbinary.New(t)
 		bins.Add("buildah", `echo 'STEP 1/2: RUN ./fetch'; echo 'dial tcp: lookup mirror.example: i/o timeout' >&2; printf '%s\n' '`+said+`' >&2; exit 125`)

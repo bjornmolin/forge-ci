@@ -89,7 +89,7 @@ func TestRemoteTagExistence_PreservesQueryFailures(t *testing.T) {
 				"3333333333333333333333333333333333333333\trefs/tags/v1.2.3\n",
 			want: errs.ErrMalformedInput,
 		},
-		{name: "transport failure", exitCode: 1, want: errs.ErrValidation},
+		{name: "transport failure", exitCode: 1, want: errs.ErrToolFailed},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := newFakeGitBinary(t, test.output, "query failed", test.exitCode)
@@ -316,7 +316,7 @@ func TestGitRun_CancellationIsReported(t *testing.T) {
 func TestFetch_ARemoteThatWasNotReachedIsAnUnavailableDependency(t *testing.T) {
 	for said, want := range map[string]error{
 		"ssh: connect to host forge.example port 22: Connection timed out\nfatal: Could not read from remote repository.\n": errs.ErrDependencyUnavailable,
-		"git@forge.example: Permission denied (publickey).\nfatal: Could not read from remote repository.\n":                errs.ErrValidation,
+		"git@forge.example: Permission denied (publickey).\nfatal: Could not read from remote repository.\n":                errs.ErrToolFailed,
 	} {
 		fake := newFakeGitBinary(t, "", said, 128)
 		repo := &adaptergit.Repo{GitBin: fake.path}

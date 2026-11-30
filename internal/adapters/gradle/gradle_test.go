@@ -51,8 +51,8 @@ func TestRunInherit_NonZeroExitWraps(t *testing.T) {
 	a := &gradle.Adapter{Bin: bin}
 
 	err := a.RunInherit(context.Background(), &bytes.Buffer{}, &bytes.Buffer{}, "cyclonedxBom")
-	if !errors.Is(err, errs.ErrValidation) {
-		t.Fatalf("exit 7 = %v, want ErrValidation (the build was refused, not the toolchain missing)", err)
+	if !errors.Is(err, errs.ErrToolFailed) {
+		t.Fatalf("exit 7 = %v, want ErrToolFailed (the build failed, not the toolchain missing)", err)
 	}
 
 	if !strings.Contains(err.Error(), "cyclonedxBom") {
@@ -68,7 +68,7 @@ func TestRunInherit_AWrapperThatReachedNoHostIsAnUnavailableDependency(t *testin
 
 	for frame, want := range map[string]error{
 		"org.gradle.wrapper.Download.downloadInternal(Download.java:129)": errs.ErrDependencyUnavailable,
-		"com.example.Client.main(Client.java:12)":                         errs.ErrValidation,
+		"com.example.Client.main(Client.java:12)":                         errs.ErrToolFailed,
 	} {
 		bin := stubGradlew(t, `echo 'Downloading https://services.gradle.org/distributions/gradle-9.1.0-bin.zip'; printf '%s\n\tat %s\n' '`+unknown+`' '`+frame+`' >&2; exit 1`)
 

@@ -94,13 +94,13 @@ esac
 
 // An install that fails because apt-get could not read a package source ends
 // as an unavailable dependency, though the update that said so only warned
-// and exited 0. A package that does not exist stays a validation failure.
+// and exited 0. A package that does not exist stays apt-get's own failure.
 func TestInstall_AnUnreadSourceIsAnUnavailableDependency(t *testing.T) {
 	t.Parallel()
 
 	const unresolved = `W: Failed to fetch http://deb.debian.org/debian/dists/trixie/InRelease  Temporary failure resolving 'deb.debian.org'`
 
-	for warning, want := range map[string]error{unresolved: errs.ErrDependencyUnavailable, "": errs.ErrValidation} {
+	for warning, want := range map[string]error{unresolved: errs.ErrDependencyUnavailable, "": errs.ErrToolFailed} {
 		mock := mockbinary.New(t)
 		mock.Add("apt-get", `
 case "$1" in

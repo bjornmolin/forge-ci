@@ -569,7 +569,7 @@ func TestBuildToLayout_ClassifiesTheErrorKanikoEndsOn(t *testing.T) {
 
 	for said, want := range map[string]error{
 		unreached: errs.ErrDependencyUnavailable,
-		`error building image: error building stage: failed to execute command: waiting for process to exit: exit status 1`: errs.ErrValidation,
+		`error building image: error building stage: failed to execute command: waiting for process to exit: exit status 1`: errs.ErrToolFailed,
 	} {
 		bins := mockbinary.New(t)
 		bins.Add("executor", `echo 'dial tcp: lookup mirror.example: i/o timeout' >&2; printf '%s\n' '`+said+`'; exit 1`)

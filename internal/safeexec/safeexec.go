@@ -95,8 +95,9 @@ func WrapError(err error, bin, action string) error {
 
 // ExitFailure classifies a tool that ran and exited with a failure from the
 // tool's own error report, which the caller selects (see errs.ToolFailure):
-// a host the tool could not reach is the dependency being unavailable, and
-// every other failure is the work's own, as WrapError has it.
+// a host the tool could not reach is the dependency being unavailable, an
+// answer the tool refused is a validation failure, and a report that states
+// neither is the tool's failure.
 //
 // An unavailable dependency carries the line of the report that states it,
 // redacted, so the engine's own error names the host as every other such

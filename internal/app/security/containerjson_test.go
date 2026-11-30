@@ -297,7 +297,7 @@ func TestRawContainerScan_FailuresPublishNothing(t *testing.T) {
 		err := appsecurity.RawContainerScan(t.Context(), trivy, sink, io.Discard, &stderr, appsecurity.RawContainerScanInput{
 			ImageRef: "image", Output: filepath.Join(t.TempDir(), "trivy.json"), Attempts: 3, RetryDelay: time.Nanosecond,
 		})
-		require.ErrorIs(t, err, errs.ErrValidation)
+		require.ErrorIs(t, err, errs.ErrToolFailed)
 		require.NotErrorIs(t, err, errs.ErrDependencyUnavailable)
 		require.Len(t, trivy.args, 1)
 		require.Empty(t, sink.Keys())

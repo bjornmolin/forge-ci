@@ -63,6 +63,13 @@ var (
 	// ExitCodeValidation (1).
 	ErrValidation = errors.New("validation failed")
 
+	// ErrToolFailed marks a child tool that failed for a reason its own
+	// error report does not state in a wording the engine reads: a build
+	// step, a scan or a download inside the tool. It says no more than
+	// that, and is not retried. Maps to ExitCodeValidation (1), POSIX's
+	// general failure.
+	ErrToolFailed = errors.New("tool failed")
+
 	// ErrPermissionDenied marks auth/credential failures — missing
 	// token, token rejected by the API, secret not set in env. Maps
 	// to ExitCodeNoPerm (77).
@@ -119,7 +126,7 @@ type ExitCodeType int
 // come from BSD sysexits.h.
 const (
 	ExitCodeOK            ExitCodeType = 0  // success
-	ExitCodeValidation    ExitCodeType = 1  // rule failure (POSIX)
+	ExitCodeValidation    ExitCodeType = 1  // rule or tool failure (POSIX)
 	ExitCodeUsage         ExitCodeType = 2  // CLI misuse / context-cancel
 	ExitCodeDataErr       ExitCodeType = 65 // EX_DATAERR: malformed input
 	ExitCodeNoInput       ExitCodeType = 66 // EX_NOINPUT: missing input file/ref
@@ -188,7 +195,7 @@ func ExitCodeFromError(err error) ExitCodeType {
 		return ExitCodeUnavailable
 	case errors.Is(err, ErrUsage), errors.Is(err, ErrCIRuntimeRequired):
 		return ExitCodeUsage
-	case errors.Is(err, ErrValidation):
+	case errors.Is(err, ErrValidation), errors.Is(err, ErrToolFailed):
 		return ExitCodeValidation
 	case errors.Is(err, ErrMalformedInput):
 		return ExitCodeDataErr

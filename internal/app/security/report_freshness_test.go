@@ -119,7 +119,7 @@ func TestContainerFreshness_NoOldEvidenceOrPartialPublication(t *testing.T) {
 			case "no-write":
 				want = errs.ErrMissingInput
 			case "status":
-				want = errs.ErrValidation
+				want = errs.ErrToolFailed
 			case "tool-error":
 				want = cause
 			case "clean", "clean-empty-array", "clean-named-omitted", "clean-named-null":

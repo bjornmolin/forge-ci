@@ -133,6 +133,9 @@ var answerEvidence = []*regexp.Regexp{
 	regexp.MustCompile(`PKIX path|Hash Sum mismatch`),
 	regexp.MustCompile(`SECURITY ERROR`),
 	regexp.MustCompile(`(?i)\b(?:no matching signatures|invalid signature|signature mismatch)\b`),
+	// cosign 3.1.4's refusal of evidence it found missing or not matching
+	// (pkg/cosign/verify.go, cmd/cosign/cli/verify/verify_attestation.go).
+	regexp.MustCompile(`\bno signatures found\b|\bno matching attestations\b|\bnone of the attestations matched the predicate type\b|\bno valid bundles (?:exist in registry|found in local layout)\b`),
 }
 
 // rateLimited is the one answer worth another attempt: a 429, in the same
@@ -170,7 +173,8 @@ func TransportEvidence(line string) (string, string, bool) {
 // counts only when nothing answered, and is the dependency being
 // unavailable. Only that and the rate limit are worth another attempt. A
 // full disk outweighs both: it is the job's own setup, and the tool's
-// answers after it are its consequence.
+// answers after it are its consequence. A report that states none of these
+// is the tool's failure and no more: ErrToolFailed.
 //
 // The report is the tool's own error lines and nothing it repeats from what
 // it read: the caller selects them (TrivyReport, MiseReport, GoReport,
@@ -203,7 +207,7 @@ func ToolFailure(report string) error {
 	case transport:
 		return ErrDependencyUnavailable
 	default:
-		return ErrValidation
+		return ErrToolFailed
 	}
 }
 
