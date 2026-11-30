@@ -663,3 +663,26 @@ func TestDefaultReleaseImageSBOMPattern(t *testing.T) {
 		require.False(t, pattern.MatchString(path), path)
 	}
 }
+
+// Keyless signing reads the runner's OIDC token from the job's environment:
+// without it cosign falls back to a device flow no job can answer. An env://
+// key still gets the isolated environment.
+func TestReleaseImagesSignerKeepsTheOIDCTokenOnlyWhenKeyless(t *testing.T) {
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://token.example/request")
+	t.Setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token")
+	t.Setenv("SIGSTORE_ID_TOKEN", "id-token")
+	t.Setenv("COSIGN_KEY", "key")
+	t.Setenv("DOCKER_CONFIG", "/run/auth")
+
+	// A nil Env is the job's own: exec hands the child os.Environ().
+	require.Nil(t, releaseImagesSigner("").Env, "keyless signing must keep the job's environment")
+
+	isolated := releaseImagesSigner("env://COSIGN_KEY").Env
+	require.NotNil(t, isolated, "an env:// key must be isolated")
+	require.Subset(t, isolated, []string{"COSIGN_KEY=key", "DOCKER_CONFIG=/run/auth"})
+
+	for _, name := range []string{"ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "SIGSTORE_ID_TOKEN"} {
+		require.False(t, slices.ContainsFunc(isolated, func(entry string) bool { return strings.HasPrefix(entry, name+"=") }),
+			"%s reached a key-signing cosign", name)
+	}
+}

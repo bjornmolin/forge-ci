@@ -150,7 +150,7 @@ func releaseImagesSignCmd() *cli.Command {
 				}
 
 				return runLedgerSign(ctx,
-					cosign.NewIsolated("COSIGN_KEY", "COSIGN_PASSWORD", "DOCKER_CONFIG"),
+					releaseImagesSigner(cmd.String("key")),
 					ociregistry.WithAuthFile(authFile),
 					appcontainer.SignLedgerImagesInput{
 						SignImage:                   new(cmd.Bool("sign-image")),
@@ -723,4 +723,12 @@ func requireReleaseStage(stage string) error {
 func defaultReleaseImageSBOMPattern(root string) string {
 	return "^" + regexp.QuoteMeta(root) +
 		`/[A-Za-z0-9_.-]+-[0-9a-f]{7}-analyzed-container-(index|[a-z0-9]+-[a-z0-9]+)-sbom[.]cyclonedx[.]json$`
+}
+
+// releaseImagesSigner is the cosign of `release-images sign`: isolated for an
+// env:// key, and the job's own environment otherwise, since keyless signing
+// reads the runner's OIDC token from it (cosign.ForKeyRef). DOCKER_CONFIG
+// names where the registry login was written, not a credential.
+func releaseImagesSigner(keyRef string) *cosign.Adapter {
+	return cosign.ForKeyRef(keyRef, "DOCKER_CONFIG")
 }
