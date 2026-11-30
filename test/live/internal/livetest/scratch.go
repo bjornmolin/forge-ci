@@ -462,6 +462,45 @@ func setActions(ctx context.Context, tb TB, target Target, repo string, enabled 
 	}
 }
 
+// requireDefaultBranch holds a scratch repository's default branch at main
+// after its first push. Forgejo takes a push to an empty repository from a
+// queue and makes the first branch it processes the default, so a branch
+// pushed straight after main can take it, and a release then checks its
+// request against that branch. It waits for the push to land, names main
+// again when the forge chose another, and reads it back.
+func requireDefaultBranch(ctx context.Context, tb TB, target Target, repo string) {
+	tb.Helper()
+
+	if target.Forge != provider.ForgeForgejo {
+		return
+	}
+
+	for {
+		var state struct {
+			Empty         bool   `json:"empty"`
+			DefaultBranch string `json:"default_branch"`
+		}
+		if _, err := decode(ctx, target, http.MethodGet, actionsURL(target, repo, ""), nil, &state, http.StatusOK); err != nil {
+			tb.Fatalf("livetest: read the default branch of %s/%s: %v", target.Owner, repo, err)
+		}
+
+		switch {
+		case !state.Empty && state.DefaultBranch == defaultBranch:
+			return
+		case !state.Empty:
+			if err := discard(ctx, target, http.MethodPatch, actionsURL(target, repo, ""), map[string]any{fieldDefaultBranch: defaultBranch}, http.StatusOK); err != nil {
+				tb.Fatalf("livetest: name %s the default branch of %s/%s, not %s: %v", defaultBranch, target.Owner, repo, state.DefaultBranch, err)
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			tb.Fatalf("livetest: %s/%s has no default branch %s after its push: %v", target.Owner, repo, defaultBranch, ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
+}
+
 // NewScratchRepoUnique is NewScratchRepo for scenarios whose identity is bound
 // to the repository path.
 //

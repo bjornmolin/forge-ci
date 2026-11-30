@@ -1261,6 +1261,8 @@ func (consumer Consumer) Push(tb TB, repo string, plan ConsumerPlan) string {
 		tb.Fatalf("livetest: push the consumer to %s/%s: %v", consumer.target.Owner, repo, err)
 	}
 
+	requireDefaultBranch(ctx, tb, consumer.target, repo)
+
 	return commit
 }
 
@@ -1284,6 +1286,8 @@ func (consumer Consumer) PushSnapshot(tb TB, repo string) string {
 	if err != nil {
 		tb.Fatalf("livetest: push consumer snapshot to %s/%s: %v", consumer.target.Owner, repo, err)
 	}
+
+	requireDefaultBranch(ctx, tb, consumer.target, repo)
 
 	return commit
 }
