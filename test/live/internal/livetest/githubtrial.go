@@ -1028,7 +1028,7 @@ func (trial *GitHubTrial) ReportRun(repo string, run *github.WorkflowRun) {
 // reportRun is ReportRun; without passing, a passing job's log is not
 // retained, as for an attempt about to be rerun, whose failures alone explain
 // the rerun.
-func (trial *GitHubTrial) reportRun(repo string, run *github.WorkflowRun, passing bool) {
+func (trial *GitHubTrial) reportRun(repo string, run *github.WorkflowRun, passing bool) { //nolint:funcorder // keep failure diagnostics beside their caller.
 	trial.tb.Helper()
 
 	ctx := trial.tb.Context()

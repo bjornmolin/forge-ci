@@ -51,6 +51,7 @@ func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHu
 			_, _ = fmt.Fprintf(response, run, second, 2)
 		case "GET " + engineBuildRun + "/jobs":
 			listed.Store(true)
+
 			_, _ = response.Write([]byte(`{"total_count":0,"jobs":[]}`))
 		case "GET /repos/example-org/fc-forge-ci/commits/" + commit + "/check-runs":
 			_, _ = response.Write([]byte(`{"total_count":0,"check_runs":[]}`))
