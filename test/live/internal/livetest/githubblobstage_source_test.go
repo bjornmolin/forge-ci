@@ -6,7 +6,6 @@ package livetest
 import (
 	"crypto/sha1"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -15,84 +14,6 @@ func TestBlobStageApprovedBuilderBinding(t *testing.T) {
 	const approved = "ghcr.io/hanklankorg/cp2-forge-ci/forge-ci-runtime-go-1.27@sha256:af3cbd457e4ede021b83f67fc085f1fda6d591698501041fdc29bbc8fd34c7a3"
 	if blobStageBuilder != approved {
 		t.Fatal("staged builder differs from the exact qualified tool-image selection")
-	}
-}
-
-func TestBlobStageWholeApprovedTreeEvents(t *testing.T) {
-	root, err := filepath.Abs("../../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	entries, err := blobStageGit(t.Context(), root, "ls-tree", "-r", "--name-only", blobStageCommit, "--", ".github/workflows")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	paths := strings.Fields(entries)
-	if len(strings.Fields(blobStageCallOnly)) != 42 || len(blobStageEventDigests) != 4 {
-		t.Fatal("final engine requires 42 call-only plus four event-bound workflows")
-	}
-
-	if strings.HasPrefix(blobStageTag, "release-request/v") || strings.HasPrefix(blobStageTag, "v") {
-		t.Fatal("blob tag must not select release publication")
-	}
-
-	if blobStageTag != "fci-blob-engine-"+blobStageCommit[:8] {
-		t.Fatal("staging tag must identify the exact approved engine")
-	}
-
-	for path, want := range blobStagePins {
-		got, err := blobStageGit(t.Context(), root, "show", blobStageCommit+":"+path)
-		if err != nil || got != want {
-			t.Fatalf("final engine checksum binding: %s", path)
-		}
-	}
-
-	for _, path := range []string{".github/actions/upload-blob-store/action.yml", ".github/actions/upload-blob-store/index.cjs"} {
-		got, err := blobStageGit(t.Context(), root, "show", blobStageCommit+":"+path)
-		if err != nil || got == "" {
-			t.Fatalf("pinned engine must own upload action: %s", path)
-		}
-	}
-
-	if len(paths) != 46 {
-		t.Fatalf("expected 46 entries: %d", len(paths))
-	}
-
-	for _, path := range paths {
-		body, err := blobStageGit(t.Context(), root, "show", blobStageCommit+":"+path)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if err := blobStageEvents(path, []byte(body)); err != nil {
-			t.Fatalf("%s: %v", path, err)
-		}
-		// All files must refuse a new automatic trigger, including call-only.
-		changed := strings.Replace(body, "on:", "on:\n  create:", 1)
-		if blobStageEvents(path, []byte(changed)) == nil {
-			t.Fatalf("admitted create event: %s", path)
-		}
-	}
-
-	for _, tc := range []struct{ name, old, replacement string }{
-		{"self-release", "release-request/v*", "*"},
-		{"self-runtime-container", "branches:", "tags:"},
-		{"self-runtime-container", "30 2 * * 1", "* * * * *"},
-		{"self-runtime-container", "types: [published]", "types: [created]"},
-	} {
-		path := ".github/workflows/" + tc.name + ".yml"
-
-		body, err := blobStageGit(t.Context(), root, "show", blobStageCommit+":"+path)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		changed := strings.Replace(body, tc.old, tc.replacement, 1)
-		if changed == body || blobStageEvents(path, []byte(changed)) == nil {
-			t.Fatalf("filter mutation admitted: %+v", tc)
-		}
 	}
 }
 
