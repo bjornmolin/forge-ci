@@ -58,10 +58,11 @@ func labImage(t *testing.T, kind string) LiveImage {
 	return image
 }
 
-func argsOf(mock *mockbinary.Mock, name, verb string) [][]string {
+// podmanCalls are the mocked podman's invocations of verb, as arguments.
+func podmanCalls(mock *mockbinary.Mock, verb string) [][]string {
 	var calls [][]string
 
-	for _, call := range mock.Invocations(name) {
+	for _, call := range mock.Invocations("podman") {
 		if len(call.Args) > 0 && call.Args[0] == verb {
 			calls = append(calls, call.Args)
 		}
@@ -86,7 +87,7 @@ func TestLiveImage_PublishesTheCommitsNativeBuildUnderTheContractAccount(t *test
 				t.Errorf("stdout %q, want the lab reference alone", stdout.String())
 			}
 
-			builds := argsOf(mock, "podman", "build")
+			builds := podmanCalls(mock, "build")
 			if len(builds) != 1 {
 				t.Fatalf("builds %q", builds)
 			}
@@ -110,7 +111,7 @@ func TestLiveImage_PublishesTheCommitsNativeBuildUnderTheContractAccount(t *test
 				t.Errorf("published %v, want %q", calls, wantPublish)
 			}
 
-			if saves := argsOf(mock, "podman", "save"); len(saves) != 1 || saves[0][len(saves[0])-1] != local {
+			if saves := podmanCalls(mock, "save"); len(saves) != 1 || saves[0][len(saves[0])-1] != local {
 				t.Errorf("saved %q, want %s", saves, local)
 			}
 		})
@@ -130,7 +131,7 @@ func TestLiveImage_RefusesBeforeBuilding(t *testing.T) {
 				t.Fatal("published")
 			}
 
-			if builds := argsOf(mock, "podman", "build"); builds != nil || mock.Invocations("just") != nil {
+			if builds := podmanCalls(mock, "build"); builds != nil || mock.Invocations("just") != nil {
 				t.Fatalf("built %q or published", builds)
 			}
 		})
@@ -148,11 +149,11 @@ func TestLiveImage_FailedBuildPublishesNothing(t *testing.T) {
 		t.Fatalf("got %v, want the build's status 17", err)
 	}
 
-	if builds := argsOf(mock, "podman", "build"); len(builds) != 1 {
+	if builds := podmanCalls(mock, "build"); len(builds) != 1 {
 		t.Errorf("builds %q", builds)
 	}
 
-	if _, err := os.Stat(image.Archive); mock.Invocations("just") != nil || argsOf(mock, "podman", "save") != nil || !os.IsNotExist(err) {
+	if _, err := os.Stat(image.Archive); mock.Invocations("just") != nil || podmanCalls(mock, "save") != nil || !os.IsNotExist(err) {
 		t.Error("published or saved after a failed build")
 	}
 }
@@ -175,7 +176,7 @@ esac`)
 				t.Fatal(err)
 			}
 
-			if got := len(argsOf(mock, "podman", "build")); got != builds {
+			if got := len(podmanCalls(mock, "build")); got != builds {
 				t.Errorf("%d builds, want %d", got, builds)
 			}
 		})
@@ -226,7 +227,7 @@ esac`)
 	}
 
 	local := "localhost/forge-ci-live-kaniko-job:" + liveImageCommit
-	if pushes := argsOf(mock, "podman", "push"); len(pushes) != 1 || !slices.Equal(pushes[0][len(pushes[0])-2:], []string{local, "docker://" + image.GHCR + ":" + liveImageCommit}) {
+	if pushes := podmanCalls(mock, "push"); len(pushes) != 1 || !slices.Equal(pushes[0][len(pushes[0])-2:], []string{local, "docker://" + image.GHCR + ":" + liveImageCommit}) {
 		t.Errorf("pushed %q", pushes)
 	}
 

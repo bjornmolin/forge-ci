@@ -185,7 +185,8 @@ func imageOwnerCommand(t *testing.T, just, root, owner, archive string) *exec.Cm
 		recipe = []string{"runtime-image-archive", "go", archive}
 	}
 
-	cmd := exec.CommandContext(t.Context(), just, append([]string{"--justfile", filepath.Join(root, "justfile")}, append(recipe, "required", "3", "2048", "1")...)...)
+	args := slices.Concat([]string{"--justfile", filepath.Join(root, "justfile")}, recipe, []string{"required", "3", "2048", "1"})
+	cmd := exec.CommandContext(t.Context(), just, args...)
 	cmd.Dir = root
 
 	return cmd

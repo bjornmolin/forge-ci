@@ -323,8 +323,8 @@ func (r GitHubCellsRun) trial(groups *trialGroups, mode string, cell gitHubCell)
 	}
 	defer func() { _ = log.Close() }()
 
-	args := []string{"--justfile", filepath.Join(r.Repo, "justfile"), "test-live-consumer", provider.ForgeGitHub.String(), filepath.Join(r.Prepared, "demos", cell.demo), cell.event, "org=" + r.Org}
-	command := exec.Command(r.Just, append(args, strings.Fields(cell.words)...)...) //nolint:noctx // An interrupt is passed on, not a kill: the trial cleans up after itself.
+	args := slices.Concat([]string{"--justfile", filepath.Join(r.Repo, "justfile"), "test-live-consumer", provider.ForgeGitHub.String(), filepath.Join(r.Prepared, "demos", cell.demo), cell.event, "org=" + r.Org}, strings.Fields(cell.words))
+	command := exec.Command(r.Just, args...) //nolint:gosec,noctx // G204: the run's own just with the cell's settings; an interrupt is passed on, not a kill: the trial cleans up after itself.
 	command.Stdout, command.Stderr = log, log
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 

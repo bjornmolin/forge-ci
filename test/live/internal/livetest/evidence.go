@@ -55,7 +55,7 @@ func LiveRunDir(getenv func(string) string, now time.Time) (string, error) {
 	}
 
 	if !filepath.IsAbs(root) {
-		return "", fmt.Errorf("FORGE_CI_LIVE_EVIDENCE_ROOT must be absolute, got %q", root)
+		return "", fmt.Errorf("FORGE_CI_LIVE_EVIDENCE_ROOT must be absolute, got %q: %w", root, errEvidenceName)
 	}
 
 	dir := filepath.Join(root, fmt.Sprintf("%s-%d", now.UTC().Format("20060102T150405Z"), os.Getpid()))
@@ -82,7 +82,7 @@ func EvidenceDir(getenv func(string) string, now time.Time) (string, error) {
 		return "", err
 	}
 
-	return dir, os.Chmod(dir, 0o700)
+	return dir, os.Chmod(dir, 0o700) //nolint:gosec // 0o700: a directory needs the owner execute bit; it stays owner-only.
 }
 
 // RetainAcceptanceEvidence retains a scenario-owned, non-secret receipt before

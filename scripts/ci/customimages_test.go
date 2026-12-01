@@ -160,7 +160,7 @@ func TestCustomImagesHelperInstallsJQWhereTheRunnerHasNone(t *testing.T) {
 	}
 
 	marker := filepath.Join(t.TempDir(), "curl-url")
-	require.NoError(t, os.WriteFile(filepath.Join(tools, "curl"), []byte("#!/usr/bin/env bash\nfor arg; do case $arg in https://*) printf '%s' \"$arg\" >\"$CURL_MARKER\" ;; esac; done\nexit 22\n"), 0o700)) //nolint:gosec // the test's own stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(tools, "curl"), []byte("#!/usr/bin/env bash\nfor arg; do case $arg in https://*) printf '%s' \"$arg\" >\"$CURL_MARKER\" ;; esac; done\nexit 22\n"), 0o700))
 
 	cmd := exec.CommandContext(t.Context(), filepath.Join(tools, "bash"), filepath.Join(reporoot.Path(t), "scripts/ci/custom-images.sh"), "archs")
 	cmd.Dir = t.TempDir()

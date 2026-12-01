@@ -215,7 +215,7 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 		}
 	}
 
-	if err := os.Chmod(p.Dir, 0o700); err != nil {
+	if err := os.Chmod(p.Dir, 0o700); err != nil { //nolint:gosec // 0o700: a directory needs the owner execute bit; it stays owner-only.
 		return err
 	}
 
@@ -363,7 +363,7 @@ func imageBuildEnv(settings []string, getenv func(string) string) []string {
 
 // runTool runs name; a nil env is this process's.
 func runTool(ctx context.Context, env []string, stdin io.Reader, stdout, stderr io.Writer, name string, args ...string) error {
-	command := exec.CommandContext(ctx, name, args...)
+	command := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: runs the tools prepare names, without a shell.
 	command.Env, command.Stdin, command.Stdout, command.Stderr = env, stdin, stdout, stderr
 
 	return command.Run()
