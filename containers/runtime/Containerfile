@@ -3,8 +3,8 @@
 #
 # Shared runtime container for forge-ci.
 #
-# Multi-stage image. Each stage publishes its own image. Jobs pull only
-# the stage they need:
+# Multi-stage image. Each published stage below is its own image. Jobs pull
+# only the stage they need:
 #
 #   base    — bash, ca-certificates, curl, git, gnupg, gzip, jq, openssh-client
 #             (ssh-keygen, for SSH tag verification), tar, unzip, xz, zip, yq, git-cliff, gh, glab, mise, publiccode-parser, cosign,
@@ -44,12 +44,19 @@
 # Tool versions are pinned via Renovate (datasource comments below or in
 # the install-*.sh helpers).
 #
-# One unpublished stage comes first: go-toolchain holds the Go release the go
-# stage ships.
+# Three stages are not published: go-toolchain holds the Go release the go
+# stage ships, tools holds what base adds to Debian and java-tools the JDK,
+# Maven and Gradle that java and android share.
+#
+# Layer order: tools and toolchains first, then the templates and the engine
+# binary, which change with nearly every commit, so that a new engine
+# rebuilds only the last layers of each image. Every published stage ends
+# with the same three steps, which no other stage builds on; rust's third
+# also installs cargo-cyclonedx, whose installer needs the engine.
 
 # DEBIAN_VERSION and GOLANG_IMAGE live in the global ARG scope (before any FROM) because a
 # FROM line can only reference ARGs declared globally — a stage-scoped ARG is
-# invisible to a later FROM. See the pinning rationale at the base stage below.
+# invisible to a later FROM. See the pinning rationale at the tools stage below.
 # renovate: datasource=docker depName=debian versioning=docker
 ARG DEBIAN_VERSION=13-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 # The Go release (go-toolchain below), Debian trixie like the base.
@@ -69,13 +76,13 @@ FROM golang:${GOLANG_IMAGE} AS go-toolchain
 RUN go version
 
 # =============================================================================
-# Base stage
+# Tools stage (unpublished) and the base stage
 # =============================================================================
 
 # Pinned by tag and OCI index digest. The renovate comment on the global ARG
 # keeps both values current, while TestRuntimeContainerfileExternalFromImagesAreDigestPinned
 # rejects any external base that loses its digest.
-FROM debian:${DEBIAN_VERSION} AS base
+FROM debian:${DEBIAN_VERSION} AS tools
 
 ARG DEBIAN_FRONTEND=noninteractive
 
@@ -100,13 +107,6 @@ RUN apt-get update \
 # Bootstrap helpers install tools at image build time and in plain-runner jobs.
 # Keep their pinned tool versions in the shared helpers where applicable.
 COPY scripts/bootstrap /opt/forge-ci/scripts/bootstrap
-COPY templates /opt/forge-ci/templates
-
-# The verify/publish jobs verify the matching architecture's canonical delivery
-# artifact against .engine/bin/forge-ci-linux-<arch>.sha256 and stage it here.
-# COPY preserves those bytes. Version/commit/date-stamped release archives are
-# a separate build product and must not replace the delivery binary in runtimes.
-COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
 
 # Install the binary tools via the shared helpers, then promote them to
 # /usr/local/bin and clean up temporary files. PATH reuse is helper-specific:
@@ -137,8 +137,7 @@ RUN bash -c 'set -euo pipefail \
   && mise --version \
   && publiccode-parser --version \
   && cosign version \
-  && syft version \
-  && forge-ci --version
+  && syft version
 
 # Git aborts operations on a repository whose on-disk owner differs from the
 # invoking process UID ("detected dubious ownership"). In every container-based
@@ -166,7 +165,19 @@ ENV PATH=/opt/job-tools/bin:$PATH
 
 WORKDIR /workspace
 
-FROM base AS full
+# The published base: tools, then the three last steps every published stage
+# repeats. The verify/publish jobs verify the matching architecture's
+# canonical delivery artifact against .engine/bin/forge-ci-linux-<arch>.sha256
+# and stage it in cli-prebuilt. COPY preserves those bytes.
+# Version/commit/date-stamped release archives are a separate build product
+# and must not replace the delivery binary in runtimes.
+FROM tools AS base
+
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+RUN forge-ci --version
+
+FROM tools AS full
 
 # hadolint ignore=SC1091
 RUN bash -c 'set -euo pipefail \
@@ -175,11 +186,15 @@ RUN bash -c 'set -euo pipefail \
   && rm -rf /tmp/trivy-bin \
   && trivy --version
 
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+RUN forge-ci --version
+
 # =============================================================================
 # Rust toolchain (sbom-cargo and any future cargo-driven workflow)
 # =============================================================================
 
-FROM base AS rust
+FROM tools AS rust
 
 # The toolchain is installed under /usr/local/cargo and /usr/local/rustup,
 # cargo-cyclonedx in /usr/local/bin. CARGO_HOME is that directory only while the image builds,
@@ -204,12 +219,12 @@ ARG RUST_VERSION=1.99.1
 # stale digest would fail.
 # Install rustup + the linkers needed for the artifact-first cross-compile
 # matrix the build-cargo.yml workflow defaults to (linux/amd64 + linux/arm64),
-# then cargo-cyclonedx's release binary, pinned in its bootstrap helper, which
-# unpacks the .tar.xz with the image's forge-ci.
+# then, after the engine, cargo-cyclonedx's release binary, pinned in its
+# bootstrap helper, which unpacks the .tar.xz with the image's forge-ci.
 # Adopters wanting darwin/windows must extend this image or run the build
 # on a host that already carries the matching cross-linker — cargo will
 # error with a clear `linker not found for target …` message otherwise.
-# hadolint ignore=DL3008,SC1091
+# hadolint ignore=DL3008
 RUN apt-get update \
   && apt-get install -y --no-install-recommends gcc libc6-dev gcc-aarch64-linux-gnu \
   && rm -rf /var/lib/apt/lists/* \
@@ -220,15 +235,9 @@ RUN apt-get update \
        --profile minimal \
   && rm -f /tmp/rustup-init.sh \
   && rustup target add aarch64-unknown-linux-gnu \
-  && bash -c 'set -euo pipefail \
-       && run_forge_ci() { forge-ci "$@"; } \
-       && source /opt/forge-ci/scripts/bootstrap/install-cargo-cyclonedx.sh && install_cargo_cyclonedx \
-       && install -m 0755 "$(command -v cargo-cyclonedx)" /usr/local/bin/cargo-cyclonedx' \
-  && rm -rf /tmp/cargo-cyclonedx-bin \
   && chown -R 65532:65532 "${RUSTUP_HOME}" \
   && rustc --version \
-  && cargo --version \
-  && cargo cyclonedx --version
+  && cargo --version
 
 # Point cargo at the cross-linker for aarch64. Without this the
 # x86_64 default linker is used and aarch64 compiles fail with
@@ -236,11 +245,24 @@ RUN apt-get update \
 ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
     CARGO_INSTALL_ROOT=/opt/job-tools
 
+# The three last steps, cargo-cyclonedx's install in the third, the one that
+# needs the engine.
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+# hadolint ignore=SC1091
+RUN bash -c 'set -euo pipefail \
+       && run_forge_ci() { forge-ci "$@"; } \
+       && source /opt/forge-ci/scripts/bootstrap/install-cargo-cyclonedx.sh && install_cargo_cyclonedx \
+       && install -m 0755 "$(command -v cargo-cyclonedx)" /usr/local/bin/cargo-cyclonedx' \
+  && rm -rf /tmp/cargo-cyclonedx-bin \
+  && cargo cyclonedx --version \
+  && forge-ci --version
+
 # =============================================================================
 # Go toolchain (build-go, sbom-go)
 # =============================================================================
 
-FROM base AS go
+FROM tools AS go
 
 # No GOPATH: modules and the build cache go to the job user's ~/go and
 # ~/.cache, Go's defaults, cyclonedx-gomod to /usr/local/bin and what a job
@@ -270,11 +292,15 @@ RUN bash -c 'set -euo pipefail \
   && go version \
   && cyclonedx-gomod version
 
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+RUN forge-ci --version
+
 # =============================================================================
 # Node toolchain (build-npm, publish-dev-npm)
 # =============================================================================
 
-FROM base AS node
+FROM tools AS node
 
 # renovate: datasource=node-version depName=node
 ARG NODE_VERSION=24.22.1
@@ -300,12 +326,16 @@ RUN arch="$(dpkg --print-architecture)" \
 # /opt/job-tools/bin, not in the image's read-only /usr/local.
 ENV NPM_CONFIG_PREFIX=/opt/job-tools
 
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+RUN forge-ci --version
+
 # =============================================================================
 # Java toolchain (build-maven, build-gradle-app, publish-maven-central)
-# Inherits from base; runtime-android extends this stage further.
+# java-tools holds what java and android share; android extends it.
 # =============================================================================
 
-FROM base AS java
+FROM tools AS java-tools
 
 # renovate: datasource=adoptium-java depName=temurin
 ARG JDK_VERSION=25.0.5+8
@@ -359,13 +389,19 @@ RUN arch="$(dpkg --print-architecture)" \
      esac \
   && gradle --version
 
+FROM java-tools AS java
+
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+RUN forge-ci --version
+
 # =============================================================================
 # Android toolchain (build-gradle-android, publish-google-play)
-# Inherits from java; intentionally NO NDK (build runtime-android-ndk
+# Inherits from java-tools; intentionally NO NDK (build runtime-android-ndk
 # variant when a JNI consumer needs it — see docs/runtime-images.md).
 # =============================================================================
 
-FROM java AS android
+FROM java-tools AS android
 
 # renovate: datasource=custom.android-cmdline-tools depName=android-cmdline-tools
 ARG ANDROID_CMDLINE_VERSION=16111833
@@ -406,3 +442,7 @@ RUN mkdir -p "$ANDROID_HOME/cmdline-tools" \
   && chown -R 65532:65532 "$ANDROID_HOME" \
   && sdkmanager --version \
   && adb --version
+
+COPY templates /opt/forge-ci/templates
+COPY cli-prebuilt/forge-ci /usr/local/bin/forge-ci
+RUN forge-ci --version

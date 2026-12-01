@@ -40,7 +40,7 @@ Toolchain names identify their intended release line (e.g. `runtime-java-25`,
 [`Containerfile`](../containers/runtime/Containerfile) and its bootstrap helpers;
 the table below summarizes the shipped families.
 
-| Image | Inherits from | Adds |
+| Image | Has everything in | Adds |
 |---|---|---|
 | `forge-ci-runtime-base` | `debian:13-slim` (Trixie) | `forge-ci`, `bash`, `ca-certificates`, `curl`, `git`, `gnupg`, `gzip`, `jq`, `openssh-client` (`ssh-keygen` verifies SSH-signed tags), `tar`, `unzip`, `xz`, `zip`, `yq`, `git-cliff`, `gh`, `glab`, `mise`, `publiccode-parser`, `cosign`, `syft`, `templates/`, bootstrap installers |
 | `forge-ci-runtime` (full) | `runtime-base` | `trivy` |
@@ -58,18 +58,23 @@ Linux SDK tools are x86_64 binaries. Select a matching runner platform.
 
 ```text
 debian:13-slim
-└── runtime-base
+└── tools                        (not published: base's tools and installers)
+    ├── runtime-base
     ├── runtime                  (security/SBOM tools)
     ├── runtime-rust-stable      (Rust toolchain)
     ├── runtime-go-1.27          (Go, cyclonedx-gomod, CGO/race tools, gettext)
-    ├── runtime-java-25          (JDK 25 LTS + Maven + Gradle)
+    ├── java-tools               (not published: JDK 25 LTS + Maven + Gradle)
+    │   ├── runtime-java-25
     │   └── runtime-android-35   (Android SDK platform 35, no NDK)
     └── runtime-node-24          (Node 24 LTS + npm + corepack)
 ```
 
 These are internal Containerfile stages, not dependencies on separately
-published runtime images. Android's `FROM java` shares the JDK version and
-installation recipe. Layer reuse depends on matching platform, inputs and cache.
+published runtime images. Android shares java's `java-tools` stage, its
+version and installation recipe. Layer reuse depends on matching platform, inputs and cache.
+Each image ends with the templates and the engine binary, the inputs that
+change most often, so a new engine rebuilds only those last layers and
+reuses every tool and toolchain layer before them.
 One further stage, `go-toolchain` (the Go release, taken from the official
 `golang` image pinned by tag and digest), only feeds `runtime-go-1.27` and is
 not published.
