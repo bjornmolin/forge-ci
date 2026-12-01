@@ -5,6 +5,7 @@ package livetest
 
 import (
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
@@ -295,5 +297,51 @@ func TestJobLog_EvidenceRedactedBeforePersistenceAndTail(t *testing.T) {
 
 	if len(tail) > jobLogTail || strings.Contains(tail, "boundary-secret") || strings.Contains(tail, "full-evidence-marker") {
 		t.Fatal("tail was formed before redaction or was not bounded")
+	}
+}
+
+func TestEvidenceDir_NamedOrANewRunUnderTheRoot(t *testing.T) {
+	now := time.Date(2026, 12, 1, 7, 8, 9, 0, time.UTC)
+	state := t.TempDir()
+	named := filepath.Join(t.TempDir(), "named")
+
+	existing := filepath.Join(t.TempDir(), "existing")
+	if err := os.Mkdir(existing, 0o700); err != nil || os.Chmod(existing, 0o755) != nil {
+		t.Fatal(err)
+	}
+
+	run := func(root string) string {
+		return filepath.Join(root, fmt.Sprintf("20261201T070809Z-%d", os.Getpid()), "evidence")
+	}
+
+	cases := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"named":          {map[string]string{"FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR": named, "FORGE_CI_LIVE_SNAPSHOT_EVIDENCE": "/old"}, named},
+		"old_name":       {map[string]string{"FORGE_CI_LIVE_SNAPSHOT_EVIDENCE": named}, named},
+		"named_existing": {map[string]string{"FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR": existing}, existing},
+		"evidence_root":  {map[string]string{"FORGE_CI_LIVE_EVIDENCE_ROOT": filepath.Join(state, "root")}, run(filepath.Join(state, "root"))},
+		"xdg_state_home": {map[string]string{"XDG_STATE_HOME": state}, run(filepath.Join(state, "forge-ci", "live-runs"))},
+		"home":           {map[string]string{"HOME": state}, run(filepath.Join(state, ".local", "state", "forge-ci", "live-runs"))},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, err := EvidenceDir(func(key string) string { return tc.env[key] }, now)
+			if err != nil || dir != tc.want {
+				t.Fatalf("got %s, %v; want %s", dir, err, tc.want)
+			}
+
+			info, err := os.Stat(dir)
+			if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+				t.Fatalf("evidence directory %s: %v %v", dir, info, err)
+			}
+		})
+	}
+
+	if _, err := EvidenceDir(func(key string) string {
+		return map[string]string{"FORGE_CI_LIVE_EVIDENCE_ROOT": "relative"}[key]
+	}, now); err == nil {
+		t.Fatal("accepted a relative evidence root")
 	}
 }

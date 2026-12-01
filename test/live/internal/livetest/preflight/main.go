@@ -481,6 +481,13 @@ func preflightFact(mode string) (string, error) {
 		return livetest.GitHubKanikoJobTarget(os.Getenv)
 	case "full-release-headroom":
 		return livetest.CheckFullReleaseHeadroom(context.Background())
+	case "evidence-dir":
+		dir, err := livetest.EvidenceDir(os.Getenv, time.Now())
+		if err == nil {
+			fmt.Fprintf(os.Stderr, "live: evidence in %s\n", dir)
+		}
+
+		return dir, err
 	case "host-tools":
 		return "host tools resolved: " + strings.Join(livetest.LauncherHostTools, " "), livetest.CheckHostTools(context.Background(), livetest.LauncherHostTools)
 	default:
@@ -504,6 +511,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight prepared-runtime-targets <repository> <forgejo|gitlab|lane>... [flavor=<flavor>...]")
 	fmt.Fprintln(os.Stderr, "       preflight public-job-image <image> [<repo digest>...] (the image's public digest reference, read without a credential; nothing for a localhost/ build)")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
+	fmt.Fprintln(os.Stderr, "       preflight evidence-dir (creates and prints the hosted GitHub trial's evidence directory)")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")
 	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | run-scope | forgejo-account | consumer-trial-layer | host-tools | full-release-headroom] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; full-release-headroom asks forge-labctl host verify --full-release before a full round; other modes read the forgeci lab contract)")
 	os.Exit(2)
