@@ -707,10 +707,6 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	if gate {
 		body := consumer.GitLabAdminPolicy(t, layer, gateImages)
 		gateCommit := gitlabPolicyCommit(t, ctx, client, livetest.RepoSlug(target, policyRepo), livetest.GitLabAdminGateFile, body, gitlabapi.FileCreate)
-		// The release is read for tag pipelines only, as docs/gitlab.md has
-		// it: a gate that declares its own stages leaves the release job's
-		// stage out, and GitLab refuses a merge-request pipeline that names it.
-		policyIncludes[0].(map[string]any)["rules"] = []any{map[string]string{"if": "$CI_COMMIT_TAG"}}
 		policyIncludes = append([]any{gitlabGateInclude(livetest.RepoSlug(target, policyRepo), gateCommit.ID)}, policyIncludes...)
 	}
 
@@ -1198,9 +1194,13 @@ func (policy gitlabReleasePolicy) include(t *testing.T, target livetest.Target, 
 	maps.Copy(inputs, policy.changelog)
 	maps.Copy(inputs, livetest.GitLabReleaseOptionInputs(policy.settings.ReleaseOption))
 
+	// The release is read for tag pipelines only, as docs/gitlab.md has it: a
+	// gate that declares its own stages leaves the release job's stage out,
+	// and GitLab refuses a merge-request pipeline that names it.
 	return map[string]any{
 		"component": gitlabComponent(target, layer, "release"),
 		"inputs":    livetest.AdminInputs(t, inputs),
+		"rules":     []any{map[string]string{"if": "$CI_COMMIT_TAG"}},
 	}
 }
 
