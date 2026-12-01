@@ -1519,7 +1519,7 @@ test-live-gitlab-interrupted-job:
 [doc('Live; prepare the images and demos of this commit')]
 [group('live')]
 test-live-prepare forge_lab dir +lanes:
-    @exec bash scripts/ci/prepare-live.sh "$@"
+    @exec go run ./test/live/internal/livetest/preflight prepare "$@"
 
 # Run cases of the Go tables (livetest.ForgejoPreparedCases,
 # GitLabPreparedCases) on the demos and images of a prepared directory. A

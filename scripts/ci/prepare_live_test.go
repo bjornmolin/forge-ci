@@ -4,7 +4,6 @@
 package ci
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -19,11 +18,10 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-// These tests drive prepare-live.sh and demo-checkout.sh offline. A fake go
-// records the preflight's argv and refuses; a fake just records each call's
-// argv. Which images a prepare builds is tested in
-// test/live/internal/livetest; these pin what the script refuses before any
-// effect.
+// These tests drive the justfile's image archive recipes and
+// demo-checkout.sh offline. A fake go records the preflight's argv and
+// refuses; a fake just records each call's argv. The prepare itself,
+// `preflight prepare`, is tested in test/live/internal/livetest.
 
 const fakePrepareGo = `#!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_GO_ARGV"
@@ -122,56 +120,6 @@ func readLines(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
 }
 
-func TestImagePreparationResourceRefusal_PreservesDestinations(t *testing.T) {
-	for _, script := range []string{"prepare-live.sh"} {
-		t.Run(script, func(t *testing.T) {
-			lane := newPrepareLane(t)
-
-			sentinel := filepath.Join(lane.dir, "prepared.env")
-			if err := os.WriteFile(sentinel, []byte("preserve\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			lab := filepath.Join(t.TempDir(), "lab with spaces")
-			if err := os.Mkdir(lab, 0o700); err != nil {
-				t.Fatal(err)
-			}
-
-			if err := os.WriteFile(filepath.Join(lab, "justfile"), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			// NUL argv receipt, no real compiler, engine or publisher.
-			fake := filepath.Join(t.TempDir(), "go")
-			writeExecutable(t, fake, "#!/usr/bin/env bash\nprintf '%s\\0' \"$@\" >\"$FAKE_GO_ARGV\"\nexit 2\n")
-			env := append(slices.Clone(lane.env), "GO="+fake, "FORGE_CI_IMAGE_BUILD_BUDGET=required")
-
-			args := []string{lab, lane.dir, "forgejo", "build-budget=required", "build-cpus=2; literal"}
-			_, status := runScript(t, lane.workDir, env, script, args...)
-			if status != 2 {
-				t.Fatalf("status %d", status)
-			}
-
-			body, err := os.ReadFile(sentinel)
-			if err != nil || string(body) != "preserve\n" {
-				t.Fatal("refusal changed destination")
-			}
-
-			if calls := readLines(t, lane.argvFile); len(calls) != 0 {
-				t.Fatalf("publisher calls %q", calls)
-			}
-
-			argv, err := os.ReadFile(lane.goArgvFile)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if !strings.Contains(string(argv), "build-cpus=2; literal\x00") {
-				t.Fatalf("lost token boundary %q", argv)
-			}
-		})
-	}
-}
-
 func TestImageArchiveRequiredResources_RefuseBeforeEffects(t *testing.T) {
 	just, err := exec.LookPath("just")
 	if err != nil {
@@ -225,7 +173,7 @@ func TestCI_ImagePreparationInheritedRequiredOnly(t *testing.T) {
 		t.Skip("requires Just")
 	}
 
-	for _, route := range []string{"prepare-live", "test-live-image", "buildah-job-image-archive", "kaniko-job-image-archive", "runtime-image-archive"} {
+	for _, route := range []string{"test-live-image", "buildah-job-image-archive", "kaniko-job-image-archive", "runtime-image-archive"} {
 		t.Run(route, func(t *testing.T) {
 			lane := newPrepareLane(t)
 			fake := filepath.Join(t.TempDir(), "go")
@@ -246,29 +194,21 @@ func TestCI_ImagePreparationInheritedRequiredOnly(t *testing.T) {
 			}
 
 			env := append(slices.Clone(lane.env), "GO="+fake, "FORGE_CI_IMAGE_BUILD_BUDGET=required")
-			if route == "prepare-live" {
-				// No explicit resource words: only the inherited-requirement gate can refuse.
-				_, code := runScript(t, lane.workDir, env, "prepare-live.sh", lab, lane.dir, "forgejo")
-				if code != 2 {
-					t.Fatalf("prepare-live exit %d", code)
-				}
-			} else {
-				args := []string{"--justfile", filepath.Join(reporoot.Path(t), "justfile"), route}
-				switch route {
-				case "test-live-image":
-					args = append(args, "signer", lab)
-				case "runtime-image-archive":
-					args = append(args, "node", lane.dir)
-				default:
-					args = append(args, lane.dir)
-				}
+			args := []string{"--justfile", filepath.Join(reporoot.Path(t), "justfile"), route}
+			switch route {
+			case "test-live-image":
+				args = append(args, "signer", lab)
+			case "runtime-image-archive":
+				args = append(args, "node", lane.dir)
+			default:
+				args = append(args, lane.dir)
+			}
 
-				cmd := exec.CommandContext(t.Context(), just, args...)
+			cmd := exec.CommandContext(t.Context(), just, args...)
 
-				cmd.Env = env
-				if out, err := cmd.CombinedOutput(); err == nil {
-					t.Fatalf("inherited budget lost: %s", out)
-				}
+			cmd.Env = env
+			if out, err := cmd.CombinedOutput(); err == nil {
+				t.Fatalf("inherited budget lost: %s", out)
 			}
 
 			seen, err := os.ReadFile(lane.envFile)
@@ -278,12 +218,7 @@ func TestCI_ImagePreparationInheritedRequiredOnly(t *testing.T) {
 
 			argv, err := os.ReadFile(lane.goArgvFile)
 
-			want := "image-build-settings\x00\x00\x00\x00\x00"
-			if route == "prepare-live" {
-				want = "image-build-settings-options\x00"
-			}
-
-			if err != nil || !strings.Contains(string(argv), want) {
+			if err != nil || !strings.Contains(string(argv), "image-build-settings\x00\x00\x00\x00\x00") {
 				t.Fatalf("wrong gate: %q %v", argv, err)
 			}
 
@@ -296,156 +231,6 @@ func TestCI_ImagePreparationInheritedRequiredOnly(t *testing.T) {
 				t.Fatalf("publisher calls: %q", calls)
 			}
 		})
-	}
-}
-
-// Every image a prepare publishes, the signer's and each job image's, is
-// published under the one account of the contract it reads, so a prepared
-// directory never mixes owners; an account the contract does not name stops
-// the prepare before anything is built, published or written.
-func TestPrepareLive_PublishesUnderTheContractAccount(t *testing.T) {
-	for _, account := range []string{"", "demo", "refuse"} {
-		t.Run(cmp.Or(account, "default"), func(t *testing.T) {
-			root, bin := t.TempDir(), t.TempDir()
-			for _, name := range []string{"scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh"} {
-				copyImageFixture(t, root, name)
-			}
-
-			if err := os.MkdirAll(filepath.Join(root, "test/live/fixtures/consumers/fixture/consumer"), 0o700); err != nil {
-				t.Fatal(err)
-			}
-
-			for _, name := range []string{"engine-binary.sh", "demo-checkout.sh"} {
-				writeScript(t, filepath.Join(root, "scripts/ci", name), "#!/usr/bin/env bash\nexit 0\n")
-			}
-
-			writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)
-			writeExecutable(t, filepath.Join(bin, "just"), "#!/usr/bin/env bash\nprintf '%s\\0' \"$@\" >>\"$RECEIPT.just\"\nprintf '\\n' >>\"$RECEIPT.just\"\necho /fixture/image\n")
-			writeExecutable(t, filepath.Join(bin, "git"), "#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n")
-			writeExecutable(t, filepath.Join(bin, "podman"), `#!/usr/bin/env bash
-case "$*" in
-info*) echo amd64 ;;
-"image exists"* | "image inspect"* | build* | save*) ;;
-*) exit 88 ;;
-esac
-`)
-
-			lab, dir := t.TempDir(), filepath.Join(t.TempDir(), "prepared")
-			if err := os.WriteFile(filepath.Join(lab, "justfile"), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			cmd := exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/prepare-live.sh"), lab, dir, "forgejo", "job-image=java:localhost/nanolinter:dev")
-			cmd.Dir = root
-			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GO="+filepath.Join(bin, "go"), "RECEIPT="+filepath.Join(root, "receipt"), "FAKE_LAB_ACCOUNT="+account,
-				"LAB_ENDPOINTS=", "LAB_TARGETS_FILE=")
-			output, err := cmd.CombinedOutput()
-			calls := readLines(t, filepath.Join(root, "receipt.just"))
-
-			if account == "refuse" {
-				_, envErr := os.Stat(filepath.Join(dir, "prepared.env"))
-
-				var exit *exec.ExitError
-				if !errors.As(err, &exit) || exit.ExitCode() != 2 || calls != nil || !os.IsNotExist(envErr) {
-					t.Fatalf("refused account admitted: %v, calls %q, prepared.env %v: %s", err, calls, envErr, output)
-				}
-
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("%v: %s", err, output)
-			}
-
-			account = cmp.Or(account, "forgeci")
-
-			var published []string
-
-			for _, call := range calls {
-				if strings.Contains(call, "\x00publish-image\x00") {
-					published = append(published, call)
-				}
-			}
-
-			if len(published) != 1 || !strings.Contains(published[0], "\x00publish-image\x00--account\x00"+account+"\x00nanolinter-java\x00") {
-				t.Errorf("published %q, want the one job image under %s", published, account)
-			}
-
-			// The signer image is publish-image's, which reads the same
-			// contract account (livetest.ResolveLiveImage).
-			if signer, err := os.ReadFile(filepath.Join(root, "receipt.publish")); err != nil || !strings.HasPrefix(string(signer), "run\x00./test/live/internal/livetest/preflight\x00publish-image\x00signer\x00") {
-				t.Errorf("signer publish %q: %v", signer, err)
-			}
-		})
-	}
-}
-
-// A job image is published from local storage after every build, so one
-// that is not there is refused first, naming the pull that brings it.
-func TestPrepareLive_RefusesAJobImageNotInLocalStorage(t *testing.T) {
-	t.Parallel()
-
-	forgeLab := t.TempDir()
-	if err := os.WriteFile(filepath.Join(forgeLab, "justfile"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	bin := t.TempDir()
-	writeExecutable(t, filepath.Join(bin, "podman"), "#!/usr/bin/env bash\n[[ \"$*\" == 'image exists localhost/absent:dev' ]] && exit 1\nexit 0\n")
-
-	lane := newPrepareLane(t)
-	env := append(slices.Clone(lane.env), "PATH="+bin+string(os.PathListSeparator)+strings.TrimPrefix(lane.env[0], "PATH="))
-
-	stderr, status := runScript(t, lane.workDir, env, "prepare-live.sh", forgeLab, filepath.Join(t.TempDir(), "c"), "gitlab", "job-image=go:localhost/present:dev", "job-image=java:localhost/absent:dev")
-	if status != 2 || !strings.Contains(stderr, "the java job image localhost/absent:dev is not in local storage; pull it first: podman pull localhost/absent:dev") {
-		t.Fatalf("status %d, want the missing image refused (2)\n%s", status, stderr)
-	}
-
-	if calls := readLines(t, lane.argvFile); calls != nil {
-		t.Fatalf("a refused prepare ran %q", calls)
-	}
-}
-
-func TestPrepareLive_RefusesAnArgumentItCannotName(t *testing.T) {
-	t.Parallel()
-
-	forgeLab := t.TempDir()
-	if err := os.WriteFile(filepath.Join(forgeLab, "justfile"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	lane := newPrepareLane(t)
-	for _, images := range [][]string{
-		{"job-image=Go:localhost/nanolinter-go:dev"},
-		{"job-image=go/x:localhost/nanolinter-go:dev"},
-		{"job-image=go:"},
-		{"job-image=go:--rm"},
-		{"job-image=go:localhost/a b"},
-		{"image=go:localhost/a"},
-		{"job-image=go:localhost/a", "job-image=go:localhost/b"},
-		{"gitlab=lane.cases"},
-		{"gitlab="},
-		{"Gitlab"},
-		{"../gitlab"},
-	} {
-		stderr, status := runScript(t, lane.workDir, lane.env, "prepare-live.sh", append([]string{forgeLab, filepath.Join(t.TempDir(), "c"), "gitlab"}, images...)...)
-		if status != 2 || !strings.Contains(stderr, "prepare-live: ") {
-			t.Errorf("%q: status %d, want a refusal (2)\n%s", images, status, stderr)
-		}
-	}
-
-	// A prepare is for the forges or lanes it names, so it names one.
-	if stderr, status := runScript(t, lane.workDir, lane.env, "prepare-live.sh", forgeLab, filepath.Join(t.TempDir(), "c"), "job-image=go:localhost/a"); status != 2 ||
-		!strings.Contains(stderr, "prepare-live: name what to prepare for") {
-		t.Errorf("status %d, want the lanes asked for (2)\n%s", status, stderr)
-	}
-
-	if calls := readLines(t, lane.goArgvFile); calls != nil {
-		t.Fatalf("a refused prepare asked the preflight: %q", calls)
-	}
-
-	if calls := readLines(t, lane.argvFile); calls != nil {
-		t.Fatalf("a refused prepare ran %q", calls)
 	}
 }
 

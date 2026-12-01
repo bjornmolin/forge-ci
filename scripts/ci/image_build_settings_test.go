@@ -4,7 +4,6 @@
 package ci
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -23,65 +22,22 @@ func TestCI_ImagePreparationShellCheckSourceContract(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	for _, name := range []string{".shellcheckrc", "scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh"} {
+	for _, name := range []string{".shellcheckrc", "scripts/ci/image-build-settings.sh"} {
 		copyImageFixture(t, root, name)
 	}
-	// Match the maintained adapter's file/config inputs, including the helper as
-	// a directly linted .sh file. Its output-array contract must stand on its own.
-	cmd := exec.CommandContext(t.Context(), shellcheck, "--format=json", "--rcfile=.shellcheckrc", "scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh")
+	// Match the maintained adapter's file/config inputs. The helper is sourced
+	// only by justfile recipes, so its output-array contract stands on its own.
+	cmd := exec.CommandContext(t.Context(), shellcheck, "--format=json", "--rcfile=.shellcheckrc", "scripts/ci/image-build-settings.sh")
 
 	cmd.Dir = root
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("maintained ShellCheck inputs: %v: %s", err, output)
 	}
-
-	helper := filepath.Join(root, "scripts/ci/image-build-settings.sh")
-
-	body, err := os.ReadFile(helper)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A deliberate fixture-only diagnostic proves the prepare's static source
-	// declaration resolves the real helper, without relying on the rc's SC1091.
-	if err := os.WriteFile(helper, append(body, []byte("\nprintf '%s\\n' $contract_sentinel\n")...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd = exec.CommandContext(t.Context(), shellcheck, "--norc", "--external-sources", "--check-sourced", "--format=json", "scripts/ci/prepare-live.sh")
-	cmd.Dir = root
-	output, err := cmd.Output()
-
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-		t.Fatalf("sourced diagnostic: %v: %s", err, output)
-	}
-
-	var findings []struct {
-		File string `json:"file"`
-		Code int    `json:"code"`
-	}
-	if err := json.Unmarshal(output, &findings); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, finding := range findings {
-		if finding.Code == 2086 && finding.File == "scripts/ci/image-build-settings.sh" {
-			return
-		}
-	}
-
-	t.Fatalf("prepare did not resolve helper diagnostic: %s", output)
 }
 
 const fakeImageSettingsGo = `#!/usr/bin/env bash
 case "$*" in
 *image-build-settings*) printf '%s\n' required 3 2048 1 --cpu-period 100000 --cpu-quota 300000 --memory 2147483648 --memory-swap 2147483648 --jobs 1 --retry 0 ;;
-*runner-arch*) echo amd64 ;;
-*forgejo-account*) [[ ${FAKE_LAB_ACCOUNT:-} != refuse ]] || exit 2; echo "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
-*consumer-trial-layer*) echo https://fixture.invalid/source ;;
-*prepared-runtime-targets* | *prepared-env-check* | *public-job-image*) ;;
-*publish-image*) printf '%s\0' "$@" >"$RECEIPT.publish"; echo lab.invalid/forgeci/forge-ci-live-signer@sha256:1 ;;
-*github-kaniko-job-target*) printf '%s\t%s\t%s\n' https://github.com/Example-Org/fci-forge-ci ghcr.io/example-org/forge-ci-live-kaniko-job amd64 ;;
 *) exit 89 ;;
 esac
 `
@@ -332,54 +288,5 @@ func copyImageFixture(t *testing.T, root, name string) {
 
 	if err := os.WriteFile(path, body, 0o600); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestImagePreparationPrepareLive_PassesSettingsBeforeCompilation(t *testing.T) {
-	root, bin := t.TempDir(), t.TempDir()
-	for _, name := range []string{"scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh"} {
-		copyImageFixture(t, root, name)
-	}
-
-	writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)
-	writeExecutable(t, filepath.Join(bin, "git"), "#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n")
-	writeScript(t, filepath.Join(root, "scripts/ci/engine-binary.sh"), `#!/usr/bin/env bash
-printf '%s\0' "$@" >"$RECEIPT.argv"
-printf '%s\0' "$FORGE_CI_IMAGE_BUILD_BUDGET" "$FORGE_CI_IMAGE_BUILD_CPUS" "$FORGE_CI_IMAGE_BUILD_MEMORY_MIB" "$FORGE_CI_IMAGE_BUILD_COMPILER_JOBS" "$GOMAXPROCS" "$GOMEMLIMIT" "$GOFLAGS" >"$RECEIPT.env"
-exit 17
-`)
-
-	lab, destination := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(lab, "justfile"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	sentinel := filepath.Join(destination, "prepared.env")
-	if err := os.WriteFile(sentinel, []byte("preserve\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/prepare-live.sh"), lab, destination, "forgejo", "build-budget=required", "build-cpus=3", "build-memory-mib=2048", "compiler-jobs=1")
-	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GO="+filepath.Join(bin, "go"), "RECEIPT="+filepath.Join(root, "receipt"))
-	output, err := cmd.CombinedOutput()
-
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 17 {
-		t.Fatalf("%v: %s", err, output)
-	}
-
-	settings, err := os.ReadFile(filepath.Join(root, "receipt.env"))
-	if err != nil || !strings.HasPrefix(string(settings), "required\x003\x002048\x001\x001\x002048MiB\x00") || !strings.Contains(string(settings), "-p=1") {
-		t.Fatalf("settings %q: %v", settings, err)
-	}
-
-	argv, err := os.ReadFile(filepath.Join(root, "receipt.argv"))
-	if err != nil || string(argv) != "check\x00" {
-		t.Fatalf("first effect %q: %v", argv, err)
-	}
-
-	body, err := os.ReadFile(sentinel)
-	if err != nil || string(body) != "preserve\n" {
-		t.Fatal("compiler failure changed the prepared destination")
 	}
 }

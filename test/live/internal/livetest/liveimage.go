@@ -4,7 +4,6 @@
 package livetest
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -114,16 +113,10 @@ func ResolveLiveImage(repo string, args []string, getenv func(string) string) (L
 // to stderr.
 func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) error {
 	run := func(stdin io.Reader, out io.Writer, name string, args ...string) error {
-		command := exec.CommandContext(ctx, name, args...)
-		command.Stdin, command.Stdout, command.Stderr = stdin, out, stderr
-
-		return command.Run()
+		return runTool(ctx, nil, stdin, out, stderr, name, args...)
 	}
 	output := func(name string, args ...string) (string, error) {
-		var out bytes.Buffer
-		err := run(nil, &out, name, args...)
-
-		return strings.TrimSpace(out.String()), err
+		return toolOutput(ctx, nil, stderr, name, args...)
 	}
 
 	// Every tool is there before anything is built.
@@ -168,7 +161,7 @@ func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) er
 	// A local build is reused only when it names the same source, so a
 	// kaniko job image is never published for another lab.
 	local := "localhost/forge-ci-live-" + image.Kind + ":" + commit
-	if run(nil, io.Discard, "podman", "image", "exists", local) == nil && (image.Source == "" || labelOf(output, local) == image.Source) {
+	if run(nil, io.Discard, "podman", "image", "exists", local) == nil && (image.Source == "" || sourceLabel(output, local) == image.Source) {
 		_, _ = fmt.Fprintf(stderr, "live: reusing the %s image built for %s\n", image.Kind, commit)
 	} else {
 		if len(image.BuildArgs) > 0 {
@@ -250,7 +243,7 @@ func (image LiveImage) pushToGHCR(run func(io.Reader, io.Writer, string, ...stri
 	return err
 }
 
-func labelOf(output func(string, ...string) (string, error), image string) string {
+func sourceLabel(output func(string, ...string) (string, error), image string) string {
 	label, _ := output("podman", "image", "inspect", "--format", `{{index .Labels "org.opencontainers.image.source"}}`, image)
 
 	return label

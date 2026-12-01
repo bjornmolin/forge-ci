@@ -17,9 +17,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
@@ -34,8 +36,8 @@ func main() {
 		return
 	}
 
-	if len(os.Args) >= 4 && os.Args[1] == "publish-image" {
-		os.Exit(publishImage(os.Args[2:]))
+	if len(os.Args) >= 4 && (os.Args[1] == "publish-image" || os.Args[1] == "prepare") {
+		os.Exit(withEffects(os.Args[1], os.Args[2:]))
 	}
 
 	if len(os.Args) == 3 && os.Args[1] == "rerun-rows" {
@@ -244,22 +246,14 @@ func relativePackages(verdict *livetest.LiveRunVerdict) {
 	}
 }
 
-// prepared runs a mode of `just test-live-prepare`. `prepared-env-check
-// <file>` validates a prepared.env before the prepare puts it in place;
+// prepared runs a mode about prepared directories.
 // `prepared-runtime-targets <repository> <forgejo|gitlab|lane>...
-// [flavor=<job-image flavor>...]` prints the runtime targets the prepare
+// [flavor=<job-image flavor>...]` prints the runtime targets a prepare
 // builds for those lanes of the Go tables, one a line, and refuses a case
-// whose nanolinter image is of another flavor; `public-job-image <image>
-// [<repo digest>...]` prints the public reference of a job-image= the
-// prepare records for the hosted GitHub cells, nothing for a local build,
-// given the image's digests in local storage. The focused modes are of
+// whose nanolinter image is of another flavor. The focused modes are of
 // `just test-live-prepared` (focused).
 func prepared(mode string, args []string) error {
 	switch {
-	case mode == "prepared-env-check" && len(args) == 1:
-		_, err := livetest.ReadPreparedEnvFile(args[0])
-
-		return err
 	case mode == "prepared-runtime-targets" && len(args) >= 2:
 		var names, flavors []string
 
@@ -274,13 +268,6 @@ func prepared(mode string, args []string) error {
 		targets, err := livetest.PreparedRuntimeTargets(args[0], names, flavors)
 		for _, target := range targets {
 			fmt.Println(target)
-		}
-
-		return err
-	case mode == "public-job-image" && len(args) >= 1:
-		public, err := livetest.PublicJobImage(context.Background(), args[0], args[1:])
-		if public != "" {
-			fmt.Println(public)
 		}
 
 		return err
@@ -455,23 +442,29 @@ func testingDocument(mode string, args []string) (string, error) {
 	}
 }
 
-// publishImage builds a live job image of this checkout's HEAD, run from the
-// repository root, and publishes it: livetest.ResolveLiveImage names the
-// arguments. It exits with the failing tool's status, else 2.
-func publishImage(args []string) int {
+// withEffects runs a mode that builds and publishes, from the repository
+// root: publish-image, one live job image of this checkout's HEAD
+// (livetest.ResolveLiveImage), or prepare, a prepared directory
+// (livetest.ParsePrepareLive). What it writes is private to the user. An
+// interrupt ends the running tool and lets the mode clean up, such as a
+// registry login. It exits with the failing tool's status, else 2; through
+// go run, any failure is 1.
+func withEffects(mode string, args []string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+
+	syscall.Umask(0o077)
+
 	repo, err := os.Getwd()
 	if err == nil {
-		var image livetest.LiveImage
-		if image, err = livetest.ResolveLiveImage(repo, args, os.Getenv); err == nil {
-			err = image.Publish(context.Background(), os.Stdout, os.Stderr)
-		}
+		err = runWithEffects(ctx, mode, repo, args)
 	}
 
 	if err == nil {
 		return 0
 	}
 
-	fmt.Fprintf(os.Stderr, "live: publish-image: %v\n", err)
+	fmt.Fprintf(os.Stderr, "live: %s: %v\n", mode, err)
 
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() > 0 {
@@ -479,6 +472,24 @@ func publishImage(args []string) int {
 	}
 
 	return 2
+}
+
+func runWithEffects(ctx context.Context, mode, repo string, args []string) error {
+	if mode == "prepare" {
+		prepare, err := livetest.ParsePrepareLive(repo, args)
+		if err != nil {
+			return err
+		}
+
+		return prepare.Run(ctx, os.Getenv, os.Stderr)
+	}
+
+	image, err := livetest.ResolveLiveImage(repo, args, os.Getenv)
+	if err != nil {
+		return err
+	}
+
+	return image.Publish(ctx, os.Stdout, os.Stderr)
 }
 
 // preflightFact returns the single fact one preflight mode prints.
@@ -538,11 +549,10 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight affected-rows <forgejo|gitlab|github> <small|medium|full> (changed paths on standard input; the rows of the run set they can affect)")
 	fmt.Fprintln(os.Stderr, "       preflight github-cells <small|medium|full> [setting...] (reads FORGE_CI_LIVE_AFTER; the hosted GitHub cells of the run set, as <visibility><tab><demo><tab><event><tab><settings>)")
 	fmt.Fprintln(os.Stderr, "       preflight rerun-rows <retained-log> (the rows that failed on an unreached host alone, as <package><tab><pattern><tab><cause>)")
-	fmt.Fprintln(os.Stderr, "       preflight prepared-env-check <prepared.env>")
 	fmt.Fprintln(os.Stderr, "       preflight gitlab-consumer-scenario | gitlab-lifecycle-settings (validates FORGE_CI_LIVE_CONSUMER_SETTINGS)")
 	fmt.Fprintln(os.Stderr, "       preflight prepared-runtime-targets <repository> <forgejo|gitlab|lane>... [flavor=<flavor>...]")
-	fmt.Fprintln(os.Stderr, "       preflight public-job-image <image> [<repo digest>...] (the image's public digest reference, read without a credential; nothing for a localhost/ build)")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
+	fmt.Fprintln(os.Stderr, "       preflight prepare <forge-lab checkout> <dir> <forgejo|gitlab|lane>... [job-image=<flavor>:<local image>...] [build-budget=... build-cpus=... build-memory-mib=... compiler-jobs=...]")
 	fmt.Fprintln(os.Stderr, "       preflight publish-image <signer|kaniko-job|buildah-job> <forge-lab checkout> [<archive>] | publish-image kaniko-job github [<archive>] (prints the digest reference)")
 	fmt.Fprintln(os.Stderr, "       preflight evidence-dir (creates and prints the hosted GitHub trial's evidence directory)")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")
