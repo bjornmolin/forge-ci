@@ -68,19 +68,9 @@ const defaultChangelogFile = "CHANGELOG.md"
 // BumpPlan applies every planned version mutation in one working tree. This is
 // deliberately sequential: one release produces one commit from one authorized
 // source SHA rather than a matrix of jobs racing to advance the same branch.
-//
-//nolint:cyclop,gocognit // separate whole-list preflight from mutation and ordered pathspec union; no transaction framework.
 func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr io.Writer, annot output.Annotator, in BumpPlanInput) error {
-	var plan pipeline.ReleasePrepareStagePlan
-	if err := json.Unmarshal([]byte(in.PlanJSON), &plan); err != nil {
-		return fmt.Errorf("parse prepare-stage plan: %w: %w", err, errs.ErrMalformedInput)
-	}
-
-	if plan.Version != pipeline.ReleasePlanVersion || plan.Stage != "prepare" {
-		return fmt.Errorf("unsupported prepare-stage plan version/stage %d/%q: %w", plan.Version, plan.Stage, errs.ErrInvalidConfig)
-	}
-
-	if err := validateBumpPlanInput(in); err != nil {
+	plan, err := parseBumpPlan(in)
+	if err != nil {
 		return err
 	}
 
@@ -94,28 +84,13 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 
 	items := plannedBumpItems(plan.Targets.VersionBump.Items, in.ProjectTypes)
 
-	// Native tools may write files the engine cannot list.
-	if in.PathsFile != "" && len(in.Patches) == 0 && slices.ContainsFunc(items, func(item pipeline.PlannedArtifact) bool { return nativeBump(item.ProjectType) }) {
-		return fmt.Errorf("paths-file names what a prepared patch's bump wrote; give the native projects' patches: %w", errs.ErrUsage)
-	}
-
-	changelog := in.ChangelogFile
-	if changelog == "" {
-		changelog = defaultChangelogFile
-	}
-
-	changelogPath, err := filepath.Abs(changelog)
-	if err != nil {
+	if err := refuseUnlistedNativeWrites(in, items); err != nil {
 		return err
 	}
-	// Use a literal absolute filename, not the CLI stdin sentinel.
-	body, err := cliio.ReadFile(changelogPath)
-	if err != nil {
-		return fmt.Errorf("read full changelog %q: %w", changelog, err)
-	}
 
-	if len(body) == 0 {
-		return fmt.Errorf("full changelog %q is empty: %w", changelog, errs.ErrMissingInput)
+	changelogPath, body, err := readPlanChangelog(in.ChangelogFile)
+	if err != nil {
+		return err
 	}
 	// Validate the engine-owned local prerequisites for every item before changing
 	// the first project. This is not rollback of later tool or filesystem failures.
@@ -139,15 +114,93 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 		written = native
 	}
 
-	pathspecs := make([]string, 0, len(items)*3)
-	seen := make(map[string]struct{})
+	pathspecs := pathspecSet{seen: make(map[string]struct{})}
+
+	bumped, err := bumpPlanItems(ctx, ops, out, stderr, annot, in, items, inputs, body, &pathspecs)
+	if err != nil {
+		return err
+	}
+
+	written = append(written, bumped...)
+
+	for pathspec := range strings.FieldsSeq(plan.FilePattern) {
+		pathspecs.add(pathspec)
+	}
+
+	if err := writeBumpPlanPaths(in.PathsFile, written); err != nil {
+		return err
+	}
+
+	if err := writeNativePatch(ctx, ops.Git, sink, in.PatchOutput, nativePathspecs(items, inputs)); err != nil {
+		return err
+	}
+
+	return setBumpPlanPattern(ctx, sink, strings.Join(pathspecs.list, " "))
+}
+
+// refuseUnlistedNativeWrites refuses a paths file the engine could not fill:
+// native tools may write files the engine cannot list, so their writes must
+// come from prepared patches.
+func refuseUnlistedNativeWrites(in BumpPlanInput, items []pipeline.PlannedArtifact) error {
+	if in.PathsFile != "" && len(in.Patches) == 0 && slices.ContainsFunc(items, func(item pipeline.PlannedArtifact) bool { return nativeBump(item.ProjectType) }) {
+		return fmt.Errorf("paths-file names what a prepared patch's bump wrote; give the native projects' patches: %w", errs.ErrUsage)
+	}
+
+	return nil
+}
+
+// parseBumpPlan reads the prepare-stage plan and checks it and the input.
+func parseBumpPlan(in BumpPlanInput) (pipeline.ReleasePrepareStagePlan, error) {
+	var plan pipeline.ReleasePrepareStagePlan
+	if err := json.Unmarshal([]byte(in.PlanJSON), &plan); err != nil {
+		return plan, fmt.Errorf("parse prepare-stage plan: %w: %w", err, errs.ErrMalformedInput)
+	}
+
+	if plan.Version != pipeline.ReleasePlanVersion || plan.Stage != "prepare" {
+		return plan, fmt.Errorf("unsupported prepare-stage plan version/stage %d/%q: %w", plan.Version, plan.Stage, errs.ErrInvalidConfig)
+	}
+
+	return plan, validateBumpPlanInput(in)
+}
+
+// readPlanChangelog reads the full changelog every bumped project receives,
+// by its absolute path, and refuses an empty one.
+func readPlanChangelog(changelog string) (string, []byte, error) {
+	if changelog == "" {
+		changelog = defaultChangelogFile
+	}
+
+	changelogPath, err := filepath.Abs(changelog)
+	if err != nil {
+		return "", nil, err
+	}
+	// Use a literal absolute filename, not the CLI stdin sentinel.
+	body, err := cliio.ReadFile(changelogPath)
+	if err != nil {
+		return "", nil, fmt.Errorf("read full changelog %q: %w", changelog, err)
+	}
+
+	if len(body) == 0 {
+		return "", nil, fmt.Errorf("full changelog %q is empty: %w", changelog, errs.ErrMissingInput)
+	}
+
+	return changelogPath, body, nil
+}
+
+// bumpPlanItems installs the changelog in each item's directory and bumps the
+// items no prepared patch covers. It returns the files written and adds each
+// item's pathspecs to pathspecs.
+func bumpPlanItems(ctx context.Context, ops BumpOps, out, stderr io.Writer, annot output.Annotator, in BumpPlanInput,
+	items []pipeline.PlannedArtifact, inputs []bumpTarget, body []byte, pathspecs *pathspecSet,
+) ([]string, error) {
+	var written []string
 
 	for index, artifact := range items {
 		bump := inputs[index]
 
 		workingDir := bump.WorkingDir
 		if err := installPlanChangelog(workingDir, body); err != nil {
-			return fmt.Errorf("artifact %q: %w", artifact.Name, err)
+			return nil, fmt.Errorf("artifact %q: %w", artifact.Name, err)
 		}
 
 		if workingDir != "." {
@@ -156,7 +209,7 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 
 		if len(in.Patches) == 0 || !nativeBump(bump.ProjectType) {
 			if err := Bump(ctx, ops, out, stderr, annot, bump.BumpInput); err != nil {
-				return fmt.Errorf("bump artifact %q: %w", artifact.Name, err)
+				return nil, fmt.Errorf("bump artifact %q: %w", artifact.Name, err)
 			}
 
 			if bump.file != "" {
@@ -170,32 +223,26 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 		}
 
 		for _, pathspec := range patterns {
-			pathspec = prefixPlanPathspec(workingDir, pathspec)
-			if _, ok := seen[pathspec]; ok {
-				continue
-			}
-
-			seen[pathspec] = struct{}{}
-			pathspecs = append(pathspecs, pathspec)
+			pathspecs.add(prefixPlanPathspec(workingDir, pathspec))
 		}
 	}
 
-	for pathspec := range strings.FieldsSeq(plan.FilePattern) {
-		if _, exists := seen[pathspec]; !exists {
-			seen[pathspec] = struct{}{}
-			pathspecs = append(pathspecs, pathspec)
-		}
+	return written, nil
+}
+
+// pathspecSet keeps pathspecs in first-seen order, each once.
+type pathspecSet struct {
+	seen map[string]struct{}
+	list []string
+}
+
+func (set *pathspecSet) add(pathspec string) {
+	if _, ok := set.seen[pathspec]; ok {
+		return
 	}
 
-	if err := writeBumpPlanPaths(in.PathsFile, written); err != nil {
-		return err
-	}
-
-	if err := writeNativePatch(ctx, ops.Git, sink, in.PatchOutput, nativePathspecs(items, inputs)); err != nil {
-		return err
-	}
-
-	return setBumpPlanPattern(ctx, sink, strings.Join(pathspecs, " "))
+	set.seen[pathspec] = struct{}{}
+	set.list = append(set.list, pathspec)
 }
 
 // writeBumpPlanPaths writes each path once, in the order the bump wrote them.
