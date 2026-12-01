@@ -22,7 +22,8 @@ const domainEnforcement = "github.com/diggsweden/forge-ci/internal/domain/enforc
 // the default with this invocation's --enforce-* flags applied, after the
 // environment has been refused. Resolve is the one place that does both, so a
 // gate that read enforcement.Current itself would ignore the flags and the
-// refusal, silently. Only Resolve's file may call it.
+// refusal, silently. Only Resolve's file may call it. Tests and the harness
+// under test/ are not gates: they may read the default a run starts from.
 func TestOnlyResolve_ReadsTheEmbeddedDefault(t *testing.T) {
 	t.Parallel()
 
@@ -50,7 +51,7 @@ func embeddedDefaultReaders(root string) ([]string, int, error) {
 	checked := 0
 
 	_, err := reporoot.WalkGoSources(root, func(path, rel string) error {
-		if strings.HasSuffix(path, "_test.go") || rel == allowed ||
+		if strings.HasSuffix(path, "_test.go") || rel == allowed || strings.HasPrefix(rel, "test/") ||
 			strings.HasPrefix(rel, "internal/domain/enforcement/") {
 			return nil
 		}
@@ -119,5 +120,32 @@ func TestEmbeddedDefaultGuard_ChecksSourceInNestedOutputNamedDirectories(t *test
 
 	if checked != 3 || len(offenders) != 3 {
 		t.Fatalf("checked=%d offenders=%v, want all three source readers", checked, offenders)
+	}
+}
+
+// The live harness predicts the setting a run starts with, so it may read the
+// embedded default; the same read in the engine is still refused.
+func TestEmbeddedDefaultGuard_LetsTheHarnessReadTheDefault(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	for _, dir := range []string{"internal/adapter/plain", "test/live/internal/livetest"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		body := "package fixture\nimport enforcement \"" + domainEnforcement + "\"\nvar load = enforcement.Current\n"
+		if err := os.WriteFile(filepath.Join(root, dir, "reader.go"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	offenders, _, err := embeddedDefaultReaders(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(offenders) != 1 || offenders[0] != "internal/adapter/plain/reader.go" {
+		t.Fatalf("offenders=%v, want only the engine reader", offenders)
 	}
 }
