@@ -24,7 +24,7 @@ import (
 )
 
 func TestPreparedBumpPlan_UsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing.T) {
-	for _, failure := range []string{"", "digest", "unplanned", "duplicate", "linked-changelog", "directory-changelog"} {
+	for _, failure := range []string{"", "digest", "unplanned", "duplicate", "linked-patch", "linked-changelog", "directory-changelog"} {
 		t.Run("case-"+failure, func(t *testing.T) {
 			root := t.TempDir()
 			t.Chdir(root)
@@ -57,13 +57,21 @@ func TestPreparedBumpPlan_UsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing
 			if failure == "unplanned" {
 				patch = strings.ReplaceAll(patch, "two/pom.xml", "outside/pom.xml")
 			}
-			// Two version jobs' patches joined, both changing one file.
-			if failure == "duplicate" {
-				patch += strings.ReplaceAll(completePatch, "pom.xml", "one/pom.xml")
-			}
-
 			writeFile(t, root, "native.patch", patch)
 			sum := sha256.Sum256([]byte(patch))
+			patches := []appversion.PreparedPatch{{Path: "native.patch", SHA256: hex.EncodeToString(sum[:])}}
+			// The job's patch reached through a link.
+			if failure == "linked-patch" {
+				require.NoError(t, os.Rename(filepath.Join(root, "native.patch"), filepath.Join(root, "real.patch")))
+				require.NoError(t, os.Symlink("real.patch", filepath.Join(root, "native.patch")))
+			}
+			// Two version jobs' patches, both changing one file.
+			if failure == "duplicate" {
+				second := strings.ReplaceAll(completePatch, "pom.xml", "one/pom.xml")
+				writeFile(t, root, "second.patch", second)
+				secondSum := sha256.Sum256([]byte(second))
+				patches = append(patches, appversion.PreparedPatch{Path: "second.patch", SHA256: hex.EncodeToString(secondSum[:])})
+			}
 			plan := pipeline.ReleasePrepareStagePlan{Version: pipeline.ReleasePlanVersion, Stage: "prepare",
 				Targets: pipeline.ReleasePrepareTargets{VersionBump: pipeline.TargetPlan[pipeline.PlannedArtifact]{Runs: true, Items: []pipeline.PlannedArtifact{
 					{Name: "one", ProjectType: projecttype.Maven, WorkingDirectory: "one"},
@@ -73,10 +81,10 @@ func TestPreparedBumpPlan_UsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing
 			body, err := json.Marshal(plan)
 			require.NoError(t, err)
 
-			in := appversion.BumpPlanInput{PlanJSON: string(body), Version: "0.2.0", ChangelogFile: "full.md", PatchPath: "native.patch", PatchSHA256: hex.EncodeToString(sum[:]),
+			in := appversion.BumpPlanInput{PlanJSON: string(body), Version: "0.2.0", ChangelogFile: "full.md", Patches: patches,
 				PathsFile: filepath.Join(root, "bump-paths")}
 			if failure == "digest" {
-				in.PatchSHA256 = strings.Repeat("0", 64)
+				in.Patches[0].SHA256 = strings.Repeat("0", 64)
 			}
 			// No Maven/npm/Cargo adapters exist in the signing-side call.
 			err = appversion.BumpPlan(t.Context(), appversion.BumpOps{Git: gitadapter.New()}, fakeoutputsink.New(t), io.Discard, io.Discard, output.Annotator{}, in)

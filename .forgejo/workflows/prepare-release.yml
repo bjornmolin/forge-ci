@@ -740,8 +740,10 @@ jobs:
 
       # The same engine verb, and so the same `mvn versions:set`, `npm version`
       # or Cargo bump, that GitHub's and GitLab's release preparation run, for
-      # this family's planned projects alone. The engine reports the file
-      # pattern of their version files as the step's file-pattern.
+      # this family's planned projects alone. The engine writes the patch of
+      # their native version files alone and reports its patch-digest; the
+      # changelog copies are the signing job's to write. A family whose
+      # projects already declare the version hands on an empty patch.
       - name: Bump the family's project versions
         if: ${{ matrix.family != '' }}
         id: bump
@@ -757,49 +759,33 @@ jobs:
           # shellcheck source=/dev/null
           source ./.forge-ci-helpers/.engine/bin/lib-forge-ci.sh
           run_forge_ci plan release-versions "${file[@]}" --prepare-plan-output "${work}/prepare-plan.json"
+          handoff=$(mktemp -d "${RUNNER_TEMP:?}/release-version-bump.XXXXXX")
+          printf 'handoff=%s\n' "${handoff}" >>"${FORGEJO_OUTPUT}"
           run_forge_ci version bump-plan --plan-json "$(cat -- "${work}/prepare-plan.json")" \
             --version "${RELEASE_TAG#v}" --release-policy "${RELEASE_POLICY:-stable}" --project-type "${PROJECT_TYPE:?}" \
-            --maven-cli-opts '--batch-mode --no-transfer-progress --errors --fail-at-end -Dstyle.color=always'
+            --maven-cli-opts '--batch-mode --no-transfer-progress --errors --fail-at-end -Dstyle.color=always' \
+            --patch-output "${handoff}/version-bump.patch"
 
-      # This family's version files alone, as literal paths and plain text
-      # whatever the project's Git configuration says: no external diff, no
-      # textconv, no renames, fixed prefixes. The changelog copies are the
-      # signing job's to write, and no other file the bump touched leaves.
-      # A family whose projects already declare the version hands on an
-      # empty patch.
       - name: Upload the version patch
         if: ${{ matrix.family != '' }}
         id: patch
         env:
           FAMILY: ${{ matrix.family }}
-          FILE_PATTERN: ${{ steps.bump.outputs.file-pattern }}
+          HANDOFF: ${{ steps.bump.outputs.handoff }}
+          PATCH_DIGEST: ${{ steps.bump.outputs.patch-digest }}
         run: |
           set -euo pipefail
           case "${FAMILY}" in
             java | node | rust) ;;
             *) echo "ERROR: the version job has no family it knows: ${FAMILY}" >&2; exit 1 ;;
           esac
-          pathspecs=()
-          read -r -a pathspecs <<<"${FILE_PATTERN}"
-          native=()
-          for pathspec in "${pathspecs[@]}"; do
-            case "${pathspec##*/}" in CHANGELOG.md) ;; *) native+=("${pathspec}") ;; esac
-          done
-          handoff=$(mktemp -d "${RUNNER_TEMP:?}/release-version-bump.XXXXXX")
-          if [ "${#native[@]}" -eq 0 ]; then
-            : >"${handoff}/version-bump.patch"
-          else
-            git -c core.quotePath=true diff --binary --no-ext-diff --no-textconv --no-color --no-renames \
-              --src-prefix=a/ --dst-prefix=b/ -- "${native[@]}" >"${handoff}/version-bump.patch"
-          fi
-          digest=$(sha256sum -- "${handoff}/version-bump.patch")
-          digest=${digest%% *}
+          handoff=${HANDOFF:?}
           # shellcheck source=/dev/null
           source ./.forge-ci-helpers/.engine/bin/lib-forge-ci.sh
           run_forge_ci artifact upload \
             --name "release-version-${FAMILY}" --dir "${handoff}" \
             --retention-days 1 --if-no-files error
-          printf 'patch_digest_%s=%s\n' "${FAMILY}" "${digest}" >>"${FORGEJO_OUTPUT}"
+          printf 'patch_digest_%s=%s\n' "${FAMILY}" "${PATCH_DIGEST:?}" >>"${FORGEJO_OUTPUT}"
 
   # A renderer config can run commands (git-cliff replace_command). A later
   # key-free step in the same job cannot undo its processes or filesystem edits.
@@ -978,8 +964,7 @@ jobs:
           source ./.forge-ci-helpers/.engine/bin/lib-forge-ci.sh
           run_forge_ci plan release-versions "${file[@]}" \
             --prepare-plan-output "${work}/prepare-plan.json" --families-output "${work}/families"
-          patch="${work}/version-bump.patch"
-          : >"${patch}"
+          patches=()
           while IFS= read -r family; do
             case "${family}" in
               java) digest=${PATCH_DIGEST_JAVA:-} ;;
@@ -987,27 +972,18 @@ jobs:
               rust) digest=${PATCH_DIGEST_RUST:-} ;;
               *) echo "ERROR: the plan names a version family this job does not know: ${family}" >&2; exit 1 ;;
             esac
-            if [[ ! "${digest}" =~ ^[0-9a-f]{64}$ ]]; then
+            if [ -z "${digest}" ]; then
               echo "ERROR: the plan bumps the ${family} family, but its \"Prepare: version\" job reported no patch digest." >&2
               exit 1
             fi
             handoff="${work}/${family}"
             run_forge_ci artifact download --name "release-version-${family}" --dir "${handoff}"
-            if [ ! -f "${handoff}/version-bump.patch" ] || [ -L "${handoff}/version-bump.patch" ]; then
-              echo "ERROR: the ${family} version artifact must contain a regular version-bump.patch" >&2
-              exit 1
-            fi
-            actual=$(sha256sum -- "${handoff}/version-bump.patch")
-            if [ "${actual%% *}" != "${digest}" ]; then
-              echo "ERROR: the ${family} version patch differs from its job's digest." >&2
-              exit 1
-            fi
-            cat -- "${handoff}/version-bump.patch" >>"${patch}"
+            patches+=(--patch "${handoff}/version-bump.patch" --patch-sha256 "${digest}")
           done <"${work}/families"
-          joined=$(sha256sum -- "${patch}")
+          # The engine checks each patch against its job's digest and joins them.
           run_forge_ci version bump-plan --plan-json "$(cat -- "${work}/prepare-plan.json")" \
             --version "${RELEASE_TAG#v}" --release-policy "${RELEASE_POLICY:-stable}" \
-            --patch "${patch}" --patch-sha256 "${joined%% *}" --paths-file "${paths_file}"
+            "${patches[@]}" --paths-file "${paths_file}"
           if [ -s "${paths_file}" ]; then
             printf 'paths-file=%s\n' "${paths_file}" >>"${FORGEJO_OUTPUT}"
           fi

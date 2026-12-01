@@ -6090,8 +6090,9 @@ apply every artifact mutation in a prepare-stage plan to one working tree
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--plan-json` | typed release prepare-stage plan JSON (required) | string | `""` | `$PREPARE_STAGE_PLAN_JSON` |
-| `--patch` | native version changes produced by a separate key-free job; never run native tools in this mode | string | `""` | n/a |
-| `--patch-sha256` | expected sha256 reported by the key-free patch job | string | `""` | n/a |
+| `--patch` | native version changes produced by a separate key-free job; repeatable, one per job, each followed by its --patch-sha256; never run native tools in this mode | string | `""` | n/a |
+| `--patch-sha256` | expected sha256 the key-free job reported for its --patch, in the same order | string | `""` | n/a |
+| `--patch-output` | file the patch of the native tools' changes is written to, for a later run's --patch; its sha256 is the patch-digest output | string | `""` | n/a |
 | `--paths-file` | with --patch, file the paths the bump wrote besides CHANGELOG.md are written to, one per line, for commit-changelog-release --include-paths-file | string | `""` | n/a |
 | `--release-policy` | accepted release versions: stable, stable-prerelease, or fork:WORD for a fork's vX.Y.Z-WORD.N | string | `"stable"` | `$RELEASE_POLICY` |
 | `--version` | release version without a leading v (required) | string | `""` | `$VERSION` |

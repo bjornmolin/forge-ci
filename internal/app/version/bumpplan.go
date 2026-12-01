@@ -34,9 +34,9 @@ type BumpPlanInput struct {
 	ChangelogFile string
 	MavenCLIOpts  []string
 	XcconfigFile  string
-	// PatchPath selects prepared native-tool bumps instead of running those tools.
-	PatchPath     string
-	PatchSHA256   string
+	// Patches select prepared native-tool bumps instead of running those
+	// tools: one per key-free job, applied together.
+	Patches       []PreparedPatch
 	ReleasePolicy string
 	// ProjectTypes, when set, runs the native tools of these project types
 	// alone, for the plan's projects of them: a key-free job whose image
@@ -48,6 +48,17 @@ type BumpPlanInput struct {
 	// commit-changelog-release --include-paths-file: the native files the
 	// patch changed, the changelog copies and the text-written version files.
 	PathsFile string
+	// PatchOutput, when the native tools run, receives the patch of their
+	// changes to the plan's native version files, for a later run's
+	// Patches; its digest is the patch-digest output.
+	PatchOutput string
+}
+
+// PreparedPatch is a key-free job's native version patch and the sha256 that
+// job reported for it.
+type PreparedPatch struct {
+	Path   string
+	SHA256 string
 }
 
 // defaultChangelogFile is the path the changelog verbs assume when the caller
@@ -74,10 +85,19 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 	}
 
 	if !plan.Targets.VersionBump.Runs {
+		if err := writeNativePatch(ctx, ops.Git, sink, in.PatchOutput, nil); err != nil {
+			return err
+		}
+
 		return setBumpPlanPattern(ctx, sink, "")
 	}
 
 	items := plannedBumpItems(plan.Targets.VersionBump.Items, in.ProjectTypes)
+
+	// Native tools may write files the engine cannot list.
+	if in.PathsFile != "" && len(in.Patches) == 0 && slices.ContainsFunc(items, func(item pipeline.PlannedArtifact) bool { return nativeBump(item.ProjectType) }) {
+		return fmt.Errorf("paths-file names what a prepared patch's bump wrote; give the native projects' patches: %w", errs.ErrUsage)
+	}
 
 	changelog := in.ChangelogFile
 	if changelog == "" {
@@ -110,7 +130,7 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 
 	var written []string
 
-	if in.PatchPath != "" {
+	if len(in.Patches) > 0 {
 		native, err := applyPlannedNativeBumps(ctx, ops.Git, inputs, in, out)
 		if err != nil {
 			return err
@@ -134,7 +154,7 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 			written = append(written, path.Join(filepath.ToSlash(workingDir), defaultChangelogFile))
 		}
 
-		if in.PatchPath == "" || !nativeBump(bump.ProjectType) {
+		if len(in.Patches) == 0 || !nativeBump(bump.ProjectType) {
 			if err := Bump(ctx, ops, out, stderr, annot, bump.BumpInput); err != nil {
 				return fmt.Errorf("bump artifact %q: %w", artifact.Name, err)
 			}
@@ -168,6 +188,10 @@ func BumpPlan(ctx context.Context, ops BumpOps, sink ci.OutputSink, out, stderr 
 	}
 
 	if err := writeBumpPlanPaths(in.PathsFile, written); err != nil {
+		return err
+	}
+
+	if err := writeNativePatch(ctx, ops.Git, sink, in.PatchOutput, nativePathspecs(items, inputs)); err != nil {
 		return err
 	}
 
@@ -229,16 +253,18 @@ func validateBumpPlanInput(in BumpPlanInput) error {
 		}
 	}
 
-	if len(in.ProjectTypes) > 0 && in.PatchPath != "" {
+	if len(in.ProjectTypes) > 0 && len(in.Patches) > 0 {
 		return fmt.Errorf("project-type selects native tools to run; a prepared patch runs none: %w", errs.ErrUsage)
 	}
 
-	if in.PathsFile != "" && in.PatchPath == "" {
-		return fmt.Errorf("paths-file names what a prepared patch's bump wrote; give the patch: %w", errs.ErrUsage)
+	if in.PatchOutput != "" && len(in.Patches) > 0 {
+		return fmt.Errorf("patch-output records the native tools' changes; a prepared patch runs none: %w", errs.ErrUsage)
 	}
 
-	if (in.PatchPath == "") != (in.PatchSHA256 == "") {
-		return fmt.Errorf("prepared version bumps require both patch and patch-sha256: %w", errs.ErrUsage)
+	for _, patch := range in.Patches {
+		if patch.Path == "" || patch.SHA256 == "" {
+			return fmt.Errorf("each prepared version patch needs its file and the sha256 its job reported: %w", errs.ErrUsage)
+		}
 	}
 
 	return nil
@@ -551,7 +577,7 @@ func preflightBumpPlan(ops BumpOps, items []pipeline.PlannedArtifact, in BumpPla
 			return nil, fmt.Errorf("preflight artifact %q: version file cannot be represented by file-pattern: %w", artifact.Name, errs.ErrUsage)
 		}
 
-		if err := preflightPlanBump(ops, bump, in.PatchPath != ""); err != nil {
+		if err := preflightPlanBump(ops, bump, len(in.Patches) > 0); err != nil {
 			return nil, fmt.Errorf("preflight artifact %q: %w", artifact.Name, err)
 		}
 

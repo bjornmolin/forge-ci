@@ -11,12 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
-	"github.com/diggsweden/forge-ci/internal/domain/version"
 	"github.com/diggsweden/forge-ci/internal/testutil/gitlabrender"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
@@ -303,13 +300,11 @@ func TestReleasePrepare_PassesTheGitURLOnlyWhenGiven(t *testing.T) {
 	}
 }
 
-// release-prepare runs no build tool: it joins the patches the plan's
-// key-free version jobs made, each checked against its job's digest, hands
-// the joined patch with its digest and the plan to the engine's text check,
-// and commits the paths the engine says it wrote beside the changelog, not
-// whatever else the checkout holds, such as commit-msg.txt. Without a version
-// job it hands an empty patch, so the engine runs no native tool either, and
-// a patch that differs from its digest stops the release.
+// release-prepare runs no build tool: it hands the engine each key-free
+// version job's patch with the digest that job reported, which the engine
+// checks and joins, and commits the paths the engine says it wrote beside the
+// changelog, not whatever else the checkout holds, such as commit-msg.txt.
+// Without a version job it hands no patch.
 func TestReleasePrepare_AppliesOnlyAVerifiedVersionBump(t *testing.T) {
 	t.Parallel()
 
@@ -349,20 +344,17 @@ func TestReleasePrepare_AppliesOnlyAVerifiedVersionBump(t *testing.T) {
 			t.Fatalf("prepare did not run: %v\n%s", err, output)
 		}
 
-		joined := patches["java"] + patches["node"]
 		for _, want := range []string{
 			"engine plan gitlab-release-pipeline --base-stages  --prepare-plan-output " + dir + "/prepare-plan.json",
-			"engine version bump-plan --plan-json  --version 1.2.3 --release-policy stable --patch " + dir + "/version-bump.patch --patch-sha256 " + digestOf(joined) +
+			"engine version bump-plan --plan-json  --version 1.2.3 --release-policy stable" +
+				" --patch " + dir + "/_release-bump-java/version-bump.patch --patch-sha256 " + digestOf(patches["java"]) +
+				" --patch " + dir + "/_release-bump-node/version-bump.patch --patch-sha256 " + digestOf(patches["node"]) +
 				" --paths-file " + dir + "/bump-paths",
 			"--include-paths-file " + dir + "/bump-paths",
 		} {
 			if !strings.Contains(output, want) {
 				t.Errorf("prepare output lacks %q:\n%s", want, output)
 			}
-		}
-
-		if body, err := os.ReadFile(filepath.Join(dir, "version-bump.patch")); err != nil || string(body) != joined {
-			t.Errorf("the joined patch is %q (%v), want the java then the node patch", body, err)
 		}
 
 		if paths, err := os.ReadFile(filepath.Join(dir, "bump-paths")); err != nil || string(paths) != "services/backend/pom.xml\npackages/frontend/package.json\n" {
@@ -378,20 +370,8 @@ func TestReleasePrepare_AppliesOnlyAVerifiedVersionBump(t *testing.T) {
 		t.Parallel()
 
 		output, err := runReleasePrepare(t, script, "")
-		if err != nil || !strings.Contains(output, "--patch-sha256 "+digestOf("")) || strings.Contains(output, "--include-paths-file") {
+		if err != nil || !strings.Contains(output, "engine version bump-plan") || strings.Contains(output, "--patch ") || strings.Contains(output, "--include-paths-file") {
 			t.Fatalf("prepare without a version job = %v:\n%s", err, output)
-		}
-	})
-
-	t.Run("a patch that is not its job's", func(t *testing.T) {
-		t.Parallel()
-
-		dir := t.TempDir()
-		handoffs(t, dir, map[string]string{"java": digestOf(patches["java"]), "node": strings.Repeat("b", 64)})
-
-		output, err := runReleasePrepareIn(t, dir, script, "")
-		if err == nil || !strings.Contains(output, "node version patch differs") || strings.Contains(output, "commit-changelog-release") {
-			t.Fatalf("prepare went on with a foreign patch:\n%s", output)
 		}
 	})
 }
@@ -559,10 +539,9 @@ func TestReleaseJob_KeepsTheCredentialsOfItsRole(t *testing.T) {
 }
 
 // A family's version job bumps the project type the plan names for its
-// family, and hands on the diff of the version files its own bump names, its
-// file-pattern without the changelog copies, so two families' patches never
-// both carry one file.
-func TestReleaseVersionJob_DiffsOnlyItsFamilyFiles(t *testing.T) {
+// family, has the engine write the patch of those projects' native version
+// files into its handoff, and hands on the digest the engine reported.
+func TestReleaseVersionJob_HandsOnTheEnginesPatchAndDigest(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -578,9 +557,9 @@ func TestReleaseVersionJob_DiffsOnlyItsFamilyFiles(t *testing.T) {
 
 	command := exec.CommandContext(ctx, componentBash(t), "--noprofile", "--norc", "-eu", "-c",
 		`source "$1"; rc_request_checkout() { :; }; rc_new_handoff() { mkdir -- "$1"; }
-rc_engine() { printf 'engine %s\n' "$*"; case "$*" in *bump-plan*) printf 'FILE_PATTERN=services/backend/CHANGELOG.md :(glob)services/backend/**/pom.xml\n' >"${CI_OUTPUT}" ;;
+rc_engine() { printf 'engine %s\n' "$*"; case "$*" in *bump-plan*) printf 'FILE_PATTERN=x\nPATCH_DIGEST=%s\n' "$(printf 'd%.0s' {1..64})" >"${CI_OUTPUT}" ;;
   *"--family java --project-type-output ${RC_WORK}/project-type"*) printf 'maven\n' >"${RC_WORK}/project-type" ;; esac; }
-git() { printf 'git %s\n' "$*"; }; rc_bump_version java`,
+rc_bump_version java`,
 		"bump", filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh"))
 	command.Dir = dir
 	command.Env = []string{"PATH=" + componentTools(t), "CI_PROJECT_DIR=" + dir, "RC_WORK=" + dir, "RC_ARTIFACTS_CONFIG=", "RC_BASE_STAGES=", "RC_IMAGE_BUILDER=buildah",
@@ -591,81 +570,12 @@ git() { printf 'git %s\n' "$*"; }; rc_bump_version java`,
 		t.Fatalf("version job failed: %v\n%s", err, out)
 	}
 
-	patch, err := os.ReadFile(filepath.Join(dir, "_release-bump-java", "version-bump.patch"))
-	if err != nil || !strings.Contains(string(out), "--project-type maven") || !strings.HasSuffix(string(patch), "--dst-prefix=b/ -- :(glob)services/backend/**/pom.xml\n") {
-		t.Errorf("the version job diffed more than its family's files: %v\n%s\n%s", err, patch, out)
-	}
-}
-
-// npm gives npm-shrinkwrap.json precedence over package-lock.json, and the
-// release commit refuses a patch that leaves out the lockfile npm wrote. The
-// node family's job, with real Git and the engine's npm file pattern, hands
-// on a patch with the shrinkwrap file that the release verification accepts.
-func TestReleaseNodeVersionJob_CarriesTheShrinkwrapFile(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	gitEnv := []string{"PATH=" + componentTools(t), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
-	project := func(release string) {
-		for _, name := range []string{"package.json", "npm-shrinkwrap.json"} {
-			if err := os.WriteFile(filepath.Join(dir, "frontend", name), []byte(`{"name":"frontend","version":"`+release+`"}`+"\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	gitRun := func(args ...string) {
-		command := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
-		command.Dir, command.Env = dir, gitEnv
-
-		if out, err := command.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+	if !strings.Contains(string(out), "--project-type maven") || !strings.Contains(string(out), "--patch-output "+dir+"/_release-bump-java/version-bump.patch") {
+		t.Errorf("the version job did not have the engine write its family's patch:\n%s", out)
 	}
 
-	for _, sub := range []string{"frontend", "_release-render"} {
-		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := os.WriteFile(filepath.Join(dir, "_release-render", "CHANGELOG.md"), []byte("x\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	project("1.0.0")
-	gitRun("init", "-q", "-b", "main")
-	gitRun("add", "--", "frontend")
-	gitRun("commit", "-q", "-m", "initial")
-	project("1.2.3")
-
-	var pattern strings.Builder
-	for file := range strings.FieldsSeq(version.FilePattern(projecttype.NPM)) {
-		pattern.WriteString(" frontend/" + file)
-	}
-
-	ctx := commandContext(t)
-
-	command := exec.CommandContext(ctx, componentBash(t), "--noprofile", "--norc", "-eu", "-c",
-		`source "$1"; rc_request_checkout() { :; }; rc_new_handoff() { mkdir -- "$1"; }
-rc_engine() { case "$*" in *bump-plan*) printf 'FILE_PATTERN=%s\n' "${FAKE_PATTERN# }" >"${CI_OUTPUT}" ;;
-  *"--family node --project-type-output ${RC_WORK}/project-type"*) printf 'npm\n' >"${RC_WORK}/project-type" ;; esac; }; rc_bump_version node`,
-		"bump", filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh"))
-	command.Dir = dir
-	command.Env = append(slices.Clone(gitEnv), "CI_PROJECT_DIR="+dir, "RC_WORK="+dir, "RC_ARTIFACTS_CONFIG=", "RC_BASE_STAGES=", "RC_IMAGE_BUILDER=buildah", "RELEASE_VERSION=1.2.3", "RELEASE_POLICY=stable", "FAKE_PATTERN="+pattern.String())
-
-	if out, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("version job failed: %v\n%s", err, out)
-	}
-
-	patch, err := os.ReadFile(filepath.Join(dir, "_release-bump-node", "version-bump.patch"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	files, _ := version.BumpPatchFiles(projecttype.NPM)
-
-	result, err := version.VerifyBumpPatch(patch, files, "1.2.3")
-	if err != nil || !strings.Contains(string(patch), "b/frontend/npm-shrinkwrap.json") {
-		t.Fatalf("the node patch lost the shrinkwrap file or fails verification: %v %+v\n%s", err, result, patch)
+	digest, err := os.ReadFile(filepath.Join(dir, "_release-bump-java", "digest"))
+	if err != nil || string(digest) != strings.Repeat("d", 64)+"\n" {
+		t.Errorf("the handoff digest is %q (%v), want the engine's", digest, err)
 	}
 }

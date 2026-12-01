@@ -103,7 +103,7 @@ func TestBumpPlan_ProjectTypesRefuseAToolLessTypeAndAPatch(t *testing.T) {
 
 	for name, in := range map[string]appversion.BumpPlanInput{
 		"no native tool": {Version: "1.2.3", ProjectTypes: []projecttype.Type{projecttype.Go}},
-		"with a patch":   {Version: "1.2.3", ProjectTypes: []projecttype.Type{projecttype.NPM}, PatchPath: "bump.patch", PatchSHA256: "00"},
+		"with a patch":   {Version: "1.2.3", ProjectTypes: []projecttype.Type{projecttype.NPM}, Patches: []appversion.PreparedPatch{{Path: "bump.patch", SHA256: "00"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -116,4 +116,40 @@ func TestBumpPlan_ProjectTypesRefuseAToolLessTypeAndAPatch(t *testing.T) {
 			assert.Zero(t, maven.calls+npm.calls)
 		})
 	}
+}
+
+// The paths file lists what the bump wrote, which the engine knows unless a
+// native tool runs: a plan with native projects needs their patches for it,
+// and one without them needs none.
+func TestBumpPlan_PathsFileNeedsPatchesOnlyForNativeProjects(t *testing.T) {
+	t.Run("native projects without patches", func(t *testing.T) {
+		t.Parallel()
+
+		maven, npm := &fakeMavenOps{}, &fakeNPMOps{}
+		err := appversion.BumpPlan(t.Context(), appversion.BumpOps{Maven: maven, NPM: npm, Cargo: &fakeCargoOps{avail: true}}, fakeoutputsink.New(t),
+			io.Discard, io.Discard, output.Annotator{}, appversion.BumpPlanInput{PlanJSON: projectTypePlan(t), Version: "1.2.3", PathsFile: "paths"})
+		require.ErrorIs(t, err, errs.ErrUsage)
+		assert.Zero(t, maven.calls+npm.calls)
+	})
+
+	t.Run("no native project", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.Mkdir(filepath.Join(root, "cli"), 0o755))
+		writeFile(t, root, "CHANGELOG.md", "# Changes\n")
+		t.Chdir(root)
+
+		body, err := json.Marshal(pipeline.ReleasePrepareStagePlan{Version: pipeline.ReleasePlanVersion, Stage: "prepare",
+			Targets: pipeline.ReleasePrepareTargets{VersionBump: pipeline.TargetPlan[pipeline.PlannedArtifact]{Runs: true, Items: []pipeline.PlannedArtifact{
+				{Name: "cli", ProjectType: projecttype.Go, WorkingDirectory: "cli"},
+			}}}})
+		require.NoError(t, err)
+
+		paths := filepath.Join(root, "paths")
+		require.NoError(t, appversion.BumpPlan(t.Context(), appversion.BumpOps{}, fakeoutputsink.New(t), io.Discard, io.Discard, output.Annotator{},
+			appversion.BumpPlanInput{PlanJSON: string(body), Version: "1.2.3", PathsFile: paths}))
+
+		written, err := os.ReadFile(paths)
+		require.NoError(t, err)
+		assert.Equal(t, "cli/CHANGELOG.md\n", string(written))
+	})
 }

@@ -11,10 +11,14 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
+	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	domainversion "github.com/diggsweden/forge-ci/internal/domain/version"
 )
@@ -32,14 +36,9 @@ func nativeBump(kind projecttype.Type) bool {
 // patch may join several key-free jobs' patches, so a file it changes twice
 // is refused. It returns the paths the patch changed.
 func applyPlannedNativeBumps(ctx context.Context, git applyBumpOps, inputs []bumpTarget, in BumpPlanInput, out io.Writer) ([]string, error) {
-	body, err := cliio.ReadRegularFile(in.PatchPath)
+	body, err := readPreparedPatches(in.Patches)
 	if err != nil {
 		return nil, err
-	}
-
-	sum := sha256.Sum256(body)
-	if hex.EncodeToString(sum[:]) != in.PatchSHA256 {
-		return nil, fmt.Errorf("version-bump plan patch differs from its key-free job's digest: %w", errs.ErrValidation)
 	}
 
 	version := strings.TrimPrefix(strings.TrimSpace(in.Version), "v")
@@ -150,4 +149,96 @@ func applyProjectPatch(ctx context.Context, git applyBumpOps, target bumpTarget,
 	}
 
 	return result.Paths, nil
+}
+
+// readPreparedPatches joins the key-free jobs' patches, each a regular file,
+// not a link, that matches the digest its job reported.
+func readPreparedPatches(patches []PreparedPatch) ([]byte, error) {
+	var body []byte
+
+	for _, patch := range patches {
+		part, err := readPatchNoFollow(patch.Path)
+		if err != nil {
+			return nil, err
+		}
+
+		sum := sha256.Sum256(part)
+		if hex.EncodeToString(sum[:]) != patch.SHA256 {
+			return nil, fmt.Errorf("version-bump patch %s differs from its key-free job's digest: %w", patch.Path, errs.ErrValidation)
+		}
+
+		body = append(body, part...)
+	}
+
+	return body, nil
+}
+
+func readPatchNoFollow(file string) ([]byte, error) {
+	root, err := os.OpenRoot(filepath.Dir(file))
+	if err != nil {
+		return nil, fmt.Errorf("open the directory of version-bump patch %s: %w", file, err)
+	}
+	defer func() { _ = root.Close() }()
+
+	return cliio.ReadFileInRootNoFollow(root, filepath.Base(file))
+}
+
+// nativePathspecs are the pathspecs of the plan's native version files: what
+// the native tools may change, without the changelog copies.
+func nativePathspecs(items []pipeline.PlannedArtifact, inputs []bumpTarget) []string {
+	var pathspecs []string
+
+	for index, artifact := range items {
+		if !nativeBump(artifact.ProjectType) {
+			continue
+		}
+
+		for pattern := range strings.FieldsSeq(domainversion.FilePattern(artifact.ProjectType)) {
+			if pattern == defaultChangelogFile {
+				continue
+			}
+
+			if pathspec := prefixPlanPathspec(inputs[index].WorkingDir, pattern); !slices.Contains(pathspecs, pathspec) {
+				pathspecs = append(pathspecs, pathspec)
+			}
+		}
+	}
+
+	return pathspecs
+}
+
+// writeNativePatch writes the working tree's changes to pathspecs to file, and
+// reports its digest as patch-digest. Without pathspecs the patch is empty.
+func writeNativePatch(ctx context.Context, git bumpGitOps, sink ci.OutputSink, file string, pathspecs []string) error {
+	if file == "" {
+		return nil
+	}
+
+	var diff string
+
+	if len(pathspecs) > 0 {
+		if git == nil {
+			return fmt.Errorf("writing the native version patch requires a Git adapter: %w", errs.ErrUsage)
+		}
+
+		var err error
+		if diff, err = git.WorkingTreeDiff(ctx, pathspecs); err != nil {
+			return fmt.Errorf("diff the native version files: %w", err)
+		}
+	}
+
+	if err := os.WriteFile(file, []byte(diff), 0o600); err != nil {
+		return fmt.Errorf("write the native version patch: %w", err)
+	}
+
+	sum := sha256.Sum256([]byte(diff))
+	if sink == nil {
+		return nil
+	}
+
+	if err := sink.Set(ctx, "patch-digest", hex.EncodeToString(sum[:])); err != nil {
+		return fmt.Errorf("emit patch-digest: %w", err)
+	}
+
+	return nil
 }

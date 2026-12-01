@@ -48,9 +48,6 @@ const (
 	versionBumpPackage = "{\n  \"name\": \"web\",\n  \"version\": \"%s\"\n}\n"
 	versionBumpLock    = "{\n  \"name\": \"web\",\n  \"version\": \"%s\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n" +
 		"  \"packages\": {\n    \"\": {\n      \"name\": \"web\",\n      \"version\": \"%s\"\n    }\n  }\n}\n"
-	// The file patterns bump-plan reports for each family's projects.
-	versionBumpJavaPattern = "services/api/CHANGELOG.md :(glob)services/api/**/pom.xml"
-	versionBumpNodePattern = "web/CHANGELOG.md web/package.json web/package-lock.json"
 )
 
 // versionBumpFiles are the consumer's committed files with its projects at
@@ -146,11 +143,12 @@ func TestVersionPlan_NamesOneJobPerFamilyItsDeclarationNeeds(t *testing.T) {
 	require.Equal(t, "bumps=false\n"+`version-matrix={"include":[]}`+"\n", undeclared.output())
 }
 
-// uploadVersionPatch runs a family's version job on a fresh checkout: the
-// project files as the native tools leave them, beside a stray change to a
-// tracked file and an untracked file, then its upload step with the file
-// pattern bump-plan reports for the family. It returns the reported digest.
-func uploadVersionPatch(t *testing.T, env []string, family, pattern string) string {
+// uploadVersionPatch runs a family's version job on a fresh checkout: its
+// bump step, with the project files as the native tools leave them (the tools
+// here do nothing more) beside a stray change to a tracked file and an
+// untracked file, then its upload step with the bump step's outputs. It
+// returns the reported digest.
+func uploadVersionPatch(t *testing.T, env []string, family, projectType string) string {
 	t.Helper()
 
 	box := versionBumpCheckout(t, true)
@@ -164,8 +162,25 @@ func uploadVersionPatch(t *testing.T, env []string, family, pattern string) stri
 	box.write("README.md", "# Example, edited by a build plugin\n", 0o600)
 	box.write("stray.txt", "left behind\n", 0o600)
 
-	got := box.run(workflowStep(t, "prepare-release.yml", "version", "Upload the version patch").Run,
-		append(env, "FAMILY="+family, "FILE_PATTERN="+pattern)...)
+	for _, tool := range []string{"mvn", "npm"} {
+		box.write("tools/"+tool, "#!/bin/sh\nexit 0\n", 0o700)
+	}
+
+	got := box.run(workflowStep(t, "prepare-release.yml", "version", "Bump the family's project versions").Run, append(env,
+		"PATH="+filepath.Join(box.root, "tools")+":"+os.Getenv("PATH"), "GITHUB_ACTIONS=true", "FORGEJO_ACTIONS=true",
+		"PROJECT_TYPE="+projectType, "RELEASE_TAG=v0.2.0")...)
+	require.Equal(t, 0, got.status, got.stderr)
+
+	outputs := map[string]string{}
+
+	for line := range strings.Lines(box.output()) {
+		if name, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			outputs[name] = value
+		}
+	}
+
+	got = box.run(workflowStep(t, "prepare-release.yml", "version", "Upload the version patch").Run,
+		append(env, "FAMILY="+family, "HANDOFF="+outputs["handoff"], "PATCH_DIGEST="+outputs["patch-digest"])...)
 	require.Equal(t, 0, got.status, got.stderr)
 
 	digest, found := strings.CutPrefix(strings.TrimSpace(box.output()), "patch_digest_"+family+"=")
@@ -196,8 +211,8 @@ func TestVersionJobs_HandTheSigningJobADigestCheckedJoinedPatch(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "artifacts")
 	env := versionBumpEnv(t, store)
 
-	javaDigest := uploadVersionPatch(t, env, "java", versionBumpJavaPattern)
-	nodeDigest := uploadVersionPatch(t, env, "node", versionBumpNodePattern)
+	javaDigest := uploadVersionPatch(t, env, "java", "maven")
+	nodeDigest := uploadVersionPatch(t, env, "node", "npm")
 
 	java, node := versionPatch(t, store, "java"), versionPatch(t, store, "node")
 	require.Equal(t, fileSHA256(t, filepath.Join(store, "release-version-java", "version-bump.patch")), javaDigest)
@@ -262,8 +277,8 @@ func TestVersionBumpSigningJob_RefusesAPatchItsJobDidNotReport(t *testing.T) {
 
 	store := filepath.Join(t.TempDir(), "artifacts")
 	env := versionBumpEnv(t, store)
-	javaDigest := uploadVersionPatch(t, env, "java", versionBumpJavaPattern)
-	nodeDigest := uploadVersionPatch(t, env, "node", versionBumpNodePattern)
+	javaDigest := uploadVersionPatch(t, env, "java", "maven")
+	nodeDigest := uploadVersionPatch(t, env, "node", "npm")
 
 	linked := filepath.Join(t.TempDir(), "artifacts")
 	require.NoError(t, os.CopyFS(linked, os.DirFS(store)))
@@ -279,7 +294,7 @@ func TestVersionBumpSigningJob_RefusesAPatchItsJobDidNotReport(t *testing.T) {
 	}{
 		"a digest its job did not report": {
 			env:     []string{"PATCH_DIGEST_JAVA=" + strings.Repeat("0", 64), "PATCH_DIGEST_NODE=" + nodeDigest},
-			refusal: "the java version patch differs from its job's digest",
+			refusal: "differs from its key-free job's digest",
 		},
 		"a planned family without a digest": {
 			env:     []string{"PATCH_DIGEST_JAVA=" + javaDigest},
@@ -287,7 +302,7 @@ func TestVersionBumpSigningJob_RefusesAPatchItsJobDidNotReport(t *testing.T) {
 		},
 		"a linked patch": {
 			env:     []string{"ARTIFACT_STORE=" + linked, "PATCH_DIGEST_JAVA=" + javaDigest, "PATCH_DIGEST_NODE=" + nodeDigest},
-			refusal: "the node version artifact must contain a regular version-bump.patch",
+			refusal: "version-bump.patch",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -134,7 +134,7 @@ jobs:
       actions: read
       contents: read
     outputs:
-      patch-digest: ${{ steps.patch.outputs.digest }}
+      patch-digest: ${{ steps.patch.outputs.patch-digest }}
     steps:
       - &canonical-context
         # Host jobs have no image: the canonical exact-ID CLI is their only CLI.
@@ -201,30 +201,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: forge-ci artifact download --name full-changelog --dir .
+      # The engine writes the patch of the planned native version files alone
+      # and reports its patch-digest.
       - name: Prepare version files
+        id: patch
         env:
           PREPARE_STAGE_PLAN_JSON: ${{ inputs['prepare-stage-plan-json'] }}
           VERSION: ${{ steps.relctx.outputs.version }}
           MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress --errors --fail-at-end -Dstyle.color=always"
-        run: forge-ci version bump-plan
-      - name: Upload native version changes
-        id: patch
-        run: |
-          set -euo pipefail
-          handoff="${RUNNER_TEMP:?}/prepared-version-bump"
-          mkdir -p "${handoff}"
-          git -c core.quotePath=true diff --binary --no-ext-diff --no-textconv --no-color --no-renames \
-            --src-prefix=a/ --dst-prefix=b/ -- \
-            ':(glob)**/pom.xml' ':(glob)**/package.json' ':(glob)**/package-lock.json' \
-            ':(glob)**/npm-shrinkwrap.json' ':(glob)**/Cargo.toml' ':(glob)**/Cargo.lock' >"${handoff}/native.patch"
-          digest=$(sha256sum "${handoff}/native.patch")
-          printf 'digest=%s\n' "${digest%% *}" >>"${GITHUB_OUTPUT:?}"
+        run: forge-ci version bump-plan --patch-output "$RUNNER_TEMP/native.patch"
       - name: Upload version patch artifact
         # GitHub exposes the runtime upload token to actions, not run steps.
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: prepared-version-bumps
-          path: ${{ runner.temp }}/prepared-version-bump/native.patch
+          path: ${{ runner.temp }}/native.patch
           retention-days: "1"
           if-no-files-found: error
   version-bump:
@@ -285,9 +276,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: forge-ci artifact download --name prepared-version-bumps --dir "$RUNNER_TEMP/prepared-version-bumps"
-      - name: Require a regular version patch
-        if: ${{ inputs['existing-release-sha'] == '' && fromJson(inputs['prepare-stage-plan-json']).targets.version_bump.runs }}
-        run: test -f "$RUNNER_TEMP/prepared-version-bumps/native.patch" && test ! -L "$RUNNER_TEMP/prepared-version-bumps/native.patch"
       - name: Apply complete version-bump plan
         id: bump-plan
         if: ${{ inputs['existing-release-sha'] == '' && fromJson(inputs['prepare-stage-plan-json']).targets.version_bump.runs }}

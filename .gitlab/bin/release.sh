@@ -213,67 +213,47 @@ rc_bump_version() {
   # The plan copies the full changelog into each project; take the rendered one.
   rc_require_regular_file "${CI_PROJECT_DIR}/_release-render/CHANGELOG.md"
   cp --remove-destination -- "${CI_PROJECT_DIR}/_release-render/CHANGELOG.md" CHANGELOG.md
-  # The bump's own outputs, apart from the job's: its file-pattern names the
-  # version files of this family's planned projects alone.
-  CI_OUTPUT="${RC_WORK}/bump-plan.env" rc_engine version bump-plan --plan-json "$(cat -- "${RC_WORK}/prepare-plan.json")" \
-    --version "${RELEASE_VERSION:?}" --release-policy "${RELEASE_POLICY:?}" --project-type "${kind}" \
-    --maven-cli-opts '--batch-mode --no-transfer-progress --errors --fail-at-end'
-  local line pathspec
-  local -a pathspecs=()
-  while IFS= read -r line || [ -n "${line}" ]; do
-    case "${line}" in FILE_PATTERN=*) read -r -a pathspecs <<<"${line#FILE_PATTERN=}" ;; esac
-  done <"${RC_WORK}/bump-plan.env"
-  local -a native=()
-  for pathspec in "${pathspecs[@]}"; do
-    # The release commit's job writes the changelog copies itself.
-    case "${pathspec##*/}" in CHANGELOG.md) ;; *) native+=("${pathspec}") ;; esac
-  done
   local handoff="${CI_PROJECT_DIR}/_release-bump-${family}"
   rc_new_handoff "${handoff}" || return
-  # Literal paths and plain text whatever the project's Git configuration
-  # says, and this family's native version files alone. A family without a
-  # planned project hands on an empty patch.
-  if [ "${#native[@]}" -eq 0 ]; then
-    : >"${handoff}/version-bump.patch"
-  else
-    git -c core.quotePath=true diff --binary --no-ext-diff --no-textconv --no-color --no-renames \
-      --src-prefix=a/ --dst-prefix=b/ -- "${native[@]}" >"${handoff}/version-bump.patch"
-  fi
-  sha256sum -- "${handoff}/version-bump.patch" | cut -d' ' -f1 >"${handoff}/digest"
+  # The engine writes the patch of this family's native version files alone
+  # (the release commit's job writes the changelog copies itself) and reports
+  # its digest among the bump's own outputs, apart from the job's.
+  CI_OUTPUT="${RC_WORK}/bump-plan.env" rc_engine version bump-plan --plan-json "$(cat -- "${RC_WORK}/prepare-plan.json")" \
+    --version "${RELEASE_VERSION:?}" --release-policy "${RELEASE_POLICY:?}" --project-type "${kind}" \
+    --maven-cli-opts '--batch-mode --no-transfer-progress --errors --fail-at-end' \
+    --patch-output "${handoff}/version-bump.patch"
+  local line
+  while IFS= read -r line || [ -n "${line}" ]; do
+    case "${line}" in PATCH_DIGEST=*) printf '%s\n' "${line#PATCH_DIGEST=}" >"${handoff}/digest" ;; esac
+  done <"${RC_WORK}/bump-plan.env"
+  rc_require_regular_file "${handoff}/digest"
 }
 
 rc_prepare_release() {
   rc_request_checkout
-  local file family bump patch="${RC_WORK:?}/version-bump.patch"
-  local -a include=()
+  local file family bump digest
+  local -a include=() patches=()
   git -c core.hooksPath=/dev/null checkout -b "${RC_RELEASE_BRANCH}"
   for file in CHANGELOG.md commit-msg.txt; do
     rc_require_regular_file "${CI_PROJECT_DIR}/_release-render/${file}"
     cp --remove-destination -- "${CI_PROJECT_DIR}/_release-render/${file}" "${file}"
   done
-  # Text checks only, no build tool: each family's patch matches its digest,
-  # and the engine admits the joined patch only as version substitutions of
-  # the plan's project files, applies it, and writes the changelog copies and
-  # the other types' version files itself.
-  : >"${patch}"
+  # No build tool runs here: the engine checks each family's patch against its
+  # job's digest, admits them only as version substitutions of the plan's
+  # project files, applies them, and writes the changelog copies and the
+  # other types' version files itself.
   for family in java node rust; do
     bump="${CI_PROJECT_DIR}/_release-bump-${family}"
     if [ ! -e "${bump}" ] && [ ! -L "${bump}" ]; then continue; fi
-    for file in version-bump.patch digest; do
-      rc_require_regular_file "${bump}/${file}" || return
-    done
-    if [ "$(sha256sum -- "${bump}/version-bump.patch" | cut -d' ' -f1)" != "$(head -c 64 -- "${bump}/digest")" ]; then
-      echo "ERROR: the ${family} version patch differs from its job's digest." >&2
-      return 1
-    fi
-    cat -- "${bump}/version-bump.patch" >>"${patch}"
+    rc_require_regular_file "${bump}/digest" || return
+    digest=$(head -c 64 -- "${bump}/digest")
+    patches+=(--patch "${bump}/version-bump.patch" --patch-sha256 "${digest}")
   done
   rc_release_plan --prepare-plan-output "${RC_WORK}/prepare-plan.json"
   # The engine names the paths it wrote besides the root changelog, and the
   # release commit carries those alone.
   rc_engine version bump-plan --plan-json "$(cat -- "${RC_WORK}/prepare-plan.json")" --version "${RELEASE_VERSION:?}" \
-    --release-policy "${RELEASE_POLICY:?}" --patch "${patch}" --patch-sha256 "$(sha256sum -- "${patch}" | cut -d' ' -f1)" \
-    --paths-file "${RC_WORK}/bump-paths"
+    --release-policy "${RELEASE_POLICY:?}" "${patches[@]}" --paths-file "${RC_WORK}/bump-paths"
   if [ -s "${RC_WORK}/bump-paths" ]; then
     include=(--include-paths-file "${RC_WORK}/bump-paths")
   fi

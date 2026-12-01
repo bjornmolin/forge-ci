@@ -15,11 +15,22 @@ import (
 // literal headers a version-bump check reads whatever the repository's Git
 // configuration says: no external diff, no textconv, no renames, fixed prefixes.
 func (r *Repo) PathsDiff(ctx context.Context, before, after string, paths []string) (string, error) {
-	args := make([]string, 0, 13+len(paths))
-	args = append(args, "-c", "core.quotePath=true", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color",
-		"--no-renames", "--src-prefix=a/", "--dst-prefix=b/", before, after, "--")
+	return r.Output(ctx, literalDiffArgs([]string{before, after}, paths)...)
+}
 
-	return r.Output(ctx, append(args, paths...)...)
+// WorkingTreeDiff is PathsDiff of the working tree against the index: the
+// changes a version tool just made to paths.
+func (r *Repo) WorkingTreeDiff(ctx context.Context, paths []string) (string, error) {
+	return r.Output(ctx, literalDiffArgs(nil, paths)...)
+}
+
+func literalDiffArgs(revisions, paths []string) []string {
+	args := []string{"-c", "core.quotePath=true", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color",
+		"--no-renames", "--src-prefix=a/", "--dst-prefix=b/"}
+	args = append(args, revisions...)
+	args = append(args, "--")
+
+	return append(args, paths...)
 }
 
 // ChangedPaths lists changed committed paths without rename collapsing or

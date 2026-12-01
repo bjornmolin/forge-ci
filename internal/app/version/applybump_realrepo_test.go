@@ -24,6 +24,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
+	domainversion "github.com/diggsweden/forge-ci/internal/domain/version"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/isolatedgit"
 )
@@ -120,7 +121,7 @@ func TestBumpPlan_RealGitPathsFileIsTheReleaseCommit(t *testing.T) {
 	sum := sha256.Sum256([]byte(patch))
 	require.NoError(t, appversion.BumpPlan(t.Context(), appversion.BumpOps{Git: gitadapter.New()}, fakeoutputsink.New(t), io.Discard, io.Discard,
 		output.Annotator{}, appversion.BumpPlanInput{PlanJSON: string(plan), Version: "0.2.0", ChangelogFile: "CHANGELOG.md",
-			PatchPath: patchPath, PatchSHA256: hex.EncodeToString(sum[:]), PathsFile: pathsFile}))
+			Patches: []appversion.PreparedPatch{{Path: patchPath, SHA256: hex.EncodeToString(sum[:])}}, PathsFile: pathsFile}))
 
 	body, err := os.ReadFile(pathsFile)
 	require.NoError(t, err)
@@ -131,4 +132,118 @@ func TestBumpPlan_RealGitPathsFileIsTheReleaseCommit(t *testing.T) {
 	repo.Git(append([]string{"add", "--", "CHANGELOG.md"}, paths...)...)
 	require.Equal(t, "?? commit-msg.txt", repo.Git("status", "--porcelain", "--untracked-files=all", "--", "commit-msg.txt"))
 	require.ElementsMatch(t, append([]string{"CHANGELOG.md"}, paths...), strings.Fields(repo.Git("diff", "--cached", "--name-only")))
+}
+
+// rewritingMaven stands in for `mvn versions:set`: it moves the version in
+// the pom.xml of the directory it runs in.
+type rewritingMaven struct{ from, to string }
+
+func (m rewritingMaven) RunInheritIn(_ context.Context, dir string, _, _ io.Writer, _ ...string) error {
+	file := filepath.Join(dir, "pom.xml")
+
+	body, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(file, []byte(strings.ReplaceAll(string(body), m.from, m.to)), 0o600)
+}
+
+// What the key-free version job writes with --patch-output, the release
+// commit's job admits with --patch: the native file alone, no changelog copy,
+// under the digest the first run reported.
+func TestBumpPlan_RealGitPatchOutputIsAdmittedAsPatch(t *testing.T) {
+	repo := isolatedgit.NewRepo(t)
+	pom := strings.ReplaceAll(applyBumpPOM, "%s", "0.1.9")
+
+	repo.AddFile("CHANGELOG.md", "# Changes\n\n## 0.2.0\n", "chore: changelog")
+	repo.AddFile("services/backend/pom.xml", pom, "chore: backend")
+
+	plan, err := json.Marshal(pipeline.ReleasePrepareStagePlan{Version: pipeline.ReleasePlanVersion, Stage: "prepare",
+		Targets: pipeline.ReleasePrepareTargets{VersionBump: pipeline.TargetPlan[pipeline.PlannedArtifact]{Runs: true, Items: []pipeline.PlannedArtifact{
+			{Name: "backend", ProjectType: projecttype.Maven, WorkingDirectory: "services/backend"},
+		}}}})
+	require.NoError(t, err)
+
+	t.Chdir(repo.Dir)
+
+	patchPath := filepath.Join(t.TempDir(), "version-bump.patch")
+	sink := fakeoutputsink.New(t)
+	require.NoError(t, appversion.BumpPlan(t.Context(), appversion.BumpOps{Maven: rewritingMaven{"0.1.9", "0.2.0"}, Git: gitadapter.New()}, sink,
+		io.Discard, io.Discard, output.Annotator{}, appversion.BumpPlanInput{PlanJSON: string(plan), Version: "0.2.0",
+			ChangelogFile: "CHANGELOG.md", ProjectTypes: []projecttype.Type{projecttype.Maven}, PatchOutput: patchPath}))
+
+	patch, err := os.ReadFile(patchPath)
+	require.NoError(t, err)
+
+	sum := sha256.Sum256(patch)
+	require.Equal(t, hex.EncodeToString(sum[:]), sink.Single("patch-digest"))
+	require.Contains(t, string(patch), "+++ b/services/backend/pom.xml")
+	require.NotContains(t, string(patch), "CHANGELOG.md")
+
+	repo.Git("checkout", "--", ".")
+	repo.Git("clean", "-fdq")
+
+	require.NoError(t, appversion.BumpPlan(t.Context(), appversion.BumpOps{Git: gitadapter.New()}, fakeoutputsink.New(t), io.Discard, io.Discard,
+		output.Annotator{}, appversion.BumpPlanInput{PlanJSON: string(plan), Version: "0.2.0", ChangelogFile: "CHANGELOG.md",
+			Patches: []appversion.PreparedPatch{{Path: patchPath, SHA256: sink.Single("patch-digest")}}}))
+
+	body, err := os.ReadFile(filepath.Join(repo.Dir, "services/backend/pom.xml"))
+	require.NoError(t, err)
+	require.Contains(t, string(body), "<version>0.2.0</version>")
+}
+
+// rewritingNPM stands in for `npm version`, which writes npm-shrinkwrap.json
+// beside package.json when the project has one.
+type rewritingNPM struct{ from, to string }
+
+func (n rewritingNPM) RunInherit(_ context.Context, dir string, _, _ io.Writer, _ ...string) error {
+	for _, name := range []string{"package.json", "npm-shrinkwrap.json"} {
+		file := filepath.Join(dir, name)
+
+		body, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+
+		if err := os.WriteFile(file, []byte(strings.ReplaceAll(string(body), n.from, n.to)), 0o600); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// npm gives npm-shrinkwrap.json precedence over package-lock.json, and the
+// release commit refuses a patch that leaves out the lockfile npm wrote: the
+// node family's patch carries it, and passes the release verification.
+func TestBumpPlan_RealGitNPMPatchCarriesTheShrinkwrapFile(t *testing.T) {
+	repo := isolatedgit.NewRepo(t)
+
+	repo.AddFile("CHANGELOG.md", "# Changes\n\n## 1.2.3\n", "chore: changelog")
+
+	for _, name := range []string{"package.json", "npm-shrinkwrap.json"} {
+		repo.AddFile("frontend/"+name, `{"name":"frontend","version":"1.0.0"}`+"\n", "chore: "+name)
+	}
+
+	plan, err := json.Marshal(pipeline.ReleasePrepareStagePlan{Version: pipeline.ReleasePlanVersion, Stage: "prepare",
+		Targets: pipeline.ReleasePrepareTargets{VersionBump: pipeline.TargetPlan[pipeline.PlannedArtifact]{Runs: true, Items: []pipeline.PlannedArtifact{
+			{Name: "frontend", ProjectType: projecttype.NPM, WorkingDirectory: "frontend"},
+		}}}})
+	require.NoError(t, err)
+
+	t.Chdir(repo.Dir)
+
+	patchPath := filepath.Join(t.TempDir(), "version-bump.patch")
+	require.NoError(t, appversion.BumpPlan(t.Context(), appversion.BumpOps{NPM: rewritingNPM{"1.0.0", "1.2.3"}, Git: gitadapter.New()}, fakeoutputsink.New(t),
+		io.Discard, io.Discard, output.Annotator{}, appversion.BumpPlanInput{PlanJSON: string(plan), Version: "1.2.3",
+			ChangelogFile: "CHANGELOG.md", ProjectTypes: []projecttype.Type{projecttype.NPM}, PatchOutput: patchPath}))
+
+	patch, err := os.ReadFile(patchPath)
+	require.NoError(t, err)
+	require.Contains(t, string(patch), "b/frontend/npm-shrinkwrap.json")
+
+	files, _ := domainversion.BumpPatchFiles(projecttype.NPM)
+	_, err = domainversion.VerifyBumpPatch(patch, files, "1.2.3")
+	require.NoError(t, err)
 }

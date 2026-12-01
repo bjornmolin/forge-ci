@@ -6,6 +6,7 @@ package version
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/cli/dryrun"
+	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 )
 
@@ -58,12 +60,15 @@ func New() *cli.Command {
 
 func bumpPlanCmd() *cli.Command {
 	return &cli.Command{
-		Name:  "bump-plan",
-		Usage: "apply every artifact mutation in a prepare-stage plan to one working tree",
+		// A patch path is a path: a comma in it does not separate two.
+		DisableSliceFlagSeparator: true,
+		Name:                      "bump-plan",
+		Usage:                     "apply every artifact mutation in a prepare-stage plan to one working tree",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "plan-json", Required: true, Sources: cli.EnvVars("PREPARE_STAGE_PLAN_JSON"), Usage: "typed release prepare-stage plan JSON"},
-			&cli.StringFlag{Name: "patch", Usage: "native version changes produced by a separate key-free job; never run native tools in this mode"},
-			&cli.StringFlag{Name: "patch-sha256", Usage: "expected sha256 reported by the key-free patch job"},
+			&cli.StringSliceFlag{Name: "patch", Usage: "native version changes produced by a separate key-free job; repeatable, one per job, each followed by its --patch-sha256; never run native tools in this mode"},
+			&cli.StringSliceFlag{Name: "patch-sha256", Usage: "expected sha256 the key-free job reported for its --patch, in the same order"},
+			&cli.StringFlag{Name: "patch-output", Usage: "file the patch of the native tools' changes is written to, for a later run's --patch; its sha256 is the patch-digest output"},
 			&cli.StringFlag{Name: "paths-file", Usage: "with --patch, file the paths the bump wrote besides CHANGELOG.md are written to, one per line, for commit-changelog-release --include-paths-file"},
 			&cli.StringFlag{Name: "release-policy", Value: "stable", Sources: cli.EnvVars("RELEASE_POLICY"), Usage: "accepted release versions: stable, stable-prerelease, or fork:WORD for a fork's vX.Y.Z-WORD.N"},
 			&cli.StringFlag{Name: flagVersion, Required: true, Sources: cli.EnvVars("VERSION"), Usage: "release version without a leading v"},
@@ -79,10 +84,18 @@ func bumpPlanCmd() *cli.Command {
 					Version:       cmd.String(flagVersion),
 					ChangelogFile: cmd.String("changelog-file"),
 					XcconfigFile:  cmd.String("xcode-version-file"),
-					PatchPath:     cmd.String("patch"),
-					PatchSHA256:   cmd.String("patch-sha256"),
 					PathsFile:     cmd.String("paths-file"),
+					PatchOutput:   cmd.String("patch-output"),
 					ReleasePolicy: cmd.String("release-policy"),
+				}
+
+				paths, sums := cmd.StringSlice("patch"), cmd.StringSlice("patch-sha256")
+				if len(paths) != len(sums) {
+					return fmt.Errorf("give each --patch its --patch-sha256: %w", errs.ErrUsage)
+				}
+
+				for index, file := range paths {
+					in.Patches = append(in.Patches, appversion.PreparedPatch{Path: file, SHA256: sums[index]})
 				}
 				for _, kind := range cmd.StringSlice("project-type") {
 					in.ProjectTypes = append(in.ProjectTypes, projecttype.Type(kind))
@@ -93,7 +106,7 @@ func bumpPlanCmd() *cli.Command {
 				}
 
 				ops := appversion.BumpOps{Git: git.New()}
-				if in.PatchPath == "" {
+				if len(in.Patches) == 0 {
 					ops.Maven, ops.NPM, ops.Cargo = maven.New(), npm.New(), cargo.New()
 				}
 

@@ -65,8 +65,14 @@ type BumpOps struct {
 	Maven MavenOps
 	NPM   NPMOps
 	Cargo CargoOps
-	// Git is used only to apply verified patches prepared in a key-free job.
-	Git applyBumpOps
+	// Git applies verified patches prepared in a key-free job, and in that
+	// job writes the patch of the native tools' changes.
+	Git bumpGitOps
+}
+
+type bumpGitOps interface {
+	applyBumpOps
+	WorkingTreeDiff(ctx context.Context, paths []string) (string, error)
 }
 
 // bumpTarget keeps the engine-owned filename identical during preflight, writes

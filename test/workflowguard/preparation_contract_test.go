@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+// nativeBumpPlanRun runs the native tools and writes the patch of their
+// changes, which preparedBumpPlanRun applies.
+const nativeBumpPlanRun = `forge-ci version bump-plan --patch-output "$RUNNER_TEMP/native.patch"`
+
 const preparedBumpPlanRun = `forge-ci version bump-plan --patch "$RUNNER_TEMP/prepared-version-bumps/native.patch" --patch-sha256 "$PATCH_DIGEST"`
 
 func preparationViolations(body []byte) []string {
@@ -37,7 +41,7 @@ func preparationViolations(body []byte) []string {
 
 	if prepareSteps != nil {
 		for _, step := range prepareSteps.Content {
-			if scalarChild(step, "run") == "forge-ci version bump-plan" {
+			if scalarChild(step, "run") == nativeBumpPlanRun {
 				nativeRuns++
 			}
 		}
