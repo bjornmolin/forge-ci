@@ -1180,7 +1180,9 @@ func openGitHubJobLog(ctx context.Context, location string) (io.ReadCloser, erro
 		return nil, errGitHubJobLogRequest
 	}
 
-	response, err := (&http.Client{Timeout: time.Minute}).Do(request) //nolint:gosec // G704: fetch the GitHub-issued pre-signed log URL without an API token.
+	// Asked again as the trial's other reads beside the API are: one
+	// HTTP 503 of the log store must not fail a cell whose job passed.
+	response, err := hostedReads.Do(request) //nolint:gosec // G704: fetch the GitHub-issued pre-signed log URL without an API token.
 	if err != nil {
 		// The URL is pre-signed; transport errors can include its credentials.
 		return nil, fmt.Errorf("%w: class=%s", errGitHubJobLogFetch, githubJobLogErrorClass(err))
@@ -1204,6 +1206,10 @@ func githubJobLogErrorClass(err error) string {
 		return "context-canceled"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline"
+	case errors.Is(err, errs.ErrDependencyUnavailable):
+		return "unavailable-after-retries"
+	case errors.Is(err, errs.ErrRateLimited):
+		return "rate-limited-after-retries"
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		return "unexpected-eof"
 	case errors.As(err, &networkError) && networkError.Timeout():
@@ -1779,8 +1785,8 @@ func (trial *GitHubTrial) resolveEngineDigests(engine GitHubEngine) map[string]s
 }
 
 // hostedReads is the client of the trial's own reads beside the API: the
-// registry's digests before anything is made, and a run's artifacts after
-// it. One lookup of a host that fails must not end the cell, so the reads
+// registry's digests before anything is made, and a run's artifacts and job
+// logs after it. One lookup of a host that fails must not end the cell, so the reads
 // are asked again as the engine's own are.
 var hostedReads = httpretry.NewClient(5*time.Minute, httpretry.NewTransport(httpretry.Config{}))
 
@@ -1864,13 +1870,18 @@ func (trial *GitHubTrial) registryCall(request *http.Request, into any) int {
 	return response.StatusCode
 }
 
+// jobEvidenceLost leads each error that fails a trial for a job log it could
+// not keep. In `go test -v` output an error reads like any logged line, and
+// one that did not say so was taken for a passing cell's progress.
+const jobEvidenceLost = "livetest: the trial fails, a job's full log is not kept as evidence: "
+
 // retainPassingJobLog saves a successful job's full redacted log in the
 // evidence directory, by the same bounded, redacting path as a failing job's.
 func (trial *GitHubTrial) retainPassingJobLog(ctx context.Context, repo string, run *github.WorkflowRun, job *github.WorkflowJob) {
 	location, _, err := trial.api.Actions.GetWorkflowJobLogs(ctx, trial.org, repo, job.GetID(), 0)
 	if err != nil {
 		// The SDK's error may hold the signed URL; name its class only.
-		trial.tb.Errorf("livetest: job %d log URL unavailable; no full evidence retained (class=%s observed_bytes=0)", job.GetID(), githubJobLogErrorClass(err))
+		trial.tb.Errorf(jobEvidenceLost+"job %d log URL unavailable; no full evidence retained (class=%s observed_bytes=0)", job.GetID(), githubJobLogErrorClass(err))
 
 		return
 	}
@@ -1887,7 +1898,7 @@ func (trial *GitHubTrial) failureEvidence(ctx context.Context, repo string, run 
 
 	reader, err := openGitHubJobLog(ctx, location)
 	if err != nil {
-		trial.tb.Errorf("livetest: job %d log unavailable: %s observed_bytes=0 retention_limit_bytes=%d diagnostic_limit_bytes=%d; no full evidence retained",
+		trial.tb.Errorf(jobEvidenceLost+"job %d log unavailable: %s observed_bytes=0 retention_limit_bytes=%d diagnostic_limit_bytes=%d; no full evidence retained",
 			job.GetID(), err.Error(), maxJobLog, maxFailureLogBytes)
 
 		return err.Error()
@@ -1912,7 +1923,7 @@ func (trial *GitHubTrial) failureEvidence(ctx context.Context, repo string, run 
 			class = "diagnostic-limit"
 		}
 
-		trial.tb.Errorf("livetest: job %d log HTTP 200 class=%s observed_bytes=%d retention_limit_bytes=%d diagnostic_limit_bytes=%d; no full evidence retained",
+		trial.tb.Errorf(jobEvidenceLost+"job %d log HTTP 200 class=%s observed_bytes=%d retention_limit_bytes=%d diagnostic_limit_bytes=%d; no full evidence retained",
 			job.GetID(), class, observed, maxJobLog, maxFailureLogBytes)
 
 		if err != nil || overDiagnosticLimit {

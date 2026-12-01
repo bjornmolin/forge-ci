@@ -487,3 +487,55 @@ func TestGitHub_FailureEvidenceExactDiagnosticBoundary(t *testing.T) {
 		})
 	}
 }
+
+// An HTTP 503 of the log store failed two passing release cells (run
+// 20261201T145238Z-911537) with an error that read like a progress line.
+// The fetch is asked again, and a store that stays unavailable fails the
+// trial with an error that says so.
+func TestGitHubFailureEvidence_UnavailableLogStore(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		unavailable int32
+		wantError   bool
+	}{
+		{name: "recovers", unavailable: 1},
+		{name: "stays unavailable", unavailable: 100, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "evidence")
+			t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", root)
+
+			var requests atomic.Int32
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if requests.Add(1) <= tc.unavailable {
+					w.Header().Set("Retry-After", "0")
+					w.WriteHeader(http.StatusServiceUnavailable)
+
+					return
+				}
+
+				_, _ = io.WriteString(w, "##[group]passing job\n")
+			}))
+			defer server.Close()
+
+			tb := &recordingTB{}
+			trial := GitHubTrial{tb: tb, org: "fixture"}
+			trial.failureEvidence(t.Context(), "fc-app", &github.WorkflowRun{ID: new(int64(99))}, &github.WorkflowJob{ID: new(int64(43))}, server.URL+"?private-signature")
+
+			files, err := filepath.Glob(filepath.Join(root, "*.log"))
+			if err != nil || (len(files) == 1) == tc.wantError || requests.Load() < 2 {
+				t.Fatalf("log store answer not asked again or not retained: requests=%d files=%v %v", requests.Load(), files, err)
+			}
+
+			reported := strings.Join(tb.errors, "\n")
+			if (reported != "") != tc.wantError {
+				t.Fatalf("unexpected evidence errors: %v", tb.errors)
+			}
+
+			if tc.wantError && (!strings.HasPrefix(reported, jobEvidenceLost) || !strings.Contains(reported, "class=unavailable-after-retries") || strings.Contains(reported, "private")) {
+				t.Fatalf("failure does not say the trial fails, or why: %s", reported)
+			}
+		})
+	}
+}
