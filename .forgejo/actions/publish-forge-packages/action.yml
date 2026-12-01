@@ -95,16 +95,8 @@ runs:
         directory=${PUBLISH_WORKING_DIRECTORY:?working-directory is required}
         snapshot=${PUBLISH_SNAPSHOT:?snapshot is required}
         from_build=${PUBLISH_FROM_BUILD:?from-build is required}
-        case "${project_type}" in
-          maven | gradle | gradle-android) ;;
-          npm)
-            if [ "${snapshot}" = true ]; then
-              printf 'snapshot is a Maven-format option, not an npm channel\n' >&2
-              exit 78
-            fi
-            ;;
-          *) printf 'project-type must be maven, npm, gradle or gradle-android\n' >&2; exit 78 ;;
-        esac
+        # The deploy command refuses an unknown project type and a snapshot
+        # for npm; the flags below are only what each type takes.
         # A publisher never runs for a pull request: the token is in scope.
         FORGE_CI_PROVIDER=forgejo run_forge_ci validate event-context
         if [ "${project_type}" = npm ]; then

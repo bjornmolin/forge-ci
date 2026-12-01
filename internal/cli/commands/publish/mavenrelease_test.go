@@ -20,6 +20,8 @@ func TestReleaseMavenDeploy_RejectsInvalidOptionsBeforeRegistryResolution(t *tes
 		{"--release-manifest", "dist/release-files.json", "--project-type", "gradle-android", "--dist-dir", "dist"},
 		{"--release-manifest", "dist/release-files.json", "--project-type", "gradle-android", "--version", "1.2.3", "--dist-dir", "dist", "--snapshot"},
 		{"--project-type", "gradle-android", "--dist-dir", "dist"},
+		{"--project-type", "python"},
+		{"--project-type", "npm", "--npm-tag", "release-1.2.3", "--snapshot"},
 	} {
 		t.Run(args[len(args)-1], func(t *testing.T) {
 			err := publishcmd.New().Run(t.Context(), append([]string{"publish", "forge-packages", "deploy"}, args...))

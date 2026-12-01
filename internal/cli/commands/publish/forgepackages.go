@@ -138,7 +138,7 @@ func deployForgePackages(ctx context.Context, cmd *cli.Command, dependencies *de
 	case "gradle", "gradle-android":
 		return deployExportedMaven(ctx, cmd, dependencies)
 	default:
-		return fmt.Errorf("--project-type must be maven, npm or gradle, got %q: %w", projectType, errs.ErrUsage)
+		return fmt.Errorf("--project-type must be maven, npm, gradle or gradle-android, got %q: %w", projectType, errs.ErrUsage)
 	}
 }
 
