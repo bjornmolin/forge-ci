@@ -119,6 +119,8 @@ jobs:
       artifact-job-image-go: %s
       image-repository: %s/never-published
       registry-user: unused
+    secrets:
+      SNAPSHOT_REGISTRY_PASSWORD: ${{ secrets.SNAPSHOT_REGISTRY_PASSWORD }}
 `, RepoSlug(target, engine), engineSHA, config, RepoSlug(target, engine), engineSHA, RunnerLabel(t, target), snapshotNativeToolsImage, strings.TrimPrefix(target.BaseURL(), "https://"))
 
 	sourceFiles := snapshotCanaryFiles(false)
@@ -130,6 +132,9 @@ jobs:
 	policy, dir, git := nativeSnapshotTree(t, target, consumer, sourceFiles)
 	selected := nativeSnapshotSelected(t, target, consumer, dir, git)
 	EnableActions(t, target, consumer)
+	// The plan step refuses a planned image without a registry password. The
+	// scratch workflow keeps no publishing job, so a placeholder satisfies it.
+	SetRepoSecret(t, target, consumer, "SNAPSHOT_REGISTRY_PASSWORD", "diagnostic-never-publishes")
 
 	ctx, cancel := context.WithTimeout(Context(t), time.Minute)
 	defer cancel()
