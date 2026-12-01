@@ -36,6 +36,7 @@ import (
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
@@ -1900,7 +1901,7 @@ func (trial *GitHubTrial) failureEvidence(ctx context.Context, repo string, run 
 	observed := len(body)
 	overDiagnosticLimit := observed > maxFailureLogBytes
 	body = body[:min(observed, maxFailureLogBytes)]
-	target := Target{Forge: "github", Host: "github.com", Owner: trial.org, Token: trial.token, CredentialUsername: "x-access-token"}
+	target := Target{Forge: provider.ForgeGitHub, Host: "github.com", Owner: trial.org, Token: trial.token, CredentialUsername: "x-access-token"}
 	log := redactJobLog(target, string(body), trial.secrets[repo])
 
 	if err != nil || len(body) > maxJobLog {

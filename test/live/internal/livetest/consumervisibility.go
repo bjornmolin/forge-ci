@@ -127,7 +127,7 @@ func requireRunVisibility(tb TB, repo string, private bool) {
 func parseConsumerVisibilities(value string) ([]ConsumerVisibility, error) {
 	public, private := ConsumerVisibility{Name: visibilityPublic}, ConsumerVisibility{Name: visibilityPrivate, Private: true}
 	switch value {
-	case "", "both":
+	case "", visibilityBoth:
 		return []ConsumerVisibility{public, private}, nil
 	case visibilityPublic:
 		return []ConsumerVisibility{public}, nil

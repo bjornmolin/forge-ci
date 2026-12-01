@@ -13,7 +13,12 @@ import (
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
+
+// imageKindKanikoJob is the kaniko job image, the one kind a hosted GitHub
+// run also publishes.
+const imageKindKanikoJob = "kaniko-job"
 
 // liveImageInputs are what each live job image is built from, relative to
 // the repository: its build context first, then every path the image is
@@ -21,9 +26,9 @@ import (
 // commit's.
 var liveImageInputs = map[string][]string{
 	// The signer's Containerfile, its ignore file and the one script it copies.
-	"signer":      {".", "containers/signer", ".forgejo/scripts/verify-signer-toolchain.sh"},
-	"kaniko-job":  {"containers/kaniko-job", "containers/kaniko-job"},
-	"buildah-job": {"containers/buildah-job", "containers/buildah-job"},
+	"signer":           {".", "containers/signer", ".forgejo/scripts/verify-signer-toolchain.sh"},
+	imageKindKanikoJob: {"containers/kaniko-job", "containers/kaniko-job"},
+	"buildah-job":      {"containers/buildah-job", "containers/buildah-job"},
 }
 
 // LiveImage is one job image of this checkout's HEAD, built natively for the
@@ -70,7 +75,7 @@ func ResolveLiveImage(repo string, args []string, getenv func(string) string) (L
 
 	image.BuildArgs = settings[4:]
 
-	if image.Kind == "kaniko-job" && args[1] == "github" {
+	if image.Kind == imageKindKanikoJob && args[1] == provider.ForgeGitHub.String() {
 		// The source label publish-container.yml admits it by, the GHCR
 		// repository and the hosted runners' architecture, from the session.
 		target, err := GitHubKanikoJobTarget(getenv)
@@ -90,7 +95,7 @@ func ResolveLiveImage(repo string, args []string, getenv func(string) string) (L
 		return LiveImage{}, usage
 	}
 
-	if image.Kind == "kaniko-job" {
+	if image.Kind == imageKindKanikoJob {
 		// A run admits it only when its source label names the repository
 		// the layer runs from: the account's consumer trial scratch layer.
 		if image.Source, err = ConsumerTrialLayerURL(); err != nil {

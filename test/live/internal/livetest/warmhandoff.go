@@ -188,7 +188,7 @@ func validateWarmHandoffOwnership(handoff WarmCampaignHandoff, selected WarmCamp
 }
 
 func validateWarmColdVerdict(verdict LiveRunVerdict, selected WarmCampaignIdentity) error {
-	if verdict.Verdict != "passed" || verdict.ExitCode != 0 || len(verdict.Reruns) != 0 || len(verdict.Infrastructure) != 0 || verdict.Run.SourceCommit != selected.EngineCommit || verdict.Run.Provider != "forgejo" {
+	if verdict.Verdict != verdictPassed || verdict.ExitCode != 0 || len(verdict.Reruns) != 0 || len(verdict.Infrastructure) != 0 || verdict.Run.SourceCommit != selected.EngineCommit || verdict.Run.Provider != "forgejo" {
 		return errWarmHandoffVerdict
 	}
 

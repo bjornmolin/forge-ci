@@ -12,7 +12,11 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-const resourceDefaultMode = "default"
+// The build-budget modes: the builder's own defaults, or the required limits.
+const (
+	resourceDefaultMode  = "default"
+	resourceRequiredMode = "required"
+)
 
 // ImageBuildResources describes local preparation, not a production job's limits.
 // MiB is 1048576 bytes. Jobs is bounded by Cargo's signed 32-bit jobs interface.
@@ -130,7 +134,7 @@ func ResolveImageBuildInvocation(mode, cpus, memory, jobs string, getenv func(st
 		return nil, err
 	}
 
-	return append([]string{"required", strconv.FormatInt(resources.cpus, 10), strconv.FormatInt(resources.memoryMiB, 10), strconv.FormatInt(resources.compilerJobs, 10)}, args...), nil
+	return append([]string{resourceRequiredMode, strconv.FormatInt(resources.cpus, 10), strconv.FormatInt(resources.memoryMiB, 10), strconv.FormatInt(resources.compilerJobs, 10)}, args...), nil
 }
 
 // AdmitImageBuildResources preserves explicit legacy default callers. Required
@@ -143,7 +147,7 @@ func AdmitImageBuildResources(mode, cpus, memory, jobs string) error {
 		}
 
 		return nil
-	case "required":
+	case resourceRequiredMode:
 		_, err := ParseImageBuildResources(cpus, memory, jobs)
 
 		return err

@@ -351,7 +351,7 @@ func (p PrepareLive) writePreparedEnv(entries []string, commit string, stderr io
 // and, for required limits, the Go compiler's own.
 func imageBuildEnv(settings []string, getenv func(string) string) []string {
 	env := append(os.Environ(), "FORGE_CI_IMAGE_BUILD_BUDGET="+settings[0])
-	if settings[0] != "required" {
+	if settings[0] != resourceRequiredMode {
 		return env
 	}
 

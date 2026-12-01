@@ -68,7 +68,7 @@ func GitLabRecoveryObservation(jobs []*gitlabapi.Job) (int64, int64, error) {
 }
 
 func checkRecoveryJob(job *gitlabapi.Job) error {
-	if job.Status == "failed" || job.Status == runCanceled {
+	if job.Status == runFailed || job.Status == runCanceled {
 		return fmt.Errorf("consumer failed before the interruption checkpoint: %s: %w", job.Name, errRecovery)
 	}
 

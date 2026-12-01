@@ -171,7 +171,7 @@ func waitForRun(ctx context.Context, tb TB, target Target, repo, name string) st
 		switch status {
 		case runSuccess:
 			return runSuccess
-		case runFailure, "failed":
+		case runFailure, runFailed:
 			logWorkflowFailure(ctx, tb, target, repo, name)
 
 			return runFailure

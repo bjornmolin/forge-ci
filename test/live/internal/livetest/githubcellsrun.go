@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
 // maxGitHubCells is how many cells run at once. A cell's two visibilities
@@ -322,7 +323,7 @@ func (r GitHubCellsRun) trial(groups *trialGroups, mode string, cell gitHubCell)
 	}
 	defer func() { _ = log.Close() }()
 
-	args := []string{"--justfile", filepath.Join(r.Repo, "justfile"), "test-live-consumer", "github", filepath.Join(r.Prepared, "demos", cell.demo), cell.event, "org=" + r.Org}
+	args := []string{"--justfile", filepath.Join(r.Repo, "justfile"), "test-live-consumer", provider.ForgeGitHub.String(), filepath.Join(r.Prepared, "demos", cell.demo), cell.event, "org=" + r.Org}
 	command := exec.Command(r.Just, append(args, strings.Fields(cell.words)...)...) //nolint:noctx // An interrupt is passed on, not a kill: the trial cleans up after itself.
 	command.Stdout, command.Stderr = log, log
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -336,7 +337,7 @@ func (r GitHubCellsRun) trial(groups *trialGroups, mode string, cell gitHubCell)
 	// prompt would stop it silently, so git fails at once instead.
 	command.Env = append(command.Env, "FORGE_CI_LIVE_ENGINE_MODE="+mode, "FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR="+strings.TrimSuffix(cell.log, ".log")+"-evidence", "GIT_TERMINAL_PROMPT=0")
 
-	if cell.visibility != "both" {
+	if cell.visibility != visibilityBoth {
 		command.Env = append(command.Env, "FORGE_CI_LIVE_CONSUMER_VISIBILITY="+cell.visibility)
 	}
 
@@ -371,11 +372,11 @@ func (r GitHubCellsRun) trial(groups *trialGroups, mode string, cell gitHubCell)
 // clean with its test skipped, as every visibility not covered, ran nothing
 // to judge.
 func (r GitHubCellsRun) report(cell gitHubCell, status int, verdicts string, stdout io.Writer) bool {
-	verdict := "failed"
+	verdict := liveVerdictFailed
 	if status == 0 {
 		verdict = "not-covered"
 		if logHasLine(cell.log, "--- PASS: TestGitHubLayer_Consumer") {
-			verdict = "passed"
+			verdict = verdictPassed
 		}
 	}
 

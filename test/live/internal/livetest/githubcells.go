@@ -236,7 +236,7 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 				cell.Demo, cell.Event, GitHubReleaseTokenFileEnv, errs.ErrUsage)
 		}
 
-		half := "both"
+		half := visibilityBoth
 		if len(visibilities) == 1 {
 			half = visibilities[0]
 		}

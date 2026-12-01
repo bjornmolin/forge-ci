@@ -464,6 +464,8 @@ const (
 	runFailure   = "failure"
 	runCancelled = "cancelled"
 	runSkipped   = "skipped"
+	// runFailed is how GitLab spells a failed run or job; Forgejo says failure.
+	runFailed = "failed"
 )
 
 // logForgejoRunAccount logs Forgejo's own account of a run that did not
