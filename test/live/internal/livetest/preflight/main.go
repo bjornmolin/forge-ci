@@ -30,66 +30,40 @@ import (
 const imageBuildSettingsOptionsMode = "image-build-settings-options"
 
 func main() {
-	if len(os.Args) == 4 && os.Args[1] == "classify-run" {
-		printRunClass(os.Args[2], os.Args[3])
+	args := os.Args[1:]
+	if len(args) == 0 {
+		printLiveInputs()
 
 		return
 	}
 
-	if len(os.Args) >= 4 && (os.Args[1] == "publish-image" || os.Args[1] == "prepare") {
-		os.Exit(withEffects(os.Args[1], os.Args[2:]))
-	}
+	mode, rest := args[0], args[1:]
 
-	if len(os.Args) >= 2 && os.Args[1] == "run-github-cells" {
-		os.Exit(runGitHubCells(os.Args[2:]))
-	}
-
-	if len(os.Args) == 3 && os.Args[1] == "rerun-rows" {
-		if err := printRerunRows(os.Args[2]); err != nil {
-			fmt.Fprintf(os.Stderr, "rerun-rows: %v\n", err)
-			os.Exit(2)
-		}
-
-		return
-	}
-
+	switch {
+	case mode == "classify-run" && len(rest) == 2:
+		printRunClass(rest[0], rest[1])
+	case (mode == "publish-image" || mode == "prepare") && len(rest) >= 2:
+		os.Exit(withEffects(mode, rest))
+	case mode == "run-github-cells":
+		os.Exit(runGitHubCells(rest))
+	case mode == "rerun-rows" && len(rest) == 1:
+		exitOnError("rerun-rows", printRerunRows(rest[0]))
 	// This options mode also resolves an empty list from inherited settings.
-	if len(os.Args) >= 3 || (len(os.Args) == 2 && os.Args[1] == imageBuildSettingsOptionsMode) {
-		if err := withArguments(os.Args[1], os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", os.Args[1], err)
-			os.Exit(2)
-		}
-
-		return
-	}
-	// `preflight runner-arch` prints only the architecture the lab's runners
-	// execute, which the run script builds the runner binaries for.
-	// `preflight consumer-trial-layer` prints only the URL a Forgejo consumer
-	// trial serves the layer under test from, which the lab's kaniko job image
-	// names as its source. `preflight github-kaniko-job-target` prints only
-	// where the hosted GitHub cells' kaniko job image is published, its
-	// source label, its repository and its architecture, tab-separated.
-	// `preflight host-tools` refuses when a pinned host
-	// tool the scenarios run does not resolve to a real executable.
-	// `preflight full-release-headroom` refuses a full round when Forge Lab
-	// says the host lacks the disk a full release run needs.
-	if len(os.Args) == 2 {
-		fact, err := preflightFact(os.Args[1])
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "live preflight: %v\n", err)
-			os.Exit(2)
-		}
-
+	case len(rest) > 0 || mode == imageBuildSettingsOptionsMode:
+		exitOnError(mode, withArguments(mode, rest))
+	default:
+		fact, err := preflightFact(mode)
+		exitOnError("live preflight", err)
 		fmt.Println(fact)
-
-		return
 	}
+}
 
-	if len(os.Args) != 1 {
-		usage()
+// exitOnError ends the process with status 2 on err, saying it after prefix.
+func exitOnError(prefix string, err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", prefix, err)
+		os.Exit(2)
 	}
-
-	printLiveInputs()
 }
 
 // printRunClass prints the exit code and the verdict of a live run that
@@ -524,52 +498,66 @@ func runWithEffects(ctx context.Context, mode, repo string, args []string) error
 	return image.Publish(ctx, os.Stdout, os.Stderr)
 }
 
-// preflightFact returns the single fact one preflight mode prints.
-func preflightFact(mode string) (string, error) {
-	switch mode {
-	case "test-timeout":
-		return livetest.ProcessTimeout(os.Getenv)
-	case "gitlab-consumer-scenario":
+// `preflight runner-arch` prints only the architecture the lab's runners
+// execute, which the run script builds the runner binaries for.
+// `preflight consumer-trial-layer` prints only the URL a Forgejo consumer
+// trial serves the layer under test from, which the lab's kaniko job image
+// names as its source. `preflight github-kaniko-job-target` prints only
+// where the hosted GitHub cells' kaniko job image is published, its
+// source label, its repository and its architecture, tab-separated.
+// `preflight host-tools` refuses when a pinned host
+// tool the scenarios run does not resolve to a real executable.
+// `preflight full-release-headroom` refuses a full round when Forge Lab
+// says the host lacks the disk a full release run needs.
+var preflightFacts = map[string]func() (string, error){
+	"test-timeout": func() (string, error) { return livetest.ProcessTimeout(os.Getenv) },
+	"gitlab-consumer-scenario": func() (string, error) {
 		settings, err := livetest.ParseGitLabReleaseSettings(os.Getenv("FORGE_CI_LIVE_CONSUMER_SETTINGS"))
 		if err != nil {
 			return "", err
 		}
 
 		return livetest.GitLabConsumerReleaseScenario(settings.Scenario)
-	case "gitlab-lifecycle-settings":
+	},
+	"gitlab-lifecycle-settings": func() (string, error) {
 		_, err := livetest.ParseGitLabLifecycleSettings(os.Getenv("FORGE_CI_LIVE_CONSUMER_SETTINGS"))
 
 		return "lifecycle settings accepted", err
-	case "signing-inputs":
+	},
+	"signing-inputs": func() (string, error) {
 		err := livetest.CheckReusedSigningInputs(os.Getenv("FORGE_CI_LIVE_SIGNING_KEY_DIR"))
 
 		return "reused signing input metadata accepted (key validity remains signer-verified)", err
-	case "runner-arch":
-		return livetest.LabRunnerArch()
-	case "run-scope":
-		return livetest.LabRunScope()
-	case "forgejo-account":
-		return livetest.LabForgejoAccount()
-	case "consumer-trial-layer":
-		return livetest.ConsumerTrialLayerURL()
-	case "github-kaniko-job-target":
-		return livetest.GitHubKanikoJobTarget(os.Getenv)
-	case "full-release-headroom":
-		return livetest.CheckFullReleaseHeadroom(context.Background())
-	case "evidence-dir":
+	},
+	"runner-arch":              livetest.LabRunnerArch,
+	"run-scope":                livetest.LabRunScope,
+	"forgejo-account":          livetest.LabForgejoAccount,
+	"consumer-trial-layer":     livetest.ConsumerTrialLayerURL,
+	"github-kaniko-job-target": func() (string, error) { return livetest.GitHubKanikoJobTarget(os.Getenv) },
+	"full-release-headroom":    func() (string, error) { return livetest.CheckFullReleaseHeadroom(context.Background()) },
+	"evidence-dir": func() (string, error) {
 		dir, err := livetest.EvidenceDir(os.Getenv, time.Now())
 		if err == nil {
 			fmt.Fprintf(os.Stderr, "live: evidence in %s\n", dir)
 		}
 
 		return dir, err
-	case "host-tools":
+	},
+	"host-tools": func() (string, error) {
 		return "host tools resolved: " + strings.Join(livetest.LauncherHostTools, " "), livetest.CheckHostTools(context.Background(), livetest.LauncherHostTools)
-	default:
+	},
+}
+
+// preflightFact returns the single fact one preflight mode prints.
+func preflightFact(mode string) (string, error) {
+	fact, ok := preflightFacts[mode]
+	if !ok {
 		usage()
 
 		return "", nil
 	}
+
+	return fact()
 }
 
 func usage() {
