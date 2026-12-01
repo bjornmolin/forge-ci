@@ -180,7 +180,7 @@ Shell supports image-build and plain-runner bootstrap plus CI/live tooling;
 ## Reusable Workflow Rules
 
 - workflow files under `.github/workflows/` use the `.yml` extension; `.yaml`
-  is rejected by the default-tier `TestWorkflowFilesUseYMLExtension` guard
+  is rejected by the default-tier `TestWorkflowFiles_UseYMLExtension` guard
 - only pass declared `workflow_call` inputs
 - keep public contracts stable unless intentionally versioned
 - prefer explicit job flow over generic abstraction
@@ -191,7 +191,7 @@ Shell supports image-build and plain-runner bootstrap plus CI/live tooling;
   before the steps receiving secrets. The parsed guard also accepts a required,
   successful guard-job dependency, including a validated transitive dependency.
   Conditions such as `always()` must not bypass a failed guard.
-- `TestPrivilegedWorkflowsHaveEventContextGuard` checks privileged uses and their
+- `TestPrivilegedWorkflows_HaveEventContextGuard` checks privileged uses and their
   guard ordering/dependencies. Its documented exceptions cover public verification
   material and PR Code Scanning use; exemption is not proof of confidentiality.
   A forwarder-only workflow may be added to `forwarderWorkflows` with a reason,

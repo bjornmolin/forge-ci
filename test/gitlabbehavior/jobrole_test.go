@@ -68,7 +68,7 @@ var releaseJobRoles = map[string]string{
 // Each release job's start is its role, then the shared start, and each
 // producer's after_script its hand-off directory, the one it uploads, then
 // the shared hand-off. A job that hands nothing off runs no after_script.
-func TestReleaseJobsOpenWithTheirLiteralRole(t *testing.T) {
+func TestReleaseJobs_OpenWithTheirLiteralRole(t *testing.T) {
 	t.Parallel()
 
 	body := releaseJobsBodyFor(t, "buildah")
@@ -107,7 +107,7 @@ func TestReleaseJobsOpenWithTheirLiteralRole(t *testing.T) {
 
 // What a job may do, its user, its work directory and its home, follows from
 // its literal role, whatever a project variable names the job, or its role.
-func TestReleaseJobStartFollowsItsRoleNotItsName(t *testing.T) {
+func TestReleaseJobStart_FollowsItsRoleNotItsName(t *testing.T) {
 	t.Parallel()
 
 	ownHome := []string{"request", "checks", "changelog", "release-files", "version", "build", "export", "base-plan", "images-plan"}
@@ -215,7 +215,7 @@ func joinedScript(lines any) string {
 
 // No trust decision of the GitLab templates or their scripts reads a job's
 // name, stage or image: a project variable outranks the predefined ones.
-func TestGitLabTrustDecisionsReadNoJobIdentityVariable(t *testing.T) {
+func TestGitLabTrustDecisions_ReadNoJobIdentityVariable(t *testing.T) {
 	t.Parallel()
 
 	identity := regexp.MustCompile(`CI_JOB_(NAME|NAME_SLUG|STAGE|IMAGE|GROUP_NAME)\b`)

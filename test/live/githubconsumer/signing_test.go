@@ -19,7 +19,7 @@ import (
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
 
-func TestReleaseSigningAndroidNonRelease(t *testing.T) {
+func TestGitHubConsumer_ReleaseSigningAndroidNonRelease(t *testing.T) {
 	root := filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-android/consumer")
 
 	fixtures := "test/live/github"
@@ -55,7 +55,7 @@ func TestReleaseSigningAndroidNonRelease(t *testing.T) {
 	}
 }
 
-func TestReleaseSigningSelectedWorkflow(t *testing.T) {
+func TestGitHubConsumer_ReleaseSigningSelectedWorkflow(t *testing.T) {
 	for _, tc := range []struct {
 		name, principal string
 		email           any
@@ -139,7 +139,7 @@ func signingWorkflow(t *testing.T, email any, ssh, key bool) []byte {
 	return body
 }
 
-func TestReleaseSigningReadErrorsRemainFatal(t *testing.T) {
+func TestReleaseSigningReadErrors_RemainFatal(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "fixtures/workflows/release-workflow.yml"), 0o700); err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestReleaseSigningReadErrorsRemainFatal(t *testing.T) {
 	}
 }
 
-func TestReleaseSigningShippedReleaseFixtures(t *testing.T) {
+func TestGitHubConsumer_ReleaseSigningShippedReleaseFixtures(t *testing.T) {
 	for _, tc := range []struct{ name, principal string }{
 		{name: "hello-maven"},
 		{name: "hello-go-cli", principal: "hello-release-bot@lab.invalid"},
@@ -179,7 +179,7 @@ func TestReleaseSigningShippedReleaseFixtures(t *testing.T) {
 	}
 }
 
-func TestReleaseSigningRejectsUnsafeWorkflowSelectors(t *testing.T) {
+func TestReleaseSigning_RejectsUnsafeWorkflowSelectors(t *testing.T) {
 	for _, event := range []string{livetest.TrialPullRequest, livetest.TrialDevRelease, livetest.TrialRelease} {
 		for _, workflow := range []string{"../release.yml", "/release.yml", "sub/release.yml", "release.sh"} {
 			if _, err := livetest.ParseGitHubTrialSettings(event, []string{"workflow=" + workflow}); err == nil {
@@ -295,7 +295,7 @@ jobs:
 `, "parse the fixture"},
 }
 
-func TestReleaseSigningAliases(t *testing.T) {
+func TestGitHubConsumer_ReleaseSigningAliases(t *testing.T) {
 	settings, err := livetest.ParseGitHubTrialSettings(livetest.TrialRelease, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +329,7 @@ func TestReleaseSigningAliases(t *testing.T) {
 // A shipped keyless release is re-keyed by the trial; the GPG variants, which
 // write to no public log, are left as they are, and so is a pull request,
 // which signs nothing.
-func TestKeylessReleaseOfShippedFixtures(t *testing.T) {
+func TestKeyless_ReleaseOfShippedFixtures(t *testing.T) {
 	demo := func(name string) string {
 		return filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers", name, "consumer")
 	}

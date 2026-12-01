@@ -28,7 +28,7 @@ func signLedgerEntry() imageledger.Entry {
 	}
 }
 
-func TestAdmitBaseImageLedger(t *testing.T) {
+func TestBaseImages_AdmitBaseImageLedger(t *testing.T) {
 	t.Parallel()
 
 	marshal := func(mutate func(*imageledger.Entry)) []byte {
@@ -75,7 +75,7 @@ func TestAdmitBaseImageLedger(t *testing.T) {
 	}
 }
 
-func TestBaseImageProvenance(t *testing.T) {
+func TestBaseImages_BaseImageProvenance(t *testing.T) {
 	t.Parallel()
 
 	valid := func() baseimages.BaseImageProvenanceInput {

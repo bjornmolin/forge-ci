@@ -25,7 +25,7 @@ import (
 // Interrupted controllers may not run testing cleanup hooks. This explicit
 // recovery case accepts only externally acknowledged exact names/creation IDs;
 // the existing SDK still enforces its compiled namespace and provider guards.
-func TestSnapshotNativeExactCleanup(t *testing.T) {
+func TestSnapshot_NativeExactCleanup(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	input := os.Getenv("FORGE_CI_LIVE_SNAPSHOT_CLEANUP_ACK")
@@ -82,15 +82,15 @@ func TestSnapshotNativeExactCleanup(t *testing.T) {
 
 const snapshotNativeToolsImage = "ghcr.io/diggsweden/forge-ci-runtime-go-1.27@sha256:450b351477a8cf8ea9f5a58d704d24a046162dc696f452bfc6190de25e80b05e"
 
-// TestGitLabSnapshotBuilderCapability probes Buildah's capability on the
+// TestGitLab_SnapshotBuilderCapability probes Buildah's capability on the
 // contract's privileged runner. A run that selects kaniko has none to probe:
-// TestGitLabSnapshotArtifactFirst builds its snapshot with kaniko instead.
-func TestGitLabSnapshotBuilderCapability(t *testing.T) {
+// TestGitLab_SnapshotArtifactFirst builds its snapshot with kaniko instead.
+func TestGitLab_SnapshotBuilderCapability(t *testing.T) {
 	RegisterLiveScenario(t)
 	target := Accept(t, provider.ForgeGitLab)
 
 	if SelectedImageBuilder(t, target.Forge) != ImageBuilderBuildah {
-		NotCoveredf(t, "this probe checks Buildah's user namespaces on the privileged runner, and the run selects kaniko; TestGitLabSnapshotArtifactFirst builds with kaniko")
+		NotCoveredf(t, "this probe checks Buildah's user namespaces on the privileged runner, and the run selects kaniko; TestGitLab_SnapshotArtifactFirst builds with kaniko")
 	}
 
 	choice := ChooseImageBuilder(t, target)
@@ -143,7 +143,7 @@ func TestGitLabSnapshotBuilderCapability(t *testing.T) {
 	t.Logf("native GitLab snapshot builder passed: builder=buildah repository=%s pinned-helper=%s image=%s runner=%s", RepoSlug(target, repo), sha, snapshotNativeToolsImage, label)
 }
 
-func TestForgejoSnapshotArtifactFirst(t *testing.T) {
+func TestLiveTest_ForgejoSnapshotArtifactFirst(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	if !Requires(t, provider.ForgeForgejo, NeedsInRunner) {
@@ -412,7 +412,7 @@ func nativeSnapshotPublishEngine(t *testing.T, target Target, repo string) {
 	t.Logf("native candidate engine staged: forge=%s sha256=%s repository=%s", target.Forge, digest, RepoSlug(target, repo))
 }
 
-func TestGitLabSnapshotArtifactFirst(t *testing.T) {
+func TestGitLab_SnapshotArtifactFirst(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	if !Requires(t, provider.ForgeGitLab, NeedsInRunner) {

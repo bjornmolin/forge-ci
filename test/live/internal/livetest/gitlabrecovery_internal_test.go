@@ -22,7 +22,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGitLabRecoveryObservationAfterPolicyPublication(t *testing.T) {
+func TestGitLabRecoveryObservation_AfterPolicyPublication(t *testing.T) {
 	// The old oracle rejected this reachable state because the file build had
 	// succeeded. The policy DAG regression below proves that success is required.
 	jobs := []*gitlabapi.Job{
@@ -56,7 +56,7 @@ func TestGitLabRecoveryObservationAfterPolicyPublication(t *testing.T) {
 	}
 }
 
-func TestGitLabRecoveryPolicyDAG(t *testing.T) {
+func TestGitLab_RecoveryPolicyDAG(t *testing.T) {
 	// Exercise the real parent and child, not a hand-maintained fixture DAG.
 	engine := strings.Repeat("a", 40)
 	extensionRef := strings.Repeat("b", 40)
@@ -189,7 +189,7 @@ func recoveryDepends(t *testing.T, jobs map[string]any, from, on string) bool {
 	return false
 }
 
-func TestGitLabRecoveryCheckpointFailClosed(t *testing.T) {
+func TestGitLab_RecoveryCheckpointFailClosed(t *testing.T) {
 	body, err := GitLabRecoveryExtension("example.invalid/job")
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestGitLabRecoveryCheckpointFailClosed(t *testing.T) {
 	}
 }
 
-func TestGitLabRecoveryCandidateIdentity(t *testing.T) {
+func TestGitLabRecoveryCandidate_Identity(t *testing.T) {
 	const repository = "registry.example/owned/consumer"
 
 	digest := "sha256:" + strings.Repeat("a", 64)
@@ -269,7 +269,7 @@ func TestGitLabRecoveryCandidateIdentity(t *testing.T) {
 	}
 }
 
-func TestGitLabRecoveryPublicationFollowsReceiptDestinations(t *testing.T) {
+func TestGitLabRecoveryPublication_FollowsReceiptDestinations(t *testing.T) {
 	const (
 		repository = "registry.example/owned/consumer"
 		finalTag   = "v0.3.0"
@@ -335,7 +335,7 @@ func TestGitLabRecoveryPublicationFollowsReceiptDestinations(t *testing.T) {
 	}
 }
 
-func TestGitLabRecoveryPublicationObservedStates(t *testing.T) {
+func TestGitLab_RecoveryPublicationObservedStates(t *testing.T) {
 	const (
 		candidateDigest = "sha256:c8238d06fc33526877e93b1608b9ddc234df498d761a381155161a6b19417da2"
 		previousDigest  = "sha256:a8544d4845c8b007f8ad36ed2f52265eb2b3b3ec53a4b8c389249788d062e5ac"

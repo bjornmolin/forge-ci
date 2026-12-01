@@ -41,7 +41,7 @@ var runtimeToolProfiles = map[string]string{
 // The profile assumes a hosted runner has cargo in the runner user's Cargo
 // directory. The key-free version-file job must find it there, or a Cargo bump cannot
 // refresh Cargo.lock; the jobs that hold keys must not.
-func TestHostToolchainFindsRunnerCargo(t *testing.T) {
+func TestHostToolchain_FindsRunnerCargo(t *testing.T) {
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".cargo/bin"), 0o700); err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestHostToolchainFindsRunnerCargo(t *testing.T) {
 	}
 }
 
-func TestRuntimeToolMetadataLookup(t *testing.T) {
+func TestCI_RuntimeToolMetadataLookup(t *testing.T) {
 	helper, err := filepath.Abs("trusted-runtime-tools.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ source "$1" "$2" gh api --hostname approved.invalid repos/owner/product/actions/
 	}
 }
 
-func TestRuntimeToolHelperRefusesUnknownProfileAndImplicitCLI(t *testing.T) {
+func TestRuntimeToolHelper_RefusesUnknownProfileAndImplicitCLI(t *testing.T) {
 	for _, scenario := range []struct {
 		name, want, home string
 		args             []string
@@ -160,7 +160,7 @@ func TestRuntimeToolHelperRefusesUnknownProfileAndImplicitCLI(t *testing.T) {
 	}
 }
 
-func TestCanonicalDeliveryRejectsUnadmittedToolHelper(t *testing.T) {
+func TestCanonicalDelivery_RejectsUnadmittedToolHelper(t *testing.T) {
 	fixture := newCanonicalFixture(t)
 	canonicalWrite(t, filepath.Join(fixture.engine, "scripts/ci/trusted-runtime-tools.sh"), "printf forbidden >>\"$PROCESS_MARKER\"\n", 0o600)
 

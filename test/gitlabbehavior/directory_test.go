@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-func TestComponentWorkingDirectoryIsLiteralData(t *testing.T) {
+func TestComponentWorkingDirectory_IsLiteralData(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"build-maven.yml", "build-gradle.yml", "build-gradle-android.yml", "publish-maven-central.yml", "publish-forge-packages.yml"} {

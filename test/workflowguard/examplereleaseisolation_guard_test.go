@@ -20,7 +20,7 @@ import (
 // (it calls the release orchestrator) and passes it as shipped: named
 // secrets to the orchestrator, never secrets: inherit, no signing key in a
 // job of its own.
-func TestGitHubReleaseExamplesPassReleaseIsolation(t *testing.T) {
+func TestGitHubReleaseExamplesPass_ReleaseIsolation(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

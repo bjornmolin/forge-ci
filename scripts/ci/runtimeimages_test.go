@@ -62,7 +62,7 @@ case "$1 $2" in
 esac
 `
 
-func TestRuntimePlanDelegatesArgumentsAndExitStatus(t *testing.T) {
+func TestRuntimePlan_DelegatesArgumentsAndExitStatus(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -107,7 +107,7 @@ func TestRuntimePlanDelegatesArgumentsAndExitStatus(t *testing.T) {
 	}
 }
 
-func TestRuntimeBuildAndAssemblyStopAtGoProjectionRefusal(t *testing.T) {
+func TestRuntimeBuildAndAssemblyStopAt_GoProjectionRefusal(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"build", "assemble"} {
@@ -146,7 +146,7 @@ exit 78
 	}
 }
 
-func TestRuntimeBuildRetainsVerifiedEngineForMetadataUpload(t *testing.T) {
+func TestRuntimeBuild_RetainsVerifiedEngineForMetadataUpload(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"kaniko", "kaniko-failure", "buildah"} {
@@ -217,7 +217,7 @@ esac
 	}
 }
 
-func TestRuntimeStageCLIVerifiesBeforeStaging(t *testing.T) {
+func TestRuntimeStageCLI_VerifiesBeforeStaging(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -298,7 +298,7 @@ func TestRuntimeSigningRequiresTheExactSuccessfulSmokeReceipt(t *testing.T) {
 
 // The shared publisher owns scanning and all-before-first-upload gating. Shell
 // passes every native layout and preserves the refused publisher's reports.
-func TestRuntimeAssemblyStopsOnARefusedScanAfterKeepingItsReports(t *testing.T) {
+func TestRuntimeAssembly_StopsOnARefusedScanAfterKeepingItsReports(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -364,7 +364,7 @@ esac
 	require.FileExists(t, filepath.Join(root, "evidence/trivy-results-runtime-go-arm64.json"))
 }
 
-func TestRuntimeBakedCLIDelegatesToGoVerification(t *testing.T) {
+func TestRuntimeBakedCLI_DelegatesToGoVerification(t *testing.T) {
 	t.Parallel()
 
 	for _, refused := range []bool{false, true} {

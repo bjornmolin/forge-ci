@@ -133,7 +133,7 @@ func TestClassifyRef_PullRequestThenRefTypeThenPrefix(t *testing.T) {
 	}
 }
 
-func TestTroubleshootingGuideLinksEachForgesGuide(t *testing.T) {
+func TestTroubleshootingGuide_LinksEachForgesGuide(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []provider.ForgeAPI{provider.ForgeGitHub, provider.ForgeGitLab, provider.ForgeForgejo} {

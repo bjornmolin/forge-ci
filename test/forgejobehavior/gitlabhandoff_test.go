@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGitLabHandoffValidatesAcrossDifferentWorkspaces(t *testing.T) {
+func TestGitLabHandoff_ValidatesAcrossDifferentWorkspaces(t *testing.T) {
 	t.Parallel()
 	engine := forgeCIEngine(t)
 

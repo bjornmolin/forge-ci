@@ -24,7 +24,7 @@ import (
 // secret: one left off the list would have its callers refused, and one kept
 // on it after it stopped taking keys would let any caller hand it one. A
 // workflow that calls one of them is a release workflow.
-func TestIsolationGitHubSignerWorkflowsAreTheOrchestratorsThatTakeSigningSecrets(t *testing.T) {
+func TestIsolationGitHubSignerWorkflows_AreTheOrchestratorsThatTakeSigningSecrets(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -55,7 +55,7 @@ func TestIsolationGitHubSignerWorkflowsAreTheOrchestratorsThatTakeSigningSecrets
 // reads the release configuration: right after the caller checkout of the
 // plan job, on every caller but the engine's own release, with the engine
 // checkout as the contract root.
-func TestReleaseOrchestratorChecksTheCallersIsolation(t *testing.T) {
+func TestReleaseOrchestrator_ChecksTheCallersIsolation(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "release-orchestrator.yml"))

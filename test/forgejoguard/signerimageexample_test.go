@@ -38,7 +38,7 @@ const (
 	signerRequestRunnerJob = "request-runner"
 )
 
-func TestSignerImageExampleDefersIndexPublicationUntilAllBuildsSucceed(t *testing.T) {
+func TestSignerImageExample_DefersIndexPublicationUntilAllBuildsSucceed(t *testing.T) {
 	t.Parallel()
 	parsed := loadWorkflow(t, signerImageExample)
 	build := parsed.jobs["build-signer-arch"]
@@ -83,7 +83,7 @@ func TestSignerImageExampleDefersIndexPublicationUntilAllBuildsSucceed(t *testin
 // actions of that checkout; the binary job also sets Go up. The one secret is
 // the registry token, and the workflow starts by hand or by a change to
 // itself, never by a call.
-func TestSignerImageExampleBuildsFromOnePinnedEngineCheckout(t *testing.T) {
+func TestSignerImageExample_BuildsFromOnePinnedEngineCheckout(t *testing.T) {
 	t.Parallel()
 
 	document := loadDocument(t, signerImageExample)
@@ -128,7 +128,7 @@ func TestSignerImageExampleBuildsFromOnePinnedEngineCheckout(t *testing.T) {
 // it downloaded itself, compares the build with the checksum of the pinned
 // commit before the step that holds the token, and runs no engine: there is
 // none to run yet. Every other job waits for it.
-func TestSignerImageExamplePublishesTheEngineBinaryFirst(t *testing.T) {
+func TestSignerImageExample_PublishesTheEngineBinaryFirst(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, signerImageExample)
@@ -324,7 +324,7 @@ func assertSignerImageJob(t *testing.T, name string, target job) {
 // the ignore file does not admit would fail the build. The file belongs to
 // this Containerfile alone; a root .containerignore would cut the context of
 // the runtime images too.
-func TestSignerBuildContextIsWhatTheImageCopies(t *testing.T) {
+func TestSignerBuildContext_IsWhatTheImageCopies(t *testing.T) {
 	t.Parallel()
 
 	var copied []string

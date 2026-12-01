@@ -145,7 +145,7 @@ func imageReleaseFileFindings(image string, copies []releaseFileCopy, released m
 	return findings
 }
 
-func TestReleaseFileCopies(t *testing.T) {
+func TestRelease_FileCopies(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -194,7 +194,7 @@ func TestReleaseFileCopies(t *testing.T) {
 	}
 }
 
-func TestImageReleaseFileFindings(t *testing.T) {
+func TestConformance_ImageReleaseFileFindings(t *testing.T) {
 	t.Parallel()
 
 	const same, other = "aa11", "bb22"
@@ -259,7 +259,7 @@ func TestImageReleaseFileFindings(t *testing.T) {
 // built from the released binary, so its own declaration and Containerfile
 // must keep deriving that comparison: a line that derived none would pass
 // having compared nothing. The Cargo workspace's images build for themselves.
-func TestArtifactFirstDemosDeriveTheirImageComparison(t *testing.T) {
+func TestArtifactFirstDemos_DeriveTheirImageComparison(t *testing.T) {
 	t.Parallel()
 
 	for demo, test := range map[string]struct {

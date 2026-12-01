@@ -23,7 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPreparedBumpPlanUsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing.T) {
+func TestPreparedBumpPlan_UsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing.T) {
 	for _, failure := range []string{"", "digest", "unplanned", "duplicate", "linked-changelog", "directory-changelog"} {
 		t.Run("case-"+failure, func(t *testing.T) {
 			root := t.TempDir()

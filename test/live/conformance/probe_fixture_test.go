@@ -154,7 +154,7 @@ jobs:
 
 // The native probe passes only on a summary that reached the nominated file
 // alone: not on one printed to the log, nor without a nominated file.
-func TestNativeSummaryProbeRequiresTheFileAlone(t *testing.T) {
+func TestNativeSummaryProbe_RequiresTheFileAlone(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -184,7 +184,7 @@ func TestNativeSummaryProbeRequiresTheFileAlone(t *testing.T) {
 	}
 }
 
-func TestSummaryFallbackProbeClearsRunnerFileAliases(t *testing.T) {
+func TestSummaryFallbackProbe_ClearsRunnerFileAliases(t *testing.T) {
 	t.Parallel()
 
 	prelude := `run_product() {

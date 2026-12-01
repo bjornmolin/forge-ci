@@ -14,7 +14,7 @@ import (
 // release. It reads a published release with the job's own token and no
 // secret; a draft, which GitHub hides from that token, with the release token
 // that created it.
-func TestPublishedReleaseIsReadBackWithTheJobToken(t *testing.T) {
+func TestPublishedRelease_IsReadBackWithTheJobToken(t *testing.T) {
 	t.Parallel()
 
 	steps := readCanonicalConsumerWorkflow(t, "release-create-github.yml").Jobs["create-release"].Steps

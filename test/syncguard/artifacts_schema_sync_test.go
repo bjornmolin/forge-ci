@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/config"
 )
 
-// TestArtifactsSchemaInSync asserts that .forge-ci/artifacts.schema.json
+// TestSyncGuard_ArtifactsSchemaInSync asserts that .forge-ci/artifacts.schema.json
 // on disk matches what cmd/gen-artifacts-schema would produce right now.
 // The JSON Schema's enums and derived patterns are rendered from the Go
 // schema declarations (config.ValidProjectTypes, ValidPublishTargets,
@@ -23,7 +23,7 @@ import (
 // drifting silently. This guard is owned by test/syncguard.
 //
 // On failure, run `just gen-artifacts-schema` to refresh the file.
-func TestArtifactsSchemaInSync(t *testing.T) {
+func TestSyncGuard_ArtifactsSchemaInSync(t *testing.T) {
 	t.Parallel()
 
 	want := config.RenderArtifactsJSONSchema()

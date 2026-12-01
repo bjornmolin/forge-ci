@@ -136,7 +136,7 @@ func checkSignerJob(name string, target job) error {
 }
 
 // Every signer job in every signer workflow satisfies the bootstrap contract.
-func TestSignerJobsBootstrapBeforeSecretsOrEngine(t *testing.T) {
+func TestSignerJobs_BootstrapBeforeSecretsOrEngine(t *testing.T) {
 	t.Parallel()
 
 	for relative, wantJobs := range signerWorkflows() {
@@ -148,7 +148,7 @@ func TestSignerJobsBootstrapBeforeSecretsOrEngine(t *testing.T) {
 
 // Only the known signer workflows run jobs inside the signer image. A new one
 // would otherwise escape the contract above.
-func TestNoUnlistedWorkflowRunsInTheSignerImage(t *testing.T) {
+func TestNoUnlistedWorkflow_RunsInTheSignerImage(t *testing.T) {
 	t.Parallel()
 
 	for _, relative := range allWorkflows(t) {

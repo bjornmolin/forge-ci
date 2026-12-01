@@ -113,7 +113,7 @@ func eachLayerYAMLFile(t *testing.T, visit func(relative string, data []byte)) {
 // Every YAML file of the Forgejo layer and of its consumer examples is strict,
 // so no workflow or action can depend on parser-specific handling of ambiguous
 // YAML. The GitHub and GitLab layers are outside this rule: they use anchors.
-func TestEveryLayerYAMLFileIsStrict(t *testing.T) {
+func TestEveryLayerYAMLFile_IsStrict(t *testing.T) {
 	t.Parallel()
 
 	eachLayerYAMLFile(t, func(relative string, data []byte) {
@@ -127,7 +127,7 @@ func TestEveryLayerYAMLFileIsStrict(t *testing.T) {
 // taking it out again after formatting. Inside a folded scalar the marker is
 // text, so it stays, and a description then ends in it for every reader of the
 // action. No file carries one.
-func TestNoLayerYAMLFileCarriesAFormatterMarker(t *testing.T) {
+func TestNoLayerYAMLFile_CarriesAFormatterMarker(t *testing.T) {
 	t.Parallel()
 
 	eachLayerYAMLFile(t, func(relative string, data []byte) {
@@ -137,7 +137,7 @@ func TestNoLayerYAMLFileCarriesAFormatterMarker(t *testing.T) {
 	})
 }
 
-func TestStrictYAMLRejections(t *testing.T) {
+func TestForgejoGuard_StrictYAMLRejections(t *testing.T) {
 	t.Parallel()
 
 	for name, document := range map[string]string{

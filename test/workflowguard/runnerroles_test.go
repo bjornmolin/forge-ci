@@ -19,7 +19,7 @@ import (
 
 // The layers take their vocabulary from the domain owner, not a second role
 // table or a regex that silently misses a newly added input.
-func TestRunnerRolesAreCoherentAcrossForges(t *testing.T) {
+func TestRunnerRoles_AreCoherentAcrossForges(t *testing.T) {
 	t.Parallel()
 
 	doc := string(reporoot.ReadFile(t, "docs/runners.md"))
@@ -122,7 +122,7 @@ func TestRunnerRolesAreCoherentAcrossForges(t *testing.T) {
 
 // Each GitLab component declares exactly its roles' runner inputs: one that
 // gains or loses an input fails here until its jobs and docs/runners.md agree.
-func TestGitLabRunnerInputsPerTemplate(t *testing.T) {
+func TestWorkflowGuard_GitLabRunnerInputsPerTemplate(t *testing.T) {
 	t.Parallel()
 
 	ordinary := []string{"runner-tags"}
@@ -171,7 +171,7 @@ func TestGitLabRunnerInputsPerTemplate(t *testing.T) {
 // Each Forgejo reusable workflow declares exactly its roles' runner inputs:
 // one that gains or loses an input fails here until its jobs and
 // docs/runners.md agree.
-func TestForgejoRunnerInputsPerWorkflow(t *testing.T) {
+func TestWorkflowGuard_ForgejoRunnerInputsPerWorkflow(t *testing.T) {
 	t.Parallel()
 
 	ordinary := []string{"runs-on"}

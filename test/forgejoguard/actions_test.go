@@ -33,7 +33,7 @@ func actionSteps(t *testing.T, path string) []ast.Node {
 // job's workspace, which holds none of this layer's files. An action therefore
 // never calls a sibling by path: it runs the engine itself. The only `uses:`
 // an action carries is a full URL.
-func TestCompositeActionsCallNoSiblingByPath(t *testing.T) {
+func TestCompositeActions_CallNoSiblingByPath(t *testing.T) {
 	t.Parallel()
 
 	references := 0
@@ -70,7 +70,7 @@ func buildAndCheckActions() []string {
 // from inputs, from an earlier step, or from the two public facts of the run.
 // The registry credential of an image build stays in the auth file the
 // consumer's registry-login step wrote; these actions pass its path.
-func TestBuildAndCheckActionsReceiveNoCredential(t *testing.T) {
+func TestBuildAndCheckActions_ReceiveNoCredential(t *testing.T) {
 	t.Parallel()
 
 	credential := func(value string) bool {
@@ -124,7 +124,7 @@ func TestBuildAndCheckActionsReceiveNoCredential(t *testing.T) {
 // takes the token out of the environment first, refuses a pull-request run
 // before anything is downloaded or published, and gives the token to the
 // deploy alone.
-func TestPublishForgePackagesActionGivesItsTokenToTheDeployAlone(t *testing.T) {
+func TestPublishForgePackagesAction_GivesItsTokenToTheDeployAlone(t *testing.T) {
 	t.Parallel()
 
 	const path = ".forgejo/actions/publish-forge-packages/action.yml"
@@ -200,7 +200,7 @@ func TestPublishForgePackagesActionGivesItsTokenToTheDeployAlone(t *testing.T) {
 // own (the job image is the consumer's variable), and its jobs are the lint
 // action, the isolation gate, its ecosystem's build (its build action, or
 // the build tool where the layer has none) and the summary.
-func TestConsumerPRTemplateIsTheLintGateAndBuild(t *testing.T) {
+func TestConsumerPRTemplate_IsTheLintGateAndBuild(t *testing.T) {
 	t.Parallel()
 
 	for _, kit := range consumerKits() {
@@ -282,7 +282,7 @@ func checkConsumerPRTemplate(t *testing.T, kit consumerKit) {
 // commit (or with the engine's build where the layer has no action),
 // declares its files, and hands dist/ off with the digest the signer
 // checks.
-func TestConsumerReleaseTemplateBuildsWithTheBuildAction(t *testing.T) {
+func TestConsumerReleaseTemplate_BuildsWithTheBuildAction(t *testing.T) {
 	t.Parallel()
 
 	for _, kit := range consumerKits() {
@@ -290,7 +290,7 @@ func TestConsumerReleaseTemplateBuildsWithTheBuildAction(t *testing.T) {
 	}
 }
 
-func TestGoReleaserCallerDelegatesPackagingAndUnsignedHandoff(t *testing.T) {
+func TestGoReleaserCaller_DelegatesPackagingAndUnsignedHandoff(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, "examples/go-cli/forgejo/goreleaser/release-workflow.yml")
@@ -343,7 +343,7 @@ func TestGoReleaserCallerDelegatesPackagingAndUnsignedHandoff(t *testing.T) {
 // builds the three formats, both of its calls turn package signing on, and
 // the declaration beside it publishes them. One of the three alone would be
 // packages without a signature, or a signing step with nothing to sign.
-func TestGoReleaserExampleBuildsSignsAndDeclaresDistroPackages(t *testing.T) {
+func TestGoReleaserExample_BuildsSignsAndDeclaresDistroPackages(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, "examples/go-cli/forgejo/goreleaser/release-workflow.yml")
@@ -373,7 +373,7 @@ func TestGoReleaserExampleBuildsSignsAndDeclaresDistroPackages(t *testing.T) {
 	}
 }
 
-func TestServiceReleaseFanInUsesTheExistingAssembler(t *testing.T) {
+func TestServiceReleaseFanIn_UsesTheExistingAssembler(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, "examples/go-service/forgejo/release-workflow.yml")

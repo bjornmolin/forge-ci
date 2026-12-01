@@ -56,7 +56,7 @@ func TestClientTimeout_ReadsTheEnvironment(t *testing.T) {
 // exceeded", and a short deadline made this test race the machine's load. The
 // fake clock keeps a regression fast: without the cap the transport would
 // wait out the two hours instantly and ask again.
-func TestRetryAfterBeyondClientDeadlinePreservesServerClass(t *testing.T) {
+func TestRetryAfterBeyondClientDeadline_PreservesServerClass(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {

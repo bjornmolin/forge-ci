@@ -31,7 +31,7 @@ type androidCommandGradle struct {
 	calls int
 }
 
-func TestGradleAndroidRunFiltersAmbientPublicationCredentials(t *testing.T) {
+func TestGradleAndroidRun_FiltersAmbientPublicationCredentials(t *testing.T) {
 	ghaenv.Setup(t)
 	fsys := testfs.NewReal(t)
 	fsys.Chdir()

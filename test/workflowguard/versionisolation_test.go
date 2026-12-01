@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestNativeVersionPreparationReferencesNoSigningSecret(t *testing.T) {
+func TestWorkflowGuard_NativeVersionPreparationReferencesNoSigningSecret(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"version-bump.yml", "release-prepare-stage.yml"} {

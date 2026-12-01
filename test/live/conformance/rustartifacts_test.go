@@ -18,7 +18,7 @@ import (
 	"testing"
 )
 
-func TestRustFixtureArtifactsAndImageBytes(t *testing.T) {
+func TestConformance_RustFixtureArtifactsAndImageBytes(t *testing.T) {
 	t.Parallel()
 
 	roles := rustFixtureRoles()

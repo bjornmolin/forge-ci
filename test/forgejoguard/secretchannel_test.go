@@ -119,7 +119,7 @@ func checkSecretChannels(data []byte) error {
 }
 
 // Each signer step receives only its own credentials.
-func TestSignerStepsReceiveOnlyTheirOwnSecrets(t *testing.T) {
+func TestSignerSteps_ReceiveOnlyTheirOwnSecrets(t *testing.T) {
 	t.Parallel()
 
 	if err := checkSecretChannels(reporoot.ReadFile(t, signPublishWorkflow)); err != nil {
@@ -128,7 +128,7 @@ func TestSignerStepsReceiveOnlyTheirOwnSecrets(t *testing.T) {
 }
 
 // The publish step's token input carries the release token.
-func TestPublishStepUsesTheReleaseToken(t *testing.T) {
+func TestPublishStep_UsesTheReleaseToken(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, signPublishWorkflow)
@@ -151,7 +151,7 @@ func TestPublishStepUsesTheReleaseToken(t *testing.T) {
 }
 
 // A leaked credential in the wrong step is rejected.
-func TestSecretChannelRejectsALeakedCredential(t *testing.T) {
+func TestSecretChannel_RejectsALeakedCredential(t *testing.T) {
 	t.Parallel()
 
 	data := string(reporoot.ReadFile(t, signPublishWorkflow))
@@ -176,7 +176,7 @@ func TestSecretChannelRejectsALeakedCredential(t *testing.T) {
 	}
 }
 
-func TestSecretChannelsIncludeInheritedEnvironment(t *testing.T) {
+func TestSecretChannels_IncludeInheritedEnvironment(t *testing.T) {
 	t.Parallel()
 
 	const baseline = `
@@ -314,7 +314,7 @@ jobs:
 // Distro-package signing is an optional release feature, so its step must stay
 // explicitly conditional. Without the guard the signer would try to sign
 // packages for a release that has none.
-func TestDistroPackageSigningIsConditional(t *testing.T) {
+func TestDistroPackageSigning_IsConditional(t *testing.T) {
 	t.Parallel()
 
 	const stepName = "GPG-sign distro packages"
@@ -333,7 +333,7 @@ func TestDistroPackageSigningIsConditional(t *testing.T) {
 // The checksums and release files are signed by one of two steps, each
 // holding its own key alone: the Cosign key or the GPG key. Neither holds the
 // registry or the forge token.
-func TestReleaseFileSigningStepsHoldOnlyTheirOwnKey(t *testing.T) {
+func TestReleaseFileSigningSteps_HoldOnlyTheirOwnKey(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, signPublishWorkflow)
@@ -374,7 +374,7 @@ func TestReleaseFileSigningStepsHoldOnlyTheirOwnKey(t *testing.T) {
 // passes no signing flag, it runs before both file-signing steps, and each of
 // those names the statement among the files it signs. No step is given a
 // second key for it.
-func TestProvenanceStatementIsSignedByTheFileSigner(t *testing.T) {
+func TestProvenanceStatement_IsSignedByTheFileSigner(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -429,7 +429,7 @@ func TestProvenanceStatementIsSignedByTheFileSigner(t *testing.T) {
 // otherwise. The prepare stage reads the same output from its plan job and
 // checks the GPG secrets before the release commit. The GPG step pins the
 // key to the fingerprint secret.
-func TestReleaseFileSigningFollowsTheDeclaration(t *testing.T) {
+func TestReleaseFileSigning_FollowsTheDeclaration(t *testing.T) {
 	t.Parallel()
 
 	const (

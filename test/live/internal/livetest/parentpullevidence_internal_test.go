@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestDirectParentEvidenceMatchesWorkflowStepNames(t *testing.T) {
+func TestDirectParentEvidence_MatchesWorkflowStepNames(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {
@@ -43,7 +43,7 @@ func TestDirectParentEvidenceMatchesWorkflowStepNames(t *testing.T) {
 	require.Empty(t, directParentPullFindings([]parentPullJob{job}, nil, []pipeline.BuildRow{{Name: "child", Arch: "arm64"}}))
 }
 
-func TestDirectParentEvidenceRequiresAnExecutedPull(t *testing.T) {
+func TestDirectParentEvidence_RequiresAnExecutedPull(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -87,7 +87,7 @@ func TestDirectParentEvidenceRequiresAnExecutedPull(t *testing.T) {
 	require.NotEmpty(t, directParentPullFindings(nil, nil, nil), "an empty run is not acceptance")
 }
 
-func TestDirectParentEvidenceRequiresEveryExpectedArchitecture(t *testing.T) {
+func TestDirectParentEvidence_RequiresEveryExpectedArchitecture(t *testing.T) {
 	t.Parallel()
 
 	var amd64, arm64 parentPullJob
@@ -112,7 +112,7 @@ func TestDirectParentEvidenceRequiresEveryExpectedArchitecture(t *testing.T) {
 	require.NotEmpty(t, directParentPullFindings([]parentPullJob{amd64, arm64}, nil, expected))
 }
 
-func TestDirectParentExpectationsAreAdmittedBeforeTrial(t *testing.T) {
+func TestDirectParentExpectations_AreAdmittedBeforeTrial(t *testing.T) {
 	t.Parallel()
 
 	for _, written := range []string{"", "[]", "null", `[{"name":"child","arch":"riscv64"}]`, `[{"name":"child","arch":"amd64"},{"name":"child","arch":"amd64"}]`, `[{"name":"child","arch":"amd64","arches":["amd64","arm64"]}]`, `[{"name":"child","arch":"amd64"}] []`} {

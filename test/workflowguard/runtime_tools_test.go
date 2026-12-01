@@ -12,7 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestTrustedRuntimeToolOwners(t *testing.T) {
+func TestWorkflowGuard_TrustedRuntimeToolOwners(t *testing.T) {
 	t.Parallel()
 	helper := string(reporoot.ReadFile(t, "scripts/ci/trusted-runtime-tools.sh"))
 	// The three profiles are the whole finite set, each one a literal directory

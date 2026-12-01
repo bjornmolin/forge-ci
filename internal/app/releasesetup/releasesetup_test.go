@@ -39,7 +39,7 @@ func writeKeys(t *testing.T, dir string) (string, string, string) {
 	return pubPath, privPath, pubLine
 }
 
-func TestAddSignerCreatesAppendsAndIsIdempotent(t *testing.T) {
+func TestAddSigner_CreatesAppendsAndIsIdempotent(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -83,7 +83,7 @@ func TestAddSignerCreatesAppendsAndIsIdempotent(t *testing.T) {
 }
 
 // A Forgejo-only repository takes the same file as every other forge.
-func TestAddSignerDryRunWritesNothingAndForgejoDefault(t *testing.T) {
+func TestAddSignerDryRun_WritesNothingAndForgejoDefault(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -120,7 +120,7 @@ func (g fakeGit) Output(_ context.Context, args ...string) (string, error) {
 
 func (g fakeGit) TagExists(_ context.Context, tag string) (bool, error) { return g.tags[tag], nil }
 
-func TestPlanRequestChecksSigningAndTags(t *testing.T) {
+func TestPlanRequest_ChecksSigningAndTags(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -170,7 +170,7 @@ func TestPlanRequestChecksSigningAndTags(t *testing.T) {
 	}
 }
 
-func TestPlanRequestWithoutSSHSigning(t *testing.T) {
+func TestPlanRequest_WithoutSSHSigning(t *testing.T) {
 	t.Parallel()
 
 	plan, err := releasesetup.PlanRequest(context.Background(), releasesetup.RequestInput{
@@ -195,7 +195,7 @@ func TestPlanRequestWithoutSSHSigning(t *testing.T) {
 	}
 }
 
-func TestChecklistFollowsTheRepository(t *testing.T) {
+func TestChecklist_FollowsTheRepository(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -251,7 +251,7 @@ func TestChecklistFollowsTheRepository(t *testing.T) {
 
 // A principal is a pattern list in allowed_signers: "*" would trust the key
 // for every signer, and a leading "#" would make the line a comment.
-func TestAddSignerRefusesPatternPrincipals(t *testing.T) {
+func TestAddSigner_RefusesPatternPrincipals(t *testing.T) {
 	t.Parallel()
 
 	pub, _, _ := writeKeys(t, t.TempDir())
@@ -266,7 +266,7 @@ func TestAddSignerRefusesPatternPrincipals(t *testing.T) {
 
 // The key is matched as a parsed key, not a substring: a line whose comment
 // quotes the key does not list it, and a tab separator still does.
-func TestAddSignerMatchesKeysExactly(t *testing.T) {
+func TestAddSigner_MatchesKeysExactly(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -298,7 +298,7 @@ func TestAddSignerMatchesKeysExactly(t *testing.T) {
 
 // A malformed allowlist is left as it is: appending to it would change the
 // file and leave it broken.
-func TestAddSignerLeavesAMalformedFileAlone(t *testing.T) {
+func TestAddSigner_LeavesAMalformedFileAlone(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
@@ -325,7 +325,7 @@ func TestAddSignerLeavesAMalformedFileAlone(t *testing.T) {
 
 // The version rule is the release's own: a prerelease is a valid request
 // (its release-policy decides), build metadata and a missing patch are not.
-func TestPlanRequestUsesTheReleaseTagRule(t *testing.T) {
+func TestPlanRequest_UsesTheReleaseTagRule(t *testing.T) {
 	t.Parallel()
 
 	git := fakeGit{config: map[string]string{}, tags: map[string]bool{}}
@@ -343,7 +343,7 @@ func TestPlanRequestUsesTheReleaseTagRule(t *testing.T) {
 
 // A policy the gates refuse is a step to do, pointing at doctor, not an
 // error that hides the rest of the checklist.
-func TestChecklistShowsARefusedPolicyAsAStep(t *testing.T) {
+func TestChecklist_ShowsARefusedPolicyAsAStep(t *testing.T) {
 	t.Setenv("CI_ENFORCE_LINT", "true") // not parallel: changes the process environment
 
 	steps, err := releasesetup.Checklist(t.Context(), t.TempDir(), "", "")

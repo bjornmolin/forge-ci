@@ -20,7 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestPrereleaseAndFinalNotesUsePreviousStableBoundary(t *testing.T) {
+func TestPrereleaseAndFinalNotes_UsePreviousStableBoundary(t *testing.T) {
 	for _, backend := range []string{"git-cliff", "git-chglog"} {
 		t.Run(backend, func(t *testing.T) {
 			// git-chglog builds without version metadata can treat --version
@@ -167,7 +167,7 @@ func releaseNotesWorkflowScript(t *testing.T) string {
 
 // A fork's builds bound its history under fork:WORD: the second build's notes
 // start after the first, and upstream's tag still bounds the first build.
-func TestForkBuildNotesStartAtThePreviousForkBuild(t *testing.T) {
+func TestForkBuildNotes_StartAtThePreviousForkBuild(t *testing.T) {
 	forkHistory := version.ReleaseHistoryPattern("fork:acme")
 
 	for _, backend := range []string{"git-cliff", "git-chglog"} {

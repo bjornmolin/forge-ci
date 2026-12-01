@@ -32,7 +32,7 @@ func (g *lockfileGenerator) GenerateBuildSBOM(_ context.Context, _ projecttype.T
 // Each container-first artifact of the job's toolchain gets its build SBOM
 // from its own directory, under the name the build layer has on GitHub,
 // the version without its v; one of another toolchain is left to its job.
-func TestContainerFirstBuildSBOMs(t *testing.T) {
+func TestSBOM_ContainerFirstBuildSBOMs(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 
@@ -80,7 +80,7 @@ func TestContainerFirstBuildSBOMs(t *testing.T) {
 
 // A bom.json already in an artifact's directory, committed or left by a
 // build step, would stand in for the one forge-ci writes from the lockfile.
-func TestContainerFirstBuildSBOMsRefusesABOMAlreadyThere(t *testing.T) {
+func TestContainerFirstBuildSBOMs_RefusesABOMAlreadyThere(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	if err := os.MkdirAll("svc", 0o755); err != nil {
@@ -104,7 +104,7 @@ func TestContainerFirstBuildSBOMsRefusesABOMAlreadyThere(t *testing.T) {
 
 // Only go and cargo have a lockfile-reading generator, and the release names
 // need the version and a place to go.
-func TestContainerFirstBuildSBOMsRefusesAnIncompleteCall(t *testing.T) {
+func TestContainerFirstBuildSBOMs_RefusesAnIncompleteCall(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	for name, in := range map[string]appsbom.ContainerFirstBuildSBOMsInput{
@@ -139,7 +139,7 @@ func (g *workspaceGenerator) GenerateBuildSBOM(_ context.Context, _ projecttype.
 // The members of one Cargo workspace each get their SBOM though one run
 // writes all their BOMs; a BOM in dist/, which no harvest reads, is no
 // stand-in; and the generator's files go even when the call fails.
-func TestContainerFirstBuildSBOMsInACargoWorkspace(t *testing.T) {
+func TestContainerFirstBuildSBOMs_InACargoWorkspace(t *testing.T) {
 	members := []string{"svc", "worker"}
 	in := appsbom.ContainerFirstBuildSBOMsInput{
 		Artifacts: []pipeline.PlannedArtifact{

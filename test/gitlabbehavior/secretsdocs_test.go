@@ -15,7 +15,7 @@ import (
 // set one. Until the jobs bind the server to a literal input, the project
 // setting is the control, and the secrets section requires it, naming each
 // host variable it protects.
-func TestSecretsSectionRestrictsPipelineVariables(t *testing.T) {
+func TestSecretsSection_RestrictsPipelineVariables(t *testing.T) {
 	t.Parallel()
 
 	text := string(reporoot.ReadFile(t, "docs/gitlab.md"))

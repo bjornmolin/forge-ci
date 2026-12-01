@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestCleanupFailuresAreReportedAndCleanupContinues(t *testing.T) {
+func TestCleanupFailures_AreReportedAndCleanupContinues(t *testing.T) {
 	// Swaps the global slog default, so no t.Parallel().
 	bins := mockbinary.New(t)
 	bins.Add("gpg", `printf 'delete failed' >&2; exit 1`)
@@ -57,7 +57,7 @@ func TestCleanupFailuresAreReportedAndCleanupContinues(t *testing.T) {
 	}
 }
 
-// TestCleanupRunsTheRightOperationsInOrder pins what cleanup actually does,
+// TestCleanup_RunsTheRightOperationsInOrder pins what cleanup actually does,
 // which the counting test above cannot see: three invocations of the right
 // shape would satisfy it just as well as three of the wrong shape.
 //
@@ -72,7 +72,7 @@ func TestCleanupFailuresAreReportedAndCleanupContinues(t *testing.T) {
 //   - The agent is stopped after both attempts, not between or before them.
 //     Killing it first makes the deletions prompt-or-fail; the point of the
 //     order is that the agent outlives the work that needs it.
-func TestCleanupRunsTheRightOperationsInOrder(t *testing.T) {
+func TestCleanup_RunsTheRightOperationsInOrder(t *testing.T) {
 	// Shares the process PATH via mockbinary, so no t.Parallel().
 	bins := mockbinary.New(t)
 	bins.Add("gpg", "")
@@ -111,10 +111,10 @@ func TestCleanupRunsTheRightOperationsInOrder(t *testing.T) {
 	}
 }
 
-// TestCleanupWithoutAFingerprintRunsNothing is the refusal half. An empty
+// TestCleanupWithoutAFingerprint_RunsNothing is the refusal half. An empty
 // fingerprint means the import step never ran, and a --delete-keys with no
 // selector is not a harmless no-op to hand to gpg.
-func TestCleanupWithoutAFingerprintRunsNothing(t *testing.T) {
+func TestCleanupWithoutAFingerprint_RunsNothing(t *testing.T) {
 	t.Parallel()
 
 	bins := mockbinary.New(t)

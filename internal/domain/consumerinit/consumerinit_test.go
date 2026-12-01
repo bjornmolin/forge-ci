@@ -15,7 +15,7 @@ import (
 
 // A comment that explains a placeholder is not one; every token on a code
 // line is reported once with its line.
-func TestRemainingSkipsCommentsAndReportsEachTokenOnce(t *testing.T) {
+func TestRemaining_SkipsCommentsAndReportsEachTokenOnce(t *testing.T) {
 	t.Parallel()
 
 	content := "# PIN_FORGE_CI_SHA is the engine commit\n" +
@@ -39,7 +39,7 @@ func TestRemainingSkipsCommentsAndReportsEachTokenOnce(t *testing.T) {
 	}
 }
 
-func TestParseDefaultsRefusesUnknownKeys(t *testing.T) {
+func TestParseDefaults_RefusesUnknownKeys(t *testing.T) {
 	t.Parallel()
 
 	if _, err := consumerinit.ParseDefaults([]byte("forge: forgejo\nsigner: x\n")); !errors.Is(err, errs.ErrInvalidConfig) {
@@ -52,7 +52,7 @@ func TestParseDefaultsRefusesUnknownKeys(t *testing.T) {
 	}
 }
 
-func TestRemainingReportsProjectSpecificExampleValues(t *testing.T) {
+func TestRemaining_ReportsProjectSpecificExampleValues(t *testing.T) {
 	t.Parallel()
 
 	for _, content := range []string{
@@ -66,7 +66,7 @@ func TestRemainingReportsProjectSpecificExampleValues(t *testing.T) {
 }
 
 // github.com needs no defaults file; any other host must name its forge.
-func TestResolveForge(t *testing.T) {
+func TestConsumerInit_ResolveForge(t *testing.T) {
 	t.Parallel()
 
 	if forge, err := consumerinit.ResolveForge("github.com", consumerinit.Defaults{}); err != nil || forge != provider.ForgeGitHub {
@@ -86,7 +86,7 @@ func TestResolveForge(t *testing.T) {
 // and forge-ci-sha alike: init writes the commit of the release tag
 // and labels it with that release. Without a commit the placeholder stays,
 // and Remaining reports it.
-func TestReplacementsPinTheGitHubEngineCommit(t *testing.T) {
+func TestReplacements_PinTheGitHubEngineCommit(t *testing.T) {
 	t.Parallel()
 
 	const example = "    uses: diggsweden/forge-ci/.github/workflows/release-orchestrator.yml@PIN_FORGE_CI_SHA # v0.90.0\n" +
@@ -128,7 +128,7 @@ func TestReplacementsPinTheGitHubEngineCommit(t *testing.T) {
 
 // A trailing comment that explains a filled value is not a placeholder; a
 // # inside quotes is not a comment.
-func TestGitHubForkKeepsRuntimeImageOwnership(t *testing.T) {
+func TestGitHubFork_KeepsRuntimeImageOwnership(t *testing.T) {
 	t.Parallel()
 
 	const image = "ghcr.io/diggsweden/forge-ci-runtime-go-1.27@sha256:PIN_GO_IMAGE_DIGEST"
@@ -150,7 +150,7 @@ func TestGitHubForkKeepsRuntimeImageOwnership(t *testing.T) {
 	}
 }
 
-func TestGitHubCosignTrustPinHasAnActionablePlaceholder(t *testing.T) {
+func TestGitHubCosignTrustPin_HasAnActionablePlaceholder(t *testing.T) {
 	t.Parallel()
 
 	const token = "PIN_GITHUB_COSIGN_PUBLIC_KEY_SHA256"
@@ -166,7 +166,7 @@ func TestGitHubCosignTrustPinHasAnActionablePlaceholder(t *testing.T) {
 	}
 }
 
-func TestDocumentationLinksFollowThePinnedSourceOnEveryForge(t *testing.T) {
+func TestDocumentationLinks_FollowThePinnedSourceOnEveryForge(t *testing.T) {
 	t.Parallel()
 
 	const content = "# https://github.com/diggsweden/forge-ci/blob/PIN_FORGE_CI_SHA/docs/verification.md#choosing-a-method\n"
@@ -188,7 +188,7 @@ func TestDocumentationLinksFollowThePinnedSourceOnEveryForge(t *testing.T) {
 	}
 }
 
-func TestRemainingIgnoresTrailingComments(t *testing.T) {
+func TestRemaining_IgnoresTrailingComments(t *testing.T) {
 	t.Parallel()
 
 	content := "main-package: . # FIXME: your command's main package\n" +
@@ -203,7 +203,7 @@ func TestRemainingIgnoresTrailingComments(t *testing.T) {
 	}
 }
 
-func TestProjectReplacementsFillWholeTokensOnly(t *testing.T) {
+func TestProjectReplacements_FillWholeTokensOnly(t *testing.T) {
 	t.Parallel()
 
 	replacements := consumerinit.ProjectReplacements(consumerinit.Project{Name: "hello", MainPackage: "."})
@@ -244,7 +244,7 @@ func TestProjectReplacementsFillWholeTokensOnly(t *testing.T) {
 	}
 }
 
-func TestEveryPlaceholderHasAHint(t *testing.T) {
+func TestEveryPlaceholder_HasAHint(t *testing.T) {
 	t.Parallel()
 
 	for _, token := range []string{
@@ -260,7 +260,7 @@ func TestEveryPlaceholderHasAHint(t *testing.T) {
 
 // An escaped quote does not end a double-quoted string, so a # after it is
 // still inside the string and a placeholder there is reported.
-func TestRemainingKeepsEscapedQuotesInsideTheString(t *testing.T) {
+func TestRemaining_KeepsEscapedQuotesInsideTheString(t *testing.T) {
 	t.Parallel()
 
 	got := consumerinit.Remaining(`run: "say \"hi\" # PIN_DIGEST"` + "\n")

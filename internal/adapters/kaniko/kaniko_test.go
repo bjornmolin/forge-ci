@@ -38,7 +38,7 @@ func fakeExecutor(t *testing.T) *Adapter {
 	return &Adapter{Executor: bins.Path("executor"), euid: func() int { return 0 }}
 }
 
-func TestExecutorRestrictsTheInheritedEnvironment(t *testing.T) {
+func TestExecutor_RestrictsTheInheritedEnvironment(t *testing.T) {
 	t.Setenv("SIGSTORE_ROOT_FILE", "untrusted")
 	t.Setenv("TUF_ROOT", "untrusted")
 	t.Setenv("COSIGN_REPOSITORY", "untrusted")
@@ -63,7 +63,7 @@ func TestExecutorRestrictsTheInheritedEnvironment(t *testing.T) {
 // Kaniko's pure-Go user lookup needs USER when an earlier build's cleanup
 // removed /etc/passwd. The executor always runs as uid 0; neither an absent
 // variable nor the runner's ambient username may change that identity.
-func TestExecutorSuppliesRootIdentityForEveryBuild(t *testing.T) {
+func TestExecutor_SuppliesRootIdentityForEveryBuild(t *testing.T) {
 	for _, ambient := range []string{"", "runner-canary", "root"} {
 		t.Run("ambient_"+ambient, func(t *testing.T) {
 			t.Setenv("USER", ambient)

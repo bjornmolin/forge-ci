@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestMergeConsumerVariablesBuildahOmitsOnlyTheOptionalEmptyImage(t *testing.T) {
+func TestMergeConsumerVariablesBuildah_OmitsOnlyTheOptionalEmptyImage(t *testing.T) {
 	t.Parallel()
 
 	plan := map[string]string{"CI_RUNNER_LABEL": "runner"}
@@ -71,7 +71,7 @@ func TestMergeConsumerVariablesBuildahOmitsOnlyTheOptionalEmptyImage(t *testing.
 	}
 }
 
-func TestMergeConsumerVariablesKeepsNonemptyBuilderImages(t *testing.T) {
+func TestMergeConsumerVariables_KeepsNonemptyBuilderImages(t *testing.T) {
 	t.Parallel()
 
 	image := "registry.invalid/fixture/job@sha256:" + strings.Repeat("a", 64)
@@ -83,7 +83,7 @@ func TestMergeConsumerVariablesKeepsNonemptyBuilderImages(t *testing.T) {
 	}
 }
 
-func TestMergeConsumerVariablesRejectsInvalidBindingsWithoutPartialResults(t *testing.T) {
+func TestMergeConsumerVariables_RejectsInvalidBindingsWithoutPartialResults(t *testing.T) {
 	t.Parallel()
 
 	for _, runtime := range []map[string]string{
@@ -109,7 +109,7 @@ func TestMergeConsumerVariablesRejectsInvalidBindingsWithoutPartialResults(t *te
 	}
 }
 
-func TestMergeConsumerVariablesDoesNotUnsetAnExistingPlanBinding(t *testing.T) {
+func TestMergeConsumerVariables_DoesNotUnsetAnExistingPlanBinding(t *testing.T) {
 	t.Parallel()
 
 	plan := map[string]string{"CI_IMAGE_BUILDER_JOB_IMAGE": "registry.invalid/owned@sha256:" + strings.Repeat("a", 64)}
@@ -125,7 +125,7 @@ func TestMergeConsumerVariablesDoesNotUnsetAnExistingPlanBinding(t *testing.T) {
 	}
 }
 
-func TestChooseImageBuilderRequiresKanikoArchiveBeforeTargetUse(t *testing.T) {
+func TestChooseImageBuilder_RequiresKanikoArchiveBeforeTargetUse(t *testing.T) {
 	t.Setenv(liveProfileEnv, profileFull)
 	t.Setenv(ForgejoImageBuilderEnv, ImageBuilderKaniko)
 	t.Setenv(KanikoJobImageArchiveEnv, "")
@@ -143,7 +143,7 @@ func TestChooseImageBuilderRequiresKanikoArchiveBeforeTargetUse(t *testing.T) {
 	targetUsed = true
 }
 
-func TestMergeConsumerVariablesPreservesAuthority(t *testing.T) {
+func TestMergeConsumerVariables_PreservesAuthority(t *testing.T) {
 	plan := map[string]string{"FORGE_CI_REPOSITORY": "fixtures/engine", "CI_RUNNER_LABEL": "runner"}
 
 	got, err := MergeConsumerVariables(plan, map[string]string{"FORGE_CI_REPOSITORY": "fixtures/engine", "SERVICE_IMAGE_REPOSITORY": "registry.invalid/fixtures/service"})
@@ -162,7 +162,7 @@ func TestMergeConsumerVariablesPreservesAuthority(t *testing.T) {
 	}
 }
 
-func TestMergeConsumerVariablesRefusesConflictingBuilderWithoutPartialBindings(t *testing.T) {
+func TestMergeConsumerVariables_RefusesConflictingBuilderWithoutPartialBindings(t *testing.T) {
 	t.Parallel()
 
 	plan := map[string]string{"CI_IMAGE_BUILDER": "buildah"}

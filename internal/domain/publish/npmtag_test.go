@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/publish"
 )
 
-func TestNPMVersionTag(t *testing.T) {
+func TestPublish_NPMVersionTag(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ version, tag, want string }{
@@ -56,7 +56,7 @@ func TestNPMVersionTag(t *testing.T) {
 	}
 }
 
-func TestValidateNPMTag(t *testing.T) {
+func TestPublish_ValidateNPMTag(t *testing.T) {
 	t.Parallel()
 
 	for _, prefix := range []string{"release-", "release."} {

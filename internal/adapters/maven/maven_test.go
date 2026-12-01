@@ -54,7 +54,7 @@ func TestEvalExpression_ReturnsTrimmedStdout(t *testing.T) {
 	}
 }
 
-func TestProjectDirectoryBindsLifecycleAndMetadataWithoutGlobalChdir(t *testing.T) {
+func TestProjectDirectory_BindsLifecycleAndMetadataWithoutGlobalChdir(t *testing.T) {
 	mock := mockbinary.New(t)
 	mock.OnPath()
 	mock.Add("mvn", `pwd`)

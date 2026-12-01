@@ -14,7 +14,7 @@ import (
 
 // A stage of siblings is authenticated whole, each flavor at the ref its
 // promotion returned, before any evidence leaves the job.
-func TestBaseLifecycleExposesEvidenceOnlyAfterExactAuthentication(t *testing.T) {
+func TestBaseLifecycle_ExposesEvidenceOnlyAfterExactAuthentication(t *testing.T) {
 	t.Parallel()
 
 	run := workflowStep(t, "base-image-lifecycle.yml", "authenticate", "Authenticate promoted bases").Run

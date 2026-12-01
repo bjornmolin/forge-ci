@@ -18,7 +18,7 @@ import (
 // The evidence oracle is judged here on trees shaped as the snapshot
 // publisher retains them; no run produced them, so this is no native
 // evidence of SBOM generation.
-func TestSnapshotEvidenceFindings(t *testing.T) {
+func TestSnapshot_EvidenceFindings(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -137,7 +137,7 @@ func TestSnapshotEvidenceFindings(t *testing.T) {
 // declaration forbids one or none where it requires one, has the finding the
 // policy names. No run produced these trees: which cell a native run keeps
 // is for that run to show.
-func TestSnapshotEvidenceFindingsOfTheDemoPolicies(t *testing.T) {
+func TestSnapshotEvidenceFindings_OfTheDemoPolicies(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -203,7 +203,7 @@ func TestSnapshotEvidenceFindingsOfTheDemoPolicies(t *testing.T) {
 // The files oracle is judged on a bundle shaped as the snapshot's files job
 // keeps it; no run produced it. A bundle that keeps its plan has no finding,
 // and each difference is named by its own.
-func TestSnapshotFilesFindings(t *testing.T) {
+func TestSnapshot_FilesFindings(t *testing.T) {
 	t.Parallel()
 
 	in, err := serviceSnapshotStandInInput()
@@ -281,7 +281,7 @@ func TestSnapshotFilesFindings(t *testing.T) {
 // An npm file output keeps its one packed tarball: a second file and a file
 // that is no tarball are each a finding, though the receipt lists and hashes
 // them truly.
-func TestSnapshotFilesFindingsOfAnNPMPackage(t *testing.T) {
+func TestSnapshotFilesFindings_OfAnNPMPackage(t *testing.T) {
 	t.Parallel()
 
 	in, err := serviceSnapshotStandInInput()
@@ -332,7 +332,7 @@ func TestSnapshotFilesFindingsOfAnNPMPackage(t *testing.T) {
 // A published snapshot manifest is an index of its planned platforms and no
 // other child: an unplanned architecture, an attestation manifest, a missing
 // platform and a manifest that is no index are each refused.
-func TestSnapshotManifestPlatforms(t *testing.T) {
+func TestSnapshot_ManifestPlatforms(t *testing.T) {
 	t.Parallel()
 
 	const (

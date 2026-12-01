@@ -13,7 +13,7 @@ import (
 // The list `forge-ci docs` prints and the files the binary embeds are the
 // same set: a page added to one and not the other would either be listed
 // and missing, or shipped and unfindable.
-func TestEmbeddedPagesMatchList(t *testing.T) {
+func TestDocs_EmbeddedPagesMatchList(t *testing.T) {
 	t.Parallel()
 
 	entries, err := fs.ReadDir(files, ".")
@@ -35,7 +35,7 @@ func TestEmbeddedPagesMatchList(t *testing.T) {
 	}
 }
 
-func TestPageRefusesPaths(t *testing.T) {
+func TestPage_RefusesPaths(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"", "../go.mod", "adr/0001", "DEVELOPMENT"} {
@@ -55,7 +55,7 @@ func TestPageRefusesPaths(t *testing.T) {
 
 // A heading's code spans are kept as text: "# `forge-ci` reference" lists as
 // "forge-ci reference".
-func TestTitleDropsCodeMarks(t *testing.T) {
+func TestTitle_DropsCodeMarks(t *testing.T) {
 	t.Parallel()
 
 	if got := Title("cli-reference"); strings.Contains(got, "`") {

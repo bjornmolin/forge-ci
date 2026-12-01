@@ -15,7 +15,7 @@ import (
 // An armored signature of the release's key over a file verifies as that
 // key's; the same signature checked against another fingerprint, which gpg
 // --verify alone would pass, and one over other bytes are refused.
-func TestVerifyOpenPGPSignature(t *testing.T) {
+func TestLiveTest_VerifyOpenPGPSignature(t *testing.T) {
 	t.Parallel()
 
 	const passphrase = "openpgp-signature-test"
@@ -71,7 +71,7 @@ func TestVerifyOpenPGPSignature(t *testing.T) {
 // it had, the plan a trial makes of it renders, and the host, reading the
 // staged consumer, judges it a release whose files GPG signs. Without the
 // fixtures the demo's release signs them with the Cosign key.
-func TestForgejoFixturesStageTheDemosGPGFilesRelease(t *testing.T) {
+func TestForgejoFixtures_StageTheDemosGPGFilesRelease(t *testing.T) {
 	t.Parallel()
 
 	_, demoRoot, source, git := stageTestDemo(t, "hello-go-service")
@@ -125,7 +125,7 @@ func TestForgejoFixturesStageTheDemosGPGFilesRelease(t *testing.T) {
 // The Go CLI demo staged with its GitLab GPG fixtures is a release whose
 // files GPG signs, read from the default declaration the GitLab release
 // reads; without them the demo signs them with the Cosign key.
-func TestGitLabFixturesStageTheDemosGPGFilesRelease(t *testing.T) {
+func TestGitLabFixtures_StageTheDemosGPGFilesRelease(t *testing.T) {
 	t.Parallel()
 
 	_, demoRoot, source, git := stageTestDemo(t, "hello-go-cli")

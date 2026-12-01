@@ -9,7 +9,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/docslink"
 )
 
-func TestRefForPinsReleaseTagsAndFallsBackToMain(t *testing.T) {
+func TestRefFor_PinsReleaseTagsAndFallsBackToMain(t *testing.T) {
 	t.Parallel()
 
 	for version, want := range map[string]string{
@@ -28,7 +28,7 @@ func TestRefForPinsReleaseTagsAndFallsBackToMain(t *testing.T) {
 	}
 }
 
-func TestOfflineNamesTheDocsCommand(t *testing.T) {
+func TestOffline_NamesTheDocsCommand(t *testing.T) {
 	t.Parallel()
 
 	if got := docslink.Offline("verification.md#swap-policy"); got != "forge-ci docs verification" {

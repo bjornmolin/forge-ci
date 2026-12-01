@@ -17,7 +17,7 @@ import (
 // cannot. The subject is the repository the layer's files were fetched
 // from, the contract root the helpers at the caller's pin, and a refusal
 // stops the release.
-func TestPrepareReleaseChecksTheCallersIsolation(t *testing.T) {
+func TestPrepareRelease_ChecksTheCallersIsolation(t *testing.T) {
 	t.Parallel()
 
 	var document struct {

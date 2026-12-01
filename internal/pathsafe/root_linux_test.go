@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestWorkspaceSystemLayoutLookalikesAreNotTrusted(t *testing.T) {
+func TestWorkspaceSystemLayoutLookalikes_AreNotTrusted(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 
@@ -44,7 +44,7 @@ func TestWorkspaceSystemLayoutLookalikesAreNotTrusted(t *testing.T) {
 	}
 }
 
-func TestRootNeedsNoAncestorReadAccess(t *testing.T) {
+func TestRoot_NeedsNoAncestorReadAccess(t *testing.T) {
 	t.Parallel()
 
 	if os.Geteuid() == 0 {

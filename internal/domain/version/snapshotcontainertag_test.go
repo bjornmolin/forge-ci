@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotContainerTagPostfixBoundsAndBranchCollisions(t *testing.T) {
+func TestSnapshotContainerTagPostfix_BoundsAndBranchCollisions(t *testing.T) {
 	tag, err := version.ComposeSnapshotContainerTag("1.2.3", "main", "abc1234")
 	require.NoError(t, err)
 	require.Regexp(t, `^1\.2\.3-main-[0-9a-f]{16}-abc1234-snapshot$`, tag)

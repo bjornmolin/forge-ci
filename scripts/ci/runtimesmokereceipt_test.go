@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestRuntimeSmokeReceiptDelegatesAndCleansUp(t *testing.T) {
+func TestRuntimeSmokeReceipt_DelegatesAndCleansUp(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{0, 37} {

@@ -898,7 +898,7 @@ sets differ between forges only where a forge cannot run a demo's event:
 | `hello-base-images` release | GitHub | Missing: a hosted release fixture |
 | `hello-cargo-workspace`, `hello-go-cli`, `hello-monorepo`, `hello-npm-package` development build | GitHub | Missing: the demos' hosted `release-snapshot-workflow.yml` fixtures |
 
-`TestRunSetsCoverTheSamePairsOnEveryForge`
+`TestRunSets_CoverTheSamePairsOnEveryForge`
 (`test/live/internal/livetest/runsetparity_internal_test.go`) holds this:
 it fails on a demo's event that one forge's set has and another's lacks
 without an exception, and on an exception that no longer holds. Move a row
@@ -1081,7 +1081,7 @@ or Maven package in GitHub Packages or an image under a declared
 (`livetest.GitHubReleaseSharesPackages`): both would publish the same package
 at the same version. Of the cells that is the release of `hello-npm-package`,
 `hello-monorepo` and `hello-android-library`, and the release and lifecycle of
-`hello-npm-service`; `TestGitHubReleaseSharesPackagesOfTheCells` holds the
+`hello-npm-service`; `TestGitHubReleaseSharesPackages_OfTheCells` holds the
 list. The cell's log holds both visibilities; `go test -v`
 names the subtest before each line it switches to (`=== CONT`, `=== NAME`),
 and the cell passes on the top-level `--- PASS` line alone. Each demo's
@@ -1907,7 +1907,7 @@ compatible and must not be reused as this case's fixture. `hello-maven-service`
 meets this: its build leaves the jar in `dist/` and `image-context/`, and its
 `.forge-ci/artifacts.yml` declares one container without an image name. An
 offline test holds the demo to the one planned image the recovery admits
-(`TestPreparedScenarioCasesAreThePrivateReleasesOfTheirDemos`).
+(`TestPreparedScenarioCases_AreThePrivateReleasesOfTheirDemos`).
 
 The harness generates a test-owned component from the exact captured engine parent
 and pins it in the independent policy project. It preserves the engine SHA,
@@ -3561,8 +3561,8 @@ integration tests, so they still need the build runner pool, and are not
 covered without it; `TestGitLabRelease_BuildImageCapability` probes a
 Buildah builder. The minimal release builds no image.
 
-The snapshot scenarios (`TestForgejoSnapshotArtifactFirst`,
-`TestGitLabSnapshotArtifactFirst`) build with the run's builder too: on
+The snapshot scenarios (`TestLiveTest_ForgejoSnapshotArtifactFirst`,
+`TestGitLab_SnapshotArtifactFirst`) build with the run's builder too: on
 GitLab this setting, on Forgejo `FORGE_CI_LIVE_FORGEJO_IMAGE_BUILDER`, which
 the snapshot workflow receives as the consumer's `CI_IMAGE_BUILDER` and
 `CI_IMAGE_BUILDER_JOB_IMAGE`. Under kaniko they push the kaniko job image of
@@ -3717,8 +3717,8 @@ regression test.
   engine unchanged until every consumer has finished.
 - `prepare` reruns the failed jobs of a failed or cancelled engine build
   once and judges that attempt. `reuse` never reruns
-  (`TestPrepareRerunsAFailedEngineBuildOnce`,
-  `TestReuseNeverRerunsAFailedEngineBuild`).
+  (`TestLiveTest_PrepareRerunsAFailedEngineBuildOnce`,
+  `TestReuse_NeverRerunsAFailedEngineBuild`).
 - Give each consumer, visibility, event and workflow its own repository.
   Unsigned and test-signed development workflows collide otherwise.
 - Name several images in one comma-separated `image=` setting. A repeated
@@ -3730,7 +3730,7 @@ regression test.
 - Local lab trials share fixed resources behind an account lock. Parallel
   hosted work is no reason to bypass it.
 - A multi-release GitLab fixture seeds its branch only once
-  (`TestPrepareGitLabTagsSeedsOnlyTheFirstRelease`).
+  (`TestLiveTest_PrepareGitLabTagsSeedsOnlyTheFirstRelease`).
 - A second GitLab release needs a new admitted candidate. The release
   commit carries `[skip ci]`, so a request signed at that commit gets a
   skipped pipeline, and a skipped pipeline is not a release.
@@ -3739,7 +3739,7 @@ regression test.
 
 - A hosted trial exports the committed source tree, including tracked files
   that match `.gitignore`, and nothing uncommitted
-  (`TestGitHubConsumerPreservesTrackedIgnoredSource`).
+  (`TestGitHubConsumer_PreservesTrackedIgnoredSource`).
 - Pass required CLI values through their declared flags or environment
   variables, and run the real workflow step through the real CLI where you
   can. A list of flag names cannot catch a stray positional argument.
@@ -3750,7 +3750,7 @@ regression test.
 - A job that calls a reusable workflow caps the permissions of every job
   below it. GitHub checks this before any job starts and ends the run as
   `startup_failure` with no log
-  (`TestInternalCallersGrantWhatTheCalledWorkflowsAsk`).
+  (`TestInternalCallers_GrantWhatTheCalledWorkflowsAsk`).
 - Declare the release-file manifest once, after the last unsigned assembly
   step. Keep the write-once guard.
 

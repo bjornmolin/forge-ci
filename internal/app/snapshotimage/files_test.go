@@ -37,7 +37,7 @@ func filesPlan(t *testing.T, declaration string) snapshotimage.Plan {
 // A project without a container publishes no image, and nothing at all
 // unless its caller asks for the files; then every artifact built outside an
 // image is planned under a name that carries the snapshot version.
-func TestFilesAreKeptOnlyWhenAskedFor(t *testing.T) {
+func TestFiles_AreKeptOnlyWhenAskedFor(t *testing.T) {
 	plan := filesPlan(t, filesDeclaration)
 	require.False(t, plan.Enabled)
 	require.Empty(t, plan.Images)
@@ -58,7 +58,7 @@ func TestFilesAreKeptOnlyWhenAskedFor(t *testing.T) {
 
 // A file output answers for its Build SBOM as a producer does, and a name the
 // plan builds nothing under is refused rather than answered.
-func TestBuildSBOMOfAFileOutput(t *testing.T) {
+func TestBuildSBOM_OfAFileOutput(t *testing.T) {
 	enabled, err := appsnapshot.BuildSBOM(filesPlan(t, filesDeclaration), "cli")
 	require.NoError(t, err)
 	require.False(t, enabled)
@@ -75,7 +75,7 @@ func TestBuildSBOMOfAFileOutput(t *testing.T) {
 // The files of an image are the image's: an artifact compiled in a
 // Containerfile has no file to keep, while one an image takes is kept beside
 // the image when the caller asks.
-func TestFilesBesideImages(t *testing.T) {
+func TestSnapshotImage_FilesBesideImages(t *testing.T) {
 	in := input(t, "artifacts:\n  - name: inside\n    project-type: go\n    config:\n      build-mode: container-first\ncontainers:\n  - name: app\n    from: [inside]\n")
 	in.PublishFiles = true
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
@@ -98,7 +98,7 @@ func TestFilesBesideImages(t *testing.T) {
 
 // An artifact that builds a file no snapshot producer can build is refused,
 // not left out without a word.
-func TestFilesRefuseAnArtifactWithoutSnapshotBuild(t *testing.T) {
+func TestFiles_RefuseAnArtifactWithoutSnapshotBuild(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	in := input(t, "artifacts:\n  - name: app\n    project-type: xcode-ios\n    config:\n      scheme: App\n      xcode-version: '16.0'\n      enable-code-signing: false\n")
@@ -109,7 +109,7 @@ func TestFilesRefuseAnArtifactWithoutSnapshotBuild(t *testing.T) {
 }
 
 // A frozen plan's file outputs are admitted again at every verb.
-func TestFrozenFileOutputsRejectMutation(t *testing.T) {
+func TestFrozenFileOutputs_RejectMutation(t *testing.T) {
 	for name, mutate := range map[string]func(*snapshotimage.Plan){
 		"producer":  func(p *snapshotimage.Plan) { p.Files[0].BuildArtifactName = "other" },
 		"type":      func(p *snapshotimage.Plan) { p.Files[0].ProjectType = "meta" },
@@ -128,7 +128,7 @@ func TestFrozenFileOutputsRejectMutation(t *testing.T) {
 // The bundle is the built files of every declared platform and a receipt
 // that binds them to the source commit and says they are unsigned. The build
 // gets no credential of the job.
-func TestBuildFilesWritesAnUnsignedBundle(t *testing.T) {
+func TestBuildFiles_WritesAnUnsignedBundle(t *testing.T) {
 	plan := filesPlan(t, filesDeclaration)
 	ops := &git{head: plan.SourceSHA}
 
@@ -181,7 +181,7 @@ func digest(body string) string {
 
 // A reactor's jars are found where the release route finds them, in every
 // module's build directory, and kept under the module's path.
-func TestBuildFilesKeepsTheJarsOfEveryModule(t *testing.T) {
+func TestBuildFiles_KeepsTheJarsOfEveryModule(t *testing.T) {
 	plan := filesPlan(t, "artifacts:\n  - name: app\n    project-type: maven\n    sboms: none\n")
 
 	runner := &artifactRunner{run: func(appsnapshot.ArtifactBuildRequest) error {
@@ -210,7 +210,7 @@ func TestBuildFilesKeepsTheJarsOfEveryModule(t *testing.T) {
 }
 
 // A build that leaves nothing behind publishes no empty bundle.
-func TestBuildFilesRefusesABuildWithoutFiles(t *testing.T) {
+func TestBuildFiles_RefusesABuildWithoutFiles(t *testing.T) {
 	plan := filesPlan(t, "artifacts:\n  - name: lib\n    project-type: maven\n    sboms: none\n")
 
 	runner := &artifactRunner{run: func(appsnapshot.ArtifactBuildRequest) error {

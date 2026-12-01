@@ -14,7 +14,7 @@ import (
 // file part of the layer, and its name must say the same: self-*.yml for the
 // repository's own pipelines, any other name for what consumers call. The
 // guards that skip own pipelines read the name; this keeps it honest.
-func TestOwnPipelineNamesMatchTheirTriggers(t *testing.T) {
+func TestOwnPipelineNames_MatchTheirTriggers(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range yamlFiles(t, ".github/workflows") {

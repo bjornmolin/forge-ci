@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAndroidLibraryTargetsAndDefaults(t *testing.T) {
+func TestConfig_AndroidLibraryTargetsAndDefaults(t *testing.T) {
 	t.Parallel()
 
 	artifact := config.Artifact{Name: "library", ProjectType: projecttype.GradleAndroid, BuildType: config.BuildTypeLibrary, PublishTo: []config.PublishTarget{config.PublishForgePackages, config.PublishMavenCentral}}
@@ -24,7 +24,7 @@ func TestAndroidLibraryTargetsAndDefaults(t *testing.T) {
 	require.False(t, config.SupportedPublishTarget(artifact, config.PublishGooglePlay))
 }
 
-func TestAndroidLibraryRejectsApplicationOptions(t *testing.T) {
+func TestAndroidLibrary_RejectsApplicationOptions(t *testing.T) {
 	t.Parallel()
 
 	enabled := true
@@ -34,7 +34,7 @@ func TestAndroidLibraryRejectsApplicationOptions(t *testing.T) {
 	}
 }
 
-func TestAndroidLibraryRejectsUnsupportedSBOMBeforeBuilding(t *testing.T) {
+func TestAndroidLibrary_RejectsUnsupportedSBOMBeforeBuilding(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{Artifacts: []config.Artifact{{Name: "library", ProjectType: projecttype.GradleAndroid, BuildType: config.BuildTypeLibrary, SBOMs: "all"}}}

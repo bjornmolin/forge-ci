@@ -108,7 +108,7 @@ func releaseChangelogFindings(before, after, version string) []string {
 	return nil
 }
 
-func TestReleaseCommitScopeFindings(t *testing.T) {
+func TestRelease_CommitScopeFindings(t *testing.T) {
 	t.Parallel()
 
 	tree := func(files ...string) func(string) bool {
@@ -157,7 +157,7 @@ func TestReleaseCommitScopeFindings(t *testing.T) {
 	}
 }
 
-func TestReleaseChangelogFindings(t *testing.T) {
+func TestRelease_ChangelogFindings(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {

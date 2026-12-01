@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
 
-func TestImagePathExtractionSurvivesConfigPlanning(t *testing.T) {
+func TestImagePathExtraction_SurvivesConfigPlanning(t *testing.T) {
 	t.Parallel()
 
 	cfg, err := config.Parse([]byte(`sign: {method: sigstore, transparency: public}

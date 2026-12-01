@@ -17,7 +17,7 @@ import (
 // Private dependencies put the read credential in every Gradle invocation's
 // environment, so each one runs without a reusable daemon. Without the
 // opt-in the credential is withheld and the project's daemon choice stands.
-func TestGradleRunPrivateDependenciesUseNoReusableDaemon(t *testing.T) {
+func TestGradleRunPrivateDependencies_UseNoReusableDaemon(t *testing.T) {
 	for _, private := range []bool{false, true} {
 		t.Run(map[bool]string{false: "public", true: "private"}[private], func(t *testing.T) {
 			ghaenv.Setup(t)

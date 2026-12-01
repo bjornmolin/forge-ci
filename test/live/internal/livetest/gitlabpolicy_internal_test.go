@@ -15,7 +15,7 @@ import (
 	gitlabapi "gitlab.com/gitlab-org/api/client-go"
 )
 
-func TestGitLabReleaseBranchUpdatesDefaultProtectionWithoutAnUnprotectedWindow(t *testing.T) {
+func TestGitLabReleaseBranchUpdates_DefaultProtectionWithoutAnUnprotectedWindow(t *testing.T) {
 	t.Parallel()
 
 	const existing = `{"name":"main","allow_force_push":true,"push_access_levels":[{"id":12,"access_level":40}]}`

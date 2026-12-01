@@ -106,7 +106,7 @@ func processExecuting(pid int) (bool, error) {
 	return fields[0] != "Z" && fields[0] != "X", nil
 }
 
-func TestProcessExecutingRecognizesLiveProcess(t *testing.T) {
+func TestProcessExecuting_RecognizesLiveProcess(t *testing.T) {
 	if running, err := processExecuting(os.Getpid()); err != nil || !running {
 		t.Fatalf("current process must still execute: running=%t err=%v", running, err)
 	}

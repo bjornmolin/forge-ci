@@ -48,7 +48,7 @@ func gitLabRoutingPlans(t *testing.T) appconfig.ReleaseStagePlans {
 	return plans
 }
 
-func TestGitLabReleaseRunnerRoles(t *testing.T) {
+func TestGitLabRelease_RunnerRoles(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -104,7 +104,7 @@ func TestGitLabReleaseRunnerRoles(t *testing.T) {
 	require.Equal(t, gitLabReleaseRunnerRole{tags: []string{"build"}, role: runners.Build}, got["Build: rust SBOM"])
 }
 
-func TestGitLabReleaseRunnerRolesSeparateVersionAndBuildPlans(t *testing.T) {
+func TestGitLabReleaseRunnerRoles_SeparateVersionAndBuildPlans(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -167,7 +167,7 @@ func gitLabRoutingJobs(expected map[string]gitLabReleaseRunnerRole) []*gitlabapi
 	return append(jobs, &gitlabapi.Job{Name: "Sign: release", Status: "success", Runner: gitlabapi.JobRunner{ID: 3}})
 }
 
-func TestGitLabReleaseRunnerRoutingOracle(t *testing.T) {
+func TestGitLabRelease_RunnerRoutingOracle(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -245,7 +245,7 @@ func TestGitLabReleaseRunnerRoutingOracle(t *testing.T) {
 }
 
 // The oracle admits its own plan with and without images and exports.
-func TestGitLabReleaseRunnerRoutingOracleAdmitsEveryPlan(t *testing.T) {
+func TestGitLabReleaseRunnerRoutingOracle_AdmitsEveryPlan(t *testing.T) {
 	t.Parallel()
 
 	for _, images := range []bool{false, true} {
@@ -257,7 +257,7 @@ func TestGitLabReleaseRunnerRoutingOracleAdmitsEveryPlan(t *testing.T) {
 	}
 }
 
-func TestGitLabReleaseRunnerRoutingUntaggedBuildStillHasACapabilityBoundary(t *testing.T) {
+func TestGitLabReleaseRunnerRoutingUntaggedBuildStill_HasACapabilityBoundary(t *testing.T) {
 	t.Parallel()
 
 	expected, err := gitLabReleaseRunnerRoles(nil, []string{"ordinary"}, true, true, "", gitLabRoutingPlans(t))

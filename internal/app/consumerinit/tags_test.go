@@ -25,7 +25,7 @@ func (r *recordingTagCheckout) Commit(ctx context.Context, ref string) (string, 
 	return r.fakeCheckout.Commit(ctx, ref)
 }
 
-func TestRunReleaseTagSelectionPreservesExactRef(t *testing.T) {
+func TestRunReleaseTagSelection_PreservesExactRef(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

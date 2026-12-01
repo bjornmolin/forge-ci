@@ -21,7 +21,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 )
 
-func TestImageExtractionStepUsesRetainedBytesWithoutABuilder(t *testing.T) {
+func TestImageExtractionStep_UsesRetainedBytesWithoutABuilder(t *testing.T) {
 	t.Parallel()
 	box, env := engineSandbox(t, "image-file-extraction", map[string]string{"buildah": "#!/bin/sh\nexit 99\n", "docker": "#!/bin/sh\nexit 99\n"})
 
@@ -67,7 +67,7 @@ func TestImageExtractionStepUsesRetainedBytesWithoutABuilder(t *testing.T) {
 	}
 }
 
-func TestImageExtractionModeAdmission(t *testing.T) {
+func TestForgejoBehavior_ImageExtractionModeAdmission(t *testing.T) {
 	t.Parallel()
 
 	admission := jobStep(t, ".github/workflows/publish-container.yml", "prep", "Plan shared native publication")

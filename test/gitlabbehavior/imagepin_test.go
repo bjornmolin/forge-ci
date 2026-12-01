@@ -29,7 +29,7 @@ var unpinnedImageInputs = map[string]string{
 // as GitLab checks it before any job runs: the image that runs is the one
 // reviewed. runtime-image once took any text, though its description said
 // "pinned by @sha256".
-func TestImageInputsAdmitOnlyDigestPins(t *testing.T) {
+func TestImageInputs_AdmitOnlyDigestPins(t *testing.T) {
 	t.Parallel()
 
 	entries, err := os.ReadDir(filepath.Join(reporoot.Path(t), "templates"))

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRuntimeSmokeVersionComesFromTheCurrentContainerfile(t *testing.T) {
+func TestRuntimeSmokeVersion_ComesFromTheCurrentContainerfile(t *testing.T) {
 	t.Parallel()
 
 	body := reporoot.ReadFile(t, "containers/runtime/Containerfile")

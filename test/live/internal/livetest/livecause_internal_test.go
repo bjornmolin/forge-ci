@@ -12,7 +12,7 @@ import (
 // the trace of a failed job gives it, and the test stays failed in a run that
 // stays failed. Nothing else in a trace does: not a job that passed, not a
 // line a program of the job printed, not the harness's own calls.
-func TestReadLiveRunNamesTheCauseOnlyFromAFailedJobsEngineError(t *testing.T) {
+func TestReadLiveRun_NamesTheCauseOnlyFromAFailedJobsEngineError(t *testing.T) {
 	t.Parallel()
 
 	const (

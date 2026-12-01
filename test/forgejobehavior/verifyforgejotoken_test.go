@@ -31,7 +31,7 @@ exit "${FAKE_ENGINE_STATUS:-0}"
 // redaction and the classification of a refusal. The action hands it the
 // token on stdin only, never in argv or the engine's environment, and passes
 // its exit status on.
-func TestVerifyForgejoToken(t *testing.T) {
+func TestForgejoBehavior_VerifyForgejoToken(t *testing.T) {
 	t.Parallel()
 
 	const repository = "examplescope/example"

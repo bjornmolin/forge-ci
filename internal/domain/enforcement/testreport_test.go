@@ -34,7 +34,7 @@ func write(writer io.Writer, body string, size int, random *rand.Rand) {
 	}
 }
 
-func TestTestOutputIgnoresWriteBoundaries(t *testing.T) {
+func TestTestOutputIgnores_WriteBoundaries(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
 
 	for _, test := range nativeTestFixtures {
@@ -49,7 +49,7 @@ func TestTestOutputIgnoresWriteBoundaries(t *testing.T) {
 	}
 }
 
-func TestTestOutputKeepsStreamsApart(t *testing.T) {
+func TestTestOutput_KeepsStreamsApart(t *testing.T) {
 	const events = "{\"Action\":\"output\",\"Package\":\"app\",\"Output\":\"=== RUN   TestValue\\n\"}\n" +
 		"{\"Action\":\"fail\",\"Package\":\"app\",\"Test\":\"TestValue\"}\n{\"Action\":\"fail\",\"Package\":\"app\"}\n"
 
@@ -96,7 +96,7 @@ func TestTestOutputKeepsStreamsApart(t *testing.T) {
 	}
 }
 
-func TestTestOutputRefusesOverlongLines(t *testing.T) {
+func TestTestOutput_RefusesOverlongLines(t *testing.T) {
 	const assertion = "{\"Action\":\"fail\",\"Package\":\"app\",\"Test\":\"TestValue\"}\n{\"Action\":\"fail\",\"Package\":\"app\"}\n"
 
 	long := "{\"Action\":\"output\",\"Package\":\"app\",\"Output\":\"" + strings.Repeat("x", MaxTestLineBytes) + "\"}\n"
@@ -128,7 +128,7 @@ func TestTestOutputRefusesOverlongLines(t *testing.T) {
 	}
 }
 
-func TestTestOutputUnknownProtocol(t *testing.T) {
+func TestEnforcement_TestOutputUnknownProtocol(t *testing.T) {
 	output := NewTestOutput("unknown")
 	_, _ = io.WriteString(output.Stdout(), "test result: FAILED. 1 passed; 2 failed;\n")
 
@@ -137,7 +137,7 @@ func TestTestOutputUnknownProtocol(t *testing.T) {
 	}
 }
 
-func TestTestOutputGoStderr(t *testing.T) {
+func TestTestOutput_GoStderr(t *testing.T) {
 	const events = "{\"Action\":\"fail\",\"Package\":\"app\",\"Test\":\"TestValue\"}\n{\"Action\":\"fail\",\"Package\":\"app\"}\n"
 
 	for stderr, want := range map[string]int{
@@ -158,7 +158,7 @@ func TestTestOutputGoStderr(t *testing.T) {
 	}
 }
 
-func TestTestOutputXCTestSummaryOnOneStream(t *testing.T) {
+func TestEnforcement_TestOutputXCTestSummaryOnOneStream(t *testing.T) {
 	// Which stream's unterminated summary is the last one cannot be known.
 	output := NewTestOutput(XCTest)
 	_, _ = io.WriteString(output.Stdout(), "** TEST FAILED **\n")
@@ -178,7 +178,7 @@ func TestTestOutputXCTestSummaryOnOneStream(t *testing.T) {
 	}
 }
 
-func TestTestOutputRefusesWrappedSummaries(t *testing.T) {
+func TestTestOutput_RefusesWrappedSummaries(t *testing.T) {
 	for _, test := range []struct {
 		protocol TestProtocol
 		body     string
@@ -194,7 +194,7 @@ func TestTestOutputRefusesWrappedSummaries(t *testing.T) {
 	}
 }
 
-func TestTestOutputGradleSectionIsBounded(t *testing.T) {
+func TestTestOutputGradleSection_IsBounded(t *testing.T) {
 	output := NewTestOutput(Gradle)
 	_, _ = io.WriteString(output.Stderr(), "> Task :test FAILED\n* What went wrong:\n")
 

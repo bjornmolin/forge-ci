@@ -23,7 +23,7 @@ import (
 // A registry without tag deletion, such as GHCR, answers 405 or UNSUPPORTED:
 // a capability it lacks, which callers keep and report. A refusal of this
 // request stays what it was.
-func TestClassifyDeleteError(t *testing.T) {
+func TestClassifyDelete_Error(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {

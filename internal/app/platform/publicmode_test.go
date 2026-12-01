@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 )
 
-func TestPublicKeyRestrictiveUmask(t *testing.T) {
+func TestPlatform_PublicKeyRestrictiveUmask(t *testing.T) {
 	evidence.UnderUmask(t, "^TestStagePublicKey_")
 }
 

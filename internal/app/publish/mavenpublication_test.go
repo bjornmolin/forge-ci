@@ -34,7 +34,7 @@ func publicationFixture(t *testing.T) string {
 	return root
 }
 
-func TestMavenPublicationRefusesIncompleteOrUnconfinedSets(t *testing.T) {
+func TestMavenPublication_RefusesIncompleteOrUnconfinedSets(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"complete", "missing sources", "wrong version", "symlink", "unexpected file", "empty classifier", "noncanonical classifier"} {
@@ -88,7 +88,7 @@ func (s publicationSigner) DetachedSignArmored(_ context.Context, _, _, input, o
 	return openpgp.ArmoredDetachSign(signature, s.entity, file, nil)
 }
 
-func TestMavenPublicationSignaturesBindEveryPayload(t *testing.T) {
+func TestMavenPublicationSignatures_BindEveryPayload(t *testing.T) {
 	t.Parallel()
 	dir := publicationFixture(t)
 	key, err := openpgp.NewEntity("Fixture", "", "fixture@example.invalid", nil)

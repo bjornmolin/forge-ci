@@ -16,10 +16,10 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-// TestVersionMutatingVerbsHaveDryRun is the guardrail: every version verb
+// TestVersionMutatingVerbs_HaveDryRun is the guardrail: every version verb
 // that pushes to the remote must expose --dry-run so operators can preview
 // the git mutations before performing them (matching the ledger convention).
-func TestVersionMutatingVerbsHaveDryRun(t *testing.T) {
+func TestVersionMutatingVerbs_HaveDryRun(t *testing.T) {
 	t.Parallel()
 
 	required := map[string]bool{"tag-release": true, "commit-push": true, "commit-changelog-release": true}

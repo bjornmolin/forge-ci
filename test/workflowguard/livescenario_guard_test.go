@@ -67,7 +67,7 @@ type liveFinding struct {
 // one to a reason (requirePublicReason), and every scenario that builds images
 // resolves the run's builder selection. A direct creating request, or a direct
 // Buildah requirement outside the reasoned allowlists, fails.
-func TestLiveScenariosHonourRunVisibilityAndBuilder(t *testing.T) {
+func TestWorkflowGuard_LiveScenariosHonourRunVisibilityAndBuilder(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestForgejoNpmExactCaseCleanup(t *testing.T) {
+func TestLiveTest_ForgejoNpmExactCaseCleanup(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	input := os.Getenv("FORGE_CI_LIVE_NPM_CLEANUP_ACK")

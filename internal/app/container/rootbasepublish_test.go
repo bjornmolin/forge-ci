@@ -259,7 +259,7 @@ func (f *rootBaseFixture) publish(ctx context.Context) error {
 	return appbaseimages.PublishRootBase(ctx, f.registry, io.Discard, f.in)
 }
 
-func TestRootBasePublicationCanonicalUnsignedOutput(t *testing.T) {
+func TestContainer_RootBasePublicationCanonicalUnsignedOutput(t *testing.T) {
 	fixture := newRootBaseFixture(t)
 	require.NoError(t, fixture.publish(t.Context()))
 
@@ -311,7 +311,7 @@ func TestRootBasePublicationGatesAtThePlanImagesThreshold(t *testing.T) {
 	require.Equal(t, []string{"CRITICAL,HIGH", "CRITICAL,HIGH"}, fixture.severity)
 }
 
-func TestRootBasePublicationSelectedPlatformsAndContentRevision(t *testing.T) {
+func TestContainer_RootBasePublicationSelectedPlatformsAndContentRevision(t *testing.T) {
 	for _, selection := range []string{"arm64", "arm64\namd64"} {
 		t.Run(selection, func(t *testing.T) {
 			fixture := newRootBaseFixture(t)
@@ -341,7 +341,7 @@ func TestRootBasePublicationSelectedPlatformsAndContentRevision(t *testing.T) {
 	}
 }
 
-func TestRootBasePublicationRefusesIncompleteOrUnsupportedInputs(t *testing.T) {
+func TestRootBasePublication_RefusesIncompleteOrUnsupportedInputs(t *testing.T) {
 	cases := map[string]func(*testing.T, *rootBaseFixture){
 		"missing build":        func(_ *testing.T, f *rootBaseFixture) { f.in.Plan.Builds = f.in.Plan.Builds[:1] },
 		"wrong build platform": func(_ *testing.T, f *rootBaseFixture) { f.in.Plan.Builds[1].Platform = "linux/amd64" },
@@ -524,7 +524,7 @@ func rootBaseSigningInput(t *testing.T, f *rootBaseFixture, admitted []imageledg
 	return sign
 }
 
-func TestRootBasePublicationTrustedBoundaryJourney(t *testing.T) {
+func TestRootBasePublicationTrusted_BoundaryJourney(t *testing.T) {
 	fixture := newRootBaseFixture(t)
 	admitted := admitRootBasePayload(t, fixture)
 	sign := rootBaseSigningInput(t, fixture, admitted)
@@ -555,7 +555,7 @@ func TestRootBasePublicationTrustedBoundaryJourney(t *testing.T) {
 	require.Equal(t, admitted[0].Digest, final)
 }
 
-func TestRootBasePublicationRejectsPayloadMutations(t *testing.T) {
+func TestRootBasePublication_RejectsPayloadMutations(t *testing.T) {
 	for _, mutation := range []string{"changed SBOM", "missing inventory", "reserved ledger", "linked evidence", "extra root"} {
 		t.Run(mutation, func(t *testing.T) {
 			fixture := newRootBaseFixture(t)
@@ -584,7 +584,7 @@ func TestRootBasePublicationRejectsPayloadMutations(t *testing.T) {
 	}
 }
 
-func TestRootBasePublicationRejectsSignerMutations(t *testing.T) {
+func TestRootBasePublication_RejectsSignerMutations(t *testing.T) {
 	for _, mutation := range []string{"wrong pin", "missing pin", "traversal", "missing file", "linked file"} {
 		t.Run(mutation, func(t *testing.T) {
 			fixture := newRootBaseFixture(t)
@@ -616,7 +616,7 @@ func TestRootBasePublicationRejectsSignerMutations(t *testing.T) {
 	}
 }
 
-func TestRootBasePublicationRefusesConflictingPromotion(t *testing.T) {
+func TestRootBasePublication_RefusesConflictingPromotion(t *testing.T) {
 	fixture := newRootBaseFixture(t)
 	admitted := admitRootBasePayload(t, fixture)
 	sign := rootBaseSigningInput(t, fixture, admitted)

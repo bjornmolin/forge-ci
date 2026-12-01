@@ -22,7 +22,7 @@ import (
 	"golang.org/x/crypto/nacl/box"
 )
 
-func TestGitHubFailureEvidenceBeforeCleanup(t *testing.T) {
+func TestGitHub_FailureEvidenceBeforeCleanup(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "not-created-yet")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", root)
 
@@ -130,7 +130,7 @@ func TestGitHubFailureEvidenceBeforeCleanup(t *testing.T) {
 	})
 }
 
-func TestGitHubFailureEvidenceBoundsAndOptIn(t *testing.T) {
+func TestGitHubFailureEvidence_BoundsAndOptIn(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		body         string
@@ -206,7 +206,7 @@ func TestGitHubFailureEvidenceBoundsAndOptIn(t *testing.T) {
 	}
 }
 
-func TestGitHubFailureEvidenceDisabledKeepsLegacyBudget(t *testing.T) {
+func TestGitHubFailureEvidenceDisabled_KeepsLegacyBudget(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "")
 
@@ -231,7 +231,7 @@ func TestGitHubFailureEvidenceDisabledKeepsLegacyBudget(t *testing.T) {
 	}
 }
 
-func TestGitHubFailureEvidenceDiscoveryErrorBeforeCleanup(t *testing.T) {
+func TestGitHub_FailureEvidenceDiscoveryErrorBeforeCleanup(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", filepath.Join(t.TempDir(), "evidence"))
 
 	const management = "inert-management-credential"
@@ -284,7 +284,7 @@ func TestGitHubFailureEvidenceDiscoveryErrorBeforeCleanup(t *testing.T) {
 	})
 }
 
-func TestGitHubFailureEvidenceLargeGoJSONKeepsEarlierFailure(t *testing.T) {
+func TestGitHubFailureEvidenceLarge_GoJSONKeepsEarlierFailure(t *testing.T) {
 	for _, size := range []int{9 << 20, 33 << 20} {
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "evidence")
@@ -349,7 +349,7 @@ func TestGitHubFailureEvidenceLargeGoJSONKeepsEarlierFailure(t *testing.T) {
 	}
 }
 
-func TestGitHubFailureEvidenceReadFailureKeepsRedactedCompleteLines(t *testing.T) {
+func TestGitHubFailureEvidenceReadFailure_KeepsRedactedCompleteLines(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "evidence")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", root)
 
@@ -381,7 +381,7 @@ func TestGitHubFailureEvidenceReadFailureKeepsRedactedCompleteLines(t *testing.T
 	}
 }
 
-func TestGitHubFailureEvidenceInvalidSignedLocationIsPrivate(t *testing.T) {
+func TestGitHubFailureEvidenceInvalidSignedLocation_IsPrivate(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", filepath.Join(t.TempDir(), "evidence"))
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -413,7 +413,7 @@ func TestGitHubFailureEvidenceInvalidSignedLocationIsPrivate(t *testing.T) {
 	}
 }
 
-func TestGitHubFailureEvidenceExactDiagnosticBoundary(t *testing.T) {
+func TestGitHub_FailureEvidenceExactDiagnosticBoundary(t *testing.T) {
 	for _, scenario := range []struct {
 		name         string
 		newline      bool

@@ -118,7 +118,7 @@ func TestRuntimeWorkflowOptionalCacheExecution(t *testing.T) {
 if [ "$1 $2 $3" = 'container release-images build' ]; then
   RUNTIME_CACHE_BUILD_HELPER=1 exec "$REAL_CLI_TEST_BINARY" -test.run='^TestRuntimeCacheBuildBoundary$' -- "$@"
 fi
-RELEASE_OWNER_HELPER=1 exec "$REAL_CLI_TEST_BINARY" -test.run='^TestReleaseOwnerCLI$' -- "$@"
+RELEASE_OWNER_HELPER=1 exec "$REAL_CLI_TEST_BINARY" -test.run='^TestCI_ReleaseOwnerCLI$' -- "$@"
 `)
 
 			binary, err := os.Executable()

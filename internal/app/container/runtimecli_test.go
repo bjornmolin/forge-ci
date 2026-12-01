@@ -47,7 +47,7 @@ func (f *runtimeCLIFixture) ExportLayoutFilesystem(_ context.Context, directory 
 	return io.NopCloser(bytes.NewReader(archive.Bytes())), nil
 }
 
-func TestRuntimeCLIVerifiesFileAndBakedBytesWithoutExecution(t *testing.T) {
+func TestRuntimeCLI_VerifiesFileAndBakedBytesWithoutExecution(t *testing.T) {
 	t.Parallel()
 
 	for _, image := range []bool{false, true} {
@@ -97,7 +97,7 @@ func TestRuntimeCLIVerifiesFileAndBakedBytesWithoutExecution(t *testing.T) {
 	}
 }
 
-func TestRuntimeCLIRejectsInvalidSourceAndArchitecture(t *testing.T) {
+func TestRuntimeCLI_RejectsInvalidSourceAndArchitecture(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".engine/bin"), 0o700))

@@ -31,7 +31,7 @@ const (
 // the pool, from the pinned engine commit as a git context, and a job with the
 // engine merges them into an index after checking each one's architecture
 // and revision. No action anywhere: the debug image has no Node. One secret.
-func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *testing.T) {
+func TestKanikoJobImageExample_BootstrapsNativelyPerArchitectureThenMerges(t *testing.T) {
 	t.Parallel()
 
 	document := loadDocument(t, kanikoJobImageExample)
@@ -147,7 +147,7 @@ func TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges(t *tes
 // The builder is a type, buildah by default: the signer build job runs in the
 // builder's job image when one is named and leaves the rest to
 // setup-image-builder, so the workflow names no builder.
-func TestSignerImageExampleSelectsTheBuilderByVariable(t *testing.T) {
+func TestSignerImageExample_SelectsTheBuilderByVariable(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, signerImageExample)

@@ -18,7 +18,7 @@ import (
 
 // These are inert local payloads, not a claimed canonical build. The real
 // strict hash verifier is copied unchanged into a committed offline fixture.
-func TestTrustedBootstrap(t *testing.T) {
+func TestCI_TrustedBootstrap(t *testing.T) {
 	if runtime.GOARCH != "amd64" {
 		t.Skip("trusted leaf bootstrap intentionally requires native linux/amd64")
 	}
@@ -253,7 +253,7 @@ func TestTrustedBootstrap(t *testing.T) {
 // The orchestrator is deliberately outside this unit. Its consumer checkout
 // and private-environment ordering must be guarded when that leaf is wired.
 // Here guard the actual helper's identity -> source -> verify -> exec order.
-func TestTrustedBootstrapOrdering(t *testing.T) {
+func TestCI_TrustedBootstrapOrdering(t *testing.T) {
 	body, err := os.ReadFile("trusted-bootstrap.sh")
 	if err != nil {
 		t.Fatal(err)

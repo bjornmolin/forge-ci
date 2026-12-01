@@ -16,7 +16,7 @@ import (
 
 const baseLifecycleWorkflow = ".forgejo/workflows/base-image-lifecycle.yml"
 
-func TestBaseLifecycleKeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
+func TestBaseLifecycle_KeepsDirectJobsAndSeparateAuthorities(t *testing.T) {
 	t.Parallel()
 	lifecycle := loadWorkflow(t, baseLifecycleWorkflow)
 

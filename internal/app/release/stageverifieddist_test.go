@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestStageVerifiedDistChecksInstalledBytesAndCleansFailedStaging(t *testing.T) {
+func TestStageVerifiedDist_ChecksInstalledBytesAndCleansFailedStaging(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid", "tampered", "link", "preseeded", "cancelled"} {
@@ -65,7 +65,7 @@ func TestStageVerifiedDistChecksInstalledBytesAndCleansFailedStaging(t *testing.
 	}
 }
 
-func TestVerifiedContextOverlayPreservesCheckoutAndRefusesUnsafeInputs(t *testing.T) {
+func TestVerifiedContextOverlay_PreservesCheckoutAndRefusesUnsafeInputs(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid", "tampered", "missing-digest", "source-link", "destination-link", "cancelled", "only-empty-files"} {
@@ -140,7 +140,7 @@ func TestVerifiedContextOverlayPreservesCheckoutAndRefusesUnsafeInputs(t *testin
 	}
 }
 
-func TestVerifiedContextOverlayRefusesMissingDestinationAndTypeCollisions(t *testing.T) {
+func TestVerifiedContextOverlay_RefusesMissingDestinationAndTypeCollisions(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"missing destination", "file destination", "file over directory", "directory over file"} {
@@ -198,7 +198,7 @@ func TestVerifiedContextOverlayRefusesMissingDestinationAndTypeCollisions(t *tes
 	}
 }
 
-func TestReadDistDigestFileIsStrictData(t *testing.T) {
+func TestReadDistDigestFile_IsStrictData(t *testing.T) {
 	t.Parallel()
 
 	file := filepath.Join(t.TempDir(), "digest")

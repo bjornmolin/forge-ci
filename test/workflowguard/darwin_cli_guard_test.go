@@ -18,7 +18,7 @@ import (
 // the one documented path instead: it checks the engine out at the resolved
 // full commit and builds forge-ci from that checkout with the engine's own
 // action, before any forge-ci command, and installs nothing else.
-func TestMacOSLanesBuildTheEngineFromItsApprovedCheckout(t *testing.T) {
+func TestMacOSLanes_BuildTheEngineFromItsApprovedCheckout(t *testing.T) {
 	t.Parallel()
 
 	paths, err := filepath.Glob(filepath.Join(reporoot.Path(t), ".github", "workflows", "*.yml"))

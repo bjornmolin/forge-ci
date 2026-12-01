@@ -37,7 +37,7 @@ func indexBOMFixture(t *testing.T) (string, []byte, []sbom.IndexBOMPart) {
 	return fmt.Sprintf("%s@sha256:%x", repository, sha256.Sum256(raw)), raw, parts
 }
 
-func TestIndexBOMDeterministicallyLinksUnchangedDocuments(t *testing.T) {
+func TestIndexBOMDeterministically_LinksUnchangedDocuments(t *testing.T) {
 	t.Parallel()
 	ref, raw, parts := indexBOMFixture(t)
 	body, err := sbom.ComposeIndexBOM(ref, raw, parts)
@@ -73,7 +73,7 @@ func TestIndexBOMDeterministicallyLinksUnchangedDocuments(t *testing.T) {
 	require.NotContains(t, string(body), "shared-reference", "native bom-refs must not be flattened or rewritten")
 }
 
-func TestIndexBOMRefusesIncompleteOrChangedEvidence(t *testing.T) {
+func TestIndexBOM_RefusesIncompleteOrChangedEvidence(t *testing.T) {
 	t.Parallel()
 
 	for _, defect := range []string{"missing", "duplicate", "wrong-platform", "wrong-image", "foreign-repository", "bad-checksum", "changed-document", "non-bom", "bad-index", "name-url", "name-path", "name-empty", "name-conflict"} {

@@ -45,7 +45,7 @@ func readBootstrapWorkflow(t *testing.T, path string) bootstrapWorkflow {
 // on GitHub Enterprise Server.
 const resolvedForgeCIRepository = "${{ needs.resolve-bootstrap.outputs.forge-ci-repository }}"
 
-func TestBootstrapResolverRefusesAnUnknownRepository(t *testing.T) {
+func TestBootstrapResolver_RefusesAnUnknownRepository(t *testing.T) {
 	t.Parallel()
 	workflow := readBootstrapWorkflow(t, filepath.Join(reporoot.Path(t), ".github", "workflows", "resolve-forge-ci-bootstrap.yml"))
 
@@ -96,7 +96,7 @@ func TestBootstrapResolverRefusesAnUnknownRepository(t *testing.T) {
 	}
 }
 
-func TestOnlyTheResolverReadsTheWorkflowRepository(t *testing.T) {
+func TestOnlyTheResolver_ReadsTheWorkflowRepository(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -126,11 +126,11 @@ func TestOnlyTheResolverReadsTheWorkflowRepository(t *testing.T) {
 	}
 }
 
-// TestBootstrapResolverAdmitsOnlyACommitAndDigests runs the resolver's
+// TestBootstrapResolver_AdmitsOnlyACommitAndDigests runs the resolver's
 // admission: the engine is named by its full commit, never a tag, a branch or
 // the latest release, and every image line is a digest, or empty where the
 // caller marked it as run only when its plan asks for it.
-func TestBootstrapResolverAdmitsOnlyACommitAndDigests(t *testing.T) {
+func TestBootstrapResolver_AdmitsOnlyACommitAndDigests(t *testing.T) {
 	t.Parallel()
 	workflow := readBootstrapWorkflow(t, filepath.Join(reporoot.Path(t), ".github", "workflows", "resolve-forge-ci-bootstrap.yml"))
 	script := bootstrapSelectionScript(t, workflow, "admit")
@@ -173,7 +173,7 @@ func TestBootstrapResolverAdmitsOnlyACommitAndDigests(t *testing.T) {
 	}
 }
 
-func TestPRQualityForwardsTheSelectedBinaryToEveryLinter(t *testing.T) {
+func TestPRQuality_ForwardsTheSelectedBinaryToEveryLinter(t *testing.T) {
 	t.Parallel()
 
 	workflow := readBootstrapWorkflow(t, filepath.Join(reporoot.Path(t), ".github", "workflows", "pullrequest-quality-stage.yml"))
@@ -235,12 +235,12 @@ func readReusableWorkflows(t *testing.T) map[string]reusableWorkflow {
 	return workflows
 }
 
-// TestRuntimeImageDefaultsResolveTheServingRepository keeps every runtime
+// TestRuntimeImageDefaults_ResolveTheServingRepository keeps every runtime
 // image input free of a default. A literal default names one registry and one
 // release, so a fork serving these workflows, or a caller on a later release,
 // ran upstream's older image without asking for it; the caller passes the
 // digest of the release it calls instead.
-func TestRuntimeImageDefaultsResolveTheServingRepository(t *testing.T) {
+func TestRuntimeImageDefaults_ResolveTheServingRepository(t *testing.T) {
 	t.Parallel()
 
 	for name, workflow := range readReusableWorkflows(t) {
@@ -252,11 +252,11 @@ func TestRuntimeImageDefaultsResolveTheServingRepository(t *testing.T) {
 	}
 }
 
-// TestLocalCallsForwardTheEngineCommit makes every workflow hand its own
+// TestLocalCalls_ForwardTheEngineCommit makes every workflow hand its own
 // engine commit to each local reusable workflow that takes one, so one run
 // names one engine revision. The value is the caller's input, which the
 // resolver admits as a full commit; nothing relays or re-resolves it.
-func TestLocalCallsForwardTheEngineCommit(t *testing.T) {
+func TestLocalCalls_ForwardTheEngineCommit(t *testing.T) {
 	t.Parallel()
 
 	workflows := readReusableWorkflows(t)

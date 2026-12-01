@@ -127,7 +127,7 @@ func TestApplyPackageRetention_DryRunDeletesNothing(t *testing.T) {
 	}
 }
 
-func TestPackageRetentionProtectsOldConsumerPinAndItsEvidence(t *testing.T) {
+func TestPackageRetention_ProtectsOldConsumerPinAndItsEvidence(t *testing.T) {
 	t.Parallel()
 
 	versions := append(retentionVersions(),

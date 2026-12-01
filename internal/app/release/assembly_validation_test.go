@@ -18,7 +18,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-func TestValidateAssemblyAndSignerAdmission(t *testing.T) {
+func TestValidateAssembly_AndSignerAdmission(t *testing.T) {
 	const (
 		asset     = "release-files/assets/app.tgz"
 		bundle    = "release-files/assets/app-sboms.tar.gz"
@@ -166,7 +166,7 @@ func removeAssemblyInput(t *testing.T, path string) {
 	}
 }
 
-func TestValidateAssemblyEmptyFileRelease(t *testing.T) {
+func TestValidateAssembly_EmptyFileRelease(t *testing.T) {
 	fs := testfs.NewReal(t)
 	fs.Chdir()
 	fs.WriteFile("release-files/checksums.sha256", nil)
@@ -193,7 +193,7 @@ func TestValidateAssemblyEmptyFileRelease(t *testing.T) {
 // the checksums it admitted and signs it with the release files. An unsigned
 // assembly that brings one is refused before it is signed, a release file may
 // not take its name, and a release without files has no statement.
-func TestAssemblyProvenanceStatement(t *testing.T) {
+func TestAssemblyProvenance_Statement(t *testing.T) {
 	const (
 		asset     = "release-files/assets/app.tgz"
 		checksums = "release-files/checksums.sha256"

@@ -45,7 +45,7 @@ func (c cacheFetchTool) Run(_ context.Context, in appbuild.CargoRunInput) error 
 	return c.err
 }
 
-func TestCargoCacheAlwaysUsesLockedFetch(t *testing.T) {
+func TestCargo_CacheAlwaysUsesLockedFetch(t *testing.T) {
 	for _, tc := range []struct {
 		name               string
 		hit                bool

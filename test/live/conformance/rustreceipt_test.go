@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestRustReceiptSurvivesReducedToolset(t *testing.T) {
+func TestRustReceipt_SurvivesReducedToolset(t *testing.T) {
 	t.Parallel()
 
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {

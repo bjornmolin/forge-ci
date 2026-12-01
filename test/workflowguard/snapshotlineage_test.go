@@ -210,7 +210,7 @@ func snapshotContextPlanner(workflow lineageWorkflow, jobName string) string {
 	return ""
 }
 
-func TestSnapshotLineageProofsFailClosedOnNamespaceMatrixAndNeedsChanges(t *testing.T) {
+func TestSnapshotLineageProofs_FailClosedOnNamespaceMatrixAndNeedsChanges(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, ".github/workflows/snapshot-images.yml"))

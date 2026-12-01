@@ -164,7 +164,7 @@ func GenerateRunBy(root string) (string, error) {
 var runByJSON []byte
 
 // runBy is runByJSON decoded once; a malformed file is a build defect that
-// TestRunByTableInSync reports, so here it only empties the section.
+// TestSyncGuard_RunByTableInSync reports, so here it only empties the section.
 var runBy = func() map[string][]string {
 	table := map[string][]string{}
 	_ = json.Unmarshal(runByJSON, &table)

@@ -33,7 +33,7 @@ var fallbackRows = regexp.MustCompile(`'(\{"include":.*\})'`)
 // anything else by them from its planner's outputs. The job's own name holds
 // no row value, which Forgejo would show twice. The rule holds for the layer's
 // workflows and every Forgejo workflow of the examples and the live fixtures.
-func TestPlannedMatrixRowsHoldScalarValues(t *testing.T) {
+func TestPlannedMatrixRows_HoldScalarValues(t *testing.T) {
 	t.Parallel()
 
 	planned := 0

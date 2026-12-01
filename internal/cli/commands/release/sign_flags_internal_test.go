@@ -76,7 +76,7 @@ func TestValidateSignFlags_GPGKeyFilesPerMethod(t *testing.T) {
 // The directory and glob selection of release sign is removed: asking for it,
 // on the command line or through the environment, stops before any key is
 // read, and names the flags to use instead.
-func TestSignRefusesTheRemovedSelection(t *testing.T) {
+func TestSign_RefusesTheRemovedSelection(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		args    []string

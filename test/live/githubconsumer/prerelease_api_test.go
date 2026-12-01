@@ -190,7 +190,7 @@ func runPrereleaseAPICases(t *testing.T, run func(*testing.T, livetest.ConsumerV
 	}
 }
 
-func TestPrereleaseAPIVisibilitySelection(t *testing.T) {
+func TestGitHubConsumer_PrereleaseAPIVisibilitySelection(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_DEMO", "")
 
 	public := livetest.ConsumerVisibility{Name: "public"}

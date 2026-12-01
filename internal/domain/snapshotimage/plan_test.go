@@ -24,7 +24,7 @@ func fixture(t *testing.T) snapshotimage.Plan {
 	return plan
 }
 
-func TestMatrixPolicyAndNameResolution(t *testing.T) {
+func TestSnapshotImage_MatrixPolicyAndNameResolution(t *testing.T) {
 	plan := fixture(t)
 	require.Len(t, plan.Builds, 2)
 	require.Equal(t, "registry.example/team/app", plan.Images[0].ImageRepository)
@@ -47,7 +47,7 @@ func TestMatrixPolicyAndNameResolution(t *testing.T) {
 
 // A published snapshot image is always scanned, and a frozen plan without the
 // scan is refused.
-func TestEveryPlannedImageIsScanned(t *testing.T) {
+func TestEveryPlannedImage_IsScanned(t *testing.T) {
 	tag, err := version.ComposeSnapshotContainerTag("1.2.3", "manual-branch", "aaaaaaa")
 	require.NoError(t, err)
 
@@ -62,7 +62,7 @@ func TestEveryPlannedImageIsScanned(t *testing.T) {
 // A declared binary extraction is a release's output: the snapshot builds the
 // runtime image of the container and extracts nothing. Build secrets, which
 // the build itself would need, stay refused.
-func TestExtractionBuildsTheRuntimeImageAndSecretsAreRefused(t *testing.T) {
+func TestExtraction_BuildsTheRuntimeImageAndSecretsAreRefused(t *testing.T) {
 	tag, err := version.ComposeSnapshotContainerTag("1.2.3", "manual-branch", "aaaaaaa")
 	require.NoError(t, err)
 
@@ -88,7 +88,7 @@ func TestExtractionBuildsTheRuntimeImageAndSecretsAreRefused(t *testing.T) {
 
 // The snapshot plan reads scan-severity with the scan's own parser and records
 // the normalised blocking threshold; a frozen plan without one is refused.
-func TestScanSeverityIsTheNormalisedThreshold(t *testing.T) {
+func TestScanSeverity_IsTheNormalisedThreshold(t *testing.T) {
 	tag, err := version.ComposeSnapshotContainerTag("1.2.3", "manual-branch", "aaaaaaa")
 	require.NoError(t, err)
 
@@ -112,7 +112,7 @@ func TestScanSeverityIsTheNormalisedThreshold(t *testing.T) {
 	require.Error(t, p.Validate())
 }
 
-func TestFrozenImageTagsRejectCoordinatedBuildAndImageMutation(t *testing.T) {
+func TestFrozenImageTags_RejectCoordinatedBuildAndImageMutation(t *testing.T) {
 	for _, branch := range []string{"manual-branch", strings.Repeat("long-branch-", 40)} {
 		for _, suffix := range []string{"", "-slim"} {
 			tag, err := version.ComposeSnapshotContainerTag("1.2.3", branch, "aaaaaaa")
@@ -136,7 +136,7 @@ func TestFrozenImageTagsRejectCoordinatedBuildAndImageMutation(t *testing.T) {
 	require.Error(t, p.Validate())
 }
 
-func TestSnapshotReceiptsAreAnExactIdentityBarrier(t *testing.T) {
+func TestSnapshotReceipts_AreAnExactIdentityBarrier(t *testing.T) {
 	plan := fixture(t)
 	receipt := snapshotimage.Receipt{Version: 1, SourceSHA: plan.SourceSHA, SourceBranch: plan.SourceBranch, Name: "app", ImageRepository: plan.Images[0].ImageRepository, Tag: plan.Images[0].Tag, Digest: "sha256:" + strings.Repeat("b", 64), Platforms: append([]string{}, plan.Images[0].Platforms...)}
 	receipt.Ref = receipt.ImageRepository + "@" + receipt.Digest

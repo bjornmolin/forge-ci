@@ -23,7 +23,7 @@ func TestGuardWorkingDirectoryBoundary_CompiledTestsRunFromRoot(t *testing.T) {
 	// the module cache when neither GOMODCACHE nor GOPATH was explicitly set.
 	moduleCache := guardModuleCache(t, os.Environ())
 	require.DirExists(t, moduleCache)
-	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^Test(ExecAdaptersClassifyStartFailures|OnlyCompositionRootMintsOperatorCredentials|LayersDoNotNameRunContextVars|ForgeAwareCommandsHaveALiveScenario)$")
+	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^Test(ExecAdapters_ClassifyStartFailures|OnlyCompositionRoot_MintsOperatorCredentials|Layers_DoNotNameRunContextVars|ForgeAwareCommandsHaveALiveScenario)$")
 	root := t.TempDir()
 	goRoot := guardGoRoot(t)
 	cmd.Dir = reporoot.Path(t)

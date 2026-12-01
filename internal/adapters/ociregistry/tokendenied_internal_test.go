@@ -49,7 +49,7 @@ func TestResolveDigest_ATokenDeniedIsPermissionDenied(t *testing.T) {
 // A caller that must reach the registry owner's API reuses the login the
 // auth file holds; a registry without a login there is refused, not sent an
 // empty token.
-func TestAdapterPasswordReadsTheAuthFileLogin(t *testing.T) {
+func TestAdapterPassword_ReadsTheAuthFileLogin(t *testing.T) {
 	t.Parallel()
 
 	authFile := filepath.Join(t.TempDir(), "auth.json")

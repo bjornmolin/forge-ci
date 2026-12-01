@@ -24,7 +24,7 @@ func runtimePlanInput() container.RuntimePublicationInput {
 	}
 }
 
-func TestRuntimePublicationPlanSupportsProductRostersAndNativeSubsets(t *testing.T) {
+func TestRuntimePublicationPlan_SupportsProductRostersAndNativeSubsets(t *testing.T) {
 	t.Parallel()
 
 	in := runtimePlanInput()
@@ -38,7 +38,7 @@ func TestRuntimePublicationPlanSupportsProductRostersAndNativeSubsets(t *testing
 	require.Equal(t, []string{"amd64", "arm64"}, in.Images[0].Archs)
 }
 
-func TestRuntimePublicationPlanRefusesIncompleteOrAmbiguousAuthority(t *testing.T) {
+func TestRuntimePublicationPlan_RefusesIncompleteOrAmbiguousAuthority(t *testing.T) {
 	t.Parallel()
 
 	for name, mutate := range map[string]func(*container.RuntimePublicationInput){
@@ -84,7 +84,7 @@ func TestRuntimePublicationPlanRefusesIncompleteOrAmbiguousAuthority(t *testing.
 	}
 }
 
-func TestRuntimePublicationPlanAcceptsSelectedBranch(t *testing.T) {
+func TestRuntimePublicationPlan_AcceptsSelectedBranch(t *testing.T) {
 	t.Parallel()
 
 	for _, branch := range []string{"main", "master", "release/stable", "Main"} {

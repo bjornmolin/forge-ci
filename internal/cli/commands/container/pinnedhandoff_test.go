@@ -19,7 +19,7 @@ import (
 // The existing loopback registry and mock cosign are inert test fixtures, not
 // live providers or signing authority. Exercise the actual CLI action, including
 // its default pattern, rather than supplying a pattern only in an app test.
-func TestReleaseImagesSignCanonicalHandoffRelocatedRoot(t *testing.T) {
+func TestReleaseImages_SignCanonicalHandoffRelocatedRoot(t *testing.T) {
 	fixture := newBaseSignFixture(t)
 	source := filepath.Join(t.TempDir(), "payload")
 	require.NoError(t, os.MkdirAll(filepath.Join(source, "dist"), 0o700))

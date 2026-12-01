@@ -110,11 +110,11 @@ func canonicalOutputContract(t *testing.T) (canonicalOutputStep, canonicalOutput
 	return admit, bootstrap, emit
 }
 
-func TestCanonicalVerifiedArtifactOutputContract(t *testing.T) {
+func TestCI_CanonicalVerifiedArtifactOutputContract(t *testing.T) {
 	canonicalOutputContract(t)
 }
 
-func TestCanonicalVerifiedArtifactFailureOutputs(t *testing.T) {
+func TestCanonicalVerifiedArtifact_FailureOutputs(t *testing.T) {
 	admit, bootstrap, emit := canonicalOutputContract(t)
 	for _, scenario := range []string{"success", "metadata-failure", "download-failure", "hash-failure", "bootstrap-failure", "cli-failure"} {
 		t.Run(scenario, func(t *testing.T) {

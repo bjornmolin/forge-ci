@@ -30,7 +30,7 @@ import (
 
 // Current working-tree source is copied only into new test repositories. This
 // route deliberately does not call EnsureEngine or publish any runtime image.
-func TestGitHubMinimalPreparation(t *testing.T) {
+func TestGitHub_MinimalPreparation(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	if os.Getenv(GitHubContextEnv) == "" || os.Getenv("FORGE_CI_LIVE_BIN") == "" || os.Getenv("FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE") == "" {

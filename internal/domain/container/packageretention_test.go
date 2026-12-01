@@ -147,7 +147,7 @@ func TestRetentionRule_RefusesARuleThatKeepsNothing(t *testing.T) {
 	}
 }
 
-func TestPinnedRecentDigestStillCountsInRecentWindow(t *testing.T) {
+func TestPinnedRecentDigestStill_CountsInRecentWindow(t *testing.T) {
 	t.Parallel()
 
 	rule := runtimeRule()
@@ -163,7 +163,7 @@ func TestPinnedRecentDigestStillCountsInRecentWindow(t *testing.T) {
 	}
 }
 
-func TestManifestReferences(t *testing.T) {
+func TestContainer_ManifestReferences(t *testing.T) {
 	t.Parallel()
 
 	index := `{"schemaVersion":2,"manifests":[{"digest":"` + digest('a') + `"},{"digest":"not-a-digest"}]}`

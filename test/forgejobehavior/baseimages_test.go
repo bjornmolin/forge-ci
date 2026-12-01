@@ -25,7 +25,7 @@ const (
 // root-base verb with no parent, a child the child-base verb with the
 // caller's parent. The step decides no architecture itself: every runner
 // input reaches the engine's admission as the caller passed it, empty or not.
-func TestBaseImagesWorkflowPlansTheStageItsParentNames(t *testing.T) {
+func TestBaseImagesWorkflow_PlansTheStageItsParentNames(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"base-images.yml", "base-image-lifecycle.yml"} {
@@ -93,7 +93,7 @@ func checkBaseStagePlanning(t *testing.T, file string) {
 // Base images take the administrator's vulnerability setting exactly as
 // release images do, and the publication of a root and of a child passes it
 // to the engine: without it the gate could only report.
-func TestBaseImagesWorkflowPassesTheVulnerabilitySettingToPublication(t *testing.T) {
+func TestBaseImagesWorkflow_PassesTheVulnerabilitySettingToPublication(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"base-images.yml", "base-image-lifecycle.yml"} {
@@ -176,7 +176,7 @@ esac
 // With expected-ref the verification step authenticates exactly one base and
 // hands on only what the engine printed. It never falls back to discovery,
 // and it refuses to run without the registry token.
-func TestBaseVerificationWorkflowAuthenticatesOneExactParent(t *testing.T) {
+func TestBaseVerificationWorkflow_AuthenticatesOneExactParent(t *testing.T) {
 	t.Parallel()
 
 	run := workflowStep(t, "verify-base-container-images.yml", "verify-base-container-images", "Verify existing base images").Run
@@ -255,7 +255,7 @@ esac
 // Both image workflows hand the ledger on as one single-line output: a
 // caller admits it with `forge-ci platform dependency`, which refuses a
 // multi-line value, and the engine writes the ledger indented.
-func TestImageWorkflowsEmitTheLedgerOnOneLine(t *testing.T) {
+func TestImageWorkflows_EmitTheLedgerOnOneLine(t *testing.T) {
 	t.Parallel()
 
 	const ledger = "[\n  {\n    \"flavor\": \"core\",\n    \"ref\": \"" + baseStageRef + "\"\n  }\n]\n"

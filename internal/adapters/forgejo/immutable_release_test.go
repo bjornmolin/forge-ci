@@ -18,7 +18,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestNumberedPrereleaseRetryVerifiesBytesWithoutMutation(t *testing.T) {
+func TestNumberedPrereleaseRetry_VerifiesBytesWithoutMutation(t *testing.T) {
 	mutations := 0
 
 	var server *httptest.Server
@@ -76,7 +76,7 @@ func TestNumberedPrereleaseRetryVerifiesBytesWithoutMutation(t *testing.T) {
 	}
 }
 
-func TestImmutableReleaseCannotDeleteAPublicationSeenOnSecondLookup(t *testing.T) {
+func TestForgejo_ImmutableReleaseCannotDeleteAPublicationSeenOnSecondLookup(t *testing.T) {
 	lookups, mutations := 0, 0
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {

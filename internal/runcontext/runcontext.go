@@ -552,7 +552,7 @@ func (c CredentialVar) Resolve(env func(string) string) Credential {
 // It is the one way to mint a Credential from an arbitrary string, so it is
 // also the one way to launder an ambient token past its audience. Only the
 // composition root may call it: enforced by
-// archguard.TestOnlyCompositionRootMintsOperatorCredentials.
+// archguard.TestOnlyCompositionRoot_MintsOperatorCredentials.
 func OperatorCredential(secret string) Credential { return Credential{secret: &secret} }
 
 // Credential is a secret together with the destination it may be sent to.

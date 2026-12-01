@@ -26,7 +26,7 @@ import (
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
-func TestReuseGitHubEngineOnlyReadsPreparedSessionEngine(t *testing.T) {
+func TestReuseGitHubEngine_OnlyReadsPreparedSessionEngine(t *testing.T) {
 	t.Parallel()
 	trial := &GitHubTrial{tb: t, org: "example-org", prefix: "fc-"}
 	root := t.TempDir()
@@ -127,10 +127,10 @@ func TestReuseGitHubEngineOnlyReadsPreparedSessionEngine(t *testing.T) {
 	}
 }
 
-// TestRestoreVariableAfterOutlivesTheRun: the engine's platforms variable is
+// TestRestoreVariableAfter_OutlivesTheRun: the engine's platforms variable is
 // set back when the run ends, by which time the test's own context is
 // cancelled.
-func TestRestoreVariableAfterOutlivesTheRun(t *testing.T) { //nolint:tparallel // the subtest ends, and restores, before the check after it.
+func TestRestoreVariableAfter_OutlivesTheRun(t *testing.T) { //nolint:tparallel // the subtest ends, and restores, before the check after it.
 	t.Parallel()
 
 	var restored string
@@ -169,7 +169,7 @@ func TestRestoreVariableAfterOutlivesTheRun(t *testing.T) { //nolint:tparallel /
 	}
 }
 
-func TestGitHubWaitRunReturnsCancelledTerminalRun(t *testing.T) {
+func TestGitHubWaitRun_ReturnsCancelledTerminalRun(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, r *http.Request) {
@@ -198,7 +198,7 @@ func TestGitHubWaitRunReturnsCancelledTerminalRun(t *testing.T) {
 	}
 }
 
-func TestHistoryPortionsEndEverySizeCommitsAndAtTheLast(t *testing.T) {
+func TestHistoryPortionsEndEverySize_CommitsAndAtTheLast(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -282,7 +282,7 @@ func TestEnableActions_WritesOnlyWhenActionsIsOff(t *testing.T) {
 // A trial with a synthetic history stages that many empty commits under the
 // rendered commit, which still holds the consumer's files, so its push to
 // main goes in portions as a demo's does.
-func TestGitHubConsumerStandsOnItsSyntheticHistory(t *testing.T) {
+func TestGitHub_ConsumerStandsOnItsSyntheticHistory(t *testing.T) {
 	t.Parallel()
 
 	trial := (&GitHubTrial{tb: t}).WithSyntheticHistory(7)
@@ -354,7 +354,7 @@ func TestParseGitHubTrialSettings_History(t *testing.T) {
 	}
 }
 
-func TestGitHubConsumerPreservesTrackedIgnoredSource(t *testing.T) {
+func TestGitHubConsumer_PreservesTrackedIgnoredSource(t *testing.T) {
 	t.Parallel()
 	trial := &GitHubTrial{tb: t}
 	root := t.TempDir()
@@ -395,7 +395,7 @@ func TestGitHubConsumerPreservesTrackedIgnoredSource(t *testing.T) {
 // A consumer's migration draft names the engine in its native release
 // wrapper and in its policy test. The wrapper, CI wiring, is bound to the
 // frozen engine; the test keeps the names it wrote.
-func TestGitHubConsumerBindsNativeDraftWiringOnly(t *testing.T) {
+func TestGitHubConsumer_BindsNativeDraftWiringOnly(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -477,7 +477,7 @@ const (
 	}
 }
 
-func TestGitHubConsumerNativeChecksumPolicy(t *testing.T) {
+func TestGitHub_ConsumerNativeChecksumPolicy(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -569,7 +569,7 @@ func TestGitHubConsumerNativeChecksumPolicy(t *testing.T) {
 	}
 }
 
-func TestGitHubNativePolicyChecksumRequiresFrozenRecordedData(t *testing.T) {
+func TestGitHubNativePolicyChecksum_RequiresFrozenRecordedData(t *testing.T) {
 	t.Parallel()
 	trial := &GitHubTrial{tb: t}
 	root := t.TempDir()
@@ -607,7 +607,7 @@ func TestGitHubNativePolicyChecksumRequiresFrozenRecordedData(t *testing.T) {
 
 // A file the trial makes replaces the fixture's at that path in the pushed
 // commit, and the source checkout is left alone.
-func TestGitHubConsumerCommitsTrialFiles(t *testing.T) {
+func TestGitHubConsumer_CommitsTrialFiles(t *testing.T) {
 	t.Parallel()
 	trial := &GitHubTrial{tb: t}
 	root := t.TempDir()
@@ -651,7 +651,7 @@ func TestGitHubConsumerCommitsTrialFiles(t *testing.T) {
 
 // The release-request tag is pushed only once GitHub lists every workflow just
 // pushed as active: an event before that starts no run.
-func TestGitHubListsAllRequiresEveryPushedWorkflowActive(t *testing.T) {
+func TestGitHub_ListsAllRequiresEveryPushedWorkflowActive(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -689,7 +689,7 @@ func TestGitHubListsAllRequiresEveryPushedWorkflowActive(t *testing.T) {
 	}
 }
 
-func TestGitHubWaitWorkflowsCanSelectOnlyTheDispatchedGate(t *testing.T) {
+func TestGitHub_WaitWorkflowsCanSelectOnlyTheDispatchedGate(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -721,7 +721,7 @@ func TestGitHubWaitWorkflowsCanSelectOnlyTheDispatchedGate(t *testing.T) {
 	trial.waitWorkflows("self-build", dir, "self-pullrequest.yml")
 }
 
-func TestGPGSignatureMustBeTheTrialKeys(t *testing.T) {
+func TestGPGSignature_MustBeTheTrialKeys(t *testing.T) {
 	t.Parallel()
 
 	trialKey := strings.Repeat("A1", 20)
@@ -748,7 +748,7 @@ func TestGPGSignatureMustBeTheTrialKeys(t *testing.T) {
 
 // A job with no log says whether a runner ever took it: a job the forge
 // fails before dispatch has no runner trace to look for.
-func TestNoLogReasonTellsAForgeDecisionFromAMissingLog(t *testing.T) {
+func TestNoLogReason_TellsAForgeDecisionFromAMissingLog(t *testing.T) {
 	t.Parallel()
 
 	none, task := int64(0), int64(3883)
@@ -772,7 +772,7 @@ func TestNoLogReasonTellsAForgeDecisionFromAMissingLog(t *testing.T) {
 
 // A signed release signs every subject: one signature beside unsigned files
 // is reported, and signature files are not subjects of their own.
-func TestUnsignedSubjectsListsEveryAssetWithoutAVerifiedSignature(t *testing.T) {
+func TestUnsignedSubjects_ListsEveryAssetWithoutAVerifiedSignature(t *testing.T) {
 	t.Parallel()
 
 	assets := map[string]int64{
@@ -795,7 +795,7 @@ func TestUnsignedSubjectsListsEveryAssetWithoutAVerifiedSignature(t *testing.T) 
 // The oracle verifies the method the release declares: a gpg release's
 // subjects need their .asc and a Cosign release's their bundle, and a subject
 // signed only by the other method fails by name.
-func TestReleaseSignatureGapsFollowTheDeclaredMethod(t *testing.T) {
+func TestReleaseSignatureGaps_FollowTheDeclaredMethod(t *testing.T) {
 	t.Parallel()
 
 	assets := map[string]int64{"app.jar": 1, "app.jar.asc": 2, "app.jar.bundle": 3, "checksums.sha256": 4, "checksums.sha256.asc": 5}
@@ -831,7 +831,7 @@ func TestReleaseSignatureGapsFollowTheDeclaredMethod(t *testing.T) {
 
 // The declared method is the sign: block of the configuration the release
 // workflow names, or of the orchestrator's default path, and gpg without one.
-func TestGitHubReleaseSignMethodReadsTheWorkflowsConfiguration(t *testing.T) {
+func TestGitHubReleaseSignMethod_ReadsTheWorkflowsConfiguration(t *testing.T) {
 	t.Parallel()
 
 	write := func(t *testing.T, dir, file, body string) {

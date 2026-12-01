@@ -78,7 +78,7 @@ func unreachedRow() string {
 // conclusion of its forge run the test's first failure, and every failed job
 // of that run ended by the engine on a host it could not reach. Each other
 // case here is one the rule must refuse.
-func TestRerunRowsAreTheRowsThatFailedOnAnUnreachedHostAlone(t *testing.T) {
+func TestRerunRows_AreTheRowsThatFailedOnAnUnreachedHostAlone(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -205,7 +205,7 @@ func (*markTB) Name() string    { return "TestTrial/lane/public" }
 // The harness marks a run's conclusion only as a test's first failure, and
 // ends the test there either way, so the mark says that no other oracle of
 // the test failed.
-func TestFailOnRunConclusionMarksOnlyAFirstFailure(t *testing.T) {
+func TestFailOnRunConclusion_MarksOnlyAFirstFailure(t *testing.T) {
 	for _, failed := range []bool{false, true} {
 		read, write, err := os.Pipe()
 		if err != nil {
@@ -244,7 +244,7 @@ func TestFailOnRunConclusionMarksOnlyAFirstFailure(t *testing.T) {
 // read as a pass at the first attempt: it lists the row with both attempts,
 // the first with its cause, its tests and its lines of the log, the rerun's
 // tests are marked attempt 2, and the Live result line says so.
-func TestReadLiveRunRecordsBothAttemptsOfARerunRow(t *testing.T) {
+func TestReadLiveRun_RecordsBothAttemptsOfARerunRow(t *testing.T) {
 	t.Parallel()
 
 	log := rowLog(unreachedRow(), testFail, liveVerdictFailed, false) + rowLog("", testPass, verdictPassed, true)
@@ -302,7 +302,7 @@ func TestReadLiveRunRecordsBothAttemptsOfARerunRow(t *testing.T) {
 // replaces nothing but a first attempt that was to be run again: a failure
 // of another kind stands whatever follows it, and so does a second rerun's
 // predecessor.
-func TestReadLiveRunKeepsAFailureARerunDoesNotReplace(t *testing.T) {
+func TestReadLiveRun_KeepsAFailureARerunDoesNotReplace(t *testing.T) {
 	t.Parallel()
 
 	unavailable := rowLog(unreachedRow(), testFail, liveVerdictFailed, false)

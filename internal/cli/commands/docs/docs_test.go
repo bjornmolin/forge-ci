@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestResolveExactPrefixAndAmbiguous(t *testing.T) {
+func TestResolve_ExactPrefixAndAmbiguous(t *testing.T) {
 	t.Parallel()
 
 	for query, want := range map[string]string{
@@ -40,7 +40,7 @@ func TestResolveExactPrefixAndAmbiguous(t *testing.T) {
 
 // Offline, a page's relative links name what the reader can run or open: the
 // docs command for a page in the binary, the web address for any other file.
-func TestOfflineLinks(t *testing.T) {
+func TestOffline_Links(t *testing.T) {
 	t.Parallel()
 
 	body := "[a](verification.md#swap) [b](../examples/README.md) [c](adr/0001-x.md) " +
@@ -62,7 +62,7 @@ func TestOfflineLinks(t *testing.T) {
 
 // Every page#section link between embedded pages prints that section, so a
 // link the offline reader follows never ends in "no section".
-func TestEmbeddedSectionLinksResolve(t *testing.T) {
+func TestEmbeddedSectionLinks_Resolve(t *testing.T) {
 	t.Parallel()
 
 	link := regexp.MustCompile(`\]\(forge-ci docs ([a-z0-9-]+|README)#([^)]+)\)`)
@@ -79,7 +79,7 @@ func TestEmbeddedSectionLinksResolve(t *testing.T) {
 	}
 }
 
-func TestSectionStopsAtTheNextPeerHeadingAndSkipsFences(t *testing.T) {
+func TestSection_StopsAtTheNextPeerHeadingAndSkipsFences(t *testing.T) {
 	t.Parallel()
 
 	body := "# Page\n\n## Quick start\ntext\n```sh\n# not a heading\n```\n### Detail\nmore\n## Next\nother\n"

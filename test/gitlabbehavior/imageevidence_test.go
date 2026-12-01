@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNativeImageEvidenceWiredBeforeDigest(t *testing.T) {
+func TestNativeImageEvidenceWired_BeforeDigest(t *testing.T) {
 	root := reporoot.Path(t)
 	body, err := os.ReadFile(filepath.Join(root, ".gitlab/bin/release.sh"))
 	require.NoError(t, err)
@@ -67,7 +67,7 @@ DIST_DIR=$3 rc_collect_release_images "$2"`, "collect", filepath.Join(reporoot.P
 // job that completes it holds no key and writes neither the provenance
 // statement nor a signature; the signing job, which writes them, never
 // changes the bundle, and writes the statement before it signs.
-func TestSBOMBundleIsFinalBeforeProvenanceAndSignatures(t *testing.T) {
+func TestSBOMBundle_IsFinalBeforeProvenanceAndSignatures(t *testing.T) {
 	publish := releaseShellFunction(t, "rc_images_publish")
 	bundle := releaseShellFunction(t, "rc_bundle_release_image_sboms")
 	sign := releaseShellFunction(t, "rc_sign_release")
@@ -100,7 +100,7 @@ func TestSBOMBundleIsFinalBeforeProvenanceAndSignatures(t *testing.T) {
 	require.Less(t, files, images)
 }
 
-func TestNativeImageEvidenceRequiresJobImageSyftBeforeCheckout(t *testing.T) {
+func TestNativeImageEvidence_RequiresJobImageSyftBeforeCheckout(t *testing.T) {
 	root := reporoot.Path(t)
 	bash, err := exec.LookPath("bash")
 	require.NoError(t, err)

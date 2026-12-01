@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/repositorycases"
 )
 
-func TestBootstrapRepositoryNamesMatchAdapterAddressing(t *testing.T) {
+func TestBootstrapRepositoryNames_MatchAdapterAddressing(t *testing.T) {
 	t.Parallel()
 
 	for _, workflow := range []string{"prepare-release.yml", "sign-and-publish-release.yml", "sign-container-images.yml", "verify-base-container-images.yml", "promote-base-container-images.yml", "release-images.yml"} {

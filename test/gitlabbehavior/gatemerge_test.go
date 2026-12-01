@@ -14,7 +14,7 @@ import (
 // These are policy-owned source gates included after the consumer's file.
 // Exercise the renderer's real deep merge, not a replacement-only approximation:
 // arrays must be replaced, while unknown mapping entries still survive.
-func TestSourceGatesReplaceEarlierSameNamedJobControls(t *testing.T) {
+func TestSource_GatesReplaceEarlierSameNamedJobControls(t *testing.T) {
 	t.Parallel()
 
 	for _, component := range []string{

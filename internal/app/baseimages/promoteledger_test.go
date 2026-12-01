@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 )
 
-func TestPromotionImagesFromLedgerPreservesReviewedIdentities(t *testing.T) {
+func TestPromotionImagesFromLedger_PreservesReviewedIdentities(t *testing.T) {
 	t.Parallel()
 
 	entry := signLedgerEntry()
@@ -36,7 +36,7 @@ func TestPromotionImagesFromLedgerPreservesReviewedIdentities(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestBaseInputsFromLedgerProjectsDeclaredLineage(t *testing.T) {
+func TestBaseInputsFromLedger_ProjectsDeclaredLineage(t *testing.T) {
 	t.Parallel()
 
 	root := signLedgerEntry()

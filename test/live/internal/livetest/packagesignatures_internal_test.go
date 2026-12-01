@@ -19,7 +19,7 @@ import (
 // package of each format verifies, and a changed package, one without a
 // sidecar and one signed with another key are each a finding that names it,
 // while the others still count.
-func TestVerifyPackageSignatures(t *testing.T) {
+func TestLiveTest_VerifyPackageSignatures(t *testing.T) {
 	t.Parallel()
 
 	const passphrase = "package-signature-test"

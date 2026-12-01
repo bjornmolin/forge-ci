@@ -17,7 +17,7 @@ import (
 //
 // Two application call sites used to ask this by branching on
 // `forge != ForgeGitHub` themselves — one in app/validate, one in app/doctor —
-// which is the pattern TestAppAndDomainDoNotBranchOnForgeIdentity forbids. Its
+// which is the pattern TestArchitecture_AppAndDomainDoNotBranchOnForgeIdentity forbids. Its
 // substring predecessor could not see them: it looked for `==` and `case`, not `!=`.
 //
 // The question is about the INSTANCE, not the forge. github.com and a GitHub

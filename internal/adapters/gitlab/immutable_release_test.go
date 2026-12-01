@@ -19,7 +19,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestNumberedPrereleasePublishesCompleteSetAndRetriesReadOnly(t *testing.T) {
+func TestNumberedPrereleasePublishesCompleteSetAndRetries_ReadOnly(t *testing.T) {
 	var (
 		published map[string]any
 		assetBody []byte

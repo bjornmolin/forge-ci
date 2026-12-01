@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestValidateDevelopmentPush(t *testing.T) {
+func TestValidate_DevelopmentPush(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		change func(*WorkflowRun)
@@ -60,7 +60,7 @@ func TestValidateDevelopmentPush(t *testing.T) {
 	}
 }
 
-func TestSelectDevelopmentArtifact(t *testing.T) {
+func TestLiveTest_SelectDevelopmentArtifact(t *testing.T) {
 	const name = "fc-dev-exact-source"
 
 	for _, test := range []struct {

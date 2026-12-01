@@ -122,7 +122,7 @@ func readLines(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
 }
 
-func TestImagePreparationResourceRefusalPreservesDestinations(t *testing.T) {
+func TestImagePreparationResourceRefusal_PreservesDestinations(t *testing.T) {
 	for _, script := range []string{"prepare-live.sh", "publish-live-image.sh"} {
 		t.Run(script, func(t *testing.T) {
 			lane := newPrepareLane(t)
@@ -176,7 +176,7 @@ func TestImagePreparationResourceRefusalPreservesDestinations(t *testing.T) {
 	}
 }
 
-func TestImageArchiveRequiredResourcesRefuseBeforeEffects(t *testing.T) {
+func TestImageArchiveRequiredResources_RefuseBeforeEffects(t *testing.T) {
 	just, err := exec.LookPath("just")
 	if err != nil {
 		t.Skip("requires Just")
@@ -223,7 +223,7 @@ func TestImageArchiveRequiredResourcesRefuseBeforeEffects(t *testing.T) {
 	}
 }
 
-func TestImagePreparationInheritedRequiredOnly(t *testing.T) {
+func TestCI_ImagePreparationInheritedRequiredOnly(t *testing.T) {
 	just, err := exec.LookPath("just")
 	if err != nil {
 		t.Skip("requires Just")

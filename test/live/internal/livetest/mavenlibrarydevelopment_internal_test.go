@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestMavenDevelopmentPOMVersion(t *testing.T) {
+func TestLiveTest_MavenDevelopmentPOMVersion(t *testing.T) {
 	for _, version := range []string{"1.2.3", "${revision}", "1.2.3-SNAPSHOT"} {
 		_, err := parseMavenDevelopmentPOM("<project><groupId>org.example</groupId><artifactId>library</artifactId><version>" + version + "</version></project>")
 		if (err == nil) != strings.HasSuffix(version, "-SNAPSHOT") {
@@ -57,7 +57,7 @@ func mavenReactorTestReader(poms map[string]string) func(string) (string, error)
 	}
 }
 
-func TestMavenReactorDevelopmentCoordinates(t *testing.T) {
+func TestLiveTest_MavenReactorDevelopmentCoordinates(t *testing.T) {
 	want := MavenLibraryDevelopment{Group: "org.example", Artifact: "app", Version: "1.2.3-SNAPSHOT", Modules: []MavenDevelopmentModule{
 		{Directory: ".", Group: "org.example", Artifact: "parent", Version: "1.2.3-SNAPSHOT", Packaging: "pom"},
 		{Directory: "library", Group: "org.example", Artifact: "library", Version: "1.2.3-SNAPSHOT", Packaging: "jar"},
@@ -82,7 +82,7 @@ func TestMavenReactorDevelopmentCoordinates(t *testing.T) {
 	}
 }
 
-func TestMavenReactorDevelopmentRefusesWrongShapes(t *testing.T) {
+func TestMavenReactorDevelopment_RefusesWrongShapes(t *testing.T) {
 	for name, change := range map[string]func(map[string]string){
 		"single library": func(poms map[string]string) {
 			poms["pom.xml"] = "<project><groupId>org.example</groupId><artifactId>library</artifactId><version>1.2.3-SNAPSHOT</version></project>"
@@ -160,7 +160,7 @@ func TestMavenReactorDevelopmentRefusesWrongShapes(t *testing.T) {
 
 // A wrong-shape reactor is refused at identity, as the unopted aggregator is:
 // before the oracle or recipe is read and before the private index changes.
-func TestMavenReactorDevelopmentRefusesWithoutChangingSource(t *testing.T) {
+func TestMavenReactorDevelopment_RefusesWithoutChangingSource(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		for name, change := range map[string]func(map[string]string){
 			"module missing": func(poms map[string]string) { delete(poms, "app/pom.xml") },
@@ -212,7 +212,7 @@ func TestMavenReactorDevelopmentRefusesWithoutChangingSource(t *testing.T) {
 	}
 }
 
-func TestMavenReactorDevelopmentWorkflow(t *testing.T) {
+func TestLiveTest_MavenReactorDevelopmentWorkflow(t *testing.T) {
 	model, err := parseMavenDevelopmentReactor(mavenReactorTestReader(mavenReactorTestPOMs()))
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +396,7 @@ echo "LIBRARY_REGISTRY_ORACLE_OK:$SOURCE_SHA"
 
 // The shipped reactor fixture is admitted, keeps its
 // source bytes, and gives the fresh consumer the application coordinate.
-func TestMavenReactorDevelopmentFixture(t *testing.T) {
+func TestLiveTest_MavenReactorDevelopmentFixture(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			root, git := stageTestRepo(t, format)

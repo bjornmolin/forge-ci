@@ -111,7 +111,7 @@ func checkCLIIdentity(kind, version, prepared string, admitted []byte, payloads 
 	return nil
 }
 
-func TestCLIIdentityRejectsSubstitutions(t *testing.T) {
+func TestCLIIdentity_RejectsSubstitutions(t *testing.T) {
 	// A tiny ELF64 executable header is sufficient for structural inspection;
 	// no compiler or product executable is invoked.
 	binary := make([]byte, 64)

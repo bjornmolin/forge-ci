@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAndroidLibraryBumpsPublicationVersionOnly(t *testing.T) {
+func TestAndroidLibrary_BumpsPublicationVersionOnly(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()
 	file := filepath.Join(directory, "gradle.properties")

@@ -19,7 +19,7 @@ import (
 // own shell runs here against the fake engine: a journal is uploaded alone,
 // under the attempt's name, for seven days, and is gone from the runner only
 // after that; a job that planned no tag move uploads nothing and succeeds.
-func TestPromoteJobUploadsItsJournalOnFailureBeforeCleanup(t *testing.T) {
+func TestPromoteJobUploadsItsJournalOn_FailureBeforeCleanup(t *testing.T) {
 	t.Parallel()
 
 	const (

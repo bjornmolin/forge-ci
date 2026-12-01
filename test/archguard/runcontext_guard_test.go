@@ -78,7 +78,7 @@ func ownedNames() map[string]string {
 	return owned
 }
 
-// TestLayersDoNotNameRunContextVars fails when a guarded layer resolves a
+// TestLayers_DoNotNameRunContextVars fails when a guarded layer resolves a
 // run-context variable by name instead of through the shared chain.
 //
 // cienv itself is NOT exempt: it is the package the rule exists to protect,
@@ -86,7 +86,7 @@ func ownedNames() map[string]string {
 // hand-rolled chains that had drifted from the ones it publishes ten lines
 // away. It resolves runcontext.Var against os.Getenv now, like any other
 // caller that needs a value rather than a flag.
-func TestLayersDoNotNameRunContextVars(t *testing.T) {
+func TestLayers_DoNotNameRunContextVars(t *testing.T) {
 	t.Parallel()
 
 	for _, goos := range []string{"linux", "darwin"} {

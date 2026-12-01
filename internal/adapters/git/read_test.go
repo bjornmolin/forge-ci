@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestReleaseRequestGitHelpersUseHookDisabledRemoteCommands(t *testing.T) {
+func TestReleaseRequestGitHelpers_UseHookDisabledRemoteCommands(t *testing.T) {
 	t.Parallel()
 
 	mock := mockbinary.New(t)

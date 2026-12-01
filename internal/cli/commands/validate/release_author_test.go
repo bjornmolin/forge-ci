@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestReleaseAuthorPreflight(t *testing.T) {
+func TestValidate_ReleaseAuthorPreflight(t *testing.T) {
 	pin := "SHA256:" + strings.Repeat("A", 43)
 
 	for _, tc := range []struct {

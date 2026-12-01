@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestRustFixtureUsesExistingDevelopmentRunners(t *testing.T) {
+func TestRustFixture_UsesExistingDevelopmentRunners(t *testing.T) {
 	t.Parallel()
 
 	const root = "test/live/fixtures/development/rust-development/consumer/"

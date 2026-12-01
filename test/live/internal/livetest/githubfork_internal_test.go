@@ -39,7 +39,7 @@ func TestParseGitHubTrialSettings_ForkHead(t *testing.T) {
 
 // The oracle finds the refusal and the checkout by the names the build
 // workflows give them, so the names must be the workflows', in that order.
-func TestForkRefusalStepsAreTheBuildWorkflows(t *testing.T) {
+func TestForkRefusalSteps_AreTheBuildWorkflows(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"build-npm.yml", "build-maven.yml", "build-gradle-app.yml"} {
@@ -57,7 +57,7 @@ func TestForkRefusalStepsAreTheBuildWorkflows(t *testing.T) {
 	}
 }
 
-func TestForkRefusalGap(t *testing.T) {
+func TestLiveTest_ForkRefusalGap(t *testing.T) {
 	t.Parallel()
 
 	step := func(name, conclusion string) *github.TaskStep {

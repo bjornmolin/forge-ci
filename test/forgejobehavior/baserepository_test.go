@@ -18,8 +18,8 @@ import (
 // each engine call's existing default. The base signer and promoter pass the
 // input as it is, empty included, since the engine derives the default; what
 // it derives from the signer's flags is shown against the real engine by
-// TestBaseImageSigningThroughTheEngine. Nothing signs or contacts a registry.
-func TestBaseRepositoryWorkflowOverrides(t *testing.T) {
+// TestForgejoBehavior_BaseImageSigningThroughTheEngine. Nothing signs or contacts a registry.
+func TestForgejoBehavior_BaseRepositoryWorkflowOverrides(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"sign-container-images", "promote-base-container-images", "sign-and-publish-release"} {

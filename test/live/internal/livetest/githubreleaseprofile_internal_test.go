@@ -200,7 +200,7 @@ func TestGitHubReleaseProfile_Inputs(t *testing.T) {
 	}
 }
 
-func TestReleaseSBOMBundleGap(t *testing.T) {
+func TestReleaseSBOMBundle_Gap(t *testing.T) {
 	with := map[string]int64{"my-cli-linux-amd64": 1, "app-0.1.0-sboms.tar.gz": 2, "app-0.1.0-sboms.tar.gz.bundle": 3}
 	without := map[string]int64{"my-cli-linux-amd64": 1, "checksums.sha256": 2}
 
@@ -228,7 +228,7 @@ func TestReleaseSBOMBundleGap(t *testing.T) {
 	}
 }
 
-func TestReleaseCommitGap(t *testing.T) {
+func TestLiveTest_ReleaseCommitGap(t *testing.T) {
 	const pushed, release, signature = "aaaa", "bbbb", "-----BEGIN SSH SIGNATURE-----"
 
 	for name, tc := range map[string]struct {
@@ -255,7 +255,7 @@ func TestReleaseCommitGap(t *testing.T) {
 
 // The final tag names main's head; a release that prepares no commit, the
 // skipped version bump among them, tags the very commit the trial pushed.
-func TestReleaseTagGap(t *testing.T) {
+func TestLiveTest_ReleaseTagGap(t *testing.T) {
 	const pushed, release = "aaaa", "bbbb"
 
 	for name, tc := range map[string]struct {
@@ -275,7 +275,7 @@ func TestReleaseTagGap(t *testing.T) {
 	}
 }
 
-func TestReleaseNotesGap(t *testing.T) {
+func TestLiveTest_ReleaseNotesGap(t *testing.T) {
 	for name, tc := range map[string]struct {
 		changelog bool
 		notes     string
@@ -293,7 +293,7 @@ func TestReleaseNotesGap(t *testing.T) {
 	}
 }
 
-func TestGitSignatureKind(t *testing.T) {
+func TestGit_SignatureKind(t *testing.T) {
 	for signature, want := range map[string]config.GitSignMethod{
 		"gpgsig -----BEGIN SSH SIGNATURE-----\n": config.GitSignSSH,
 		"gpgsig -----BEGIN PGP SIGNATURE-----\n": config.GitSignGPG,
@@ -308,7 +308,7 @@ func TestGitSignatureKind(t *testing.T) {
 // The Git signature oracle runs real git, ssh-keygen and gpg against commits
 // and tags it signs itself: the declared method's own key passes, and another
 // key, the other method and an unsigned object are each refused.
-func TestGitSignatureGap(t *testing.T) {
+func TestGit_SignatureGap(t *testing.T) {
 	for _, tool := range []string{"git", "ssh-keygen", "gpg"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is not on PATH", tool)
@@ -398,7 +398,7 @@ func TestGitSignatureGap(t *testing.T) {
 // Each variant lives in its own fixture root, so installing it never adds a
 // second workflow to an ordinary trial's event. It must render against an
 // engine under test and pass the fixture admission the trial applies.
-func TestGitHubVariantFixturesRenderAndAdmit(t *testing.T) {
+func TestGitHubVariantFixtures_RenderAndAdmit(t *testing.T) {
 	consumers := filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers")
 
 	for _, tc := range []struct{ consumer, fixtures, workflow, promise string }{

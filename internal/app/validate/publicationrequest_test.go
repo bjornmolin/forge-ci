@@ -32,7 +32,7 @@ func (g *publicationGit) RevParse(_ context.Context, ref string) (string, error)
 	return "", fmt.Errorf("unknown fixture ref: %w", errs.ErrValidation)
 }
 
-func TestPublicationRequestRechecksExactReleaseAndSigner(t *testing.T) {
+func TestPublicationRequest_RechecksExactReleaseAndSigner(t *testing.T) {
 	t.Parallel()
 	key, fingerprint := armoredPublicKey(t)
 	request, release := strings.Repeat("a", 40), strings.Repeat("b", 40)

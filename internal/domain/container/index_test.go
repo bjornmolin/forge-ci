@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 )
 
-func TestValidateImageIndexExactChildren(t *testing.T) {
+func TestValidateImageIndex_ExactChildren(t *testing.T) {
 	t.Parallel()
 
 	one, two := "sha256:"+strings.Repeat("1", 64), "sha256:"+strings.Repeat("2", 64)
@@ -42,7 +42,7 @@ func TestValidateImageIndexExactChildren(t *testing.T) {
 	require.Error(t, container.ValidateImageIndex([]byte(raw), []container.PlatformDigest{expected[0], expected[0]}))
 }
 
-func TestValidateImageIndexSingleManifestMustBeTheExpectedBytes(t *testing.T) {
+func TestValidateImageIndexSingleManifest_MustBeTheExpectedBytes(t *testing.T) {
 	t.Parallel()
 
 	raw := []byte(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{},"layers":[]}`)
@@ -53,7 +53,7 @@ func TestValidateImageIndexSingleManifestMustBeTheExpectedBytes(t *testing.T) {
 	require.Error(t, container.ValidateImageIndex([]byte(`{}`), expected))
 }
 
-func TestValidateImageIndexChecksExplicitVariants(t *testing.T) {
+func TestValidateImageIndex_ChecksExplicitVariants(t *testing.T) {
 	t.Parallel()
 
 	digest := "sha256:" + strings.Repeat("1", 64)

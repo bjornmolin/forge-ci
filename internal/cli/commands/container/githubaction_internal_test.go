@@ -94,7 +94,7 @@ func TestPrepareKanikoSharedReleaseAdmitsPlanBeforeWritingAction(t *testing.T) {
 	}
 }
 
-func TestPrepareKanikoBaseActionAdmitsRootAndChildPlans(t *testing.T) {
+func TestPrepareKanikoBaseAction_AdmitsRootAndChildPlans(t *testing.T) {
 	for _, mode := range []string{"root", "child", "wrong parent", "wrong flavor", "mixed modes"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("FORGE_CI_PROVIDER", "local")

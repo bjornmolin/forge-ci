@@ -14,9 +14,9 @@ import (
 	domainconfig "github.com/diggsweden/forge-ci/internal/domain/config"
 )
 
-// TestSchemaAndParserAgreeOnDistroPackages holds the published schema and
+// TestSchema_AndParserAgreeOnDistroPackages holds the published schema and
 // the parser to one verdict on the distro-packages block, both ways.
-func TestSchemaAndParserAgreeOnDistroPackages(t *testing.T) {
+func TestSchema_AndParserAgreeOnDistroPackages(t *testing.T) {
 	t.Parallel()
 
 	schema := loadSchema(t)
@@ -58,7 +58,7 @@ func TestSchemaAndParserAgreeOnDistroPackages(t *testing.T) {
 
 // The example an adopter copies is valid for the schema and the parser, and
 // names the default places.
-func TestDistroPackagesExampleIsValidAndNamesTheDefaults(t *testing.T) {
+func TestDistroPackagesExample_IsValidAndNamesTheDefaults(t *testing.T) {
 	t.Parallel()
 
 	document, err := os.ReadFile(filepath.Join(repoRoot(t), "examples", "go-cli", "artifacts-forgejo-packages.yml"))

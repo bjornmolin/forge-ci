@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestCommandExistsNetworkingHelpers(t *testing.T) {
+func TestCommandExists_NetworkingHelpers(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
 	for _, location := range []string{"usr/lib/podman", "usr/libexec/podman", "path"} {

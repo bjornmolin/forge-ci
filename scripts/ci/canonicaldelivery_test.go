@@ -180,7 +180,7 @@ func (fixture *canonicalFixture) run(t *testing.T, mode string) ([]byte, error) 
 
 // GitHub files a pull_request run under the pull request's head commit, not
 // under the merge commit GITHUB_SHA names.
-func TestCanonicalDeliveryAdmitsAPullRequestRunByItsHeadCommit(t *testing.T) {
+func TestCanonicalDelivery_AdmitsAPullRequestRunByItsHeadCommit(t *testing.T) {
 	head := strings.Repeat("c", 40)
 
 	for recorded, admitted := range map[string]bool{head: true, strings.Repeat("b", 40): false} {
@@ -203,7 +203,7 @@ func TestCanonicalDeliveryAdmitsAPullRequestRunByItsHeadCommit(t *testing.T) {
 	}
 }
 
-func TestCanonicalDeliveryReceiver(t *testing.T) {
+func TestCI_CanonicalDeliveryReceiver(t *testing.T) {
 	for _, scenario := range []string{"verified", "foreign-id", "foreign-run", "foreign-repository", "foreign-source", "stale-attempt", "wrong-producer-ref", "wrong-checkout", "wrong-origin", "wrong-hash", "missing", "symlink", "sidecar", "nested", "missing-other-arch", "wrong-other-hash", "oversized-zip", "oversized-file", "modified-helper", "existing-destination"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := newCanonicalFixture(t)
@@ -306,7 +306,7 @@ func TestCanonicalDeliveryReceiver(t *testing.T) {
 	}
 }
 
-func TestCanonicalDeliveryProducer(t *testing.T) {
+func TestCI_CanonicalDeliveryProducer(t *testing.T) {
 	fixture := newCanonicalFixture(t)
 	cli := filepath.Join(fixture.root, "inert-cli")
 	canonicalWrite(t, cli, fixture.cli, 0o600)
@@ -338,7 +338,7 @@ func TestCanonicalDeliveryProducer(t *testing.T) {
 	}
 }
 
-func TestCanonicalDeliveryWorkflowOrdering(t *testing.T) {
+func TestCI_CanonicalDeliveryWorkflowOrdering(t *testing.T) {
 	body, err := os.ReadFile("../../.github/workflows/canonical-cli-bootstrap.yml")
 	if err != nil {
 		t.Fatal(err)

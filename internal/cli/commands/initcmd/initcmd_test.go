@@ -52,7 +52,7 @@ func (fixtureCheckout) Export(_ context.Context, _, dest string, _ []string) ([]
 	return []string{domain.DefaultsFile}, nil
 }
 
-func TestInitCommandDryRun(t *testing.T) {
+func TestInitcmd_InitCommandDryRun(t *testing.T) {
 	for _, conflict := range []bool{false, true} {
 		name := "new_files"
 		if conflict {
@@ -119,7 +119,7 @@ func TestInitCommandDryRun(t *testing.T) {
 	}
 }
 
-func TestInitCommandWithoutDryRunCreatesFiles(t *testing.T) {
+func TestInitCommandWithoutDryRun_CreatesFiles(t *testing.T) {
 	dir := t.TempDir()
 
 	var output bytes.Buffer
@@ -160,7 +160,7 @@ func TestInitCommandWithoutDryRunCreatesFiles(t *testing.T) {
 
 // Build files only below the root are a repository with several artifacts:
 // init names them and the docs section for it instead of "no build file".
-func TestChooseExampleNamesNestedProjects(t *testing.T) {
+func TestChooseExample_NamesNestedProjects(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -198,7 +198,7 @@ func TestChooseExampleNamesNestedProjects(t *testing.T) {
 }
 
 // A detected name init refused is reported as not filled, not as filled.
-func TestReportProjectSaysWhenANameWasNotFilled(t *testing.T) {
+func TestReportProject_SaysWhenANameWasNotFilled(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
@@ -219,7 +219,7 @@ func TestReportProjectSaysWhenANameWasNotFilled(t *testing.T) {
 
 // Init reads a local checkout: a URL, or a path that is no directory, is
 // refused with the clone line that makes one.
-func TestInitCommandRefusesWhatIsNoCheckout(t *testing.T) {
+func TestInitCommand_RefusesWhatIsNoCheckout(t *testing.T) {
 	for _, source := range []string{"https://github.com/diggsweden/forge-ci", "git@forge.example:org/forge-ci.git", filepath.Join(t.TempDir(), "absent")} {
 		var output bytes.Buffer
 

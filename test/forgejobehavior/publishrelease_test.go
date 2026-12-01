@@ -100,7 +100,7 @@ func publishReleaseForbidden() []string {
 // engine see them, and maps its inputs to the engine flags and provider
 // environment. Release publication itself is covered by the forge-ci
 // external black-box suite.
-func TestPublishRelease(t *testing.T) {
+func TestForgejoBehavior_PublishRelease(t *testing.T) {
 	t.Parallel()
 
 	publish := workflowStep(t, "sign-and-publish-release.yml", "publish", "Publish release assets and signatures")
@@ -180,7 +180,7 @@ func TestPublishRelease(t *testing.T) {
 // FORGEJO_TOKEN and no ambient credential alias: the run's own token for a
 // published release, and the release token, which can see a draft, for one
 // the publication left a draft.
-func TestReadPublishedReleaseBack(t *testing.T) {
+func TestForgejoBehavior_ReadPublishedReleaseBack(t *testing.T) {
 	t.Parallel()
 
 	readback := workflowStep(t, "sign-and-publish-release.yml", "publish", "Read the published release back")

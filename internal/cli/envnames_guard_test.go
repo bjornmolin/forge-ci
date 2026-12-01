@@ -15,7 +15,7 @@ import (
 
 // The entire CLI shares these names. A leaf that retains an old spelling
 // silently reads a different setting from the other stages of the same job.
-func TestCommandEnvironmentUsesCanonicalNames(t *testing.T) {
+func TestCommandEnvironment_UsesCanonicalNames(t *testing.T) {
 	t.Parallel()
 
 	retired := map[string]string{

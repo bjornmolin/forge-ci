@@ -80,7 +80,7 @@ RUN go version
 # =============================================================================
 
 # Pinned by tag and OCI index digest. The renovate comment on the global ARG
-# keeps both values current, while TestRuntimeContainerfileExternalFromImagesAreDigestPinned
+# keeps both values current, while TestRuntimeContainerfileExternalFromImages_AreDigestPinned
 # rejects any external base that loses its digest.
 FROM debian:${DEBIAN_VERSION} AS tools
 

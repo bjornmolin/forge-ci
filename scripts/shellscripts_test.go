@@ -21,7 +21,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-// TestPrintfFormatsCannotBeEatenAsOptions is the parsed replacement for the
+// TestPrintfFormats_CannotBeEatenAsOptions is the parsed replacement for the
 // old lexical tripwire. shellsafety_test.go explains what it looks for and why
 // a regex could not; this test is the walk over the repository's own scripts.
 //
@@ -29,7 +29,7 @@ import (
 // directory's: the walk used to start at "." and so missed the livetest
 // credential probes, which handle secrets and are the last place a swallowed
 // diagnostic should go unnoticed.
-func TestPrintfFormatsCannotBeEatenAsOptions(t *testing.T) {
+func TestPrintfFormats_CannotBeEatenAsOptions(t *testing.T) {
 	t.Parallel()
 
 	var findings []string

@@ -25,7 +25,7 @@ import (
 // These are overlay/plan regressions, not native SBOM-generation evidence.
 // Both existing snapshot routes stage this overlay; policy must survive it
 // without acquiring a second producer for a container-first consumer.
-func TestServiceSnapshotDeclarationSBOMPolicies(t *testing.T) {
+func TestServiceSnapshotDeclaration_SBOMPolicies(t *testing.T) {
 	for _, mode := range []string{"artifact-first", "container-first"} {
 		for _, policy := range []struct {
 			name, declaration string
@@ -76,7 +76,7 @@ func TestServiceSnapshotDeclarationSBOMPolicies(t *testing.T) {
 // The release inclusion input is not the snapshot overlay's generation policy.
 // In particular none suppresses SBOM downloads and container-first SBOM jobs,
 // but must not erase artifact-first Build layers or container generation.
-func TestServiceSnapshotSBOMPolicyReleaseBoundary(t *testing.T) {
+func TestServiceSnapshotSBOMPolicyRelease_Boundary(t *testing.T) {
 	for _, mode := range []string{"artifact-first", "container-first"} {
 		for _, selection := range []struct {
 			name, value      string
@@ -159,7 +159,7 @@ func TestServiceSnapshotSBOMPolicyReleaseBoundary(t *testing.T) {
 	}
 }
 
-func TestServiceSnapshotDeclarationPreservesBuildSettings(t *testing.T) {
+func TestServiceSnapshotDeclaration_PreservesBuildSettings(t *testing.T) {
 	body := `artifacts:
   - name: app
     project-type: maven
@@ -211,7 +211,7 @@ containers:
 // unless the image depends on it, and a container-first artifact is built by
 // the Containerfile. Container-first consumers must not acquire an eager
 // extra build.
-func TestServiceSnapshotDeclarationContainerOnlyHasNoProducer(t *testing.T) {
+func TestServiceSnapshotDeclarationContainerOnly_HasNoProducer(t *testing.T) {
 	for _, declaration := range []string{
 		"containers: [{name: service}]\n",
 		"artifacts: [{name: unused, project-type: maven, build-type: application}]\ncontainers: [{name: service}]\n",
@@ -230,7 +230,7 @@ func TestServiceSnapshotDeclarationContainerOnlyHasNoProducer(t *testing.T) {
 
 // The snapshot builds a root producer of any family it has an image for, on
 // both forges' routes.
-func TestServiceSnapshotDeclarationAdmitsEveryProducerFamily(t *testing.T) {
+func TestServiceSnapshotDeclaration_AdmitsEveryProducerFamily(t *testing.T) {
 	for family, artifact := range map[string]string{
 		snapshotimage.FamilyJava: "{name: app, project-type: maven, build-type: application}",
 		snapshotimage.FamilyNode: "{name: app, project-type: npm}",
@@ -253,7 +253,7 @@ func TestServiceSnapshotDeclarationAdmitsEveryProducerFamily(t *testing.T) {
 // A refusal is the planner's where the planner has the rule, and the trial's
 // acceptance scope's where the trial has it; neither falls back to another
 // route.
-func TestServiceSnapshotDeclarationRefusesUnsupportedInputs(t *testing.T) {
+func TestServiceSnapshotDeclaration_RefusesUnsupportedInputs(t *testing.T) {
 	const scope = "the trial judges one container"
 
 	for name, test := range map[string]struct{ body, want string }{
@@ -284,7 +284,7 @@ func TestServiceSnapshotDeclarationRefusesUnsupportedInputs(t *testing.T) {
 // ServiceSnapshotSource names, as the GitLab lifecycle and the demo
 // admission read it. A demo whose declaration the snapshot cannot build has
 // none, and the reason is the planner's, not a name's.
-func TestServiceSnapshotSourceOfTheDemos(t *testing.T) {
+func TestServiceSnapshotSource_OfTheDemos(t *testing.T) {
 	for demo, want := range map[string]struct {
 		source   string
 		families []string
@@ -353,7 +353,7 @@ func TestServiceSnapshotSourceOfTheDemos(t *testing.T) {
 // The variant differs from the demo's declaration in its SBOM policy alone,
 // so a snapshot of it differs from the default's in nothing but the image's
 // SBOM: the producer keeps its Build layer, and the two other layers go.
-func TestMavenServiceBuildSBOMDeclarationChangesThePolicyAlone(t *testing.T) {
+func TestMavenServiceBuildSBOMDeclaration_ChangesThePolicyAlone(t *testing.T) {
 	const consumer = "test/live/fixtures/consumers/hello-maven-service/consumer/"
 
 	declared := serviceTestConfigPlan(t, string(reporoot.ReadFile(t, consumer+DefaultArtifactsConfig)))
@@ -389,7 +389,7 @@ func TestMavenServiceBuildSBOMDeclarationChangesThePolicyAlone(t *testing.T) {
 
 // A snapshot alone takes a declaration of its own, by a path inside the
 // consumer, once.
-func TestSnapshotDeclarationSettingIsExplicitAndSnapshotOnly(t *testing.T) {
+func TestSnapshotDeclarationSetting_IsExplicitAndSnapshotOnly(t *testing.T) {
 	// A snapshot names the image its producers build in.
 	const image = "CI_JOB_IMAGE=" + serviceTestJobImage
 
@@ -415,7 +415,7 @@ func TestSnapshotDeclarationSettingIsExplicitAndSnapshotOnly(t *testing.T) {
 
 // A GitLab snapshot takes its images from archives and no setting but the
 // declaration it is taken from, by a path inside the consumer, once.
-func TestGitLabSnapshotTakesItsDeclarationAlone(t *testing.T) {
+func TestGitLabSnapshot_TakesItsDeclarationAlone(t *testing.T) {
 	for settings, want := range map[string]string{
 		"": "",
 		"snapshot-declaration=" + mavenServiceBuildSBOMDeclaration: mavenServiceBuildSBOMDeclaration,
@@ -440,7 +440,7 @@ func TestGitLabSnapshotTakesItsDeclarationAlone(t *testing.T) {
 // narrowed to native amd64, with their producers' families. It refuses an
 // image of its own repository, declared provenance, an image without amd64
 // and a declaration without one.
-func TestSnapshotImagesDeclarationPlansEveryImage(t *testing.T) {
+func TestSnapshotImagesDeclaration_PlansEveryImage(t *testing.T) {
 	for demo, families := range map[string][]string{
 		"hello-cargo-workspace": {},
 		"hello-monorepo":        {snapshotimage.FamilyJava, snapshotimage.FamilyNode},
@@ -479,7 +479,7 @@ func TestSnapshotImagesDeclarationPlansEveryImage(t *testing.T) {
 
 // A declaration without a container is the snapshot event's too: it is staged
 // as declared, and planned for its file outputs, which name its toolchain.
-func TestSnapshotDeclarationWithoutContainerPlansItsFiles(t *testing.T) {
+func TestSnapshotDeclarationWithoutContainer_PlansItsFiles(t *testing.T) {
 	const body = "sign: {method: sigstore}\nartifacts: [{name: app, project-type: maven}]\n"
 
 	overlay, plan, err := snapshotDeclarationOverlay(body, snapshotImagesScope)
@@ -499,7 +499,7 @@ func TestSnapshotDeclarationWithoutContainerPlansItsFiles(t *testing.T) {
 
 // ToolchainFamily is the one mapping of project types to the images the
 // snapshot's producers build in, on both forges.
-func TestToolchainFamilyNamesEveryProducerFamily(t *testing.T) {
+func TestToolchainFamily_NamesEveryProducerFamily(t *testing.T) {
 	families := map[string]bool{}
 
 	for _, projectType := range []projecttype.Type{projecttype.Go, projecttype.Maven, projecttype.Gradle, projecttype.NPM, projecttype.Cargo} {

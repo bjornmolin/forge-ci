@@ -20,7 +20,7 @@ import (
 // built. Every build-go call of an example, the Forgejo action steps, the
 // GitLab component includes and the artifact-first configuration, names
 // main-package, and all name the same one.
-func TestExampleGoBuildsNameOneMainPackage(t *testing.T) {
+func TestExampleGoBuilds_NameOneMainPackage(t *testing.T) {
 	t.Parallel()
 
 	examples, err := filepath.Glob(filepath.Join(reporoot.Path(t), "examples", "*"))

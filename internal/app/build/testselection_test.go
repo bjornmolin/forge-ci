@@ -37,7 +37,7 @@ const nanoSelection = `{"runs":[
 ]}`
 const selectionCargoPass = "running 1 test\ntest selected ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
 
-func TestNanoSelectionNeverExpandsToAllTargets(t *testing.T) {
+func TestNanoSelection_NeverExpandsToAllTargets(t *testing.T) {
 	var calls [][]string
 
 	tool := selectionTool(func(_ context.Context, in appbuild.GoRunInput) error {
@@ -90,7 +90,7 @@ func writeSelectionFailure(in appbuild.GoRunInput) error {
 	return selectionExitError(101)
 }
 
-func TestCargoPolicyGuardsBlockUnderDefaultReportOnlyApplicationPolicy(t *testing.T) {
+func TestCargoPolicyGuards_BlockUnderDefaultReportOnlyApplicationPolicy(t *testing.T) {
 	for _, name := range []string{"architecture_guards", "configuration_doc_schema", "dependency_guards", "docs_workflow_guards", "workflow_policy", "arbitrary_repository_policy"} {
 		t.Run(name, func(t *testing.T) {
 			selection := `{"runs":[{"kind":"package-test","package":"any-product","name":"` + name + `","gate":"policy"}]}`
@@ -105,7 +105,7 @@ func TestCargoPolicyGuardsBlockUnderDefaultReportOnlyApplicationPolicy(t *testin
 	}
 }
 
-func TestEarlyApplicationFailureCannotHideUnrunLaterExecutable(t *testing.T) {
+func TestEarlyApplicationFailure_CannotHideUnrunLaterExecutable(t *testing.T) {
 	selection := `{"runs":[{"kind":"package-bin","package":"app","name":"first","gate":"application"},{"kind":"package-bin","package":"app","name":"later","gate":"application"}]}`
 
 	for _, laterReports := range []bool{false, true} {
@@ -133,7 +133,7 @@ func TestEarlyApplicationFailureCannotHideUnrunLaterExecutable(t *testing.T) {
 	}
 }
 
-func TestSelectedGoAlwaysKeepsRaceTagsAndFreshJSON(t *testing.T) {
+func TestSelected_GoAlwaysKeepsRaceTagsAndFreshJSON(t *testing.T) {
 	tool := selectionTool(func(_ context.Context, in appbuild.GoRunInput) error {
 		want := []string{"test", "-json", "-count=1", "-race", "-buildvcs=false", "-tags", "safe", "-run", "TestSafe", "./internal/...", "./cmd/..."}
 		if !reflect.DeepEqual(in.Args, want) || in.Dir != "project" {
@@ -151,7 +151,7 @@ func TestSelectedGoAlwaysKeepsRaceTagsAndFreshJSON(t *testing.T) {
 	}
 }
 
-func TestSelectedGoPolicyCannotBeWaivedByApplicationDefault(t *testing.T) {
+func TestSelected_GoPolicyCannotBeWaivedByApplicationDefault(t *testing.T) {
 	for _, gate := range []string{"policy", "application"} {
 		t.Run(gate, func(t *testing.T) {
 			calls := 0
@@ -176,7 +176,7 @@ func TestSelectedGoPolicyCannotBeWaivedByApplicationDefault(t *testing.T) {
 	}
 }
 
-func TestEverySelectedCargoInvocationNeedsItsOwnFreshReport(t *testing.T) {
+func TestEverySelectedCargoInvocation_NeedsItsOwnFreshReport(t *testing.T) {
 	calls := 0
 	tool := selectionTool(func(_ context.Context, in appbuild.GoRunInput) error {
 		calls++
@@ -193,7 +193,7 @@ func TestEverySelectedCargoInvocationNeedsItsOwnFreshReport(t *testing.T) {
 	}
 }
 
-func TestReleaseSelectionCannotOverrideSkipRefusalOrRunInvalidSelection(t *testing.T) {
+func TestReleaseSelection_CannotOverrideSkipRefusalOrRunInvalidSelection(t *testing.T) {
 	tool := selectionTool(func(_ context.Context, _ appbuild.GoRunInput) error {
 		t.Fatal("tool called before validation")
 

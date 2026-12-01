@@ -51,7 +51,7 @@ func (tool *stagingSignerTool) ExportLocalImageToLayout(ctx context.Context, ima
 	return nil
 }
 
-func TestSignerStagingDefersAllRegistryOperations(t *testing.T) {
+func TestSignerStaging_DefersAllRegistryOperations(t *testing.T) {
 	t.Chdir(t.TempDir()) // signer metadata is workspace-relative.
 	require.NoError(t, os.WriteFile("auth.json", []byte(`{"auths":{}}`), 0o600))
 	tool := &stagingSignerTool{t: t}
@@ -69,7 +69,7 @@ func TestSignerStagingDefersAllRegistryOperations(t *testing.T) {
 
 // Staging writes no registry, so a build of public bases needs no auth file;
 // a build that pushes still does.
-func TestSignerStagingNeedsNoAuthFile(t *testing.T) {
+func TestSignerStaging_NeedsNoAuthFile(t *testing.T) {
 	t.Chdir(t.TempDir()) // signer metadata is workspace-relative.
 
 	in := appcontainer.SignerImageBuildArchInput{
@@ -86,7 +86,7 @@ func TestSignerStagingNeedsNoAuthFile(t *testing.T) {
 	require.NoFileExists(t, anonymous, "the anonymous auth file outlives the build")
 }
 
-func TestStagedSignerAssemblyPreservesContractAndRejectsBadSibling(t *testing.T) {
+func TestStagedSignerAssembly_PreservesContractAndRejectsBadSibling(t *testing.T) {
 	for _, scenario := range []string{"valid", "bad sibling", "required label", "duplicate architecture"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Chdir(t.TempDir()) // existing signer artifact convention.
@@ -152,7 +152,7 @@ func TestStagedSignerAssemblyPreservesContractAndRejectsBadSibling(t *testing.T)
 // The publishing job scans every staged architecture before its first upload:
 // a blocked architecture publishes nothing, and the evidence of every
 // architecture is written whichever one fails.
-func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
+func TestStagedSignerAssemblyScansEveryArchitecture_BeforeUpload(t *testing.T) {
 	for _, blocked := range []string{"", "linux/amd64", "sbom"} {
 		t.Run("blocked="+blocked, func(t *testing.T) {
 			t.Chdir(t.TempDir()) // existing signer artifact convention.
@@ -257,7 +257,7 @@ func stagedLayout(t *testing.T, ctx context.Context, directory, imageRef, arch s
 	return in, image
 }
 
-func TestLayoutPublicationRefusesAnyBadSiblingBeforeRegistryIO(t *testing.T) {
+func TestLayoutPublication_RefusesAnyBadSiblingBeforeRegistryIO(t *testing.T) {
 	t.Parallel()
 
 	for _, defect := range []string{"layer", "config", "manifest", "source", "platform", "image source", "image platform", "oversized file", "digest", "destination", "missing record", "missing blob", "symlink", "layout version", "missing sibling", "extra sibling", "duplicate platform"} {
@@ -369,7 +369,7 @@ func TestLayoutPublicationRefusesAnyBadSiblingBeforeRegistryIO(t *testing.T) {
 	}
 }
 
-func TestLayoutPublicationPreservesEveryStagedDigest(t *testing.T) {
+func TestLayoutPublication_PreservesEveryStagedDigest(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
@@ -401,7 +401,7 @@ func TestLayoutPublicationPreservesEveryStagedDigest(t *testing.T) {
 	}
 }
 
-func TestOCIStagingNeverPublishesAndRemovesFailedScan(t *testing.T) {
+func TestOCIStaging_NeverPublishesAndRemovesFailedScan(t *testing.T) {
 	// Scan reports use cwd, so each case owns it and cannot run in parallel.
 	for _, failedScan := range []bool{false, true} {
 		t.Run(map[bool]string{false: "pass", true: "refuse"}[failedScan], func(t *testing.T) {
@@ -436,7 +436,7 @@ func TestOCIStagingNeverPublishesAndRemovesFailedScan(t *testing.T) {
 	}
 }
 
-func TestOCIStagingDisablesCacheWritesWithoutScanning(t *testing.T) {
+func TestOCIStagingDisablesCache_WritesWithoutScanning(t *testing.T) {
 	t.Parallel()
 
 	builder, pusher := &fakeBuilder{}, &fakePusher{}

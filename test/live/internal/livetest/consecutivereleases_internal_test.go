@@ -5,7 +5,7 @@ package livetest
 
 import "testing"
 
-func TestGitLabConsecutiveReleaseSettingsStayOutsideBuildVariables(t *testing.T) {
+func TestGitLabConsecutiveReleaseSettings_StayOutsideBuildVariables(t *testing.T) {
 	t.Parallel()
 
 	settings, err := ParseGitLabReleaseSettings("version=1.2.3\nnext-version=1.2.4\nRELEASE_PLATFORMS=linux/amd64")

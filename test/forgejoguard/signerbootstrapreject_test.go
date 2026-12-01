@@ -39,7 +39,7 @@ func acceptedSignerJob(extra string) string {
 
 // The checker accepts the correct shape and rejects each way of breaking it.
 // Without these, a checker that never fails would still look healthy.
-func TestSignerBootstrapRejections(t *testing.T) {
+func TestForgejoGuard_SignerBootstrapRejections(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -138,7 +138,7 @@ jobs:
 
 // A wrong signer-job count is rejected, so a new signer job cannot be added
 // without review.
-func TestSignerJobCountIsPinned(t *testing.T) {
+func TestSignerJobCount_IsPinned(t *testing.T) {
 	t.Parallel()
 
 	if err := checkSignerBootstrap([]byte(acceptedSignerJob("")), 2); err == nil {
@@ -148,7 +148,7 @@ func TestSignerJobCountIsPinned(t *testing.T) {
 
 // The same drift the shell contract injected into the real workflow is still
 // rejected when the checker reads the real file.
-func TestRealSignerWorkflowRejectsFinalJobDrift(t *testing.T) {
+func TestRealSignerWorkflow_RejectsFinalJobDrift(t *testing.T) {
 	t.Parallel()
 
 	const relative = ".forgejo/workflows/sign-and-publish-release.yml"

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestReleaseExportsUseStrictSharedPlatformSelection(t *testing.T) {
+func TestReleaseExports_UseStrictSharedPlatformSelection(t *testing.T) {
 	t.Parallel()
 
 	for _, selection := range []string{"linux/amd64,linux/amd64", "linux/arm64, linux/amd64", "darwin/arm64", "linux/386"} {

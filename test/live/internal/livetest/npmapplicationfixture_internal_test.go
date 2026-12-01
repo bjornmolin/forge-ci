@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestNPMApplicationFixtureSourceBoundary(t *testing.T) {
+func TestNPMApplicationFixtureSource_Boundary(t *testing.T) {
 	for _, variant := range []string{
 		"sha1/application", "sha256/application",
 		"sha1/library", "sha256/library",
@@ -170,7 +170,7 @@ func TestNPMApplicationFixtureSourceBoundary(t *testing.T) {
 	}
 }
 
-func TestNPMApplicationLibraryMetadataRefusesBeforeWorkflowPreparation(t *testing.T) {
+func TestNPMApplicationLibraryMetadata_RefusesBeforeWorkflowPreparation(t *testing.T) {
 	for _, metadata := range []string{
 		`"main":"src/index.js","exports":{ ".":"./missing.js"}`,
 		`"main":"src/index.js","exports":["./src/index.js"]`,
@@ -219,7 +219,7 @@ func TestNPMApplicationLibraryMetadataRefusesBeforeWorkflowPreparation(t *testin
 	}
 }
 
-func TestNPMApplicationForgejoTagCompatibility(t *testing.T) {
+func TestLiveTest_NPMApplicationForgejoTagCompatibility(t *testing.T) {
 	var policy struct {
 		Jobs map[string]struct {
 			Steps []struct {
@@ -279,7 +279,7 @@ func TestNPMApplicationForgejoTagCompatibility(t *testing.T) {
 }
 
 // Optional read-only real-source rendering; no npm or application process runs.
-func TestNPMApplicationActualSourceRenderer(t *testing.T) {
+func TestLiveTest_NPMApplicationActualSourceRenderer(t *testing.T) {
 	root := os.Getenv("FORGE_CI_LIVE_CONSUMER")
 	if root == "" {
 		t.Skip("name source checkout for read-only renderer verification")
@@ -319,7 +319,7 @@ func TestNPMApplicationActualSourceRenderer(t *testing.T) {
 
 // The stable fixture keeps the recipe's npm version bump and runs it in the
 // trial's Node image, as it runs the build.
-func TestNPMStableReleaseWorkflowBumpsInTheTrialImage(t *testing.T) {
+func TestNPMStableReleaseWorkflow_BumpsInTheTrialImage(t *testing.T) {
 	t.Parallel()
 
 	recipe, err := os.ReadFile(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-npm-service/consumer/.forgejo/workflows/release-workflow.yml"))

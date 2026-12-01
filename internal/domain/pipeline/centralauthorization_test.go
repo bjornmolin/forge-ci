@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestCentralDestinationRequiresAuthorization(t *testing.T) {
+func TestCentralDestination_RequiresAuthorization(t *testing.T) {
 	t.Parallel()
 
 	for _, target := range []config.PublishTarget{config.PublishForgePackages, config.PublishMavenCentral} {

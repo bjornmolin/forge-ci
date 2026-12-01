@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestIndexCommandIsOfflineAndBindsProducerDocuments(t *testing.T) {
+func TestIndexCommand_IsOfflineAndBindsProducerDocuments(t *testing.T) {
 	root := t.TempDir()
 	outputs := filepath.Join(root, "ci-output")
 	t.Setenv("FORGEJO_OUTPUT", outputs)
@@ -51,7 +51,7 @@ func TestIndexCommandIsOfflineAndBindsProducerDocuments(t *testing.T) {
 	require.NoFileExists(t, out)
 }
 
-func TestIndexCommandRejectsStdoutBeforeReadingInputs(t *testing.T) {
+func TestIndexCommand_RejectsStdoutBeforeReadingInputs(t *testing.T) {
 	err := sbomcmd.New().Run(t.Context(), []string{"sbom", "index",
 		"--root", filepath.Join(t.TempDir(), "missing"), "--index-file", "index.json",
 		"--platform-sboms", "parts.json", "--image-ref", "registry.invalid/acme/widget@sha256:" + strings.Repeat("1", 64),

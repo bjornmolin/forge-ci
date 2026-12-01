@@ -170,7 +170,7 @@ func arrayOptions(before, arguments string) string {
 // repository's calls, including options built in an array and the call
 // through the verified signing executable, and no call hides behind a
 // variable. The contract itself runs the engine, so it is engine-tagged.
-func TestForgeCIInvocationsAreExtractable(t *testing.T) {
+func TestForgeCIInvocations_AreExtractable(t *testing.T) {
 	t.Parallel()
 
 	verbs := map[string][]string{}

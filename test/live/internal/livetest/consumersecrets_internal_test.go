@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPlanConsumerBindsNestedBaseRegistryCredential(t *testing.T) {
+func TestPlanConsumer_BindsNestedBaseRegistryCredential(t *testing.T) {
 	t.Parallel()
 
 	workflows := map[string]string{
@@ -36,7 +36,7 @@ jobs:
 	require.Contains(t, plan.Render(workflows["bases.yml"]), "secrets.BASE_IMAGE_REGISTRY_TOKEN", "rendering must preserve consumer forwarding")
 }
 
-func TestConsumerSecretsFollowLocalScopes(t *testing.T) {
+func TestConsumerSecrets_FollowLocalScopes(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -102,7 +102,7 @@ jobs:
 	}
 }
 
-func TestPlanConsumerOnlyBindsCredentialsAtLayerBoundaries(t *testing.T) {
+func TestPlanConsumer_OnlyBindsCredentialsAtLayerBoundaries(t *testing.T) {
 	t.Parallel()
 
 	const workflow = `on: push

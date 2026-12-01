@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 // The layer's shell runs on Linux runners and its tests are built for Linux
 // only. Elsewhere the package would otherwise report "no test files", which a
 // passing tier does not distinguish from a covered one.
-func TestForgejoLayerShellNeedsLinux(t *testing.T) {
+func TestForgejoLayerShell_NeedsLinux(t *testing.T) {
 	t.Parallel()
 
 	evidence.NotProvenf(t, "the Forgejo layer's shell tests run only on a native Linux host")

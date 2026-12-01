@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestChildBaseVerbsRefuseUnadmittedParentBeforeTools(t *testing.T) {
+func TestChildBaseVerbs_RefuseUnadmittedParentBeforeTools(t *testing.T) {
 	for _, defect := range []string{"missing projection", "malformed projection", "unknown projection field", "mutable ref", "same id", "wrong expected ref", "missing lineage", "missing registry inputs", "mixed", "moving tag", "no prepared inputs"} {
 		t.Run(defect, func(t *testing.T) {
 			env := testenv.New(t)

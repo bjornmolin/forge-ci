@@ -127,7 +127,7 @@ func demoPackages() map[string]int64 {
 // A demo's repository goes with the packages GitHub binds to it, the packages
 // first. A package of another repository, and one bound to none, stay: a
 // name alone does not make a package the demo's.
-func TestGitHubDemoIsDeletedWithThePackagesBoundToIt(t *testing.T) {
+func TestGitHubDemo_IsDeletedWithThePackagesBoundToIt(t *testing.T) {
 	org := &demoOrganization{t: t, packages: demoPackages()}
 	demos := org.demos()
 
@@ -153,7 +153,7 @@ func TestGitHubDemoIsDeletedWithThePackagesBoundToIt(t *testing.T) {
 // A package that cannot be shown gone, or that is no longer the listed
 // package of the listed repository, stops the deletion with the repository
 // still there: deleting it would unbind what is left.
-func TestGitHubDemoRepositoryStaysWhenAPackageDoes(t *testing.T) {
+func TestGitHubDemoRepository_StaysWhenAPackageDoes(t *testing.T) {
 	for name, org := range map[string]*demoOrganization{
 		"deletion not confirmed": {keeps: "npm fc-demo-hello"},
 		"bound elsewhere since":  {rebinds: "npm fc-demo-hello"},

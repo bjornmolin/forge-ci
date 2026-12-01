@@ -18,7 +18,7 @@ import (
 // Generated headers must remain valid metadata in the producer script too;
 // quoted printf arguments can otherwise turn following arguments into an
 // apparent license expression when the script is scanned by REUSE.
-func TestPrepareScriptREUSE(t *testing.T) {
+func TestGenericCLI_PrepareScriptREUSE(t *testing.T) {
 	t.Parallel()
 
 	script, err := filepath.Abs("prepare.sh")
@@ -35,7 +35,7 @@ func TestPrepareScriptREUSE(t *testing.T) {
 
 // Only synthetic repositories are written. No application, forge or compiler is
 // invoked; commit-tree creates disposable fixture objects, never project commits.
-func TestPrepareMaterializesPrivateSnapshot(t *testing.T) {
+func TestGenericCLI_PrepareMaterializesPrivateSnapshot(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			kind := map[string]string{"sha1": "go", "sha256": "cargo"}[format]

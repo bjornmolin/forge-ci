@@ -7,7 +7,7 @@ import "testing"
 
 // Relative is the one answer every workspace-relative path check shares, so
 // each refusal is stated here instead of being held only through a caller.
-func TestRelative(t *testing.T) {
+func TestPathSafe_Relative(t *testing.T) {
 	t.Parallel()
 
 	for path, want := range map[string]bool{

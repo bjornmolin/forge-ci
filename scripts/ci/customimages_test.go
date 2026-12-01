@@ -39,7 +39,7 @@ func TestCustomSignerHelperResolvesDefaultAndExplicitDestination(t *testing.T) {
 			write("bin/git", "#!/bin/sh\nprintf '%s\\n' \"$FORGE_CI_COMMIT_SHA\"\n")
 			write(".engine/bin/lib-forge-ci.sh", `run_forge_ci() {
   if [ "$1 $2 $3" = 'container release-images plan' ]; then
-    RELEASE_OWNER_HELPER=1 "$REAL_CLI_TEST_BINARY" -test.run='^TestReleaseOwnerCLI$' -- "$@"
+    RELEASE_OWNER_HELPER=1 "$REAL_CLI_TEST_BINARY" -test.run='^TestCI_ReleaseOwnerCLI$' -- "$@"
     return
   fi
   printf '%s\n' "$*" >>"$CALLS"

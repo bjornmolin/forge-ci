@@ -9,6 +9,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 )
 
-func TestDigestMarkerRestrictiveUmask(t *testing.T) {
+func TestContainer_DigestMarkerRestrictiveUmask(t *testing.T) {
 	evidence.UnderUmask(t, "^TestWriteDigestMarker_")
 }

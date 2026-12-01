@@ -23,7 +23,7 @@ import (
 // variable or plan file supplies one, and may be given once, so a second
 // spelling cannot replace the first. No other flag reads an environment
 // variable named like a setting either: the engine refuses those names.
-func TestAdminSettingsHaveNoSourceButTheCommandLine(t *testing.T) {
+func TestAdminSettings_HaveNoSourceButTheCommandLine(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "dev"})
@@ -102,7 +102,7 @@ func TestAbsentAdminSettingsPreserveAuthoritativeDefaults(t *testing.T) {
 	}
 }
 
-func TestAdminSettingReachesThePolicyOfItsInvocation(t *testing.T) {
+func TestAdminSetting_ReachesThePolicyOfItsInvocation(t *testing.T) {
 	for _, args := range [][]string{
 		{"forge-ci", "policy", "show", "--enforce-lint=false", "--enforce-reproducible-builds=true"},
 		{"forge-ci", "--enforce-lint=false", "--enforce-reproducible-builds=true", "policy", "show"},

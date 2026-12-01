@@ -144,10 +144,10 @@ func writePinFixture(t *testing.T, root, rel, body string) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, rel), []byte(body), 0o600))
 }
 
-// TestRepositoryToolPinsSatisfyThePolicy applies the policy to this repository's
+// TestRepositoryTool_PinsSatisfyThePolicy applies the policy to this repository's
 // own declarations. A rule the repo it ships in does not follow is a rule that
 // will be relaxed the first time it fails.
-func TestRepositoryToolPinsSatisfyThePolicy(t *testing.T) {
+func TestRepositoryTool_PinsSatisfyThePolicy(t *testing.T) {
 	t.Parallel()
 
 	root := ".."

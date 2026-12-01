@@ -32,7 +32,7 @@ func generateSnapshot(t *testing.T, plan string, extra ...string) (map[string]an
 	// Both scripts, as the component's job sources them: snapshot_engine is the
 	// shared wrapper's, which passes the administrator settings to every
 	// engine call, and the engine binary is the seam, as in the job.
-	cmd := exec.CommandContext(t.Context(), componentBash(t), "--noprofile", "--norc", "-c", `set -euo pipefail; source "$1/.forgejo/bin/snapshot-images.sh"; source "$1/.gitlab/bin/snapshot-images.sh"; run_forge_ci() { OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestOwnerCLI$' -- "$@"; }; snapshot_gitlab_generate plan.json child.json`, "snapshot", reporoot.Path(t))
+	cmd := exec.CommandContext(t.Context(), componentBash(t), "--noprofile", "--norc", "-c", `set -euo pipefail; source "$1/.forgejo/bin/snapshot-images.sh"; source "$1/.gitlab/bin/snapshot-images.sh"; run_forge_ci() { OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestGitLabBehavior_OwnerCLI$' -- "$@"; }; snapshot_gitlab_generate plan.json child.json`, "snapshot", reporoot.Path(t))
 	cmd.Dir = dir
 	cmd.Env = append([]string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + dir,
@@ -62,7 +62,7 @@ func generateSnapshot(t *testing.T, plan string, extra ...string) (map[string]an
 	return jobs, string(out), nil
 }
 
-func TestSnapshotNativeChildPipelineHasWholeBuildBarrierAndBoundContext(t *testing.T) {
+func TestSnapshotNativeChildPipeline_HasWholeBuildBarrierAndBoundContext(t *testing.T) {
 	jobs, output, err := generateSnapshot(t, `{"builds":[{"name":"api","arch":"amd64"},{"name":"worker","arch":"arm64"}],"images":[{"name":"api"},{"name":"worker"}]}`, "SNAPSHOT_CONTEXT_JOB=Build: snapshot dependencies")
 	if err != nil {
 		t.Fatalf("generate: %v\n%s", err, output)
@@ -115,7 +115,7 @@ func TestSnapshotNativeChildPipelineHasWholeBuildBarrierAndBoundContext(t *testi
 	}
 }
 
-func TestSnapshotNativeEmptyPlanStillCollectsAndMissingArmRunnerRefuses(t *testing.T) {
+func TestSnapshotNativeEmptyPlanStill_CollectsAndMissingArmRunnerRefuses(t *testing.T) {
 	jobs, output, err := generateSnapshot(t, `{"builds":[],"images":[]}`, "SNAPSHOT_CONTEXT_JOB=Check: snapshot plan")
 	if err != nil {
 		t.Fatalf("empty: %v\n%s", err, output)
@@ -141,7 +141,7 @@ func TestSnapshotNativeEmptyPlanStillCollectsAndMissingArmRunnerRefuses(t *testi
 	}
 }
 
-func TestSnapshotNativeAutomaticArtifactsUseToolchainFamiliesAndCompleteGatherBarrier(t *testing.T) {
+func TestSnapshotNativeAutomaticArtifacts_UseToolchainFamiliesAndCompleteGatherBarrier(t *testing.T) {
 	goImage := "registry.example/go@sha256:" + strings.Repeat("1", 64)
 	javaImage := "registry.example/java@sha256:" + strings.Repeat("2", 64)
 	nodeImage := "registry.example/node@sha256:" + strings.Repeat("3", 64)
@@ -191,7 +191,7 @@ func TestSnapshotNativeAutomaticArtifactsUseToolchainFamiliesAndCompleteGatherBa
 	}
 }
 
-func TestSnapshotNativeContainerFirstStillGathersAnEmptyBoundContext(t *testing.T) {
+func TestSnapshotNativeContainerFirst_GathersEmptyBoundContext(t *testing.T) {
 	jobs, output, err := generateSnapshot(t, `{"artifacts":[],"builds":[{"name":"api","arch":"amd64"}],"images":[{"name":"api"}]}`)
 	if err != nil {
 		t.Fatalf("container-first: %v\n%s", err, output)
@@ -203,7 +203,7 @@ func TestSnapshotNativeContainerFirstStillGathersAnEmptyBoundContext(t *testing.
 	}
 }
 
-func TestSnapshotNativeGatherUsesFrozenSourceAndDoesNotPublishAfterFailure(t *testing.T) {
+func TestSnapshotNativeGather_UsesFrozenSourceAndDoesNotPublishAfterFailure(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		t.Run(map[bool]string{false: "success", true: "missing-producer"}[refused], func(t *testing.T) {
 			dir := testfs.NewReal(t).Root
@@ -257,7 +257,7 @@ printf 'ready-for-images\n'
 	}
 }
 
-func TestSnapshotGitLabPolicyDoesNotEnterReleasePath(t *testing.T) {
+func TestSnapshotGitLabPolicy_DoesNotEnterReleasePath(t *testing.T) {
 	decoder := yaml.NewDecoder(bytes.NewReader(reporoot.ReadFile(t, "templates/snapshot-images.yml")))
 
 	var spec struct {
@@ -304,7 +304,7 @@ func TestSnapshotGitLabPolicyDoesNotEnterReleasePath(t *testing.T) {
 // default; the generated files job extends a template with no environment,
 // so no protected registry credential, builds without the job token and
 // hands its bundle over as the job's own artifact.
-func TestSnapshotGitLabFilesAreForwardedBuiltAndKeptByTheJob(t *testing.T) {
+func TestSnapshotGitLabFiles_AreForwardedBuiltAndKeptByTheJob(t *testing.T) {
 	decoder := yaml.NewDecoder(bytes.NewReader(reporoot.ReadFile(t, "templates/snapshot-images.yml")))
 
 	var spec struct {
@@ -381,7 +381,7 @@ test ! -e snapshot-source/snapshot-files
 	}
 }
 
-func TestSnapshotCheckoutUsesPinnedGitLabEventPolicyBeforeTransport(t *testing.T) {
+func TestSnapshotCheckout_UsesPinnedGitLabEventPolicyBeforeTransport(t *testing.T) {
 	for _, refuse := range []string{"false", "true"} {
 		t.Run(refuse, func(t *testing.T) {
 			program := `set -euo pipefail
@@ -424,7 +424,7 @@ snapshot_checkout refs/heads/development
 // A snapshot build job hands off its layouts readable without after_script,
 // which a kaniko job may have no shell left for, and refuses a hand-off name
 // the build left in the workspace instead of moving into it.
-func TestSnapshotBuildHandsOffItsOwnReadableLayouts(t *testing.T) {
+func TestSnapshotBuild_HandsOffItsOwnReadableLayouts(t *testing.T) {
 	for name, planted := range map[string]bool{"fresh": false, "planted": true} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -462,7 +462,7 @@ func TestSnapshotBuildHandsOffItsOwnReadableLayouts(t *testing.T) {
 
 // The snapshot plan admits its builds against the policy's runner tags: each
 // runner input of the component reaches the planner, as the policy gave it.
-func TestSnapshotGitLabPlanPassesEveryRunnerInput(t *testing.T) {
+func TestSnapshotGitLabPlan_PassesEveryRunnerInput(t *testing.T) {
 	t.Parallel()
 
 	known, err := runners.Names(provider.ForgeGitLab)

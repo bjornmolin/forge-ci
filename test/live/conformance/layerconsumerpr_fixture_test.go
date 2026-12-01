@@ -55,7 +55,7 @@ func main() {
 
 import "testing"
 
-func TestBanner(t *testing.T) {
+func TestConformance_Banner(t *testing.T) {
 	if got := banner(); got != "consumer-pr-canary "+version {
 		t.Fatalf("banner() = %q", got)
 	}
@@ -67,7 +67,7 @@ const consumerPRAssertionFailure = `package main
 
 import "testing"
 
-func TestControlledApplicationFinding(t *testing.T) {
+func TestConformance_ControlledApplicationFinding(t *testing.T) {
 	t.Fatal("controlled application assertion")
 }
 `
@@ -78,7 +78,7 @@ const consumerPRCompileError = `package main
 
 import "testing"
 
-func TestControlledApplicationFinding(t *testing.T) {
+func TestConformance_ControlledApplicationFinding(t *testing.T) {
 	enforcementCompileError(t)
 }
 `
@@ -88,7 +88,7 @@ var consumerPRAdverseTests = []struct{ name, source string }{
 	{"application-test-compile-error", consumerPRCompileError},
 }
 
-func TestConsumerPRFixtureGatesTheDownstreamJob(t *testing.T) {
+func TestConsumerPRFixture_GatesTheDownstreamJob(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Needs []string `yaml:"needs"`
@@ -105,7 +105,7 @@ func TestConsumerPRFixtureGatesTheDownstreamJob(t *testing.T) {
 
 // Execute the same tiny test sources that the maintained PR owner commits.
 // This is an offline classifier witness, not native action/job execution.
-func TestConsumerPRAdverseSourcesAreFindingsAndOperationalError(t *testing.T) {
+func TestConsumerPRAdverseSources_AreFindingsAndOperationalError(t *testing.T) {
 	goBinary, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +233,7 @@ func consumerPRLintLogProblems(log string, unavailable, enforced bool) []string 
 // downstream job waits for the gate alone, the gate is the layer's action
 // with one required offline check, and the administrator's settings, which
 // the action declares, are left to the renderer.
-func TestConsumerPRLintFixtureCallsTheGateWithoutAdminSettings(t *testing.T) {
+func TestConsumerPRLintFixture_CallsTheGateWithoutAdminSettings(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Needs     []string `yaml:"needs"`
@@ -286,7 +286,7 @@ func TestConsumerPRLintFixtureCallsTheGateWithoutAdminSettings(t *testing.T) {
 // The lint consumer's sources through the Go toolchain's own vet: clean
 // without the adverse file and one finding with it, while the module still
 // compiles. This is an offline witness of the source, not of the gate.
-func TestConsumerPRLintSourceIsAVetFindingAndTheBaseIsClean(t *testing.T) {
+func TestConsumerPRLintSource_IsAVetFindingAndTheBaseIsClean(t *testing.T) {
 	goBinary, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ func TestConsumerPRLintSourceIsAVetFindingAndTheBaseIsClean(t *testing.T) {
 // reported under report-only policy and blocking under enforcement, and the
 // log oracle tells the three outcomes apart. It needs a nanolinter on PATH
 // and is no native evidence: this nanolinter is the host's, not a job image's.
-func TestConsumerPRLintGateClassifiesTheFinding(t *testing.T) {
+func TestConsumerPRLintGate_ClassifiesTheFinding(t *testing.T) {
 	linter, err := exec.LookPath("nanolinter")
 	if err != nil {
 		t.Skip("no nanolinter on PATH, so the gate's classification of the lint source is not witnessed here")
@@ -372,7 +372,7 @@ func TestConsumerPRLintGateClassifiesTheFinding(t *testing.T) {
 
 // The log oracle on the lines each outcome leaves, as the engine and the
 // action write them.
-func TestConsumerPRLintLogProblems(t *testing.T) {
+func TestConformance_ConsumerPRLintLogProblems(t *testing.T) {
 	const (
 		receipt = "Enforcement policy default-sha256:0000: lint result=findings count=1 enforcement=false source=flag blocking-count=1\n" +
 			"Enforcement policy default-sha256:0000: vulnerabilities result=clean count=0 enforcement=false source=flag blocking-count=0\n"

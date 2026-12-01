@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestWorkflowWaitStopsOnCancellationBeforeCleanupGraceExpires(t *testing.T) {
+func TestWorkflowWait_StopsOnCancellationBeforeCleanupGraceExpires(t *testing.T) {
 	for _, delay := range []time.Duration{0, 20 * time.Millisecond} {
 		t.Run(delay.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

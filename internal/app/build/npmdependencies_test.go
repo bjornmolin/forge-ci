@@ -62,7 +62,7 @@ func (p *npmDependencyProbe) RunInherit(ctx context.Context, dir string, out, st
 	return p.fakeNPMRunner.RunInherit(ctx, dir, out, stderr, args...)
 }
 
-func TestNPMDependencyCredentialsArePhaseScoped(t *testing.T) {
+func TestNPMDependencyCredentials_ArePhaseScoped(t *testing.T) {
 	t.Parallel()
 
 	for _, fail := range []bool{false, true} {

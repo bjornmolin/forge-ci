@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
-func TestOpenRootRejectsSymlinkedRootAndAncestor(t *testing.T) {
+func TestOpenRoot_RejectsSymlinkedRootAndAncestor(t *testing.T) {
 	t.Parallel()
 
 	base := t.TempDir()
@@ -40,7 +40,7 @@ func TestOpenRootRejectsSymlinkedRootAndAncestor(t *testing.T) {
 	}
 }
 
-func TestMkdirRootCreatesAndOpensRealDirectories(t *testing.T) {
+func TestMkdirRoot_CreatesAndOpensRealDirectories(t *testing.T) {
 	t.Parallel()
 
 	dest := filepath.Join(t.TempDir(), "one", "two")
@@ -61,7 +61,7 @@ func TestMkdirRootCreatesAndOpensRealDirectories(t *testing.T) {
 	}
 }
 
-func TestMkdirRootRejectsSymlinkedMissingPathAncestor(t *testing.T) {
+func TestMkdirRoot_RejectsSymlinkedMissingPathAncestor(t *testing.T) {
 	t.Parallel()
 
 	base := t.TempDir()

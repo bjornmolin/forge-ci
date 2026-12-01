@@ -41,7 +41,7 @@ type permissionCallJob struct {
 
 const forgeCIWorkflowPrefix = "diggsweden/forge-ci/.github/workflows/"
 
-func TestConsumerCallersGrantExactlyWhatTheCalledWorkflowsAsk(t *testing.T) {
+func TestConsumerCallers_GrantExactlyWhatTheCalledWorkflowsAsk(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -112,7 +112,7 @@ func TestConsumerCallersGrantExactlyWhatTheCalledWorkflowsAsk(t *testing.T) {
 // docs/workflows.md names job display names: the name is the status check an
 // adopter requires, and an unnamed job shows only its id. A call is left
 // unnamed: GitHub shows it as "<id> / <called job>", the called job's name.
-func TestConsumerGitHubJobsAreNamedForTheirStage(t *testing.T) {
+func TestConsumerGitHubJobs_AreNamedForTheirStage(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -191,7 +191,7 @@ func isConsumerGitHubWorkflow(root, path string) bool {
 // this repository caps what that workflow's jobs may ask, whatever the
 // consumer granted above it. GitHub checks every such call before any job
 // starts, a skipped one too.
-func TestInternalCallersGrantWhatTheCalledWorkflowsAsk(t *testing.T) {
+func TestInternalCallers_GrantWhatTheCalledWorkflowsAsk(t *testing.T) {
 	t.Parallel()
 
 	workflows := loadPermissionWorkflows(t, filepath.Join(reporoot.Path(t), ".github", "workflows"))
@@ -223,7 +223,7 @@ func TestInternalCallersGrantWhatTheCalledWorkflowsAsk(t *testing.T) {
 		strings.Join(violations, "\n  "))
 }
 
-func TestRequiredPermissionsFollowsInternalCallsAndKeepsTheHigherLevel(t *testing.T) {
+func TestRequiredPermissions_FollowsInternalCallsAndKeepsTheHigherLevel(t *testing.T) {
 	t.Parallel()
 
 	workflows := map[string]permissionCaller{

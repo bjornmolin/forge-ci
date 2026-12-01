@@ -64,7 +64,7 @@ func caseNames(forge string, keep func(PreparedCase) bool) []string {
 
 // Coverage is never lost to a missing entry: a path the table does not know
 // can affect every row of every forge.
-func TestAffectedRowsOfAPathWithNoEntryAreEveryRow(t *testing.T) {
+func TestAffectedRowsOfAPathWithNoEntry_AreEveryRow(t *testing.T) {
 	t.Parallel()
 
 	const unknown = "a-directory-nobody-listed/file"
@@ -103,7 +103,7 @@ func TestAffectedRowsOfAPathWithNoEntryAreEveryRow(t *testing.T) {
 	}
 }
 
-func TestAffectedRowsAreNarrowedByTheTable(t *testing.T) {
+func TestAffectedRows_AreNarrowedByTheTable(t *testing.T) {
 	t.Parallel()
 
 	snapshot := func(c PreparedCase) bool { return slices.Contains(snapshotEvents, c.Event) }

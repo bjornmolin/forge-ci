@@ -13,7 +13,7 @@ import (
 
 // Fixtures are parsed, never compiled as adapters or used to start processes.
 // Each @ marks an exact offending process call, not a package-wide failure.
-func TestExecWrapFixtures(t *testing.T) {
+func TestArchitecture_ExecWrapFixtures(t *testing.T) {
 	t.Parallel()
 
 	const imports = `package fixture
@@ -136,7 +136,7 @@ func run() error { cmd := safeexec.Command(ctx, bin); return finish(@cmd.Run()) 
 	}
 }
 
-func TestExecWrapTreeFixtures(t *testing.T) {
+func TestArchitecture_ExecWrapTreeFixtures(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -219,7 +219,7 @@ func broken() error { cmd := safeexec.Command(ctx, bin); return cmd.Run() }
 	}
 }
 
-func TestExecWrapMalformedFixture(t *testing.T) {
+func TestExecWrap_MalformedFixture(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := execAdapterUsage(fstest.MapFS{"nested/broken.go": {Data: []byte("not Go")}})
@@ -230,7 +230,7 @@ func TestExecWrapMalformedFixture(t *testing.T) {
 
 // Unlike the deliberately partial snippets above, these review regressions are
 // complete Go sources, suitable for compile-only checks against a safeexec stub.
-func TestExecWrapReviewFixtures(t *testing.T) {
+func TestArchitecture_ExecWrapReviewFixtures(t *testing.T) {
 	t.Parallel()
 
 	const (

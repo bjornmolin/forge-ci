@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReadTarGzipMemberRequiresOneExactRegularMember(t *testing.T) {
+func TestReadTarGzipMember_RequiresOneExactRegularMember(t *testing.T) {
 	t.Parallel()
 
 	member := tarEntry{hdr: tar.Header{Name: "package/package.json", Typeflag: tar.TypeReg, Mode: 0o600}, body: "{}"}
@@ -59,7 +59,7 @@ func TestReadTarGzipMemberRequiresOneExactRegularMember(t *testing.T) {
 
 // A bundle that is rewritten must hold exactly what a reader of the original
 // saw: regular files only, each name once, within the size the caller allows.
-func TestReadTarGzipFilesAdmitsOnlyDistinctBoundedRegularFiles(t *testing.T) {
+func TestReadTarGzipFiles_AdmitsOnlyDistinctBoundedRegularFiles(t *testing.T) {
 	t.Parallel()
 
 	first := tarEntry{hdr: tar.Header{Name: "a.json", Typeflag: tar.TypeReg, Mode: 0o600}, body: "{}"}
@@ -106,7 +106,7 @@ func TestReadTarGzipFilesAdmitsOnlyDistinctBoundedRegularFiles(t *testing.T) {
 
 // AddBytes writes the entry AddFile writes, so a bundle rewritten from its
 // members has the bytes of one written from the files.
-func TestTarGzipWriterAddBytesMatchesAddFile(t *testing.T) {
+func TestTarGzipWriterAddBytes_MatchesAddFile(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()

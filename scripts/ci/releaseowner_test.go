@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-func TestReleaseOwnerCLI(t *testing.T) {
+func TestCI_ReleaseOwnerCLI(t *testing.T) {
 	if os.Getenv("RELEASE_OWNER_HELPER") != "1" {
 		return
 	}
@@ -46,7 +46,7 @@ if [ "$1 $2" = 'release sign' ]; then
   printf '{}\n' >"$6.bundle"
   exit 0
 fi
-RELEASE_OWNER_HELPER=1 exec "$RELEASE_OWNER_BINARY" -test.run='^TestReleaseOwnerCLI$' -- "$@"
+RELEASE_OWNER_HELPER=1 exec "$RELEASE_OWNER_BINARY" -test.run='^TestCI_ReleaseOwnerCLI$' -- "$@"
 `
 	mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte(body))
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRootBaseVerbsIndependentlyRefuseUnsupportedPlans(t *testing.T) {
+func TestRootBaseVerbsIndependentlyRefuseUnsupported_Plans(t *testing.T) {
 	for _, defect := range []string{"parent", "parent lineage", "mixed", "prepared parent", "release", "partition"} {
 		t.Run(defect, func(t *testing.T) {
 			writeReleaseJobsArtifacts(t)

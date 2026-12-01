@@ -21,7 +21,7 @@ import (
 // The transport must delegate restoration to the confined engine operation,
 // without doing an ambient shell copy before or afterwards. The application
 // package separately tests restore-context's actual confinement and inventory.
-func TestSnapshotContextCannotWriteThroughCheckoutSymlink(t *testing.T) {
+func TestWorkflowGuard_SnapshotContextCannotWriteThroughCheckoutSymlink(t *testing.T) {
 	t.Parallel()
 	workspace, outside := testfs.NewReal(t).Root, testfs.NewReal(t).Root
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "snapshot-source", "dist"), 0o700))

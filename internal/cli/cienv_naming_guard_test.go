@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/cliflags"
 )
 
-// TestOneFlagNamePerRunContextConcept walks the assembled command tree and
+// TestCLI_OneFlagNamePerRunContextConcept walks the assembled command tree and
 // fails when two flags bound to the SAME run-context concept are spelled
 // differently.
 //
@@ -35,7 +35,7 @@ import (
 // A flag is matched to a concept by its env-source keys being exactly that
 // concept's name list. Exact matching matters: Tag's chain is a superset of
 // RefName's, so a subset test would call every --tag a --ref-name.
-func TestOneFlagNamePerRunContextConcept(t *testing.T) {
+func TestCLI_OneFlagNamePerRunContextConcept(t *testing.T) {
 	t.Parallel()
 
 	byConcept := map[string]map[string][]string{} // concept -> primary name -> paths
@@ -117,7 +117,7 @@ func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))
 }
 
-// TestNoFlagCarriesAPartialRunContextChain is the drift the naming guard cannot
+// TestNoFlag_CarriesAPartialRunContextChain is the drift the naming guard cannot
 // see, because it only compares flags that matched a concept.
 //
 // conceptOf matches a flag by its env keys being EXACTLY a concept's list. A
@@ -130,7 +130,7 @@ func sortedKeys[V any](m map[string]V) []string {
 // The rule is the one runcontext exists to enforce: a flag that reads an owned
 // variable reads the whole chain that owns it. A flag that reads none is not
 // this guard's business.
-func TestNoFlagCarriesAPartialRunContextChain(t *testing.T) {
+func TestNoFlag_CarriesAPartialRunContextChain(t *testing.T) {
 	t.Parallel()
 
 	seenSites := map[string]bool{}

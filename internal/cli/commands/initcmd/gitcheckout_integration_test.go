@@ -20,7 +20,7 @@ func TestMain(m *testing.M) { os.Exit(isolatedgit.Main(m.Run)) }
 
 // The checkout init reads with git: its tags, the tags on a commit, and its
 // origin, which git answers with the name itself when there is none.
-func TestGitCheckoutReadsARealCheckout(t *testing.T) {
+func TestGitCheckout_ReadsARealCheckout(t *testing.T) {
 	t.Parallel()
 
 	repo := isolatedgit.NewRepo(t)

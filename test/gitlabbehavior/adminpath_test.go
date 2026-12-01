@@ -18,7 +18,7 @@ import (
 // forge-ci by name. forge_ci_admin_path puts a forge-ci first on PATH that
 // runs the verified engine with the administrator's four settings as flags,
 // ahead of the command's own arguments, and admits only true or false.
-func TestAdminPathRunsTheEngineWithTheAdministratorSettings(t *testing.T) {
+func TestAdminPath_RunsTheEngineWithTheAdministratorSettings(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -61,7 +61,7 @@ forge-ci build maven run --working-dir 'a b'
 // settings, even with the layer's own bin directory on PATH. The start of
 // each job is run as the template writes it, from the wrapper's set-up to
 // the end of the part that precedes the commands.
-func TestJobStartLeavesOnlyTheWrapperToRunTheEngine(t *testing.T) {
+func TestJobStart_LeavesOnlyTheWrapperToRunTheEngine(t *testing.T) {
 	t.Parallel()
 
 	for _, start := range []struct{ file, from, to, role, wrapper string }{

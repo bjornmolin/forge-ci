@@ -66,7 +66,7 @@ func TestGoServiceReleaseDeclarationsExtractFromRuntime(t *testing.T) {
 // planner, and a shipped demo must never carry that shape. Legacy export-stage
 // extraction images use another release declaration; runtime-path extraction
 // is part of the release image plan and must not be skipped.
-func TestDemoContainersPlanAsReleaseImages(t *testing.T) {
+func TestDemoContainers_PlanAsReleaseImages(t *testing.T) {
 	t.Parallel()
 
 	demos, err := filepath.Glob(filepath.Join(reporoot.Path(t), "test", "live", "fixtures", "consumers", "*", "consumer"))
@@ -122,7 +122,7 @@ func TestDemoContainersPlanAsReleaseImages(t *testing.T) {
 // build the one container their declaration holds, artifacts.yml unless it
 // needs release-images.yml (see GitLabReleaseImages), from image-context/
 // where the Containerfile needs it.
-func TestGitLabImageDemosLeaveTheirImagesToTheReleaseImageJobs(t *testing.T) {
+func TestGitLabImageDemos_LeaveTheirImagesToTheReleaseImageJobs(t *testing.T) {
 	t.Parallel()
 
 	for demo, context := range map[string]bool{"hello-maven-service": true, "hello-cargo-container": false, "hello-npm-service": true} {
@@ -167,7 +167,7 @@ func TestGitLabImageDemosLeaveTheirImagesToTheReleaseImageJobs(t *testing.T) {
 // Every demo in test/live/fixtures/consumers renders for each forge it has workflows for,
 // the way `just demo` would render it, so a demo that drifted from what the
 // live tier accepts fails here and not in front of an audience.
-func TestDemosRenderForEveryForgeTheyServe(t *testing.T) {
+func TestDemos_RenderForEveryForgeTheyServe(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(reporoot.Path(t), "test", "live", "fixtures", "consumers")

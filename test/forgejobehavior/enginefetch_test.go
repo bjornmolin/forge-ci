@@ -113,7 +113,7 @@ func packageFile(arch string) string { return "/forge-ci-linux-" + arch }
 // the workflow says it cloned. The place the binary lands follows the same
 // split, because an action fetched by URL has a directory that does not
 // outlive its step.
-func TestResolverDownloadsTheBinaryByItsRecordedChecksum(t *testing.T) {
+func TestResolver_DownloadsTheBinaryByItsRecordedChecksum(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -215,7 +215,7 @@ func TestResolverDownloadsTheBinaryByItsRecordedChecksum(t *testing.T) {
 // gone after the step, so what it puts on the job's PATH, and names in its
 // output, is the directory in the job's temporary directory the binary was
 // downloaded to.
-func TestSetupForgeCIExposesTheDownloadedBinary(t *testing.T) {
+func TestSetupForgeCI_ExposesTheDownloadedBinary(t *testing.T) {
 	t.Parallel()
 
 	box, engine, digest := fetchSandbox(t)
@@ -253,7 +253,7 @@ func TestSetupForgeCIExposesTheDownloadedBinary(t *testing.T) {
 // package also says which workflow publishes it. Only a host that could not
 // be reached exits 69, which a job is retried on: other bytes than the
 // recorded ones exit 1, and an answer or a wrong set-up 78.
-func TestResolverRefusesWhatItCannotVerify(t *testing.T) {
+func TestResolver_RefusesWhatItCannotVerify(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -368,7 +368,7 @@ func TestResolverRefusesWhatItCannotVerify(t *testing.T) {
 // may hold a signing key. It downloads in the step that exists for it, and a
 // job that skipped the step stops at its first engine call, and before that
 // at the toolchain check.
-func TestStrictModeDownloadsOnlyInTheFetchStep(t *testing.T) {
+func TestStrictMode_DownloadsOnlyInTheFetchStep(t *testing.T) {
 	t.Parallel()
 
 	box, engine, digest := fetchSandbox(t)
@@ -433,7 +433,7 @@ func publishScript(t *testing.T, forge *packageForge, arch, binary string, env .
 // that is already there cannot be replaced and is not an error: what counts
 // is that the download verifies. Each architecture is published from any
 // host, as the signer-image workflow's one publishing job does.
-func TestPublishUploadsOnlyTheRecordedBuild(t *testing.T) {
+func TestForgejoBehavior_PublishUploadsOnlyTheRecordedBuild(t *testing.T) {
 	t.Parallel()
 
 	const token = "publish-token-0123456789"
@@ -567,7 +567,7 @@ func requirePublishRequests(t *testing.T, forge *packageForge, path, token strin
 	}
 }
 
-func TestPublishGitLabUsesTheSelectedTokenAndAnonymousReadBack(t *testing.T) {
+func TestPublishGitLab_UsesTheSelectedTokenAndAnonymousReadBack(t *testing.T) {
 	t.Parallel()
 
 	engine := engineBuild(t, runtime.GOARCH)

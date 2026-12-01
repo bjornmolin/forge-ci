@@ -22,7 +22,7 @@ func nativeSelectionPlan() ReleaseBuildStagePlan {
 	}}
 }
 
-func TestReleaseSelectionMapsRejectWholeObjectAndKeyErrors(t *testing.T) {
+func TestReleaseSelectionMaps_RejectWholeObjectAndKeyErrors(t *testing.T) {
 	for _, tc := range []struct{ name, goJSON, cargoJSON string }{
 		{"explicit empty Go", "{}", cargoTestMap},
 		{"explicit empty Cargo", goTestMap, " { } "},
@@ -58,7 +58,7 @@ func TestReleaseSelectionMapsRejectWholeObjectAndKeyErrors(t *testing.T) {
 	}
 }
 
-func TestReleaseSelectionMapsValidateSelectedArtifactCoherence(t *testing.T) {
+func TestReleaseSelectionMaps_ValidateSelectedArtifactCoherence(t *testing.T) {
 	for _, mutate := range []func(*ReleaseBuildStagePlan){
 		func(p *ReleaseBuildStagePlan) { p.Targets.Go.Items[0].ProjectType = "cargo" },
 		func(p *ReleaseBuildStagePlan) { p.Targets.Go.Items[0].Go = nil },
@@ -85,7 +85,7 @@ func TestReleaseSelectionMapsValidateSelectedArtifactCoherence(t *testing.T) {
 	}
 }
 
-func TestReleaseSelectionMapsPreserveLegacyEmptyAndValidateExplicitMaps(t *testing.T) {
+func TestReleaseSelectionMaps_PreserveLegacyEmptyAndValidateExplicitMaps(t *testing.T) {
 	if _, _, err := ReleaseTestSelections(ReleaseBuildStagePlan{Version: ReleasePlanVersion, Stage: "build"}, "{}", "{}"); err != nil {
 		t.Fatalf("empty maps without native artifacts rejected: %v", err)
 	}

@@ -12,7 +12,7 @@ import (
 	appbaseimages "github.com/diggsweden/forge-ci/internal/app/baseimages"
 )
 
-func TestParseBaseInputsForwardsNestedParentExpectation(t *testing.T) {
+func TestParseBaseInputs_ForwardsNestedParentExpectation(t *testing.T) {
 	t.Parallel()
 
 	parent := &appbaseimages.BaseImageParent{Ref: "registry.example/shared/parent@sha256:" + strings.Repeat("b", 64), InputID: strings.Repeat("c", 64)}

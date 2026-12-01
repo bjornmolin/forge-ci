@@ -19,7 +19,7 @@ const (
 	evidenceReleaseSHA = "abcdef0123456789abcdef0123456789abcdef01"
 )
 
-func TestMapReleaseImageEvidenceCanonicalPaths(t *testing.T) {
+func TestMapReleaseImageEvidence_CanonicalPaths(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		image pipeline.ReleaseImage
@@ -49,7 +49,7 @@ func TestMapReleaseImageEvidenceCanonicalPaths(t *testing.T) {
 	}
 }
 
-func TestMapReleaseImageEvidenceRejectsUnconfinedPaths(t *testing.T) {
+func TestMapReleaseImageEvidence_RejectsUnconfinedPaths(t *testing.T) {
 	for _, kind := range []string{"release", "base"} {
 		for _, flavor := range []string{"../escape", "a/../../escape", "/absolute", `a\escape`, "a\nb", "a\rb", "a\x00b"} {
 			t.Run(kind+"/"+flavor, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestMapReleaseImageEvidenceRejectsUnconfinedPaths(t *testing.T) {
 	}
 }
 
-func TestMapReleaseImageEvidenceCollisionsAndSeparateLedgers(t *testing.T) {
+func TestMapReleaseImageEvidence_CollisionsAndSeparateLedgers(t *testing.T) {
 	first, err := mapReleaseImageEvidence(pipeline.ReleaseImage{Name: "app", Flavor: "core"}, evidenceReleaseTag, evidenceReleaseSHA)
 	require.NoError(t, err)
 	second, err := mapReleaseImageEvidence(pipeline.ReleaseImage{Name: "worker", Role: "worker", Flavor: "core"}, evidenceReleaseTag, evidenceReleaseSHA)

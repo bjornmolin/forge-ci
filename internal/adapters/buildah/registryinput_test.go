@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRegistryInputImportUsesOnlyLocalOCITransport(t *testing.T) {
+func TestRegistryInputImport_UsesOnlyLocalOCITransport(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "calls")
 	m := mockbinary.New(t)
 	m.Add("buildah", fmt.Sprintf(`printf '%%s\n' "$*" >> %q

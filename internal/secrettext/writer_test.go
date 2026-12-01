@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestWriterRedactsSplitAndOversizedDiagnostics(t *testing.T) {
+func TestWriterRedacts_SplitAndOversizedDiagnostics(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer

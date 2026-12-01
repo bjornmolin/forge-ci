@@ -26,7 +26,7 @@ import (
 // own tool installs (docs/forgejo.md, "The dependency token of your own jobs").
 const dependencyGitHubToken = "${{ secrets.DEPENDENCY_GITHUB_TOKEN }}"
 
-func TestForgejoExampleToolchainsInstallFromALockOrAToken(t *testing.T) {
+func TestWorkflowGuard_ForgejoExampleToolchainsInstallFromALockOrAToken(t *testing.T) {
 	t.Parallel()
 
 	// Every Forgejo workflow under examples/, at any depth (signing/*/forgejo,

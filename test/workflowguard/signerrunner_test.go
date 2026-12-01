@@ -32,7 +32,7 @@ var signingSecrets = []string{
 // that receives a signing secret, or a GitHub OIDC token to sign keylessly with,
 // names its runner as a literal label, never an input or any other
 // expression, so no caller chooses the runner that holds the key.
-func TestGitHubSigningJobsRunOnALiteralRunner(t *testing.T) {
+func TestGitHubSigningJobs_RunOnALiteralRunner(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")
@@ -108,7 +108,7 @@ var callerRunnerSigners = map[string]string{
 // against enforce-signer-runs-on-darwin-arm64, for the plan the call takes its builds
 // from. Every caller of a workflow that takes the list forwards its own, so
 // the value the administrator gives the entry point is the one compared.
-func TestCallerRunnerSignersAreHeldToTheAllowlist(t *testing.T) {
+func TestCallerRunnerSigners_AreHeldToTheAllowlist(t *testing.T) {
 	t.Parallel()
 
 	const allowlist = "${{ inputs['" + runners.SignerAllowlistInput + "'] }}"
@@ -230,7 +230,7 @@ func githubSigningRunnerAllowed(runsOn yaml.Node) bool {
 	}
 }
 
-func TestGitHubSigningRunnerPolicy(t *testing.T) {
+func TestWorkflowGuard_GitHubSigningRunnerPolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

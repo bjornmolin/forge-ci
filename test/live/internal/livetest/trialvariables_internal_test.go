@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestTrialVariablesPreserveLiteralValuesAndRejectAmbiguity(t *testing.T) {
+func TestTrialVariables_PreserveLiteralValuesAndRejectAmbiguity(t *testing.T) {
 	t.Parallel()
 
 	got, err := ParseTrialVariables("RELEASE_PLATFORMS=linux/amd64,linux/arm64\nMESSAGE=a b=c\nEMPTY=\n")
@@ -36,7 +36,7 @@ func TestTrialVariablesPreserveLiteralValuesAndRejectAmbiguity(t *testing.T) {
 	}
 }
 
-func TestGitLabConsumerBuildVariablesStayLiteralAndLocal(t *testing.T) {
+func TestGitLabConsumerBuildVariables_StayLiteralAndLocal(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()

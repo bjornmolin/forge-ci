@@ -153,7 +153,7 @@ func threeFormats(t *testing.T) map[string][]byte {
 // Each package of the release goes to its format's registry at the declared
 // place, as the bytes the release holds; no other release file is sent. A
 // second run finds the same content and leaves the registry as it is.
-func TestDistroPublishSendsEachPackageOnceAndARetrySucceeds(t *testing.T) {
+func TestDistroPublish_SendsEachPackageOnceAndARetrySucceeds(t *testing.T) {
 	t.Parallel()
 
 	files := threeFormats(t)
@@ -184,7 +184,7 @@ func TestDistroPublishSendsEachPackageOnceAndARetrySucceeds(t *testing.T) {
 // fails, and the registry keeps what it had. Other content is said only
 // where the registry shows it; a registry read by digest shows a version
 // that is not listed, and the failure names both things that can be.
-func TestDistroPublishRefusesAPublishedVersionWithOtherContent(t *testing.T) {
+func TestDistroPublish_RefusesAPublishedVersionWithOtherContent(t *testing.T) {
 	t.Parallel()
 
 	for name, say := range map[string]string{
@@ -213,7 +213,7 @@ func TestDistroPublishRefusesAPublishedVersionWithOtherContent(t *testing.T) {
 
 // Another run published the same file and the registry does not list it
 // yet: the refused upload waits for the listing and succeeds.
-func TestDistroPublishAwaitsAnotherRunsListing(t *testing.T) {
+func TestDistroPublishAwaitsAnother_RunsListing(t *testing.T) {
 	t.Parallel()
 
 	content := []byte("debian package")
@@ -230,7 +230,7 @@ func TestDistroPublishAwaitsAnotherRunsListing(t *testing.T) {
 
 // A registry that accepts the package and stores other bytes has not
 // published the release's file.
-func TestDistroPublishRefusesARegistryThatRewritesThePackage(t *testing.T) {
+func TestDistroPublish_RefusesARegistryThatRewritesThePackage(t *testing.T) {
 	t.Parallel()
 
 	paths := releaseFiles(t, map[string][]byte{"hello-1.2.3-1.x86_64.rpm": []byte("rpm package")})
@@ -247,7 +247,7 @@ func TestDistroPublishRefusesARegistryThatRewritesThePackage(t *testing.T) {
 // while one of the packages cannot be published: the packages go together.
 // Admission, which the signing job runs before the release is public, finds
 // the same without a registry.
-func TestDistroPublishSendsNothingItCannotFinish(t *testing.T) {
+func TestDistroPublish_SendsNothingItCannotFinish(t *testing.T) {
 	t.Parallel()
 
 	files := threeFormats(t)
@@ -288,7 +288,7 @@ func TestDistroPublishSendsNothingItCannotFinish(t *testing.T) {
 }
 
 // The wait for another run's listing ends when the run is cancelled.
-func TestDistroPublishWaitHonoursCancellation(t *testing.T) {
+func TestDistroPublishWait_HonoursCancellation(t *testing.T) {
 	t.Parallel()
 
 	content := []byte("debian package")

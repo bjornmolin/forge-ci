@@ -47,7 +47,7 @@ func TestCopyAtMost_DetectsOversizeWithoutRejectingExactLimit(t *testing.T) {
 	}
 }
 
-func TestValidateAggregateBoundsBytesAndFileCount(t *testing.T) {
+func TestValidateAggregate_BoundsBytesAndFileCount(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {

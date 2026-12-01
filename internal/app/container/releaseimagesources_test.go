@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestReleaseImagesRefusesNativeSourceDriftBeforeScansOrWrites(t *testing.T) {
+func TestReleaseImages_RefusesNativeSourceDriftBeforeScansOrWrites(t *testing.T) {
 	for _, scenario := range []string{"missing", "wrong-arch", "linked-root"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := newReleaseImagesPublishFixture(t)
@@ -38,7 +38,7 @@ func TestReleaseImagesRefusesNativeSourceDriftBeforeScansOrWrites(t *testing.T) 
 	}
 }
 
-func TestParseReleaseImageLayoutSourcesRefusesOneRootForBothArchitectures(t *testing.T) {
+func TestParseReleaseImageLayoutSources_RefusesOneRootForBothArchitectures(t *testing.T) {
 	_, err := appcontainer.ParseReleaseImageLayoutSources([]string{"amd64=out/layouts", "arm64=out/layouts/"})
 	require.ErrorIs(t, err, errs.ErrUsage)
 	require.ErrorContains(t, err, "same root")

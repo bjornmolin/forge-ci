@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 )
 
-func TestPrereleaseDestinationsAreCheckedBeforePreparation(t *testing.T) {
+func TestPrereleaseDestinations_AreCheckedBeforePreparation(t *testing.T) {
 	for _, tc := range []struct {
 		name, tag, track string
 		kind             projecttype.Type

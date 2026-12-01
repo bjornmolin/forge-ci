@@ -28,7 +28,7 @@ const canonicalImagePin = `^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]
 // imagePinCheck finds a bash test of a value against a digest-pinned pattern.
 var imagePinCheck = regexp.MustCompile(`=~ (\^\S*@sha256:\[0-9a-f\]\{64\}\$)`)
 
-func TestEveryImagePinCheckIsTheCanonicalOne(t *testing.T) {
+func TestEveryImagePinCheck_IsTheCanonicalOne(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(reporoot.Path(t), ".forgejo")
@@ -63,7 +63,7 @@ func TestEveryImagePinCheckIsTheCanonicalOne(t *testing.T) {
 	}
 }
 
-func TestCanonicalImagePinAcceptsDigestPinsOnly(t *testing.T) {
+func TestCanonicalImagePin_AcceptsDigestPinsOnly(t *testing.T) {
 	t.Parallel()
 
 	pin := regexp.MustCompile(canonicalImagePin)

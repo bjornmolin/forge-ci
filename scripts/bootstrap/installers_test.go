@@ -80,7 +80,7 @@ func runSourcedScript(t *testing.T, script, body string, env map[string]string) 
 	return stdout.String(), stderr.String(), err
 }
 
-func TestVerifiedDownloadRejectsIntegrityFailure(t *testing.T) {
+func TestVerifiedDownload_RejectsIntegrityFailure(t *testing.T) {
 	fixture := filepath.Join(t.TempDir(), "upstream")
 	if err := os.WriteFile(fixture, []byte("tampered archive\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestVerifiedDownloadRejectsIntegrityFailure(t *testing.T) {
 	}
 }
 
-func TestVerifiedDownloadRejectsMissingPinBeforeNetwork(t *testing.T) {
+func TestVerifiedDownload_RejectsMissingPinBeforeNetwork(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "download")
 	marker := filepath.Join(t.TempDir(), "curl-called")
 	body := `curl() { printf called >"$CURL_MARKER"; }; ci_download_verified https://example.invalid/tool "$DESTINATION" ""`
@@ -366,7 +366,7 @@ func checkPinnedInstaller(t *testing.T, tc pinnedInstallerCase, mode installerMo
 	}
 }
 
-func TestRuntimeInstallerHashesMatchExactAssets(t *testing.T) {
+func TestRuntimeInstallerHashes_MatchExactAssets(t *testing.T) {
 	tests := []struct {
 		name   string
 		script string
@@ -418,7 +418,7 @@ func TestRuntimeInstallerHashesMatchExactAssets(t *testing.T) {
 	}
 }
 
-func TestRuntimeInstallersFailBeforeNetworkWhenExactAssetHasNoPin(t *testing.T) {
+func TestRuntimeInstallers_FailBeforeNetworkWhenExactAssetHasNoPin(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "curl-called")
 	body := `command() {
   if [[ "$1" == -v && "$2" == gh ]]; then return 1; fi
@@ -577,7 +577,7 @@ cp "$src" "$dest"
 // TestInstallerResolvers_EveryPlatformAndAliasHasAPinnedAsset resolves every
 // supported OS and architecture spelling for each resolver-based installer to
 // its exact release asset and requires that asset to have a pinned SHA-256
-// (the pin values themselves are held by TestRuntimeInstallerHashesMatchExactAssets).
+// (the pin values themselves are held by TestRuntimeInstallerHashes_MatchExactAssets).
 // An unsupported architecture on a supported OS, and an unsupported OS, are
 // refused before any pin lookup.
 func TestInstallerResolvers_EveryPlatformAndAliasHasAPinnedAsset(t *testing.T) {

@@ -12,12 +12,12 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-// TestRunByTableInSync asserts that internal/cli/runby.json, the RUN BY
+// TestSyncGuard_RunByTableInSync asserts that internal/cli/runby.json, the RUN BY
 // section of --help, matches what cmd/gen-runby finds in the workflows now.
 // A workflow that starts or stops calling a command makes that help wrong.
 //
 // On failure, run `just gen-runby` to refresh the file.
-func TestRunByTableInSync(t *testing.T) {
+func TestSyncGuard_RunByTableInSync(t *testing.T) {
 	t.Parallel()
 
 	want, err := cli.GenerateRunBy(reporoot.Path(t))

@@ -55,7 +55,7 @@ func needsGate(needs []string, extra ...string) string {
 // called workflow, so every job there that needs another states the success
 // it relies on. A repository's own self-*.yml pipeline is started, not
 // called, so the forge's implicit success() applies there.
-func TestLayerJobsGateOnTheirNeeds(t *testing.T) {
+func TestLayerJobs_GateOnTheirNeeds(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range reusableWorkflows(t) {
@@ -72,7 +72,7 @@ func TestLayerJobsGateOnTheirNeeds(t *testing.T) {
 	}
 }
 
-func TestNeedsGateRejections(t *testing.T) {
+func TestNeeds_GateRejections(t *testing.T) {
 	t.Parallel()
 
 	const gated = "jobs:\n  a:\n    runs-on: x\n  b:\n    needs: [a]\n    if: ${{ needs.a.result == 'success' }}\n"

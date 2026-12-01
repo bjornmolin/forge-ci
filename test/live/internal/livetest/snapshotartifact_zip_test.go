@@ -71,7 +71,7 @@ func snapshotArtifactZIPTree(body []byte, limit int64) (map[string][]byte, error
 	return tree, nil
 }
 
-func TestSnapshotArtifactZIPAcceptsCleanDirectoriesOnly(t *testing.T) {
+func TestSnapshotArtifactZIP_AcceptsCleanDirectoriesOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		mode     fs.FileMode

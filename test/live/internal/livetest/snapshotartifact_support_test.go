@@ -32,7 +32,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
 
-func TestSnapshotDeliveredArtifactBundle(t *testing.T) {
+func TestSnapshot_DeliveredArtifactBundle(t *testing.T) {
 	root := snapshotEvidenceRoot()
 	source := os.Getenv("FORGE_CI_LIVE_SNAPSHOT_SOURCE_SHA")
 
@@ -79,7 +79,7 @@ func TestSnapshotDeliveredArtifactBundle(t *testing.T) {
 	t.Logf("actual bundle verified offline: source=%s ref=%s producer-mode=%s sha256=%s", source, receipt.Ref, file.Mode, file.SHA256)
 }
 
-func TestSnapshotWorkingTreeNativeBuild(t *testing.T) {
+func TestSnapshot_WorkingTreeNativeBuild(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("native linux/amd64 snapshot preflight")
 	}

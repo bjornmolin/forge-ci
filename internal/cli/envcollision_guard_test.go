@@ -42,11 +42,11 @@ var reservedExternalEnvVars = map[string]string{
 	"XDG_CACHE_HOME":       "XDG: cache base directory",
 }
 
-// TestNoFlagSourcesCollideWithReservedEnvVars walks the whole command
+// TestNoFlagSourcesCollide_WithReservedEnvVars walks the whole command
 // tree and fails if any flag sources a value from an env var owned by an
 // external tool. See the forge-ci-blackbox-tests finding that surfaced the
 // original $GIT_CONFIG_GLOBAL → bool collision.
-func TestNoFlagSourcesCollideWithReservedEnvVars(t *testing.T) {
+func TestNoFlagSourcesCollide_WithReservedEnvVars(t *testing.T) {
 	t.Parallel()
 
 	root := rci.New(rci.BuildInfo{Version: "test"})

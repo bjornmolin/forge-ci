@@ -19,7 +19,7 @@ import (
 // and the step's RELEASE_TAG. The result passes the signer's first check,
 // `release files validate --unsigned`, and its checksums file covers every
 // public file.
-func TestReleaseExampleBuildJobHandsOffWhatTheSignerAccepts(t *testing.T) {
+func TestReleaseExampleBuildJob_HandsOffWhatTheSignerAccepts(t *testing.T) {
 	t.Parallel()
 
 	const commit = "0123456789abcdef0123456789abcdef01234567"

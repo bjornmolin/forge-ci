@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-func TestRuntimeSigningUsesFullRunnerRef(t *testing.T) {
+func TestRuntimeSigning_UsesFullRunnerRef(t *testing.T) {
 	for _, tc := range []struct {
 		name, forgejo, nativeRef, aliasRef, branch string
 		admitted                                   bool

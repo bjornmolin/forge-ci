@@ -14,7 +14,7 @@ import (
 
 // A snapshot artifact build runs the engine again; the child applies the
 // administrator settings its parent was given, ahead of the build command.
-func TestSnapshotSelfBuildKeepsTheAdministratorSettings(t *testing.T) {
+func TestSnapshotSelfBuild_KeepsTheAdministratorSettings(t *testing.T) {
 	t.Parallel()
 
 	request := appsnapshot.ArtifactBuildRequest{Args: []string{"build", "go", "run"}}

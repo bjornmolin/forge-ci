@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestReleaseMavenDeployRejectsInvalidOptionsBeforeRegistryResolution(t *testing.T) {
+func TestReleaseMavenDeploy_RejectsInvalidOptionsBeforeRegistryResolution(t *testing.T) {
 	for _, args := range [][]string{
 		{"--release-manifest", "dist/release-files.json", "--project-type", "npm"},
 		{"--release-manifest", "dist/release-files.json", "--project-type", "maven"},

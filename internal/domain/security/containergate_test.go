@@ -13,7 +13,7 @@ import (
 
 // The setting is the blocking threshold only: a comma-list blocks at its
 // least severe entry, and the scan reports down to HIGH whatever it blocks on.
-func TestParseContainerSeverityGate(t *testing.T) {
+func TestSecurity_ParseContainerSeverityGate(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

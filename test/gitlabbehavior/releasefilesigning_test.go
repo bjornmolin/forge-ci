@@ -31,7 +31,7 @@ const realEngine = `rc_engine() { "${FORGE_CI_BIN:?}" "$@"; }; `
 // gpg or sign.files-method gpg, cosign for one without a sign block, for a
 // Cosign key and without a declaration. Any other answer, and none, stops
 // the job.
-func TestReleaseFileSigningMethodThroughTheEngine(t *testing.T) {
+func TestReleaseFileSigning_MethodThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	engine := treeEngine(t)
@@ -81,7 +81,7 @@ func TestReleaseFileSigningMethodThroughTheEngine(t *testing.T) {
 // release commit, requires the GPG key, its passphrase and its fingerprint
 // for a declaration that says sign.method or sign.files-method gpg, also
 // without distro packages.
-func TestSigningPreflightRequiresTheGPGKeyForGPGReleaseFiles(t *testing.T) {
+func TestSigningPreflight_RequiresTheGPGKeyForGPGReleaseFiles(t *testing.T) {
 	t.Parallel()
 
 	gpg := []string{"RELEASE_GPG_PRIVATE_KEY=key", "RELEASE_GPG_PASSPHRASE=passphrase", "RELEASE_GPG_FINGERPRINT=fingerprint"}
@@ -127,7 +127,7 @@ func TestSigningPreflightRequiresTheGPGKeyForGPGReleaseFiles(t *testing.T) {
 // before the engine runs, and with a key that is not the pinned one, or
 // another passphrase, the engine refuses it; neither signs anything. The throwaway key sets the
 // test's environment, so it runs serially.
-func TestGPGReleaseFileSigningThroughTheEngine(t *testing.T) {
+func TestGPGReleaseFileSigning_ThroughTheEngine(t *testing.T) {
 	engine := treeEngine(t)
 
 	// The key is protected, so the signature shows that the job hands
@@ -254,7 +254,7 @@ func sha256Hex(t *testing.T, path string) string {
 // request's declaration through the engine built from this tree, before the
 // release commit: a gpg declaration without the GPG key is refused there,
 // with the reason, also without distro packages.
-func TestCheckSigningAccessRequiresTheGPGKeyTheDeclarationNames(t *testing.T) {
+func TestCheckSigningAccess_RequiresTheGPGKeyTheDeclarationNames(t *testing.T) {
 	t.Parallel()
 
 	engine := treeEngine(t)
@@ -302,7 +302,7 @@ func TestCheckSigningAccessRequiresTheGPGKeyTheDeclarationNames(t *testing.T) {
 
 // The sign job signs the release files the way the declaration's answer
 // says, not a way of its own.
-func TestSigningSignsTheReleaseFilesTheWayTheDeclarationSays(t *testing.T) {
+func TestSigningSignsTheReleaseFilesTheWayTheDeclaration_Says(t *testing.T) {
 	t.Parallel()
 
 	for _, signing := range []string{"gpg", "cosign"} {
@@ -330,7 +330,7 @@ func TestSigningSignsTheReleaseFilesTheWayTheDeclarationSays(t *testing.T) {
 // signed, with no key in the engine's environment and no signing flag, and
 // the file signing names the statement: the files' signer signs it, the
 // Cosign key or the GPG key, and no step holds both.
-func TestSigningLeavesTheProvenanceStatementToTheFileSigner(t *testing.T) {
+func TestSigning_LeavesTheProvenanceStatementToTheFileSigner(t *testing.T) {
 	t.Parallel()
 
 	for _, signing := range []string{"gpg", "cosign"} {
@@ -387,7 +387,7 @@ func TestSigningLeavesTheProvenanceStatementToTheFileSigner(t *testing.T) {
 
 // The engine that signs the release files with GPG holds the GPG key and its
 // passphrase, and no other signing or publishing secret the job has.
-func TestGPGReleaseFileSigningHoldsNoOtherSecret(t *testing.T) {
+func TestGPGReleaseFileSigning_HoldsNoOtherSecret(t *testing.T) {
 	t.Parallel()
 
 	work := t.TempDir()

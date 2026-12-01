@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestTrialInjectedFilesREUSE(t *testing.T) {
+func TestLiveTest_TrialInjectedFilesREUSE(t *testing.T) {
 	evidence.RequireTool(t, "reuse")
 	evidence.RequireTool(t, "ssh-keygen")
 	signer := NewRequestSigner(t, t.TempDir())
@@ -38,7 +38,7 @@ func TestTrialInjectedFilesREUSE(t *testing.T) {
 	}
 }
 
-func TestLicensedTrialSignersPreservesSSHTrust(t *testing.T) {
+func TestLicensedTrialSigners_PreservesSSHTrust(t *testing.T) {
 	evidence.RequireTool(t, "ssh-keygen")
 	dir := t.TempDir()
 

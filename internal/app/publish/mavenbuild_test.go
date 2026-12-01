@@ -29,7 +29,7 @@ func writeMavenBuildFile(t *testing.T, root, name string, body []byte) {
 	}
 }
 
-func TestStageMavenBuildPreservesReactorPOMAndClassifierBytes(t *testing.T) {
+func TestStageMavenBuild_PreservesReactorPOMAndClassifierBytes(t *testing.T) {
 	t.Parallel()
 
 	for _, snapshot := range []bool{false, true} {
@@ -127,7 +127,7 @@ func TestStageMavenBuildPreservesReactorPOMAndClassifierBytes(t *testing.T) {
 	}
 }
 
-func TestStageMavenBuildRefusesIncompleteWrongVersionAndEscapingReactors(t *testing.T) {
+func TestStageMavenBuild_RefusesIncompleteWrongVersionAndEscapingReactors(t *testing.T) {
 	t.Parallel()
 
 	for _, defect := range []string{"missing classifier", "wrong version", "module escape", "repeated module", "second XML root", "profile reactor"} {

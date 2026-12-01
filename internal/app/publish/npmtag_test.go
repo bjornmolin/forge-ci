@@ -65,7 +65,7 @@ func (p *localNPMTagProbe) RunInherit(ctx context.Context, dir string, stdout, s
 	return nil
 }
 
-func TestNPMPublishNativeQueryWithoutLatest(t *testing.T) {
+func TestNPMPublishNativeQuery_WithoutLatest(t *testing.T) {
 	if _, err := exec.LookPath("npm"); err != nil {
 		t.Skip("npm is not installed")
 	}
@@ -171,7 +171,7 @@ func (p *npmTagProbe) RunInherit(_ context.Context, _ string, stdout, stderr io.
 // A retry of a release that published some of its packages finds them there:
 // the version the release's tag already names is this release's only with
 // this tarball's content, and is then not published again.
-func TestNPMPublishSkipsOnlyTheSameContent(t *testing.T) {
+func TestNPMPublish_SkipsOnlyTheSameContent(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -213,7 +213,7 @@ func TestNPMPublishSkipsOnlyTheSameContent(t *testing.T) {
 
 // The tarballs a release publishes are its planned projects' own: each packs
 // the name and version of its project's package.json, and dist holds no other.
-func TestNPMTarballsAreThePlannedProjects(t *testing.T) {
+func TestNPMTarballs_AreThePlannedProjects(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -259,7 +259,7 @@ func TestNPMTarballsAreThePlannedProjects(t *testing.T) {
 	require.Error(t, err, "a project directory outside the checkout")
 }
 
-func TestNPMPublishEnvironmentDropsWhatConfiguresNPM(t *testing.T) {
+func TestNPMPublishEnvironment_DropsWhatConfiguresNPM(t *testing.T) {
 	t.Parallel()
 
 	// The route and trust of a proxied or private-CA runner stay.
@@ -274,7 +274,7 @@ func TestNPMPublishEnvironmentDropsWhatConfiguresNPM(t *testing.T) {
 // A package publishes to the forge's registry alone: one its publishConfig
 // names, for every package or for a scope, is that registry or the package
 // is refused before npm is asked anything.
-func TestNPMPublishRefusesAnotherRegistryInThePackage(t *testing.T) {
+func TestNPMPublish_RefusesAnotherRegistryInThePackage(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -312,7 +312,7 @@ func TestNPMPublishRefusesAnotherRegistryInThePackage(t *testing.T) {
 	}
 }
 
-func TestNPMPublishChecksTagBeforeMutation(t *testing.T) {
+func TestNPMPublish_ChecksTagBeforeMutation(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -372,7 +372,7 @@ func TestNPMPublishChecksTagBeforeMutation(t *testing.T) {
 // credential, and its error code decides the class. Only a registry that
 // could not be reached is unavailable; a status and a certificate npm
 // refused stay npm's failure.
-func TestNPMPublishDoesNotMistakeRegistryFailureForAbsence(t *testing.T) {
+func TestNPMPublish_DoesNotMistakeRegistryFailureForAbsence(t *testing.T) {
 	t.Parallel()
 
 	for code, want := range map[string]error{

@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/summary"
 )
 
-func TestParseJobRows(t *testing.T) {
+func TestSummary_ParseJobRows(t *testing.T) {
 	t.Parallel()
 
 	rows, err := summary.ParseJobRows([]string{"Check: lint=success", "Build: a=b=failed", "Sign and publish=", "Publish=bogus"})

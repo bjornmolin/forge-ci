@@ -136,7 +136,7 @@ func signerTagEnv(t *testing.T, box *sandbox, request, release, config string) [
 // Every privileged signer job admits a release commit that changes the
 // changelog and exactly the version bump its declaration plans, and refuses
 // one that changes anything else beside them.
-func TestSignerTagChecksAdmitExactlyThePlannedBump(t *testing.T) {
+func TestSignerTagChecks_AdmitExactlyThePlannedBump(t *testing.T) {
 	t.Parallel()
 
 	for _, check := range signerTagChecks {
@@ -158,7 +158,7 @@ func TestSignerTagChecksAdmitExactlyThePlannedBump(t *testing.T) {
 // checked against another declaration than the one the release planned, a
 // text version file made executable beside its bump, and a changelog that
 // is executable or a link.
-func TestSignerTagCheckRefusesWhatThePlanDoesNotAdmit(t *testing.T) {
+func TestSignerTagCheck_RefusesWhatThePlanDoesNotAdmit(t *testing.T) {
 	t.Parallel()
 
 	script := workflowStep(t, "sign-and-publish-release.yml", "sign", "Verify release tag points to release SHA").Run
@@ -214,7 +214,7 @@ func TestSignerTagCheckRefusesWhatThePlanDoesNotAdmit(t *testing.T) {
 // The signer's preflight hands on a repository-relative artifacts-config,
 // emits nothing for the default, and refuses a path that leaves the
 // checkout before any signer job starts.
-func TestSignerPreflightAdmitsOnlyARelativeDeclaration(t *testing.T) {
+func TestSignerPreflight_AdmitsOnlyARelativeDeclaration(t *testing.T) {
 	t.Parallel()
 
 	script := workflowStep(t, "sign-and-publish-release.yml", "coordinates", "Validate trust coordinates").Run

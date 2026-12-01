@@ -76,7 +76,7 @@ func exactIDLineageProofs(workflow lineageWorkflow, jobName string) map[string]b
 	return proofs
 }
 
-func TestExactIDLineageRequiresOriginalUpload(t *testing.T) {
+func TestExactIDLineage_RequiresOriginalUpload(t *testing.T) {
 	const fixture = `jobs:
   producer:
     outputs:

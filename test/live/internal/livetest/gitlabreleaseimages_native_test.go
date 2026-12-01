@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestGitLabReleaseEvidenceNativeImageJourney(t *testing.T) {
+func TestGitLab_ReleaseEvidenceNativeImageJourney(t *testing.T) {
 	for _, goMetadata := range []bool{false, true} {
 		name := "declared"
 		if goMetadata {
@@ -49,7 +49,7 @@ func TestGitLabReleaseEvidenceNativeImageJourney(t *testing.T) {
 	}
 }
 
-func TestGitLabReleaseEvidenceRejectsImageSubstitutions(t *testing.T) {
+func TestGitLabReleaseEvidence_RejectsImageSubstitutions(t *testing.T) {
 	fixture := newNativeReleaseJourney(t, Binary(t), HostTool(t, "cosign"), true, true)
 	for _, name := range []string{"missing publisher", "changed build subject", "changed publisher subject", "missing ledger", "missing index", "changed index", "missing platform", "changed platform", "missing pin", "wrong pin", "unplanned image", "unplanned ordinary evidence", "removed build declaration", "fabricated publisher source", "signer-only evidence", "changed signer ledger", "changed signer evidence", "bundle left without image SBOMs", "image SBOM published as a file"} {
 		t.Run(name, func(t *testing.T) {
@@ -147,7 +147,7 @@ func addNativeDeclaredEvidence(t *testing.T, tree map[string][]byte, name string
 	})
 }
 
-func TestGitLabReleaseEvidenceRetainsReadbackBeforeNativeRejection(t *testing.T) {
+func TestGitLabReleaseEvidence_RetainsReadbackBeforeNativeRejection(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
 	fixture := newNativeReleaseJourney(t, Binary(t), HostTool(t, "cosign"), true, true)
 	names := slices.Collect(maps.Keys(fixture.published))

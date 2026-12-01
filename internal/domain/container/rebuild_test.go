@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 )
 
-func TestContainerfileRebuilds(t *testing.T) {
+func TestContainer_ContainerfileRebuilds(t *testing.T) {
 	t.Parallel()
 
 	type rebuilds = []container.Rebuild

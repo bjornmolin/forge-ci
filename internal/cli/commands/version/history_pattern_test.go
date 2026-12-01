@@ -14,7 +14,7 @@ import (
 )
 
 // The workflow that runs git-cliff itself takes its history pattern from here.
-func TestHistoryPatternCmd(t *testing.T) {
+func TestVersion_HistoryPatternCmd(t *testing.T) {
 	for policy, want := range map[string]string{
 		"stable":    domainversion.ReleaseHistoryPattern("stable"),
 		"fork:acme": domainversion.ReleaseHistoryPattern("fork:acme"),

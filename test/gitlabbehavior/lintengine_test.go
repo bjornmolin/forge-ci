@@ -18,7 +18,7 @@ import (
 // conversion with the same block. A fix made in one copy and not the other
 // would leave one component fetching differently, so the copies must match,
 // and both must keep the checksum-bound path the check component uses.
-func TestLintComponentsFetchTheEngineTheSameVerifiedWay(t *testing.T) {
+func TestLintComponents_FetchTheEngineTheSameVerifiedWay(t *testing.T) {
 	t.Parallel()
 
 	blocks := map[string]string{}
@@ -65,7 +65,7 @@ func TestLintComponentsFetchTheEngineTheSameVerifiedWay(t *testing.T) {
 // A component that runs an image the consumer chooses runs its own script in
 // it, so it clears the image's entrypoint: the Docker executor would otherwise
 // run the job's shell through it, and a lint image's entrypoint is the linter.
-func TestComponentsClearTheEntrypointOfConsumerChosenImages(t *testing.T) {
+func TestComponents_ClearTheEntrypointOfConsumerChosenImages(t *testing.T) {
 	t.Parallel()
 
 	for _, use := range []struct{ file, input string }{
@@ -91,7 +91,7 @@ func TestComponentsClearTheEntrypointOfConsumerChosenImages(t *testing.T) {
 // GitLab gives job variables to the helper container that fetches the source
 // as well as to the job's image, so a HOME that only the image has breaks the
 // fetch ("could not lock config file"). Components set HOME in their script.
-func TestComponentsDoNotSetHomeAsAJobVariable(t *testing.T) {
+func TestComponents_DoNotSetHomeAsAJobVariable(t *testing.T) {
 	t.Parallel()
 
 	entries, err := os.ReadDir(filepath.Join(reporoot.Path(t), "templates"))
@@ -115,7 +115,7 @@ func TestComponentsDoNotSetHomeAsAJobVariable(t *testing.T) {
 // Both lint components trust the checkout and fetch the merge request's
 // target the same way; a fix in one copy alone would leave the other
 // refusing the checkout or comparing with nothing.
-func TestLintComponentsFetchTheMergeRequestTargetTheSameWay(t *testing.T) {
+func TestLintComponents_FetchTheMergeRequestTargetTheSameWay(t *testing.T) {
 	t.Parallel()
 
 	blocks := map[string]string{}
@@ -147,7 +147,7 @@ func TestLintComponentsFetchTheMergeRequestTargetTheSameWay(t *testing.T) {
 // The SAST report is what a merge request shows. The megalinter component
 // fails when it could not be written, and a failed gate keeps its own status.
 // Run the end of the real script with each outcome of the gate and conversion.
-func TestMegalinterFailsOnALostSASTReport(t *testing.T) {
+func TestMegalinter_FailsOnALostSASTReport(t *testing.T) {
 	t.Parallel()
 
 	const conversion = "converted=$?\n"

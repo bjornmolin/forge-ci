@@ -11,7 +11,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-func TestLedgerSignCommandsExposeOptInEvidenceRoot(t *testing.T) {
+func TestLedgerSignCommands_ExposeOptInEvidenceRoot(t *testing.T) {
 	for _, command := range []*cli.Command{baseImagesSignCmd(), releaseImagesSignCmd()} {
 		t.Run(command.Usage, func(t *testing.T) {
 			// Binding only: do not acquire auth, resolve a registry or invoke tools.

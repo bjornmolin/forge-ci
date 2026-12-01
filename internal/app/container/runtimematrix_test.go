@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRuntimeMatrixSelectsMatchingBuildAndMergeTargets(t *testing.T) {
+func TestRuntimeMatrix_SelectsMatchingBuildAndMergeTargets(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -83,7 +83,7 @@ func TestRuntimeMatrixSelectsMatchingBuildAndMergeTargets(t *testing.T) {
 	}
 }
 
-func TestRuntimeMatrixRejectsInvalidUnselectedRosterBeforeOutput(t *testing.T) {
+func TestRuntimeMatrix_RejectsInvalidUnselectedRosterBeforeOutput(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "images.json")
 	require.NoError(t, os.WriteFile(path, []byte(`[{"target":"go","name":"runtime-go","archs":["arm64"]},{"target":"bad","name":"runtime-bad","archs":["s390x"]}]`), 0600))

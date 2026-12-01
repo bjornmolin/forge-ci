@@ -30,7 +30,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
 
-func TestSignerAssemblyUsesAuthenticatedRegistryWithoutBuildah(t *testing.T) {
+func TestSignerAssembly_UsesAuthenticatedRegistryWithoutBuildah(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("PATH", t.TempDir())
 

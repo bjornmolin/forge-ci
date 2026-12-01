@@ -71,7 +71,7 @@ WITH    secrets:
 	return strings.NewReplacer("ENGINE", engine, "LEAF", leaf, "COMMIT", commit, "IMAGE", minimalNodeImage, "EMAIL", minimalBotEmail, "WITH", with).Replace(workflow)
 }
 
-func TestMinimalPreparationWorkflowPinsBootstrapToEngineSnapshot(t *testing.T) {
+func TestMinimalPreparationWorkflow_PinsBootstrapToEngineSnapshot(t *testing.T) {
 	t.Parallel()
 
 	const engine = "fixture-owner/minimal-engine"
@@ -121,7 +121,7 @@ var minimalPreparationWorkflows = []string{
 	"resolve-forge-ci-bootstrap.yml",
 }
 
-func TestMinimalPreparationSnapshotIncludesLocalWorkflowDependencies(t *testing.T) {
+func TestMinimalPreparationSnapshot_IncludesLocalWorkflowDependencies(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range minimalPreparationWorkflows {

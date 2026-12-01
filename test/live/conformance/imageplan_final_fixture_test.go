@@ -111,7 +111,7 @@ func imagePlanFinalReview(tree map[string][]byte, repository string) (imageledge
 	return entry, child.Digest, nil
 }
 
-func TestResolvedFinalImageReviewRejectsContradictoryDelivery(t *testing.T) {
+func TestResolvedFinalImageReview_RejectsContradictoryDelivery(t *testing.T) {
 	const repository = "registry.example/base"
 
 	const (

@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestEncodedPEMUsesOnlyTheExplicitlySelectedKeyEnvironment(t *testing.T) {
+func TestEncodedPEM_UsesOnlyTheExplicitlySelectedKeyEnvironment(t *testing.T) {
 	t.Parallel()
 
 	key := string(pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED COSIGN PRIVATE KEY", Bytes: []byte("synthetic encrypted bytes")}))
@@ -39,7 +39,7 @@ func TestEncodedPEMUsesOnlyTheExplicitlySelectedKeyEnvironment(t *testing.T) {
 	}
 }
 
-func TestOversizedCosignEnvironmentKeysRefuseBeforeStartingTheTool(t *testing.T) {
+func TestOversizedCosignEnvironmentKeys_RefuseBeforeStartingTheTool(t *testing.T) {
 	t.Parallel()
 
 	for name, value := range map[string]string{
@@ -60,7 +60,7 @@ func TestOversizedCosignEnvironmentKeysRefuseBeforeStartingTheTool(t *testing.T)
 	}
 }
 
-func TestCosignProcessReceivesDecodedKeyAndLeavesParsingWithCosign(t *testing.T) {
+func TestCosignProcess_ReceivesDecodedKeyAndLeavesParsingWithCosign(t *testing.T) {
 	t.Parallel()
 
 	key := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED COSIGN PRIVATE KEY", Bytes: []byte("synthetic encrypted bytes")})

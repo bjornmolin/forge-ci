@@ -33,7 +33,7 @@ type guardStep struct {
 // directory itself; the step runs from the workspace root. Workflows and
 // composite actions of both forges are held to it, whatever expression
 // spelling names the directory.
-func TestNoStepAppliesItsWorkingDirectoryTwice(t *testing.T) {
+func TestNoStep_AppliesItsWorkingDirectoryTwice(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -126,7 +126,7 @@ func canonicalExpression(value string) string {
 	return expressionSpace.ReplaceAllString(value, "$${{ $1 }}")
 }
 
-func TestCanonicalExpressionSpellsOneDirectoryOneWay(t *testing.T) {
+func TestCanonicalExpression_SpellsOneDirectoryOneWay(t *testing.T) {
 	t.Parallel()
 
 	for _, spelling := range []string{

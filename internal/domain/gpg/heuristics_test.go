@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/keymaterial"
 )
 
-func TestKeyInputPreservesLeadingWhitespaceBeforeTheArmorHeader(t *testing.T) {
+func TestKeyInput_PreservesLeadingWhitespaceBeforeTheArmorHeader(t *testing.T) {
 	t.Parallel()
 
 	armored := string(pem.EncodeToMemory(&pem.Block{Type: "PGP PRIVATE KEY BLOCK", Bytes: []byte("synthetic key bytes")}))

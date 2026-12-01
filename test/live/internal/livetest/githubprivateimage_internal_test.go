@@ -122,7 +122,7 @@ func TestHostedRegistryAuthenticatesOnlyAPrivateConsumer(t *testing.T) {
 // The snapshot oracle reads a private consumer's images as the context's
 // actor and a public consumer's with no credential, the host's Docker
 // configuration included: one that names the registry is not sent.
-func TestSnapshotRegistryAuthenticatesOnlyAPrivateConsumer(t *testing.T) {
+func TestSnapshotRegistry_AuthenticatesOnlyAPrivateConsumer(t *testing.T) {
 	const token = "ghp_inert-packages-role"
 
 	var sent []string

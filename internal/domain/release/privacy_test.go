@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestPublicTransparencyRequiresNonPublicConsent(t *testing.T) {
+func TestPublicTransparency_RequiresNonPublicConsent(t *testing.T) {
 	t.Parallel()
 
 	for _, visibility := range []string{"public", "private", "internal", "unknown", ""} {

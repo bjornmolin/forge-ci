@@ -23,7 +23,7 @@ import (
 // Repository visibility says nothing about package visibility. In particular,
 // successful producer verification with a publishing credential does not prove
 // that the anonymous (or separately authenticated) native builder can pull.
-func TestParentAccessIsIndependentOfPublicationCredentials(t *testing.T) {
+func TestParentAccess_IsIndependentOfPublicationCredentials(t *testing.T) {
 	manifest, err := empty.Image.RawManifest()
 	require.NoError(t, err)
 	digest, err := empty.Image.Digest()

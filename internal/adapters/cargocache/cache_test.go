@@ -49,7 +49,7 @@ func lock(t *testing.T, version string, contents []byte) string {
 	return name
 }
 
-func TestRoundTripOnlyLockedArchives(t *testing.T) {
+func TestCargoCache_RoundTripOnlyLockedArchives(t *testing.T) {
 	data := []byte("compressed crate bytes")
 	home := t.TempDir()
 	path := "registry/cache/index.crates.io-1949cf8c6b5b557f/demo-1.0.0.crate"
@@ -86,7 +86,7 @@ func TestRoundTripOnlyLockedArchives(t *testing.T) {
 	require.NotEqual(t, cache.key, changed.key)
 }
 
-func TestRejectUntrustedEntries(t *testing.T) {
+func TestCargoCache_RejectUntrustedEntries(t *testing.T) {
 	for _, tc := range []struct {
 		name, path string
 		kind       byte
@@ -121,7 +121,7 @@ func TestRejectUntrustedEntries(t *testing.T) {
 	}
 }
 
-func TestSaveRejectsCorruptionAndLinks(t *testing.T) {
+func TestSave_RejectsCorruptionAndLinks(t *testing.T) {
 	for _, link := range []bool{false, true} {
 		home := t.TempDir()
 		dir := filepath.Join(home, "registry/cache/index.crates.io-1949cf8c6b5b557f")
@@ -141,7 +141,7 @@ func TestSaveRejectsCorruptionAndLinks(t *testing.T) {
 	}
 }
 
-func TestRestoreRejectsOversizedEntryBeforeReadingBody(t *testing.T) {
+func TestRestore_RejectsOversizedEntryBeforeReadingBody(t *testing.T) {
 	var buffer bytes.Buffer
 
 	writer := tar.NewWriter(&buffer)
@@ -153,7 +153,7 @@ func TestRestoreRejectsOversizedEntryBeforeReadingBody(t *testing.T) {
 	require.False(t, hit)
 }
 
-func TestRestoreRejectsEmptyArchives(t *testing.T) {
+func TestRestore_RejectsEmptyArchives(t *testing.T) {
 	for _, data := range [][]byte{{}, make([]byte, 1024)} {
 		cache, err := New(lock(t, "1", []byte("valid")), t.TempDir(), &memoryTransport{data: data})
 		require.NoError(t, err)
@@ -163,7 +163,7 @@ func TestRestoreRejectsEmptyArchives(t *testing.T) {
 	}
 }
 
-func TestIncompleteCacheCannotBePublishedOrReportedAsHit(t *testing.T) {
+func TestIncompleteCache_CannotBePublishedOrReportedAsHit(t *testing.T) {
 	data := []byte("valid crate")
 	lockfile := lock(t, "1", data)
 	contents, err := os.ReadFile(lockfile)

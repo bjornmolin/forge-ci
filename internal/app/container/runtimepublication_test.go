@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRuntimeTargetProjectionReusesCompletePlanAndMetadataAdmission(t *testing.T) {
+func TestContainer_RuntimeTargetProjectionReusesCompletePlanAndMetadataAdmission(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid", "platform mismatch", "unselected target", "unselected arch", "invalid other row", "bad final metadata", "missing final metadata"} {
@@ -86,7 +86,7 @@ func TestRuntimeTargetProjectionReusesCompletePlanAndMetadataAdmission(t *testin
 	}
 }
 
-func TestRuntimePublicationPlanPublishesOnlyAfterCompleteAdmission(t *testing.T) {
+func TestRuntimePublicationPlan_PublishesOnlyAfterCompleteAdmission(t *testing.T) {
 	t.Parallel()
 
 	const roster = `[{"target":"go","name":"runtime-go","archs":["amd64","arm64"]}]`
@@ -133,7 +133,7 @@ func TestRuntimePublicationPlanPublishesOnlyAfterCompleteAdmission(t *testing.T)
 	}
 }
 
-func TestRuntimePublicationPlanCancellationPrecedesReadsAndOutputs(t *testing.T) {
+func TestRuntimePublicationPlanCancellationPrecedes_ReadsAndOutputs(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -146,7 +146,7 @@ func TestRuntimePublicationPlanCancellationPrecedesReadsAndOutputs(t *testing.T)
 
 // The product roster is intentionally tested separately from generic domain
 // admission: adding a product target must not require changing engine policy.
-func TestRuntimePublicationProductRosterNativeCounts(t *testing.T) {
+func TestRuntimePublicationProductRosterNative_Counts(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

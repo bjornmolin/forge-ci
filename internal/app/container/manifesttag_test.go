@@ -36,7 +36,7 @@ func (s *manifestTagStore) CopyTag(_ context.Context, source, dest string) error
 	return s.err
 }
 
-func TestTagManifestPreflightsEveryAlias(t *testing.T) {
+func TestTagManifest_PreflightsEveryAlias(t *testing.T) {
 	t.Parallel()
 
 	const image = "ghcr.io/owner/app"
@@ -67,7 +67,7 @@ func TestTagManifestPreflightsEveryAlias(t *testing.T) {
 	require.Empty(t, store.reads)
 }
 
-func TestTagManifestRejectsOverlappingAliasPublication(t *testing.T) {
+func TestTagManifest_RejectsOverlappingAliasPublication(t *testing.T) {
 	t.Parallel()
 
 	const image = "ghcr.io/owner/app"

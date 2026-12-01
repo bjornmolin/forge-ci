@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMavenSnapshotsAreOptInAndCoverBothGradleLibraryKinds(t *testing.T) {
+func TestMavenSnapshots_AreOptInAndCoverBothGradleLibraryKinds(t *testing.T) {
 	t.Parallel()
 
 	cfg := &config.Config{}

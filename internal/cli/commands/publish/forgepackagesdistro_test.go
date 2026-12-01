@@ -31,7 +31,7 @@ func runDistroPackages(t *testing.T, declaration, forge string) error {
 // A release that declares no distro-packages publishes none and succeeds,
 // before any release file is read. One that declares them on a forge
 // without the registries is refused, again before any file is read.
-func TestDistroPackagesCmdPublishesOnlyWhatIsDeclaredWhereARegistryExists(t *testing.T) { //nolint:paralleltest // selects the forge by environment.
+func TestDistroPackagesCmd_PublishesOnlyWhatIsDeclaredWhereARegistryExists(t *testing.T) { //nolint:paralleltest // selects the forge by environment.
 	require.NoError(t, runDistroPackages(t, "", "forgejo"))
 
 	for _, forge := range []string{"github", "gitlab"} {
@@ -44,7 +44,7 @@ func TestDistroPackagesCmdPublishesOnlyWhatIsDeclaredWhereARegistryExists(t *tes
 // declared, refuses a declared block whose token is not configured, and
 // refuses a release file that cannot be published, here an .apk that is no
 // Alpine package, from the unsigned manifest.
-func TestDistroPackagesCmdAdmitsBeforeTheReleaseIsPublic(t *testing.T) { //nolint:paralleltest // selects the forge by environment.
+func TestDistroPackagesCmd_AdmitsBeforeTheReleaseIsPublic(t *testing.T) { //nolint:paralleltest // selects the forge by environment.
 	const declared = "distro-packages: {}\n"
 
 	env := ghaenv.Setup(t)

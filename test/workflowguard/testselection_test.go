@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestReleaseTestSelectionsComeOnlyFromAdministratorInputs(t *testing.T) {
+func TestReleaseTestSelections_ComeOnlyFromAdministratorInputs(t *testing.T) {
 	root := reporoot.Path(t)
 
 	type step struct {

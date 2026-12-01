@@ -21,7 +21,7 @@ import (
 // lane, and every demo's event with each release option, where a demo's
 // lifecycle stands for its pull request and its plain release. What the
 // small set covers is the same on every forge
-// (TestRunSetsCoverTheSamePairsOnEveryForge).
+// (TestRunSets_CoverTheSamePairsOnEveryForge).
 func checkRunSets(t *testing.T, forge string) {
 	t.Helper()
 
@@ -48,19 +48,19 @@ func checkRunSets(t *testing.T, forge string) {
 	}
 }
 
-func TestForgejoRunSetsKeepWhatEachMustCover(t *testing.T) {
+func TestForgejoRunSets_KeepWhatEachMustCover(t *testing.T) {
 	t.Parallel()
 	checkRunSets(t, forgeForgejo)
 }
 
-func TestGitLabRunSetsKeepWhatEachMustCover(t *testing.T) {
+func TestGitLabRunSets_KeepWhatEachMustCover(t *testing.T) {
 	t.Parallel()
 	checkRunSets(t, forgeGitLab)
 }
 
 // A run set narrows the rows a pattern selects to its cases, each with the
 // visibility it has in the set, and a pattern wholly outside it is refused.
-func TestRunSetNarrowsTheRowsOfAPattern(t *testing.T) {
+func TestRun_SetNarrowsTheRowsOfAPattern(t *testing.T) {
 	const lane = "^TestForgejoLayer_ConsumerLifecycle$/^lifecycle$"
 
 	rows, err := preparedRowRuns(forgeForgejo, lane, SetMedium, "")
@@ -98,7 +98,7 @@ func TestRunSetNarrowsTheRowsOfAPattern(t *testing.T) {
 // names exactly, and the medium set also the lanes' scenarios of the
 // provider scope the pattern matches: a broad pattern runs no scenario that
 // waits for an operator's inputs. The full set runs what the pattern matches.
-func TestRunSetSelectsScenariosBesideTheRows(t *testing.T) {
+func TestRunSet_SelectsScenariosBesideTheRows(t *testing.T) {
 	const (
 		rust     = "TestGitLabLayer_RustDevelopment"
 		exact    = "^" + rust + "$"
@@ -188,7 +188,7 @@ func checkDeltaRuns(t *testing.T, name string, runs func(set, after string) []st
 // Small, then medium after small, then full after medium are the full run:
 // each case of the tables with each of its visibilities once, the other
 // half of a case a smaller set ran with one, and so are the hosted cells.
-func TestDeltaRunsAreTheFullRun(t *testing.T) {
+func TestDeltaRuns_AreTheFullRun(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{forgeForgejo, forgeGitLab} {
@@ -250,7 +250,7 @@ func TestDeltaRunsAreTheFullRun(t *testing.T) {
 // The scenarios of a delta run are those its set runs and its set after
 // did not; of the full set, what the pattern matches with those of the set
 // after skipped. A pattern that selects nothing of the delta is refused.
-func TestDeltaRunSelectsTheScenariosItsSetAfterDidNot(t *testing.T) {
+func TestDeltaRun_SelectsTheScenariosItsSetAfterDidNot(t *testing.T) {
 	const (
 		rust    = "^TestForgejoLayer_RustDevelopment$"
 		lanes   = "^TestForgejoRelease_InterruptedRecovery$|^TestForgejoRelease_RejectsPreseededProvenance$|^" + forgejoRerunTest + "$"
@@ -299,7 +299,7 @@ func TestDeltaRunSelectsTheScenariosItsSetAfterDidNot(t *testing.T) {
 
 // after names a run set below the run's own, or none; anything else is a
 // usage error, of the rows and of the hosted cells alike.
-func TestDeltaRunRefusesASetAfterNotBelowItsSet(t *testing.T) {
+func TestDeltaRun_RefusesASetAfterNotBelowItsSet(t *testing.T) {
 	arrangeArbinelContract(t)
 
 	for _, test := range []struct {
@@ -342,7 +342,7 @@ func TestDeltaRunRefusesASetAfterNotBelowItsSet(t *testing.T) {
 
 // A pattern whose every row ran in the set after is refused: the medium
 // set after small has nothing of a small case with both visibilities.
-func TestDeltaRunRefusesRowsItsSetAfterRan(t *testing.T) {
+func TestDeltaRun_RefusesRowsItsSetAfterRan(t *testing.T) {
 	index := slices.IndexFunc(ForgejoPreparedCases, func(c PreparedCase) bool { return c.Set == SetSmall && c.Half == "" })
 	c := ForgejoPreparedCases[index]
 

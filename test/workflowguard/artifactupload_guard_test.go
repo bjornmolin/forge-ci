@@ -17,9 +17,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestUploadArtifactPathsAreNarrow scans every repository workflow and rejects
+// TestUploadArtifactPaths_AreNarrow scans every repository workflow and rejects
 // an upload-artifact path that is not one of the narrow shapes they use.
-func TestUploadArtifactPathsAreNarrow(t *testing.T) {
+func TestUploadArtifactPaths_AreNarrow(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")
@@ -51,8 +51,8 @@ func TestUploadArtifactPathsAreNarrow(t *testing.T) {
 	require.Emptyf(t, violations, "upload-artifact path violations:\n  %s", strings.Join(violations, "\n  "))
 }
 
-// TestUploadPathViolation pins the allowed shapes and the ways out of them.
-func TestUploadPathViolation(t *testing.T) {
+// TestWorkflowGuard_UploadPathViolation pins the allowed shapes and the ways out of them.
+func TestWorkflowGuard_UploadPathViolation(t *testing.T) {
 	t.Parallel()
 
 	const workingDirectory = "${{ inputs['working-directory'] }}"
@@ -99,9 +99,9 @@ func TestUploadPathViolation(t *testing.T) {
 	}
 }
 
-// TestUploadArtifactDynamicRootsNeedProof: a caller-supplied root earns the
+// TestUploadArtifactDynamicRoots_NeedProof: a caller-supplied root earns the
 // right to root an upload only from a step that refuses both escapes itself.
-func TestUploadArtifactDynamicRootsNeedProof(t *testing.T) {
+func TestUploadArtifactDynamicRoots_NeedProof(t *testing.T) {
 	t.Parallel()
 
 	const upload = `      - name: Upload

@@ -684,7 +684,7 @@ git-signing:
 // A root that is not a directory is a mistyped --root, not a repository
 // without Forge CI files: doctor refuses it as missing input instead of
 // failing every check and proposing init.
-func TestRunRefusesARootThatIsNotADirectory(t *testing.T) {
+func TestRun_RefusesARootThatIsNotADirectory(t *testing.T) {
 	t.Parallel()
 
 	file := filepath.Join(t.TempDir(), "file")
@@ -705,7 +705,7 @@ func TestRunRefusesARootThatIsNotADirectory(t *testing.T) {
 // off, and while the release verifies, by the input or by default, without
 // .forge-ci/allowed_signers; it passes once both hold, and says nothing where
 // no Forgejo workflow sets the input or calls prepare-release.
-func TestRequestSignatureCheckFollowsTheForgejoInput(t *testing.T) {
+func TestRequestSignatureCheck_FollowsTheForgejoInput(t *testing.T) {
 	t.Parallel()
 
 	const (

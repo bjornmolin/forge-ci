@@ -22,7 +22,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGitHubSnapshotArtifactFirst(t *testing.T) {
+func TestGitHub_SnapshotArtifactFirst(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	if os.Getenv(GitHubContextEnv) == "" {

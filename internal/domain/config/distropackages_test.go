@@ -23,7 +23,7 @@ func parseValidated(t *testing.T, body string) (*config.Config, error) {
 	return cfg, config.Validate(cfg)
 }
 
-func TestDistroPackagesDefaultEveryOmittedPlace(t *testing.T) {
+func TestDistroPackages_DefaultEveryOmittedPlace(t *testing.T) {
 	t.Parallel()
 
 	// An empty block is the opt-in with every default.
@@ -40,7 +40,7 @@ func TestDistroPackagesDefaultEveryOmittedPlace(t *testing.T) {
 	require.Zero(t, cfg.DistroPackages.Debian)
 }
 
-func TestDistroPackagesKeepDeclaredPlaces(t *testing.T) {
+func TestDistroPackages_KeepDeclaredPlaces(t *testing.T) {
 	t.Parallel()
 
 	cfg, err := parseValidated(t, `distro-packages:
@@ -56,7 +56,7 @@ func TestDistroPackagesKeepDeclaredPlaces(t *testing.T) {
 	require.Equal(t, config.AlpineRegistry{Branch: "v3.22", Repository: "community"}, resolved.Alpine)
 }
 
-func TestDistroPackagesAbsentPublishesNone(t *testing.T) {
+func TestDistroPackagesAbsent_PublishesNone(t *testing.T) {
 	t.Parallel()
 
 	cfg, err := parseValidated(t, "")
@@ -65,7 +65,7 @@ func TestDistroPackagesAbsentPublishesNone(t *testing.T) {
 	require.Nil(t, cfg.DistroPackages.Resolved())
 }
 
-func TestDistroPackagesRefuseWhatIsNoRegistryPlace(t *testing.T) {
+func TestDistroPackages_RefuseWhatIsNoRegistryPlace(t *testing.T) {
 	t.Parallel()
 
 	for name, body := range map[string]string{
@@ -88,7 +88,7 @@ func TestDistroPackagesRefuseWhatIsNoRegistryPlace(t *testing.T) {
 
 // A bare block is not an absent one: it would release without a package
 // published, so it is refused with what to write for the defaults.
-func TestDistroPackagesRefuseABareBlock(t *testing.T) {
+func TestDistroPackages_RefuseABareBlock(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range []string{"distro-packages:\n", "distro-packages: ~\n", "distro-packages: null\n"} {

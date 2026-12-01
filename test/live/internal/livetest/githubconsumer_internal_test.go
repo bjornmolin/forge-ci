@@ -46,7 +46,7 @@ func publishedDigests() map[string]string {
 	}
 }
 
-func TestReportRunRetriesTransientJobReads(t *testing.T) {
+func TestReportRun_RetriesTransientJobReads(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		status    int
@@ -94,7 +94,7 @@ func TestReportRunRetriesTransientJobReads(t *testing.T) {
 	}
 }
 
-func TestReportRunIncludesNonSuccessJobDiagnostics(t *testing.T) {
+func TestReportRun_IncludesNonSuccessJobDiagnostics(t *testing.T) {
 	for _, conclusion := range []string{"failure", "timed_out", "cancelled", "action_required", ""} {
 		t.Run("conclusion="+conclusion, func(t *testing.T) {
 			logReads := 0
@@ -133,7 +133,7 @@ func TestReportRunIncludesNonSuccessJobDiagnostics(t *testing.T) {
 
 // Cleanup deletes the consumer repository, so a passing job's log is retained
 // when an evidence directory is set, and not even read when none is.
-func TestReportRunRetainsPassingJobLogsOnlyWithEvidence(t *testing.T) {
+func TestReportRun_RetainsPassingJobLogsOnlyWithEvidence(t *testing.T) {
 	for _, evidence := range []bool{false, true} {
 		t.Run(fmt.Sprintf("evidence=%t", evidence), func(t *testing.T) {
 			dir := t.TempDir()
@@ -196,7 +196,7 @@ func TestReportRunRetainsPassingJobLogsOnlyWithEvidence(t *testing.T) {
 	}
 }
 
-func TestFailedJobAnnotationsUseExactRepositoryAndBoundOutput(t *testing.T) {
+func TestFailedJobAnnotations_UseExactRepositoryAndBoundOutput(t *testing.T) {
 	calls := 0
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, r *http.Request) {
@@ -231,7 +231,7 @@ func TestFailedJobAnnotationsUseExactRepositoryAndBoundOutput(t *testing.T) {
 	}
 }
 
-func TestFailedJobBillingDiagnostics(t *testing.T) {
+func TestLiveTest_FailedJobBillingDiagnostics(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		status  int
@@ -278,7 +278,7 @@ func TestFailedJobBillingDiagnostics(t *testing.T) {
 	}
 }
 
-func TestFailureLogKeepsCauseAfterLargeProgressLine(t *testing.T) {
+func TestFailureLog_KeepsCauseAfterLargeProgressLine(t *testing.T) {
 	t.Parallel()
 
 	log := "download " + strings.Repeat("progress ", 20000) + "\nAffected target: usr/bin/pebble\n##[error]three blocking vulnerabilities\npost-job cleanup\n"
@@ -295,7 +295,7 @@ func TestFailureLogKeepsCauseAfterLargeProgressLine(t *testing.T) {
 	}
 }
 
-func TestFailureLogReportsIncompleteReadWithoutPrivateError(t *testing.T) {
+func TestFailureLog_ReportsIncompleteReadWithoutPrivateError(t *testing.T) {
 	t.Parallel()
 
 	got := readFailureExcerpt(iotest.ErrReader(errors.New("private signed URL")), 40)
@@ -465,7 +465,7 @@ func TestRenderGitHubConsumer_RefusesWhatItCannotPin(t *testing.T) {
 
 // The keyless identity matches the engine's own reusable workflows and no
 // other repository's.
-func TestKeylessIdentityRegexp(t *testing.T) {
+func TestLiveTest_KeylessIdentityRegexp(t *testing.T) {
 	t.Parallel()
 
 	identity := regexp.MustCompile(trialEngine.KeylessIdentityRegexp())
@@ -511,7 +511,7 @@ func TestSealGitHubSecret_OpensWithTheRepositoryKey(t *testing.T) {
 	}
 }
 
-func TestReleaseRequestTag(t *testing.T) {
+func TestLiveTest_ReleaseRequestTag(t *testing.T) {
 	t.Parallel()
 
 	request, final, err := ReleaseRequestTag("v0.1.0")
@@ -529,7 +529,7 @@ func TestReleaseRequestTag(t *testing.T) {
 // A pull-request workflow that would run its lint engine in the examples'
 // placeholder image is refused, naming the setting; the setting admits it,
 // and a release, which runs no pull-request workflow, is not asked.
-func TestRequireGitHubLintImage(t *testing.T) {
+func TestLiveTest_RequireGitHubLintImage(t *testing.T) {
 	t.Parallel()
 
 	workflow := "      lint-engine: nanolinter\n      nanolinter-image: codefloe.com/itiquette/nanolinter:go@sha256:" + strings.Repeat("0", 64) + "\n"
@@ -556,7 +556,7 @@ func TestRequireGitHubLintImage(t *testing.T) {
 	}
 }
 
-func TestParseGitHubTrialSettings(t *testing.T) {
+func TestLiveTest_ParseGitHubTrialSettings(t *testing.T) {
 	t.Parallel()
 
 	pinned := "ghcr.io/o/nanolinter:go@sha256:" + strings.Repeat("d", 64)
@@ -699,7 +699,7 @@ func TestParseGitHubTrialSettings_Lifecycle(t *testing.T) {
 
 // A failed job's log ends with its cleanup steps; the excerpt is the lines
 // leading to the first error annotation, and the end only without one.
-func TestFailureExcerpt(t *testing.T) {
+func TestLiveTest_FailureExcerpt(t *testing.T) {
 	t.Parallel()
 
 	log := []string{"setup", "step", "boom", "##[error]Process completed with exit code 1.", "post cleanup", "agent noise"}

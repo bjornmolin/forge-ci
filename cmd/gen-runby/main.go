@@ -10,7 +10,7 @@
 //	just gen-runby
 //
 // Re-run after a workflow starts or stops calling a command;
-// TestRunByTableInSync fails until then.
+// TestSyncGuard_RunByTableInSync fails until then.
 package main
 
 import (

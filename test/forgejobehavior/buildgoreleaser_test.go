@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestGoReleaserBuildIsUnsignedAndPreservesArgumentBoundaries(t *testing.T) {
+func TestGoReleaserBuild_IsUnsignedAndPreservesArgumentBoundaries(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "build-goreleaser")
@@ -79,7 +79,7 @@ exit "$BUILD_STATUS"
 // forge-ci's snapshot version, the one its snapshot files and packages carry,
 // and refuses the release's inputs so a release call cannot become a
 // snapshot by a stray flag.
-func TestGoReleaserSnapshotBuildsTheCheckoutUnderTheSnapshotVersion(t *testing.T) {
+func TestGoReleaserSnapshot_BuildsTheCheckoutUnderTheSnapshotVersion(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "build-goreleaser")
@@ -128,7 +128,7 @@ printf '%s\0' "$@" >"$FAKE_ARGV_LOG"
 	}
 }
 
-func TestGoReleaserSnapshotImportsUnderTheSnapshotVersion(t *testing.T) {
+func TestGoReleaserSnapshotImports_UnderTheSnapshotVersion(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "build-goreleaser")
@@ -150,7 +150,7 @@ func TestGoReleaserSnapshotImportsUnderTheSnapshotVersion(t *testing.T) {
 	}
 }
 
-func TestGoReleaserBuildImportsThroughThePinnedEngine(t *testing.T) {
+func TestForgejoBehavior_GoReleaserBuildImportsThroughThePinnedEngine(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "build-goreleaser")

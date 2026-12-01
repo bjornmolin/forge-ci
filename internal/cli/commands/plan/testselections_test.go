@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli"
 )
 
-func TestValidateTestSelectionsCLIValidatesWholeMapsBeforeOutput(t *testing.T) {
+func TestValidateTestSelectionsCLI_ValidatesWholeMapsBeforeOutput(t *testing.T) {
 	plan := `{"version":1,"stage":"build","targets":{"cargo":{"runs":true,"items":[{"name":"rust","project_type":"cargo","cargo":{}}]}}}`
 
 	for index, mapping := range []string{`{"rust":{"runs":[{"kind":"package-test","package":"app","name":"guard","gate":"policy"}]}}`, `{"typo":{"runs":[]}}`, `[]`, `{"rust":null}`, `{}`, `{"rust":{"runs":[{"kind":"package-test","package":"app","name":"guard","gate":"policy"}],"runſ":[{"kind":"package-bin","package":"app","name":"main","gate":"application"}]}}`} {
@@ -34,7 +34,7 @@ func TestValidateTestSelectionsCLIValidatesWholeMapsBeforeOutput(t *testing.T) {
 	}
 }
 
-func TestValidateTestSelectionsCLIRejectsNullOptionalGoRun(t *testing.T) {
+func TestValidateTestSelectionsCLI_RejectsNullOptionalGoRun(t *testing.T) {
 	plan := `{"version":1,"stage":"build","targets":{"go":{"runs":true,"items":[{"name":"go-cli","project_type":"go","go":{}}]}}}`
 
 	var out, stderr bytes.Buffer
@@ -48,7 +48,7 @@ func TestValidateTestSelectionsCLIRejectsNullOptionalGoRun(t *testing.T) {
 	}
 }
 
-func TestValidateTestSelectionsCLIOmissionKeepsLegacyCompatibility(t *testing.T) {
+func TestValidateTestSelectionsCLIOmission_KeepsLegacyCompatibility(t *testing.T) {
 	plan := `{"version":1,"stage":"build","targets":{"cargo":{"runs":true,"items":[{"name":"rust","project_type":"cargo","cargo":{}}]}}}`
 
 	var out, stderr bytes.Buffer

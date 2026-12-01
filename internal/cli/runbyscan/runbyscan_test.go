@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/runbyscan"
 )
 
-func TestInvokedFindsTheLongestKnownPath(t *testing.T) {
+func TestInvoked_FindsTheLongestKnownPath(t *testing.T) {
 	t.Parallel()
 
 	known := map[string]bool{"build go run": true, "artifact download": true, "release publish": true, "platform checkout": true, "validate container-signature": true}
@@ -39,7 +39,7 @@ description: "forge-ci runtime image carrying Go"
 	}
 }
 
-func TestUnitNamesActionsByDirectory(t *testing.T) {
+func TestUnit_NamesActionsByDirectory(t *testing.T) {
 	t.Parallel()
 
 	for rel, want := range map[string]string{
@@ -56,7 +56,7 @@ func TestUnitNamesActionsByDirectory(t *testing.T) {
 
 // A repository's own pipelines are not something a consumer calls, and a
 // fork adds its own: neither may change the table.
-func TestScanLeavesOutOwnPipelines(t *testing.T) {
+func TestScan_LeavesOutOwnPipelines(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()

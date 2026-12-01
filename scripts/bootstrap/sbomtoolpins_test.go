@@ -47,7 +47,7 @@ func TestRuntimeImageInstallsToolsWithTheirHelpers(t *testing.T) {
 
 // A snapshot image's build writes its SBOM with the generator version the
 // release build of the same project pins on GitHub and GitLab.
-func TestSnapshotSBOMGeneratorPinsMatchTheReleaseBuilds(t *testing.T) {
+func TestSnapshotSBOMGeneratorPins_MatchTheReleaseBuilds(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ file, pin, want string }{

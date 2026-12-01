@@ -51,7 +51,7 @@ func (f *downloadGoTool) Run(_ context.Context, in appbuild.GoRunInput) error {
 // Only the network is worth another attempt, and only it is an unavailable
 // dependency. A module go refuses is refused again, so it is returned from
 // the first attempt as go's own failure.
-func TestGoDownloadRetriesOnlyATransportFailure(t *testing.T) {
+func TestGoDownload_RetriesOnlyATransportFailure(t *testing.T) {
 	t.Parallel()
 
 	offline := &downloadGoTool{}
@@ -67,7 +67,7 @@ func TestGoDownloadRetriesOnlyATransportFailure(t *testing.T) {
 	require.Equal(t, 1, refused.calls)
 }
 
-func TestGoDownloadRetryBoundsAndLegacySingleAttempt(t *testing.T) {
+func TestGoDownloadRetry_BoundsAndLegacySingleAttempt(t *testing.T) {
 	t.Parallel()
 
 	for _, success := range []int{0, 1, 3} {
@@ -94,7 +94,7 @@ func TestGoDownloadRetryBoundsAndLegacySingleAttempt(t *testing.T) {
 	}
 }
 
-func TestGoDownloadCancellationStopsWaitingAndAttempts(t *testing.T) {
+func TestGoDownloadCancellation_StopsWaitingAndAttempts(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())

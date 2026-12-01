@@ -30,7 +30,7 @@ type lateStep struct {
 // assertion followed by a successful command must not accidentally admit Q.
 // The inert downstream counters represent checkout/fetch, validators and private
 // operations; neither Git nor a key/provider process is invoked by these tests.
-func TestRequiredWorkflowRequestSourceFailsBeforeAnyDownstreamEffect(t *testing.T) {
+func TestRequiredWorkflowRequestSource_FailsBeforeAnyDownstreamEffect(t *testing.T) {
 	t.Parallel()
 
 	// The stubs are shared, read-only, by every subtest.
@@ -116,7 +116,7 @@ func lateWorkflow(t *testing.T, name string) map[string]struct {
 	return workflow.Jobs
 }
 
-func TestNativePrivateBoundariesRequireOriginalRequest(t *testing.T) {
+func TestNativePrivateBoundaries_RequireOriginalRequest(t *testing.T) {
 	t.Parallel()
 	orchestrator := lateWorkflow(t, "release-orchestrator.yml")
 	with := orchestrator["create-release"].With
@@ -202,7 +202,7 @@ func TestNativePrivateBoundariesRequireOriginalRequest(t *testing.T) {
 // remote state is changed AFTER a successful prerequisite observation. These
 // cases prove step ordering/fail-fast behavior, not cryptographic verification
 // (the native signature and Git validators have their own app/adapter tests).
-func TestLateBoundaryRefusalsHaveNoPrivateEffects(t *testing.T) {
+func TestLateBoundaryRefusals_HaveNoPrivateEffects(t *testing.T) {
 	t.Parallel()
 	jobs := lateWorkflow(t, "release-create-github.yml")
 

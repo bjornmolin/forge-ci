@@ -25,7 +25,7 @@ import (
 
 // Inert adapter integration only: local HTTP registry and a mock cosign binary,
 // not an assertion that these synthetic statements have valid signatures.
-func TestBaseImagesPromoteParentCLI(t *testing.T) {
+func TestBaseImagesPromote_ParentCLI(t *testing.T) {
 	for _, mode := range []string{"correct", "wrong", "missing", "split", "unknown valid", "unknown valid no parent", "full batch", "missing batch", "no map"} {
 		t.Run(mode, func(t *testing.T) {
 			fixture := newBaseSignFixture(t)

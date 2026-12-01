@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestCanonicalRuntimeArtifactVerification(t *testing.T) {
+func TestForgejoBehavior_CanonicalRuntimeArtifactVerification(t *testing.T) {
 	t.Parallel()
 
 	for _, arch := range engineArchitectures() {
@@ -71,7 +71,7 @@ func TestCanonicalRuntimeArtifactVerification(t *testing.T) {
 	}
 }
 
-func TestRuntimeArtifactStageRequiresCompleteUniqueCanonicalInventory(t *testing.T) {
+func TestRuntimeArtifactStage_RequiresCompleteUniqueCanonicalInventory(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"canonical", "missing artifact", "missing architecture", "duplicate artifact", "nested duplicate", "missing record", "architecture substitution"} {

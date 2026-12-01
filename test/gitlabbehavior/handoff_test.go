@@ -19,7 +19,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestReleaseArtifactsAreReadableWithoutOpeningPrivateFiles(t *testing.T) {
+func TestReleaseArtifacts_AreReadableWithoutOpeningPrivateFiles(t *testing.T) {
 	t.Parallel()
 
 	// Each producer job and the hand-off directory it leaves for the next.
@@ -80,7 +80,7 @@ func TestReleaseArtifactsAreReadableWithoutOpeningPrivateFiles(t *testing.T) {
 	}
 }
 
-func TestReleaseArtifactsNeverFollowASymlinkedOutputRoot(t *testing.T) {
+func TestGitLabBehavior_ReleaseArtifactsNeverFollowASymlinkedOutputRoot(t *testing.T) {
 	t.Parallel()
 
 	workspace := t.TempDir()
@@ -144,7 +144,7 @@ func requireMode(t *testing.T, path string, mode os.FileMode) {
 // hand-offs: a planned job that handed nothing on, or files from a job the
 // plan does not run, stops the release before the declaring build runs. An
 // SBOM job's dist/ is laid into the release files' dist/.
-func TestReleaseFilesGatherExactlyThePlannedFamilies(t *testing.T) {
+func TestGitLabBehavior_ReleaseFilesGatherExactlyThePlannedFamilies(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -219,7 +219,7 @@ func packNPMPackage(t *testing.T, path, name, version string) {
 // rest: a deploy as the files of its working directory, and whether that is
 // a directory of the job's own.
 const packagesEngine = `rc_engine() {
-if [ "$3" = npm-tarballs ]; then OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestOwnerCLI$' -- "$@"; return; fi
+if [ "$3" = npm-tarballs ]; then OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestGitLabBehavior_OwnerCLI$' -- "$@"; return; fi
 if [ "$3" != deploy ]; then echo "engine: $*"; return; fi
 case "$7" in "$RC_WORK"/package.*) ;; *) echo not-staged ;; esac
 printf 'deploy %s %s %s\n' "$(ls "$7")" "$8" "$9"
@@ -232,7 +232,7 @@ printf 'deploy %s %s %s\n' "$(ls "$7")" "$8" "$9"
 // the plan did not name or a job without the package token stops it before
 // the registry is written. The build's hand-off refuses the same dist before
 // anything is signed.
-func TestReleasePublishesExactlyThePlannedPackages(t *testing.T) {
+func TestRelease_PublishesExactlyThePlannedPackages(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -330,7 +330,7 @@ func TestReleasePublishesExactlyThePlannedPackages(t *testing.T) {
 	}
 }
 
-func TestAndroidMavenPublisherRequiresTokenAndVerifiedSignerHandoff(t *testing.T) {
+func TestAndroidMavenPublisher_RequiresTokenAndVerifiedSignerHandoff(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -373,7 +373,7 @@ rc_publish_android_maven
 
 // An SBOM job writes its family's container-first build SBOMs with the
 // engine, no build command, from the release commit, into its own hand-off.
-func TestContainerFirstSBOMJobRunsNoBuildCommand(t *testing.T) {
+func TestContainerFirstSBOMJob_RunsNoBuildCommand(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")

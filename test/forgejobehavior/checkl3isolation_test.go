@@ -20,7 +20,7 @@ import (
 // signing-secret names are the engine's defaults, so the step and the
 // layer's own workflows run one check. Isolation analysis belongs to the
 // engine.
-func TestCheckL3Isolation(t *testing.T) {
+func TestForgejoBehavior_CheckL3Isolation(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "check-l3-isolation")
 	action.requireSteps(t, 1)
@@ -57,7 +57,7 @@ func TestCheckL3Isolation(t *testing.T) {
 }
 
 // The action takes no workflow, job or output name: the engine derives them.
-func TestCheckL3IsolationNamesNoWorkflowOrJob(t *testing.T) {
+func TestCheckL3Isolation_NamesNoWorkflowOrJob(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "check-l3-isolation")
@@ -71,7 +71,7 @@ func TestCheckL3IsolationNamesNoWorkflowOrJob(t *testing.T) {
 // The single-pin subject is the input when the caller names one, and otherwise
 // the repository the runner fetched the action from. With neither, the step
 // stops before the engine: an empty subject switches the pin check off.
-func TestCheckL3IsolationSinglePinSubject(t *testing.T) {
+func TestForgejoBehavior_CheckL3IsolationSinglePinSubject(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "check-l3-isolation")
 	script := action.Runs.Steps[0].Run

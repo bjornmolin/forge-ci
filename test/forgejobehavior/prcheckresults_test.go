@@ -18,7 +18,7 @@ import (
 // The results action writes the overview of the jobs its caller names to the
 // run's summary and posts the same text as the pull request's one comment.
 // Reporting is never a gate: a comment that cannot be posted is a warning.
-func TestPRCheckResults(t *testing.T) {
+func TestForgejoBehavior_PRCheckResults(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "pr-check-results")

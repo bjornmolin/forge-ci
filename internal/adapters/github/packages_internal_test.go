@@ -127,7 +127,7 @@ func TestPackages_ListsAUserPackageWithASlashInItsName(t *testing.T) {
 	}
 }
 
-func TestPackageTagDeleter(t *testing.T) {
+func TestGitHub_PackageTagDeleter(t *testing.T) {
 	t.Parallel()
 
 	body := "[" + versionJSON(1, 'a', "v1.0.0", "candidate-v1.0.0") + "," + versionJSON(2, 'b', "staging-old") + "]"

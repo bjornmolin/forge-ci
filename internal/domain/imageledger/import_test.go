@@ -16,7 +16,7 @@ import (
 const importSource = "forge.example/examplescope/myapp"
 const importDestination = "registry.example.test/publication/myapp"
 
-func TestImportReleaseImagesUsesDigestAndPreservesBuildIdentity(t *testing.T) {
+func TestImportReleaseImages_UsesDigestAndPreservesBuildIdentity(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
@@ -55,7 +55,7 @@ func TestImportReleaseImagesUsesDigestAndPreservesBuildIdentity(t *testing.T) {
 	}
 }
 
-func TestImportReleaseImagesRefusesScopeAndConflictsBeforeCopy(t *testing.T) {
+func TestImportReleaseImages_RefusesScopeAndConflictsBeforeCopy(t *testing.T) {
 	t.Parallel()
 
 	for name, mutate := range map[string]func([]imageledger.Entry){
@@ -85,7 +85,7 @@ func TestImportReleaseImagesRefusesScopeAndConflictsBeforeCopy(t *testing.T) {
 	}
 }
 
-func TestImportReleaseImagesRefusesWrongExistingOrCopiedBytes(t *testing.T) {
+func TestImportReleaseImages_RefusesWrongExistingOrCopiedBytes(t *testing.T) {
 	t.Parallel()
 
 	for _, existing := range []bool{false, true} {

@@ -74,7 +74,7 @@ func restoreFixture(t *testing.T) (snapshotimage.Plan, string) {
 	return plan, bundle
 }
 
-func TestRestoreContextConfinesWritesAndPreflightsWholeDestinationSet(t *testing.T) {
+func TestRestoreContextConfines_WritesAndPreflightsWholeDestinationSet(t *testing.T) {
 	for _, defect := range []string{"file symlink", "directory symlink", "inventory symlink", "fifo destination"} {
 		t.Run(defect, func(t *testing.T) {
 			plan, bundle := restoreFixture(t)
@@ -113,7 +113,7 @@ func TestRestoreContextConfinesWritesAndPreflightsWholeDestinationSet(t *testing
 	}
 }
 
-func TestRestoreContextRejectsForeignTamperedAndUnplannedBundlesBeforeWrites(t *testing.T) {
+func TestRestoreContext_RejectsForeignTamperedAndUnplannedBundlesBeforeWrites(t *testing.T) {
 	for _, defect := range []string{"foreign HEAD", "foreign source", "foreign plan", "tampered plan", "tampered inventory", "foreign inventory", "wrong artifact", "wrong platform", "substituted bytes", "missing bytes", "extra file", "reserved git file", "reserved plan file", "reserved inventory path", "traversal inventory path", "unknown inventory field", "manifest arbitrary filename", "unplanned checkout file", "source symlink"} {
 		t.Run(defect, func(t *testing.T) {
 			plan, bundle := restoreFixture(t)
@@ -198,7 +198,7 @@ func TestRestoreContextRejectsForeignTamperedAndUnplannedBundlesBeforeWrites(t *
 	}
 }
 
-func TestRestoreContextInstallsOnlyBoundInputsAndInventory(t *testing.T) {
+func TestRestoreContext_InstallsOnlyBoundInputsAndInventory(t *testing.T) {
 	plan, bundle := restoreFixture(t)
 	require.NoError(t, os.RemoveAll("dist"))
 	require.NoError(t, os.Remove(snapshotimage.DefaultDependenciesFile))
@@ -226,7 +226,7 @@ func TestRestoreContextInstallsOnlyBoundInputsAndInventory(t *testing.T) {
 	require.NotZero(t, info.Mode().Perm()&0o111)
 }
 
-func TestRestoreContextAcceptsBoundEmptyInventory(t *testing.T) {
+func TestRestoreContext_AcceptsBoundEmptyInventory(t *testing.T) {
 	t.Chdir(t.TempDir())
 	in := input(t, "containers:\n  - name: app\n    platforms: linux/amd64\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
@@ -238,7 +238,7 @@ func TestRestoreContextAcceptsBoundEmptyInventory(t *testing.T) {
 	require.FileExists(t, snapshotimage.DefaultDependenciesFile)
 }
 
-func TestRestoreContextSupportsFrozenPlanOutsideSourceCheckout(t *testing.T) {
+func TestRestoreContext_SupportsFrozenPlanOutsideSourceCheckout(t *testing.T) {
 	plan, bundle := restoreFixture(t)
 	root, err := os.Getwd()
 	require.NoError(t, err)

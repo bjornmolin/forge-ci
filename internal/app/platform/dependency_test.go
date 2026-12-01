@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDependencyRequiresUniqueSuccessfulProducerAndRequestedOutput(t *testing.T) {
+func TestDependency_RequiresUniqueSuccessfulProducerAndRequestedOutput(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range []string{"build", "outer.inner.build"} {
@@ -40,7 +40,7 @@ func TestDependencyRequiresUniqueSuccessfulProducerAndRequestedOutput(t *testing
 	}
 }
 
-func TestDependencyOptionalOutputDoesNotWaiveResultOrUniqueness(t *testing.T) {
+func TestDependencyOptionalOutput_DoesNotWaiveResultOrUniqueness(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range []string{`{"promote":{"result":"skipped"}}`, `{"promote":{"result":"success","outputs":{}}}`, `{"promote":{"result":"success","outputs":{"images":null}}}`} {
@@ -55,7 +55,7 @@ func TestDependencyOptionalOutputDoesNotWaiveResultOrUniqueness(t *testing.T) {
 	}
 }
 
-func TestDependencyObjectAndUsage(t *testing.T) {
+func TestDependencyObject_AndUsage(t *testing.T) {
 	t.Parallel()
 
 	value, err := appplatform.Dependency(appplatform.DependencyInput{NeedsJSON: `{"build":{"result":"success","outputs":{"images":"[]"}}}`, Job: "build"})

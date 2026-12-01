@@ -29,7 +29,7 @@ import (
 // parent's failed job and its reason, the trigger job and the child it made,
 // the child's refused configuration, and a parent refused before any job,
 // whose configuration errors are all there is, from either API.
-func TestGitLabPipelineAccountKeepsWhatGitLabSaid(t *testing.T) {
+func TestGitLabPipelineAccount_KeepsWhatGitLabSaid(t *testing.T) {
 	t.Parallel()
 
 	routes := map[string]string{
@@ -103,7 +103,7 @@ func TestGitLabPipelineAccountKeepsWhatGitLabSaid(t *testing.T) {
 // A poll is one read: it returns the pipeline as the forge has it, running
 // or over, and leaves the waiting to its caller. A refusal is returned from
 // the first read and not asked again.
-func TestPollGitLabPipelineReturnsWhatTheForgeAnswers(t *testing.T) {
+func TestPollGitLabPipeline_ReturnsWhatTheForgeAnswers(t *testing.T) {
 	t.Parallel()
 
 	statuses := []string{"running", "success", "failed"}
@@ -160,7 +160,7 @@ func (reads pipelineReads) RoundTrip(request *http.Request) (*http.Response, err
 // A read the forge leaves unanswered is asked again and the answer returned;
 // a forge that never answers ends the read with that error after five reads.
 // A pipeline's poll and the list of a ref's pipelines both wait this way.
-func TestGitLabPipelineReadsAskAgainWhenUnanswered(t *testing.T) {
+func TestGitLabPipelineReads_AskAgainWhenUnanswered(t *testing.T) {
 	reads := map[string]func(context.Context, *gitlabapi.Client) (string, error){
 		"poll": func(ctx context.Context, client *gitlabapi.Client) (string, error) {
 			pipeline, err := PollGitLabPipeline(ctx, client, "group/app", 10)
@@ -248,7 +248,7 @@ func TestGitLabPipelineReadsAskAgainWhenUnanswered(t *testing.T) {
 	}
 }
 
-func TestForgejoRunAccountNamesJobsNoRunnerTook(t *testing.T) {
+func TestForgejoRunAccount_NamesJobsNoRunnerTook(t *testing.T) {
 	t.Parallel()
 
 	never, ran := int64(0), int64(7)
@@ -273,7 +273,7 @@ func TestForgejoRunAccountNamesJobsNoRunnerTook(t *testing.T) {
 // scenario can judge, fail and clean up without it: a release once failed
 // with "child pipeline was not created: <nil>" and its project, holding the
 // reason, was deleted.
-func TestGitLabPipelineWaitsLogTheForgesAccount(t *testing.T) {
+func TestGitLabPipelineWaits_LogTheForgesAccount(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), "test", "live", "conformance")

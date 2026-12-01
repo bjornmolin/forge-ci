@@ -18,7 +18,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestWorkflowWaitFatalFailureStillSettlesTheObservedRun(t *testing.T) {
+func TestWorkflowWaitFatal_FailureStillSettlesTheObservedRun(t *testing.T) {
 	var cancellations atomic.Int32
 
 	server, ca := labTLSServer(t, http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -84,7 +84,7 @@ func TestWorkflowWaitFatalFailureStillSettlesTheObservedRun(t *testing.T) {
 
 // The wait ends a run that can never end as a failure that names its blocked
 // jobs, and cancels the run on its way out as any other failure does.
-func TestWorkflowWaitFailsARunWhoseJobsAreAllBlockedOrOver(t *testing.T) {
+func TestWorkflowWait_FailsARunWhoseJobsAreAllBlockedOrOver(t *testing.T) {
 	var cancelled atomic.Bool
 
 	server, ca := labTLSServer(t, http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -147,7 +147,7 @@ func TestWorkflowWaitFailsARunWhoseJobsAreAllBlockedOrOver(t *testing.T) {
 	}
 }
 
-func TestObservedWorkflowCancellationWaitsForJobsAndUsesOnlyObservedID(t *testing.T) {
+func TestObservedWorkflowCancellation_WaitsForJobsAndUsesOnlyObservedID(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		observed := WorkflowRun{ID: 226, WorkflowID: "release-workflow.yml", Event: "push", Status: "running"}
 		cancelled, polls := false, 0
@@ -193,7 +193,7 @@ func TestObservedWorkflowCancellationWaitsForJobsAndUsesOnlyObservedID(t *testin
 	})
 }
 
-func TestObservedWorkflowCancellationRefusesIdentityDriftAndSkipsTerminalMutation(t *testing.T) {
+func TestObservedWorkflowCancellation_RefusesIdentityDriftAndSkipsTerminalMutation(t *testing.T) {
 	for _, drift := range []bool{false, true} {
 		observed := WorkflowRun{ID: 226, WorkflowID: "release-workflow.yml", Event: "push"}
 
@@ -220,7 +220,7 @@ func TestObservedWorkflowCancellationRefusesIdentityDriftAndSkipsTerminalMutatio
 	}
 }
 
-func TestObservedWorkflowCancellationHasBoundedTerminalObservation(t *testing.T) {
+func TestObservedWorkflowCancellation_HasBoundedTerminalObservation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
@@ -242,7 +242,7 @@ func TestObservedWorkflowCancellationHasBoundedTerminalObservation(t *testing.T)
 	})
 }
 
-func TestObservedWorkflowFailureSettlesIndependentJobWithoutChangingPrimaryConclusion(t *testing.T) {
+func TestObservedWorkflow_FailureSettlesIndependentJobWithoutChangingPrimaryConclusion(t *testing.T) {
 	observed := WorkflowRun{ID: 228, WorkflowID: "release-workflow.yml", Event: "push", Status: "failure"}
 	cancelled, observations := 0, 0
 
@@ -280,7 +280,7 @@ func TestObservedWorkflowFailureSettlesIndependentJobWithoutChangingPrimaryConcl
 
 // Forgejo answers a cancel with 500 "run has changed" while the run's runners
 // report; giving up there left run 436 building after its repository went.
-func TestObservedWorkflowCancellationAsksAgainWhenTheForgeFailsToAnswer(t *testing.T) {
+func TestObservedWorkflowCancellation_AsksAgainWhenTheForgeFailsToAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		observed := WorkflowRun{ID: 436, WorkflowID: "release-workflow.yml", Event: "release", Status: "failure"}
 		attempts, cancelled := 0, false
@@ -311,7 +311,7 @@ func TestObservedWorkflowCancellationAsksAgainWhenTheForgeFailsToAnswer(t *testi
 	})
 }
 
-func TestObservedWorkflowCancellationKeepsAClientRefusalFinal(t *testing.T) {
+func TestObservedWorkflowCancellation_KeepsAClientRefusalFinal(t *testing.T) {
 	observed := WorkflowRun{ID: 436, WorkflowID: "release-workflow.yml", Event: "release", Status: "running"}
 	attempts := 0
 
@@ -333,7 +333,7 @@ func TestObservedWorkflowCancellationKeepsAClientRefusalFinal(t *testing.T) {
 // The forge shows a cancelled job finished before its runner has heard of
 // the cancel, so a cancel is followed by the drain; a run that settled on its
 // own needs none.
-func TestObservedWorkflowCancellationDrainsOnlyAfterItCancelled(t *testing.T) {
+func TestObservedWorkflowCancellation_DrainsOnlyAfterItCancelled(t *testing.T) {
 	for _, running := range []bool{true, false} {
 		synctest.Test(t, func(t *testing.T) {
 			observed := WorkflowRun{ID: 436, WorkflowID: "release-workflow.yml", Event: "release", Status: "failure"}
@@ -366,7 +366,7 @@ func TestObservedWorkflowCancellationDrainsOnlyAfterItCancelled(t *testing.T) {
 
 // A cancel whose answer failed (a proxy's 502) may still have been applied;
 // the run then settles at the next poll and the runner still needs the drain.
-func TestObservedWorkflowCancellationDrainsAfterAnUnansweredCancel(t *testing.T) {
+func TestObservedWorkflowCancellation_DrainsAfterAnUnansweredCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		observed := WorkflowRun{ID: 436, WorkflowID: "release-workflow.yml", Event: "release", Status: "running"}
 		applied := false

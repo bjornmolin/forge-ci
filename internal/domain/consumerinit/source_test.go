@@ -14,7 +14,7 @@ import (
 
 // A checkout's origin, in any form git keeps it, names the fork by its web
 // address; anything that is not a forge's repository address is refused.
-func TestParseForgeURL(t *testing.T) {
+func TestConsumerInit_ParseForgeURL(t *testing.T) {
 	t.Parallel()
 
 	for _, raw := range []string{

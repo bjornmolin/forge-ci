@@ -16,7 +16,7 @@ import (
 // Exercise the real build commands' flag binding: the selected checkout can
 // differ from the manual dispatch's policy commit. Empty workflow inputs must
 // still leave the existing provider-event fallback available to direct callers.
-func TestSnapshotBuildCommitOverridesPolicyEventAndEmptyFallsBack(t *testing.T) {
+func TestSnapshotBuildCommitOverridesPolicyEventAndEmpty_FallsBack(t *testing.T) {
 	for _, factory := range []struct {
 		name string
 		new  func() *cli.Command

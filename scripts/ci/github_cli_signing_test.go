@@ -20,7 +20,7 @@ import (
 // Execute the actual signed-build workflow step with an inert signer. Packaging
 // is intentionally unsigned: only this explicit boundary can produce the bundle
 // required by the rolling publisher. No real OIDC, signing key or provider runs.
-func TestBuildCLIWorkflowSignsBeforeHandoff(t *testing.T) {
+func TestBuildCLIWorkflow_SignsBeforeHandoff(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile("../../.github/workflows/build-cli.yml")

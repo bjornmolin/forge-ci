@@ -19,7 +19,7 @@ import (
 // different channel makes rustup install another toolchain as the job user,
 // even though the runtime already has everything these demos need. Keep the
 // local Mise tools and container builders on that same compiler too.
-func TestRustDemosMatchPreparedRuntime(t *testing.T) {
+func TestRustDemos_MatchPreparedRuntime(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

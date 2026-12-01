@@ -21,7 +21,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-// TestGroupsFailClosedWithoutASubcommand asserts that every group command
+// TestGroups_FailClosedWithoutASubcommand asserts that every group command
 // (one carrying subcommands) refuses to run bare, with a usage error → exit 2.
 //
 // urfave/cli's default is to print help and exit 0, which is fail-OPEN: a
@@ -34,7 +34,7 @@ import (
 //
 // Walking the live tree means a newly added group inherits the invariant
 // automatically: forget to give it subcommands-or-an-Action and this fails.
-func TestGroupsFailClosedWithoutASubcommand(t *testing.T) {
+func TestGroups_FailClosedWithoutASubcommand(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "dev"})
@@ -74,7 +74,7 @@ func TestGroupsFailClosedWithoutASubcommand(t *testing.T) {
 	require.Emptyf(t, offenders, "groups that do not fail closed:\n%s", strings.Join(offenders, "\n"))
 }
 
-// TestBareGroupErrorNamesEveryChild requires each group's refusal to list
+// TestBareGroupError_NamesEveryChild requires each group's refusal to list
 // exactly its invocable children — every one, and nothing else.
 //
 // It used to check a single group for a single name, which a diagnostic
@@ -92,7 +92,7 @@ func TestGroupsFailClosedWithoutASubcommand(t *testing.T) {
 // through a flag rather than a child command, so no node in the built tree has
 // a child named "help" — which is also why the skip that used to be in
 // subcommandNames is gone.
-func TestBareGroupErrorNamesEveryChild(t *testing.T) {
+func TestBareGroupError_NamesEveryChild(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "dev"})
@@ -153,13 +153,13 @@ func TestBareGroupErrorNamesEveryChild(t *testing.T) {
 	}
 }
 
-// TestRootBareInvocationIsAUsageErrorWithACard: `forge-ci` alone is no longer
+// TestRootBareInvocation_IsAUsageErrorWithACard: `forge-ci` alone is no longer
 // the one exemption that printed the reference and exited 0. Like its
 // siblings, it writes a short start card to stderr and refuses with a usage
 // error, so a step that lost every path segment fails like one that lost its
 // last. --help and `help` remain the explicit, exit-0 requests for the
 // reference (cmd/forge-ci smoke tests).
-func TestRootBareInvocationIsAUsageErrorWithACard(t *testing.T) {
+func TestRootBareInvocation_IsAUsageErrorWithACard(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "dev"})
@@ -185,11 +185,11 @@ func TestRootBareInvocationIsAUsageErrorWithACard(t *testing.T) {
 	require.LessOrEqual(t, strings.Count(card, "\n"), 18, "card grew past the brief-help budget:\n%s", card)
 }
 
-// TestRootCardDocsLinkUsesTheBareTag: the card's Docs link must come from the
+// TestRootCardDocsLink_UsesTheBareTag: the card's Docs link must come from the
 // bare version, not cmd.Version, which is the composed "v0.90.0 (commit …,
 // built …)" string. Dev builds hide the difference (both fall back to main),
 // so this runs a release-shaped BuildInfo.
-func TestRootCardDocsLinkUsesTheBareTag(t *testing.T) {
+func TestRootCardDocsLink_UsesTheBareTag(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "v0.90.0", Commit: "abc1234", Date: "2026-10-31"})
@@ -204,10 +204,10 @@ func TestRootCardDocsLinkUsesTheBareTag(t *testing.T) {
 	require.NotContains(t, stderr.String(), "(commit")
 }
 
-// TestRootUnknownSubcommandKeepsItsSuggestion: giving the root an Action takes
+// TestRootUnknownSubcommand_KeepsItsSuggestion: giving the root an Action takes
 // over urfave/cli's unknown-command path, so the "did you mean" line is now
 // this project's to keep. The wording is the one main.go has always printed.
-func TestRootUnknownSubcommandKeepsItsSuggestion(t *testing.T) {
+func TestRootUnknownSubcommand_KeepsItsSuggestion(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "dev"})
@@ -223,10 +223,10 @@ func TestRootUnknownSubcommandKeepsItsSuggestion(t *testing.T) {
 	require.Empty(t, sink.String(), "an unknown subcommand is reported by main.go, not printed here")
 }
 
-// TestBareGroupsRefuseThroughRootRun drives the refusal through the parser
+// TestBareGroups_RefuseThroughRootRun drives the refusal through the parser
 // instead of calling the Action directly.
 //
-// TestGroupsFailClosedWithoutASubcommand walks the command tree and invokes
+// TestGroups_FailClosedWithoutASubcommand walks the command tree and invokes
 // each group's Action itself. That proves the Action refuses; it does not prove
 // that typing the bare group REACHES it. Those differ whenever the framework
 // decides otherwise — a group that gained a default subcommand, an Action
@@ -238,7 +238,7 @@ func TestRootUnknownSubcommandKeepsItsSuggestion(t *testing.T) {
 // caller to classify, not as help text printed to stdout, because a workflow
 // reads the exit code and a green exit with a help page is exactly the
 // fail-open shape being guarded against.
-func TestBareGroupsRefuseThroughRootRun(t *testing.T) {
+func TestBareGroups_RefuseThroughRootRun(t *testing.T) {
 	for _, group := range []string{"validate", "container", "release", "build", "publish"} {
 		t.Run(group, func(t *testing.T) {
 			// Not parallel: the run is given an owned working directory so

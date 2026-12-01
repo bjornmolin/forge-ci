@@ -45,7 +45,7 @@ func keyfreePrerequisiteSteps(t *testing.T) []keyfreePrerequisiteStep {
 	return job.Steps
 }
 
-func TestPrerequisitesValidationNeverMapsPrivateGPGMaterial(t *testing.T) {
+func TestPrerequisitesValidation_NeverMapsPrivateGPGMaterial(t *testing.T) {
 	t.Parallel()
 
 	var validation, summary bool
@@ -100,7 +100,7 @@ func TestPrerequisitesValidationNeverMapsPrivateGPGMaterial(t *testing.T) {
 	require.True(t, summary)
 }
 
-func TestPrerequisitesGPGRequestRefusalHasNoPrivateEffects(t *testing.T) {
+func TestPrerequisitesGPGRequestRefusal_HasNoPrivateEffects(t *testing.T) {
 	// Execute the actual native job's commands with an inert CLI, not bootstrap,
 	// checkout, GPG or provider implementations. Model the GPG-selected branch;
 	// public-validator behavior itself is tested in internal/app/validate.

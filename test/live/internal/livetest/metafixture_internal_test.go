@@ -19,7 +19,7 @@ import (
 // blob, and its release reads as the profile the oracle must judge: a
 // changelog, no prepared commit, so the final tag names the pushed commit,
 // and no SBOM bundle.
-func TestMetaGitHubFixtureStagesItsSourceAndReadsAsAChangelogOnlyRelease(t *testing.T) {
+func TestMetaGitHubFixture_StagesItsSourceAndReadsAsAChangelogOnlyRelease(t *testing.T) {
 	root, git := stageTestRepo(t, "sha1")
 	demo := filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-meta/consumer")
 

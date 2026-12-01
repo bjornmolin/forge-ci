@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestAndroidReleaseAdmissionIsCredentialFreeAndFailsClosed(t *testing.T) {
+func TestAndroidReleaseAdmission_IsCredentialFreeAndFailsClosed(t *testing.T) {
 	env := ghaenv.Setup(t)
 	file := filepath.Join(t.TempDir(), "artifacts.yml")
 	write := func(publish bool) {

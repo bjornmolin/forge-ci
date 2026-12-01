@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestVerifyReleaseBundles(t *testing.T) {
+func TestLiveTest_VerifyReleaseBundles(t *testing.T) {
 	errRead := errors.New("inert read failure")
 	errIntegrity := errors.New("inert bundle does not sign subject bytes")
 
@@ -150,7 +150,7 @@ func TestVerifyReleaseBundles(t *testing.T) {
 
 // GitHub's coverage check deliberately excludes signature sidecars. Rejecting
 // an orphan bundle must therefore be independent of even complete GPG coverage.
-func TestReleaseBundlesRejectGitHubOrphanDespiteCompleteSignatureCoverage(t *testing.T) {
+func TestReleaseBundles_RejectGitHubOrphanDespiteCompleteSignatureCoverage(t *testing.T) {
 	assets := map[string]int64{"app": 1, "app.asc": 2, "app.sig": 3, "app.pem": 4, "missing.bundle": 5}
 
 	bundles, err := VerifyReleaseBundles(slices.Collect(maps.Keys(assets)), func(subject, bundle string) error {

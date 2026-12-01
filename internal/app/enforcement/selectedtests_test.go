@@ -28,7 +28,7 @@ const goFailed = `{"Action":"start","Package":"safe"}
 {"Action":"fail","Package":"safe"}
 `
 
-func TestMalformedSelectedReportKeepsErrorTextButNotExitCode(t *testing.T) {
+func TestMalformedSelectedReport_KeepsErrorTextButNotExitCode(t *testing.T) {
 	for _, tc := range []struct {
 		name, commandText string
 		commandError      error
@@ -54,7 +54,7 @@ func TestMalformedSelectedReportKeepsErrorTextButNotExitCode(t *testing.T) {
 	}
 }
 
-func TestSelectedTestsRequireFreshNonemptyCompleteReportsUnderBothPolicies(t *testing.T) {
+func TestSelectedTests_RequireFreshNonemptyCompleteReportsUnderBothPolicies(t *testing.T) {
 	for _, enforce := range []string{"true", "false"} {
 		for _, tc := range []struct {
 			name        string
@@ -111,7 +111,7 @@ func TestSelectedTestsRequireFreshNonemptyCompleteReportsUnderBothPolicies(t *te
 	}
 }
 
-func TestSelectedTestsCancellationIsNeverWaived(t *testing.T) {
+func TestSelectedTestsCancellation_IsNeverWaived(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 
 	err := SelectedTestRun(ctx, io.Discard, io.Discard, enforcement.Cargo, func(out, _ io.Writer) error {
@@ -126,7 +126,7 @@ func TestSelectedTestsCancellationIsNeverWaived(t *testing.T) {
 	}
 }
 
-func TestSelectedGoPolicyAlwaysBlocksFailuresAndRequiresEvidence(t *testing.T) {
+func TestSelected_GoPolicyAlwaysBlocksFailuresAndRequiresEvidence(t *testing.T) {
 	for _, enforce := range []string{"true", "false"} {
 		for _, tc := range []struct {
 			name, report string

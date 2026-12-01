@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestCheckPreparedSource(t *testing.T) {
+func TestLiveTest_CheckPreparedSource(t *testing.T) {
 	t.Parallel()
 
 	const commit = "0123456789abcdef0123456789abcdef01234567"
@@ -139,7 +139,7 @@ func TestPreparedRuntimeTargets_ComeFromTheLanesCasesAndTheirDemosGates(t *testi
 }
 
 // The Android runtime image is large, so only its own lane prepares it.
-func TestAndroidPreparedRuntimeIsExplicitlyOptedIn(t *testing.T) {
+func TestAndroidPreparedRuntime_IsExplicitlyOptedIn(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

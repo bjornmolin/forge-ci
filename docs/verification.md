@@ -1430,7 +1430,7 @@ This is operative, not aspirational:
   `github-actions` manager in your organisation's Renovate preset, for
   example `local>OWNER/.github:renovate-base`.
 - **Containerfile FROM lines** (the runtime image build) are
-  digest-pinned. `TestRuntimeContainerfileExternalFromImagesAreDigestPinned`
+  digest-pinned. `TestRuntimeContainerfileExternalFromImages_AreDigestPinned`
   rejects external bases without `@sha256:…`; Renovate's `dockerfile` manager
   updates the tag and digest under `pinDigests: true`. The Debian pin is held in
   the global `DEBIAN_VERSION` ARG consumed by `FROM`.

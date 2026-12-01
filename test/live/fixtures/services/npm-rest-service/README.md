@@ -72,9 +72,9 @@ publisher step. A conflicting packed publishConfig is rejected by the product.
 
 Preparation checks passed with explicit Go 1.27.3 PATH/GOROOT:
 
-- `TestNPMApplicationFixtureSourceBoundary`: SHA-1/SHA-256 object and executable
+- `TestNPMApplicationFixtureSource_Boundary`: SHA-1/SHA-256 object and executable
   mode preservation, clean original checkout, rejected package metadata symlink.
-- `TestNPMApplicationActualSourceRenderer`: actual source revision
+- `TestLiveTest_NPMApplicationActualSourceRenderer`: actual source revision
   `1011280d6b50f29ddd3dda936bc9c769d58b460f`; stable and development diffs
   restricted to `.forgejo/`, `.forge-ci/` and stable changelog policy files.
 - Live conformance package compilation (`go test -tags live ... -run '^$'`).

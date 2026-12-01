@@ -60,7 +60,7 @@ var preparedRowRunCases = []struct {
 	{"another forge's test", forgeForgejo, "^TestGitLabLayer_Snapshot$/^snapshot$", nil},
 }
 
-func TestPreparedRowRunsSelectTheRowsOfTheTables(t *testing.T) {
+func TestPreparedRowRuns_SelectTheRowsOfTheTables(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range preparedRowRunCases {
@@ -92,7 +92,7 @@ func TestPreparedRowRunsSelectTheRowsOfTheTables(t *testing.T) {
 // a usage error that names the pattern: Go would pass the test with no case
 // in it. A test of no table, a table's test alone and a test of another
 // forge are left to the run, as is every pattern that selects a row.
-func TestNoRowOfATableRefusesAPatternThatSelectsNone(t *testing.T) {
+func TestNoRowOfATable_RefusesAPatternThatSelectsNone(t *testing.T) {
 	t.Parallel()
 
 	for _, run := range []string{
@@ -121,7 +121,7 @@ func TestNoRowOfATableRefusesAPatternThatSelectsNone(t *testing.T) {
 // Go's own -run decides what a pattern runs. The rows of a pattern, each run
 // as a process, run the leaves the pattern runs in one process: every one of
 // them once, and each process the leaves of one case.
-func TestPreparedRowRunsRunWhatThePatternRuns(t *testing.T) {
+func TestPreparedRowRuns_RunWhatThePatternRuns(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range preparedRowRunCases {
@@ -173,7 +173,7 @@ func preparedRowsFixtureLeaves(t *testing.T, forge, run string) []string {
 	alternatives := make([]string, 0, len(filters))
 
 	for _, filter := range filters {
-		levels := []string{"^TestPreparedRowsFixture$"}
+		levels := []string{"^TestLiveTest_PreparedRowsFixture$"}
 		for _, level := range filter {
 			levels = append(levels, level.String())
 		}
@@ -193,7 +193,7 @@ func preparedRowsFixtureLeaves(t *testing.T, forge, run string) []string {
 	var leaves []string
 
 	for line := range strings.SplitSeq(string(output), "\n") {
-		if leaf, isLeaf := strings.CutPrefix(line, "leaf TestPreparedRowsFixture/"); isLeaf {
+		if leaf, isLeaf := strings.CutPrefix(line, "leaf TestLiveTest_PreparedRowsFixture/"); isLeaf {
 			leaves = append(leaves, leaf)
 		}
 	}
@@ -203,10 +203,10 @@ func preparedRowsFixtureLeaves(t *testing.T, forge, run string) []string {
 	return leaves
 }
 
-// TestPreparedRowsFixture has the subtests the live tests of a forge's table
+// TestLiveTest_PreparedRowsFixture has the subtests the live tests of a forge's table
 // have, <test>/<case name>/<visibility>, and nothing in them: each leaf
 // prints its name.
-func TestPreparedRowsFixture(t *testing.T) {
+func TestLiveTest_PreparedRowsFixture(t *testing.T) {
 	forge := os.Getenv(preparedRowsFixtureEnv)
 
 	var tests []string

@@ -42,7 +42,7 @@ type failedWriter struct{}
 
 func (failedWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
-func TestDefaultFindingsRemainVisibleAndExplicitTrueBlocks(t *testing.T) {
+func TestDefaultFindings_RemainVisibleAndExplicitTrueBlocks(t *testing.T) {
 	for _, check := range enforcement.Checks {
 		var out bytes.Buffer
 		if err := Findings(t.Context(), &out, check, 2); err != nil {
@@ -66,7 +66,7 @@ func TestDefaultFindingsRemainVisibleAndExplicitTrueBlocks(t *testing.T) {
 	}
 }
 
-func TestLintRunsAndKeepsInfrastructureFailuresBlocking(t *testing.T) {
+func TestLint_RunsAndKeepsInfrastructureFailuresBlocking(t *testing.T) {
 	for _, enforced := range []bool{true, false} {
 		for _, status := range []int{0, 1, 64, 69, 70, 78, 125, 130} {
 			body := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[]}]}`
@@ -109,7 +109,7 @@ func TestLintRunsAndKeepsInfrastructureFailuresBlocking(t *testing.T) {
 // A check that could not complete follows its own gate: it fails the command
 // where that gate is enforced and is a warning where it is report-only. Either
 // way the findings of the other checks are written and reported first.
-func TestFindingsArePublishedBeforeACheckFailureIsReturned(t *testing.T) {
+func TestFindings_ArePublishedBeforeACheckFailureIsReturned(t *testing.T) {
 	body := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[
 {"ruleId":"sast","properties":{"source":"curated","check_id":"sast","class":"security","status":"fail","failure_reason_category":"network"}},
 {"ruleId":"CVE-EXAMPLE","properties":{"source":"curated","check_id":"osv","class":"security","status":"fail"}}]}]}`
@@ -163,7 +163,7 @@ func TestFindingsArePublishedBeforeACheckFailureIsReturned(t *testing.T) {
 // A security check that was skipped did not find the code clean: its gate
 // never prints result=clean. The command fails where the gate is enforced and
 // warns where it is report-only.
-func TestSkippedSecurityCheckIsNeverClean(t *testing.T) {
+func TestEnforcement_SkippedSecurityCheckIsNeverClean(t *testing.T) {
 	const document = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[{"ruleId":"osv","properties":{"source":"curated","check_id":"osv","class":"security","status":"%s"}}]}]}`
 
 	for _, enforced := range []bool{false, true} {
@@ -194,7 +194,7 @@ func TestSkippedSecurityCheckIsNeverClean(t *testing.T) {
 	}
 }
 
-func TestOnlyFreshRecognizedTestFailuresMayContinue(t *testing.T) {
+func TestOnlyFreshRecognizedTestFailures_MayContinue(t *testing.T) {
 	for _, test := range []struct {
 		name, body string
 		err        error
@@ -233,7 +233,7 @@ func TestOnlyFreshRecognizedTestFailuresMayContinue(t *testing.T) {
 	}
 }
 
-func TestTestOptOutCannotBecomeReportOnly(t *testing.T) {
+func TestEnforcement_TestOptOutCannotBecomeReportOnly(t *testing.T) {
 	if err := RequireTests(t.Context(), true); !errors.Is(err, errs.ErrUsage) {
 		t.Fatalf("skip accepted: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestTestOptOutCannotBecomeReportOnly(t *testing.T) {
 	}
 }
 
-func TestReportOnlyGradleRequiresAssertionOnlyTerminal(t *testing.T) {
+func TestReportOnlyGradle_RequiresAssertionOnlyTerminal(t *testing.T) {
 	const (
 		summary   = "> Task :app:testDebugUnitTest FAILED\n4 tests completed, 2 failed\n"
 		assertion = "Execution failed for task ':app:testDebugUnitTest'.\n> There were failing tests. See the report at: file:///fixture/report.html"
@@ -282,7 +282,7 @@ func TestReportOnlyGradleRequiresAssertionOnlyTerminal(t *testing.T) {
 	}
 }
 
-func TestReportOnlyGoTestsStream(t *testing.T) {
+func TestReportOnly_GoTestsStream(t *testing.T) {
 	const assertion = "{\"Action\":\"fail\",\"Package\":\"app\",\"Test\":\"TestValue\"}\n{\"Action\":\"fail\",\"Package\":\"app\"}\n"
 
 	passing := "{\"Action\":\"output\",\"Package\":\"app\",\"Test\":\"TestOther\",\"Output\":\"    other_test.go:9: " + strings.Repeat("x", 200) + "\\n\"}\n" +
@@ -341,7 +341,7 @@ func write(writer io.Writer, body string) {
 	}
 }
 
-func TestFlagReachesTheGateAndItsReceipt(t *testing.T) {
+func TestFlag_ReachesTheGateAndItsReceipt(t *testing.T) {
 	ctx := WithAdmin(t.Context(), enforcement.Admin{enforcement.Lint: "false"})
 
 	var out bytes.Buffer
@@ -372,7 +372,7 @@ func TestFlagReachesTheGateAndItsReceipt(t *testing.T) {
 	}
 }
 
-func TestFindingsCountsWriteErrorsRemainBlocking(t *testing.T) {
+func TestFindingsCounts_WriteErrorsRemainBlocking(t *testing.T) {
 	for _, enforced := range []string{"false", "true"} {
 		ctx := WithAdmin(t.Context(), enforcement.Admin{enforcement.Vulnerabilities: enforced})
 		for _, eligible := range []int{0, 1} {
@@ -383,7 +383,7 @@ func TestFindingsCountsWriteErrorsRemainBlocking(t *testing.T) {
 	}
 }
 
-func TestShowPrintsEachSettingWithItsSource(t *testing.T) {
+func TestShow_PrintsEachSettingWithItsSource(t *testing.T) {
 	var out bytes.Buffer
 	if err := Show(WithAdmin(t.Context(), enforcement.Admin{enforcement.ApplicationTests: "false"}), &out); err != nil {
 		t.Fatal(err)
@@ -398,7 +398,7 @@ func TestShowPrintsEachSettingWithItsSource(t *testing.T) {
 
 // No gate takes a setting from the environment: one named like a setting is
 // refused, whatever its value, with or without an admin input.
-func TestGatesRefuseASettingFromTheEnvironment(t *testing.T) {
+func TestGates_RefuseASettingFromTheEnvironment(t *testing.T) {
 	t.Setenv("RC_ENFORCE_LINT", "false")
 
 	for _, ctx := range []context.Context{t.Context(), WithAdmin(t.Context(), enforcement.Admin{enforcement.Lint: "true"})} {

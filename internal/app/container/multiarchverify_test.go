@@ -59,7 +59,7 @@ func TestMultiarchReleaseTagAndExactRetainedIndex(t *testing.T) {
 	require.Equal(t, registry.raw, snapshot, "manifest bytes must not gain whitespace")
 }
 
-func TestMultiarchBuildExplicitTagPreservesSourceIdentity(t *testing.T) {
+func TestMultiarchBuildExplicitTag_PreservesSourceIdentity(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeAuthFileForSignerImage(t, "auth.json")
 
@@ -77,7 +77,7 @@ func TestMultiarchBuildExplicitTagPreservesSourceIdentity(t *testing.T) {
 	require.Equal(t, "https://forge.example/acme/widget", tool.buildReqs[0].SourceURL)
 }
 
-func TestMultiarchRequiredLabelsFailBeforePublication(t *testing.T) {
+func TestMultiarchRequiredLabels_FailBeforePublication(t *testing.T) {
 	for _, failure := range []string{"missing", "wrong", "read-error", "invalid-constraint"} {
 		t.Run(failure, func(t *testing.T) {
 			in, registry := checkedIndexFixture(t)
@@ -103,7 +103,7 @@ func TestMultiarchRequiredLabelsFailBeforePublication(t *testing.T) {
 	}
 }
 
-func TestMultiarchExplicitTagRejectsConflictsBeforeRegistryAccess(t *testing.T) {
+func TestMultiarchExplicitTag_RejectsConflictsBeforeRegistryAccess(t *testing.T) {
 	for _, tag := range []string{"bad/tag", "../escape", "tag\nother", strings.Repeat("x", 128)} {
 		t.Run(tag, func(t *testing.T) {
 			in, registry := checkedIndexFixture(t)
@@ -121,7 +121,7 @@ func TestMultiarchExplicitTagRejectsConflictsBeforeRegistryAccess(t *testing.T) 
 	require.Empty(t, registry.events)
 }
 
-func TestMultiarchSnapshotCannotClobberInputsOrMetadata(t *testing.T) {
+func TestMultiarchSnapshot_CannotClobberInputsOrMetadata(t *testing.T) {
 	for _, path := range []string{"-", "auth.json", "widget-arch-amd64/widget-amd64.json", "widget-dist/widget.json", "widget-dist"} {
 		t.Run(path, func(t *testing.T) {
 			in, registry := checkedIndexFixture(t)
@@ -141,7 +141,7 @@ func TestMultiarchSnapshotCannotClobberInputsOrMetadata(t *testing.T) {
 	require.Empty(t, registry.events)
 }
 
-func TestMultiarchSnapshotRejectsAliasedMetadataParentsBeforePublication(t *testing.T) {
+func TestMultiarchSnapshot_RejectsAliasedMetadataParentsBeforePublication(t *testing.T) {
 	for _, existing := range []bool{true, false} {
 		t.Run(fmt.Sprintf("existing-parent=%t", existing), func(t *testing.T) {
 			in, registry := checkedIndexFixture(t)
@@ -167,7 +167,7 @@ func TestMultiarchSnapshotRejectsAliasedMetadataParentsBeforePublication(t *test
 	}
 }
 
-func TestMultiarchSnapshotSupportsNoncollidingParents(t *testing.T) {
+func TestMultiarchSnapshot_SupportsNoncollidingParents(t *testing.T) {
 	for _, linked := range []bool{true, false} {
 		t.Run(fmt.Sprintf("linked-parent=%t", linked), func(t *testing.T) {
 			in, registry := checkedIndexFixture(t)

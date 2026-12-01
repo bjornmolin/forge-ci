@@ -25,7 +25,7 @@ func helpOf(t *testing.T, args ...string) string {
 	return out.String()
 }
 
-func TestHelpNamesTheWorkflowsOfAStepAndShortensGlobals(t *testing.T) {
+func TestHelp_NamesTheWorkflowsOfAStepAndShortensGlobals(t *testing.T) {
 	// Not parallel: urfave/cli help writes through package-level printers.
 	step := helpOf(t, "release", "publish", "--help")
 	if !strings.Contains(step, "RUN BY:\n   A workflow step: ") || !strings.Contains(step, "release-create-github.yml") {
@@ -63,7 +63,7 @@ func TestHelpNamesTheWorkflowsOfAStepAndShortensGlobals(t *testing.T) {
 
 // The usage hint names no single workflow: picking one put Forgejo's file in
 // front of a GitHub user.
-func TestRunByHintNamesNoSingleForge(t *testing.T) {
+func TestRunByHint_NamesNoSingleForge(t *testing.T) {
 	// Not parallel: urfave/cli help writes through package-level printers.
 	var out bytes.Buffer
 

@@ -123,7 +123,7 @@ exit 99
 	fixture.env["GO"] = compiler
 }
 
-func TestCanonicalModulePreparation(t *testing.T) {
+func TestCI_CanonicalModulePreparation(t *testing.T) {
 	for _, scenario := range []string{"cold-offline", "tampered-sum", "missing-mod", "missing-sum", "modified-mod", "modified-sum", "modified-checksum", "incomplete-sum", "fetch-failed", "wrong-identity"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := newCanonicalFixture(t)
@@ -226,7 +226,7 @@ func canonicalModuleFailure(t *testing.T, fixture *canonicalFixture, scenario st
 	}
 }
 
-func TestCanonicalModuleDownloadCannotRepairLock(t *testing.T) {
+func TestCanonicalModuleDownload_CannotRepairLock(t *testing.T) {
 	fixture := newCanonicalFixture(t)
 	compiler := filepath.Join(fixture.root, "rewriting-go")
 	canonicalWrite(t, compiler, "#!/bin/bash\nset -eu\nif [[ $1 == env ]]; then printf 'go1.26.4\\n'; exit; fi\n[[ $3 == mod && $4 == download ]]\nprintf repaired >>\"$2/go.sum\"\n", 0o700)
@@ -244,7 +244,7 @@ func TestCanonicalModuleDownloadCannotRepairLock(t *testing.T) {
 	}
 }
 
-func TestCanonicalModuleWorkflowOrdering(t *testing.T) {
+func TestCI_CanonicalModuleWorkflowOrdering(t *testing.T) {
 	body, err := os.ReadFile("../../.github/workflows/canonical-cli-bootstrap.yml")
 	if err != nil {
 		t.Fatal(err)

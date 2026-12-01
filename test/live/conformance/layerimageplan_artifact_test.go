@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
 
-func TestImagePlanArtifactTree(t *testing.T) {
+func TestConformance_ImagePlanArtifactTree(t *testing.T) {
 	want := map[string][]byte{"ledger.json": []byte("{}\n"), "nested/marker": {0, 255, '\n'}}
 	archive := imagePlanArtifactZIP(t, want)
 	empty := imagePlanArtifactZIP(t, map[string][]byte{})

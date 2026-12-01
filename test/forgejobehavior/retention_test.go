@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-func TestRetentionPreviewNeedsNoEngineSourceInTheConsumerCheckout(t *testing.T) {
+func TestRetentionPreview_NeedsNoEngineSourceInTheConsumerCheckout(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {
@@ -50,7 +50,7 @@ func TestRetentionPreviewNeedsNoEngineSourceInTheConsumerCheckout(t *testing.T) 
 	}
 }
 
-func TestRetentionPreviewsUnlessDeletionIsAsked(t *testing.T) {
+func TestRetentionPreviewsUnlessDeletion_IsAsked(t *testing.T) {
 	t.Parallel()
 
 	step := jobStep(t, ".forgejo/workflows/package-retention.yml", "retention", "Apply the reviewed retention policy")
@@ -85,7 +85,7 @@ func TestRetentionPreviewsUnlessDeletionIsAsked(t *testing.T) {
 	}
 }
 
-func TestScheduledRetentionUsesTheRealCLIFlags(t *testing.T) {
+func TestScheduledRetention_UsesTheRealCLIFlags(t *testing.T) {
 	t.Parallel()
 	step := jobStep(t, ".forgejo/workflows/package-retention.yml", "retention", "Apply the reviewed retention policy")
 	box := newSandbox(t, "retention-cli")

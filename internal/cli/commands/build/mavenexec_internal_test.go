@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-func TestMavenExecForwardsArgumentsDirectoryAndScopedEnvironment(t *testing.T) {
+func TestMavenExec_ForwardsArgumentsDirectoryAndScopedEnvironment(t *testing.T) {
 	mock := mockbinary.New(t)
 	mock.OnPath()
 	mock.Add("mvn", `test "$MAVEN_OPTS" = '-Xmx256m -Dfile.encoding=UTF-8'
@@ -42,7 +42,7 @@ test "$DEPENDENCY_USERNAME" = reader
 	require.Equal(t, dir, calls[0].Cwd)
 }
 
-func TestMavenExecTrustAdmissionAndUsage(t *testing.T) {
+func TestBuild_MavenExecTrustAdmissionAndUsage(t *testing.T) {
 	mock := mockbinary.New(t)
 	mock.OnPath()
 	mock.Add("mvn", "exit 99")
@@ -62,7 +62,7 @@ func TestMavenExecTrustAdmissionAndUsage(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrUsage)
 }
 
-func TestMavenExecWithoutPrivateAccessScrubsDependencyToken(t *testing.T) {
+func TestMavenExec_WithoutPrivateAccessScrubsDependencyToken(t *testing.T) {
 	mock := mockbinary.New(t)
 	mock.OnPath()
 	mock.Add("mvn", `test -z "${DEPENDENCY_TOKEN-}"`)

@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestMavenLibraryFixtureConfig(t *testing.T) {
+func TestLiveTest_MavenLibraryFixtureConfig(t *testing.T) {
 	config := MavenLibraryFixtureConfig{RecipeDirectory: t.TempDir(), JavaImage: "registry.invalid/maven:21@sha256:" + strings.Repeat("a", 64), Profile: "central-release"}
 	if err := config.validate(); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestMavenLibraryFixtureConfig(t *testing.T) {
 	}
 }
 
-func TestMavenApplicationFixturePreservesAdmittedSource(t *testing.T) {
+func TestMavenApplicationFixture_PreservesAdmittedSource(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			root, git := stageTestRepo(t, format)
@@ -80,7 +80,7 @@ func TestMavenApplicationFixturePreservesAdmittedSource(t *testing.T) {
 	}
 }
 
-func TestMavenApplicationJarHandoff(t *testing.T) {
+func TestLiveTest_MavenApplicationJarHandoff(t *testing.T) {
 	for _, names := range [][]string{nil, {"custom-service.jar"}, {"service.jar", "other.jar"}, {"custom-service.jar", "original-custom-service.jar", "custom-service-sources.jar"}, {"real-service-4.0.1.jar", "real-service.jar"}} {
 		t.Run(strings.Join(names, "+"), func(t *testing.T) {
 			root := t.TempDir()
@@ -134,7 +134,7 @@ func TestMavenApplicationJarHandoff(t *testing.T) {
 	}
 }
 
-func TestMavenLibraryFixtureAdmittedPOM(t *testing.T) {
+func TestLiveTest_MavenLibraryFixtureAdmittedPOM(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			root, git := stageTestRepo(t, format)

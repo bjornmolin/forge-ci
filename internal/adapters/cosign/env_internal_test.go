@@ -62,13 +62,13 @@ func TestFilterEnv_PreservesTheOrderOfDuplicateKeys(t *testing.T) {
 	}
 }
 
-// TestIsolationKeepsTheNetworkConfigurationWhole checks that TLS and proxy
+// TestIsolation_KeepsTheNetworkConfigurationWhole checks that TLS and proxy
 // settings survive together. ForKeyRef selects isolation for env:// keys;
 // those subprocesses still need the configured routes and trust for their
 // network operations, including registry access on the no-log path.
 //
 // Both cases of each proxy variable are kept because either spelling is valid.
-func TestIsolationKeepsTheNetworkConfigurationWhole(t *testing.T) {
+func TestIsolation_KeepsTheNetworkConfigurationWhole(t *testing.T) {
 	t.Parallel()
 
 	network := []string{
@@ -103,7 +103,7 @@ func TestIsolationKeepsTheNetworkConfigurationWhole(t *testing.T) {
 // an empty slice left this test green. That is the more expensive direction to
 // get wrong. A leak is caught in review; a signing key silently dropped from
 // the subprocess environment fails at release time, which is precisely what
-// TestIsolationKeepsTheNetworkConfigurationWhole below exists to prevent for
+// TestIsolation_KeepsTheNetworkConfigurationWhole below exists to prevent for
 // the network half.
 func TestNewIsolated_KeepsTheAllowedKeyAndDropsTheRest(t *testing.T) {
 	// No t.Parallel(): t.Setenv is incompatible with parallel tests.

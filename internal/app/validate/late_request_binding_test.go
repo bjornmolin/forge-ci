@@ -79,7 +79,7 @@ func (g *lateRequestGit) FileAt(_ context.Context, _, path string) (string, stri
 // Compose the actual native policy and source validators with inert Git and
 // signature-verification ports. No keys are generated, imported or used. The
 // workflow guard separately requires this command sequence at both boundaries.
-func TestLateNativeValidatorsRefuseRevocationBeforePrivateEffects(t *testing.T) {
+func TestLateNativeValidators_RefuseRevocationBeforePrivateEffects(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid-child", "exact-P-retry", "no-bump", "request-moved", "request-deleted", "annotation-replaced", "unsigned-same-Q", "not-allowlisted", "final-moved", "final-superseded"} {

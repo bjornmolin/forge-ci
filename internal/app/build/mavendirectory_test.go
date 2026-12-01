@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestMavenProjectDirectoryRefusesEscapesWithoutChangingCWD(t *testing.T) {
+func TestMavenProjectDirectory_RefusesEscapesWithoutChangingCWD(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	require.NoError(t, os.Mkdir("module", 0o700))

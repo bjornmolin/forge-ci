@@ -86,7 +86,7 @@ func (k consumerKit) release() string     { return k.dir + "/release-workflow.ym
 func (k consumerKit) pullRequest() string { return k.dir + "/pullrequest-workflow.yml" }
 
 // consumerKits are every consumer pair under examples/, each held to the
-// same rules. TestConsumerKitsAreEveryForgejoExample keeps the list whole.
+// same rules. TestConsumerKits_AreEveryForgejoExample keeps the list whole.
 func consumerKits() []consumerKit {
 	return []consumerKit{
 		{dir: "examples/go-cli/forgejo", buildAction: "build-go"},
@@ -132,7 +132,7 @@ func forgejoExampleTrees() []string {
 // Every examples/**/forgejo/ directory with a release caller is a kit above
 // or a named release-only example, so a new ecosystem's pair cannot escape
 // the consumer rules by being left off the list.
-func TestConsumerKitsAreEveryForgejoExample(t *testing.T) {
+func TestConsumerKits_AreEveryForgejoExample(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -173,7 +173,7 @@ func TestConsumerKitsAreEveryForgejoExample(t *testing.T) {
 // Every listed kit names one build, and a kit naming none, both kinds or
 // half of the commands is refused, since its empty field would match any
 // step.
-func TestConsumerKitsNameOneBuild(t *testing.T) {
+func TestConsumerKits_NameOneBuild(t *testing.T) {
 	t.Parallel()
 
 	for _, kit := range consumerKits() {
@@ -198,7 +198,7 @@ func TestConsumerKitsNameOneBuild(t *testing.T) {
 
 // A build step is the command alone: a script that masks its failure,
 // adds another command or runs nothing is not the build.
-func TestRunsOnlyTakesTheCommandAlone(t *testing.T) {
+func TestRunsOnly_TakesTheCommandAlone(t *testing.T) {
 	t.Parallel()
 
 	const command = "forge-ci build gradle run"

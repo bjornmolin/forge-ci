@@ -37,8 +37,8 @@ type componentSpec struct {
 // the pipeline is created. Every example include of a component under
 // templates/ passes only inputs its spec declares, every input the spec gives
 // no default, and a value its options allow, the GitLab counterpart of
-// TestExampleCallsMatchTheCalledWorkflows.
-func TestExampleIncludesMatchTheComponentSpecs(t *testing.T) {
+// TestExampleCalls_MatchTheCalledWorkflows.
+func TestExampleIncludes_MatchTheComponentSpecs(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

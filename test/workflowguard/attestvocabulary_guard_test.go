@@ -50,7 +50,7 @@ type attestInvocation struct {
 	Predicate bool   // --predicate is passed
 }
 
-func TestAttestInvocationsUseAPredicateTypeThatCanWork(t *testing.T) {
+func TestAttestInvocations_UseAPredicateTypeThatCanWork(t *testing.T) {
 	t.Parallel()
 
 	invocations := collectAttestInvocations(t)
@@ -121,7 +121,7 @@ func TestAttestInvocationDiscoveryPreservesPredicateSources(t *testing.T) {
 	}
 }
 
-// TestAttestPredicateTypeInputsDoNotAdvertiseValuesThatFail is rule 2 stated as
+// TestAttestPredicateTypeInputs_DoNotAdvertiseValuesThatFail is rule 2 stated as
 // a contract for adopters rather than as a runtime surprise.
 //
 // slsa-attestor.yml takes `predicate-type` from its caller and passes no
@@ -129,7 +129,7 @@ func TestAttestInvocationDiscoveryPreservesPredicateSources(t *testing.T) {
 // does not. An input's description is what an adopter reads before choosing, so
 // advertising a value that cannot work there is the bug, not a documentation
 // nicety.
-func TestAttestPredicateTypeInputsDoNotAdvertiseValuesThatFail(t *testing.T) {
+func TestAttestPredicateTypeInputs_DoNotAdvertiseValuesThatFail(t *testing.T) {
 	t.Parallel()
 
 	checked := 0

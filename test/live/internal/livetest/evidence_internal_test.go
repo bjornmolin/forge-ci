@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-func TestGitLabJobEvidenceBeforeTeardown(t *testing.T) {
+func TestGitLab_JobEvidenceBeforeTeardown(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", root)
 	server, ca := labTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +83,7 @@ func (tb *evidenceCleanupTB) finish() {
 	}
 }
 
-func TestJobLogEvidenceFullBoundedRedacted(t *testing.T) {
+func TestJobLog_EvidenceFullBoundedRedacted(t *testing.T) {
 	root := t.TempDir()
 	target := Target{CredentialUsername: "fixture-user", Token: "target/credential+synthetic"}
 	secrets := map[string]string{"PRIVATE_KEY": "synthetic private key\nsecond line", "PASSWORD": "synthetic/password+value"}
@@ -144,7 +144,7 @@ func TestJobLogEvidenceFullBoundedRedacted(t *testing.T) {
 	}
 }
 
-func TestJobLogEvidenceRedactsOverlappingAndTimestampedSecrets(t *testing.T) {
+func TestJobLogEvidence_RedactsOverlappingAndTimestampedSecrets(t *testing.T) {
 	// Construct an inert PEM-shaped fixture; no cryptographic key is stored.
 	key := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic-key-payload-line-one\nsynthetic-key-payload-line-two")}))
 	lines := strings.Split(strings.TrimSpace(key), "\n")
@@ -157,7 +157,7 @@ func TestJobLogEvidenceRedactsOverlappingAndTimestampedSecrets(t *testing.T) {
 	}
 }
 
-func TestJobLogEvidenceDestinationRefusals(t *testing.T) {
+func TestJobLogEvidenceDestination_Refusals(t *testing.T) {
 	parent := testfs.NewReal(t).Root
 
 	consumer := filepath.Join(parent, "consumer")
@@ -196,7 +196,7 @@ func TestJobLogEvidenceDestinationRefusals(t *testing.T) {
 	}
 }
 
-func TestJobLogEvidenceEnvironment(t *testing.T) {
+func TestJobLog_EvidenceEnvironment(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "/fallback")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 
@@ -224,7 +224,7 @@ func TestGitHubTrialEvidenceRoot(t *testing.T) {
 	}
 }
 
-func TestJobLogEvidenceFetchFailureFailsAcceptance(t *testing.T) {
+func TestJobLogEvidenceFetchFailure_FailsAcceptance(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
 	server, ca := labTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/jobs") {
@@ -269,7 +269,7 @@ func TestJobLogEvidenceFetchFailureFailsAcceptance(t *testing.T) {
 	}
 }
 
-func TestJobLogEvidenceRedactedBeforePersistenceAndTail(t *testing.T) {
+func TestJobLog_EvidenceRedactedBeforePersistenceAndTail(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", root)
 

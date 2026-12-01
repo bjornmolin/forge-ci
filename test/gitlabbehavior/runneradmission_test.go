@@ -23,7 +23,7 @@ import (
 // The policy's literal inputs, not a higher-precedence project/job variable,
 // reach the image plan unchanged. Discover the inputs from the component and
 // shared naming owner so a newly declared runner input cannot escape this gate.
-func TestGitLabImagePlansPassEveryDeclaredRunnerInput(t *testing.T) {
+func TestGitLabImagePlans_PassEveryDeclaredRunnerInput(t *testing.T) {
 	t.Parallel()
 
 	const path = "templates/release-jobs.yml"
@@ -108,7 +108,7 @@ func releasePolicyReadonlyBlock(t *testing.T, source string) string {
 // The real Go owner, invoked through the shell glue, refuses missing runners
 // before writing a frozen image plan. Runner names never select platforms,
 // and neither ordinary nor another architecture's runner is a fallback.
-func TestGitLabImagePlanAdmissionRefusesMissingNativeRunner(t *testing.T) {
+func TestGitLabImagePlanAdmission_RefusesMissingNativeRunner(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

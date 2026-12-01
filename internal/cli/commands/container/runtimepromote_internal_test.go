@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRuntimePromotionRequiresTheReviewedKeyBeforeProviderEffects(t *testing.T) {
+func TestRuntimePromotion_RequiresTheReviewedKeyBeforeProviderEffects(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	key := []byte("public key fixture")

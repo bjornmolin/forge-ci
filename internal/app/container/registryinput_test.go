@@ -50,7 +50,7 @@ func (f *registryInputFixture) CopyDockerDigestToOCILayout(_ context.Context, _,
 	return os.Mkdir(directory, 0o700)
 }
 
-func TestRegistryInputIsBoundToPinnedSourceAndSelectedPlatform(t *testing.T) {
+func TestRegistryInput_IsBoundToPinnedSourceAndSelectedPlatform(t *testing.T) {
 	child := "sha256:" + strings.Repeat("a", 64)
 	manifest := []byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":%q,"platform":{"os":"linux","architecture":"amd64"}}]}`, child))
 	hash := sha256.Sum256(manifest)
@@ -82,7 +82,7 @@ func TestRegistryInputIsBoundToPinnedSourceAndSelectedPlatform(t *testing.T) {
 	require.Equal(t, 1, fixture.copies, "verification must never fetch or copy")
 }
 
-func TestRegistryInputRefusesMutableReferencesAndInvalidSourcesBeforeCopy(t *testing.T) {
+func TestRegistryInput_RefusesMutableReferencesAndInvalidSourcesBeforeCopy(t *testing.T) {
 	fixture := &registryInputFixture{manifest: []byte(`{}`)}
 	for _, ref := range []string{"registry.example/owner/private:latest", "registry.example/owner/private@sha256:" + strings.Repeat("a", 64)} {
 		err := appcontainer.FetchRegistryInput(t.Context(), fixture, ref, "linux/amd64", filepath.Join(t.TempDir(), "parent"))
@@ -95,7 +95,7 @@ func TestRegistryInputRefusesMutableReferencesAndInvalidSourcesBeforeCopy(t *tes
 // A build argument is rewritten to the name the builder loaded the parent
 // under, so that name must be the local one, by the verified digest: Buildah
 // tags it, kaniko pins it. Any other name could be served by a registry.
-func TestRegistryInputRefusesANameOutsideTheLocalRepository(t *testing.T) {
+func TestRegistryInput_RefusesANameOutsideTheLocalRepository(t *testing.T) {
 	child := "sha256:" + strings.Repeat("a", 64)
 	manifest := []byte(fmt.Sprintf(`{"schemaVersion":2,"manifests":[{"digest":%q,"platform":{"os":"linux","architecture":"amd64"}}]}`, child))
 	ref := fmt.Sprintf("registry.example/owner/private@sha256:%x", sha256.Sum256(manifest))

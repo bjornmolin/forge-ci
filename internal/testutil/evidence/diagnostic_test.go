@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestDiagnosticRedactionAndBound(t *testing.T) {
+func TestEvidence_DiagnosticRedactionAndBound(t *testing.T) {
 	var d Diagnostic
 
 	_, _ = d.Write([]byte("npm failed: credential-canary"))

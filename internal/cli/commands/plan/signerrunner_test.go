@@ -13,7 +13,7 @@ import (
 
 // Each flag reaches its own argument of the admission: the runner is the one
 // compared, and the list the one it is compared with.
-func TestAdmitSignerRunnerCLI(t *testing.T) {
+func TestPlan_AdmitSignerRunnerCLI(t *testing.T) {
 	const plan = `{"targets":{"xcode_ios":{"runs":true,"items":[{"name":"app","xcode_ios":{"scheme":"App"}}]}}}`
 
 	run := func(args ...string) error {

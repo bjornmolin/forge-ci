@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCanonicalPayloadCLIStagesBothRootsAndKeepsLegacyDigest(t *testing.T) {
+func TestCanonicalPayloadCLI_StagesBothRootsAndKeepsLegacyDigest(t *testing.T) {
 	t.Setenv("EXPECTED_DIGEST", "")
 	t.Setenv("DIST_DIGEST", "")
 
@@ -53,7 +53,7 @@ func TestCanonicalPayloadCLIStagesBothRootsAndKeepsLegacyDigest(t *testing.T) {
 	require.ErrorContains(t, releasecmd.New().Run(t.Context(), []string{"release", "dist-digest", "--dist-dir", source, "--canonical-payload"}), "reserved publication ledger")
 }
 
-func TestContextOverlayCLIRejectsConflictingModesBeforeCheckoutWrites(t *testing.T) {
+func TestContextOverlayCLI_RejectsConflictingModesBeforeCheckoutWrites(t *testing.T) {
 	t.Setenv("EXPECTED_DIGEST", "")
 	t.Setenv("DIST_DIGEST", "")
 	source, destination := t.TempDir(), t.TempDir()

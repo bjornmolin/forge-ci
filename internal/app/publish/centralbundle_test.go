@@ -41,7 +41,7 @@ func (p *centralProbe) State(context.Context, string) (string, error) {
 	return state, nil
 }
 
-func TestCentralObservationNeverClaimsValidationIsPublication(t *testing.T) {
+func TestCentralObservation_NeverClaimsValidationIsPublication(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -90,7 +90,7 @@ func TestCentralObservationNeverClaimsValidationIsPublication(t *testing.T) {
 	}
 }
 
-func TestCentralRejectsUnsignedBundleBeforeUpload(t *testing.T) {
+func TestCentral_RejectsUnsignedBundleBeforeUpload(t *testing.T) {
 	t.Parallel()
 
 	probe := &centralProbe{}
@@ -100,7 +100,7 @@ func TestCentralRejectsUnsignedBundleBeforeUpload(t *testing.T) {
 	require.Zero(t, probe.reads)
 }
 
-func TestCentralRecoveryPreservesPublicationSuccessCondition(t *testing.T) {
+func TestCentralRecovery_PreservesPublicationSuccessCondition(t *testing.T) {
 	t.Parallel()
 
 	for name, automatic := range map[string]bool{"automatic": true, "manual": false} {

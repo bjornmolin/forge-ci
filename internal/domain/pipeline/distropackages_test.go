@@ -32,7 +32,7 @@ func forgePackages() *config.DistroPackages {
 
 // The plan carries every place resolved, and the policy releases' stage
 // plans, Forgejo's among them, admit the block.
-func TestConfigPlanResolvesDistroPackagesAndPolicyReleaseAdmitsThem(t *testing.T) {
+func TestConfigPlan_ResolvesDistroPackagesAndPolicyReleaseAdmitsThem(t *testing.T) {
 	t.Parallel()
 
 	plan := distroPackagesConfigPlan(t, forgePackages())
@@ -49,7 +49,7 @@ func TestConfigPlanResolvesDistroPackagesAndPolicyReleaseAdmitsThem(t *testing.T
 	require.Nil(t, distroPackagesConfigPlan(t, nil).DistroPackages)
 }
 
-func TestConfigPlanRefusesUnresolvedOrInvalidDistroPackages(t *testing.T) {
+func TestConfigPlan_RefusesUnresolvedOrInvalidDistroPackages(t *testing.T) {
 	t.Parallel()
 
 	unresolved := distroPackagesConfigPlan(t, forgePackages())
@@ -63,7 +63,7 @@ func TestConfigPlanRefusesUnresolvedOrInvalidDistroPackages(t *testing.T) {
 
 // The GitHub release plans from the declaration and has no registry for
 // the packages: it refuses the block before anything is built.
-func TestGitHubReleasePlanRefusesDistroPackages(t *testing.T) {
+func TestGitHubReleasePlan_RefusesDistroPackages(t *testing.T) {
 	t.Parallel()
 
 	input := pipeline.ReleasePlanInput{ReleaseSBOMs: "none", RepositoryVisibility: "public"}

@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestMavenContainerTestsStayInTheKeyFreeBuildJob(t *testing.T) {
+func TestMavenContainerTests_StayInTheKeyFreeBuildJob(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-maven/consumer/.forgejo/workflows/release-workflow.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestMavenContainerTestsStayInTheKeyFreeBuildJob(t *testing.T) {
 	}
 }
 
-func TestMavenContainerTestOverlayPreservesOriginalSource(t *testing.T) {
+func TestMavenContainerTestOverlay_PreservesOriginalSource(t *testing.T) {
 	root, git := stageTestRepo(t, "sha1")
 	pom := "<project><artifactId>service-app</artifactId><version>1.0.0</version></project>"
 	stageTestWrite(t, root, "pom.xml", pom, 0644)

@@ -171,7 +171,7 @@ func (trial *GitHubTrial) deleteSourceImagePackage(ctx context.Context, identity
 	return nil
 }
 
-func TestSourceImageArchiveAdmissionAndLayers(t *testing.T) {
+func TestLiveTest_SourceImageArchiveAdmissionAndLayers(t *testing.T) {
 	const source = "8992cf876f04862299fdb07f118f72215417b87f5e3c4f1448cb9144d421869b"
 
 	makeLayer := func(t *testing.T, content string) v1.Layer {
@@ -251,7 +251,7 @@ func TestSourceImageArchiveAdmissionAndLayers(t *testing.T) {
 	}
 }
 
-func TestSourceImageReceiptAdmission(t *testing.T) {
+func TestLiveTest_SourceImageReceiptAdmission(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	expected := sourceImageReceipt{
 		Package: GitHubPackageIdentity{Organization: "example-org", Name: "scratch-engine/nanolinter-ci-go-8992cf876f04", ID: 77, RepositoryID: 42},
@@ -301,7 +301,7 @@ func TestSourceImageReceiptAdmission(t *testing.T) {
 	}
 }
 
-func TestSourceImageCleanupRejectsChangedVersions(t *testing.T) {
+func TestSourceImageCleanup_RejectsChangedVersions(t *testing.T) {
 	const packageName = "scratch-engine/nanolinter-ci-go-8992cf876f04"
 
 	digest := "sha256:" + strings.Repeat("a", 64)

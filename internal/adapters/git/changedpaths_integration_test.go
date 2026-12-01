@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
-func TestChangedPathsPreservesNamesAndDoesNotCollapseRenames(t *testing.T) {
+func TestChangedPaths_PreservesNamesAndDoesNotCollapseRenames(t *testing.T) {
 	t.Parallel()
 	adapter, repo := newRepo(t)
 	require.NoError(t, os.WriteFile(filepath.Join(repo.Dir, "old.md"), []byte("same contents\n"), 0o600))
@@ -39,7 +39,7 @@ func TestChangedPathsPreservesNamesAndDoesNotCollapseRenames(t *testing.T) {
 // exact text the bump check accepts: its final newline kept, its headers
 // literal. A diff trimmed like Run's output is refused, so this is the path a
 // release with a version bump depends on.
-func TestPathsDiffIsTheBumpCheckInput(t *testing.T) {
+func TestPathsDiff_IsTheBumpCheckInput(t *testing.T) {
 	t.Parallel()
 	adapter, repo := newRepo(t)
 	pom := "<project>\n  <artifactId>app</artifactId>\n  <version>1.2.2</version>\n</project>\n"
@@ -63,7 +63,7 @@ func TestPathsDiffIsTheBumpCheckInput(t *testing.T) {
 // FileAt reads a committed file's exact bytes and mode, says when a commit
 // has none, and refuses a link, so a text version check compares real
 // content.
-func TestFileAtReadsExactCommittedBytes(t *testing.T) {
+func TestFileAt_ReadsExactCommittedBytes(t *testing.T) {
 	t.Parallel()
 	adapter, repo := newRepo(t)
 	require.NoError(t, os.WriteFile(filepath.Join(repo.Dir, "gradle.properties"), []byte("version=1.2.3\n\n"), 0o600))

@@ -83,7 +83,7 @@ func TestBaseVerificationBoundary_AllFlavorsAndIDsPreflight(t *testing.T) {
 	}
 }
 
-func TestAuthenticatedBaseVerificationRefusesDeniedInsteadOfRebuilding(t *testing.T) {
+func TestAuthenticatedBaseVerification_RefusesDeniedInsteadOfRebuilding(t *testing.T) {
 	t.Parallel()
 
 	for _, authenticated := range []bool{false, true} {
@@ -109,7 +109,7 @@ func TestAuthenticatedBaseVerificationRefusesDeniedInsteadOfRebuilding(t *testin
 	}
 }
 
-func TestAuthenticatedBaseVerificationReusesOnlyVerifiedEvidence(t *testing.T) {
+func TestAuthenticatedBaseVerification_ReusesOnlyVerifiedEvidence(t *testing.T) {
 	t.Parallel()
 
 	in := BaseImageVerifyExistingInput{Authenticated: true, Flavors: []string{"rust"}, BaseInputID: promoteInput, ExpectedRepository: promoteRepo, ExpectedSource: "https://source.example/repo", ExpectedWorkflow: "base.yml", CosignPublicKey: "fixture.pub"}

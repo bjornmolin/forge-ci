@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli"
 )
 
-// TestDocsCLIReferenceInSync asserts that docs/cli-reference.md on disk
+// TestDocsCLI_ReferenceInSync asserts that docs/cli-reference.md on disk
 // matches what cmd/gen-cli-reference would produce right now. This is
 // the `go test` form of `just check-cli-reference`; CI invokes both
 // `go test` and the just recipe today, but only this test gates PR
@@ -21,7 +21,7 @@ import (
 // runner, no GitHub-Actions-only `::error::` trick).
 //
 // On failure, run `just gen-cli-reference` to refresh the file.
-func TestDocsCLIReferenceInSync(t *testing.T) {
+func TestDocsCLI_ReferenceInSync(t *testing.T) {
 	t.Parallel()
 
 	want := cli.Render(cli.New(cli.BuildInfo{Version: "dev"}))

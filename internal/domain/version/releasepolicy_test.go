@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
-func TestReleasePolicyAdmission(t *testing.T) {
+func TestVersion_ReleasePolicyAdmission(t *testing.T) {
 	for _, tc := range []struct {
 		policy, tag string
 		accepted    bool
@@ -38,7 +38,7 @@ func TestReleasePolicyAdmission(t *testing.T) {
 	}
 }
 
-func TestLatestReleaseTagUsesSemverAndPolicy(t *testing.T) {
+func TestLatestReleaseTag_UsesSemverAndPolicy(t *testing.T) {
 	tags := []string{"v1.0.0-beta.2", "v1.0.0-beta.10", "v0.9.0", "v2.0.0+build", "release-request/v3.0.0"}
 	if got := version.LatestReleaseTag(tags, "stable-prerelease"); got != "v1.0.0-beta.10" {
 		t.Fatalf("latest prerelease = %s", got)
@@ -51,7 +51,7 @@ func TestLatestReleaseTagUsesSemverAndPolicy(t *testing.T) {
 
 // A fork build is vX.Y.Z-WORD.N with a word a fork policy admits:
 // prerelease words, a missing or zero-led number and build metadata are not.
-func TestForkPolicies(t *testing.T) {
+func TestVersion_ForkPolicies(t *testing.T) {
 	t.Parallel()
 
 	got := version.ForkPolicies([]string{

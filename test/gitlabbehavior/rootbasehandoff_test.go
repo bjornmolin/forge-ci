@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRootBaseCanonicalHandoffUsesVerifiedEvidenceRoot(t *testing.T) {
+func TestRootBaseCanonicalHandoff_UsesVerifiedEvidenceRoot(t *testing.T) {
 	t.Parallel()
 
 	for _, defect := range []string{"none", "changed evidence", "reserved ledger", "preseeded destination", "unknown mode"} {
@@ -45,7 +45,7 @@ func TestRootBaseCanonicalHandoffUsesVerifiedEvidenceRoot(t *testing.T) {
 			}
 
 			const invocation = `set -eu; source "$1"
-rc_engine() { OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestOwnerCLI$' -- "$@"; }
+rc_engine() { OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestGitLabBehavior_OwnerCLI$' -- "$@"; }
 if rc_read_handoff handoff "$2"; then
   test "$DIST_DIR" = verified-payload/dist
   test "$RC_EVIDENCE_ROOT" = verified-payload

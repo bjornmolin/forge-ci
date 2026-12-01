@@ -121,7 +121,7 @@ func TestOCIReleaseIdentityMatches_RejectsIncompleteExpectedIdentity(t *testing.
 
 // Every label a release image is built with from its source is one the
 // release's own labels may not replace.
-func TestReleaseLabelsMayNotReplaceTheStandardOnes(t *testing.T) {
+func TestReleaseLabels_MayNotReplaceTheStandardOnes(t *testing.T) {
 	t.Parallel()
 
 	for _, label := range []string{

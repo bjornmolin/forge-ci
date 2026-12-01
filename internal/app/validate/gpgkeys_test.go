@@ -28,7 +28,7 @@ NzCxpoGdRAEApxaVECJ9f4HppYsGU0o62pqjiYCF3aJoX8L81zmJGgI=
 -----END PGP PUBLIC KEY BLOCK-----
 `
 
-func TestValidateGPGKeysFormat(t *testing.T) {
+func TestValidateGPGKeys_Format(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

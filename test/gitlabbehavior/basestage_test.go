@@ -27,7 +27,7 @@ const (
 // run the project's planner and Containerfiles hold no release secret; the
 // key is the signer job's alone, and the registry credential belongs to the
 // jobs that run nothing of the project's.
-func TestBaseStageJobsHoldOnlyTheSecretsOfTheirRole(t *testing.T) {
+func TestBaseStageJobs_HoldOnlyTheSecretsOfTheirRole(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -136,7 +136,7 @@ rc_engine() {
 }
 `
 
-func TestChildBasePullUsesOnlyReadCredential(t *testing.T) {
+func TestChildBasePull_UsesOnlyReadCredential(t *testing.T) {
 	t.Parallel()
 
 	output, calls, _, err := runBaseJob(t, "rc_base_build 'tools+debug' 'base' amd64",
@@ -239,7 +239,7 @@ func requireExpectedSource(t *testing.T, calls string) {
 // plan reads the projection its parent's promotion handed on, and its build
 // the parent job's copy. Without them, or with a stage the policy does not
 // name, the job stops before the planner or the builder runs.
-func TestBaseChildIsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
+func TestBaseChild_IsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
 	t.Parallel()
 
 	// Each architecture's build runner input reaches admission, as the
@@ -329,7 +329,7 @@ func TestBaseChildIsPlannedAndBuiltOnlyOnItsVerifiedParent(t *testing.T) {
 // credential, to the publication project's bases repository: the job token,
 // which every job that runs the project's code holds, is never sent, and a
 // job without the credential stops instead of falling back to it.
-func TestBaseStageReachesTheRegistryWithTheReleaseCredentialAlone(t *testing.T) {
+func TestBaseStage_ReachesTheRegistryWithTheReleaseCredentialAlone(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -380,7 +380,7 @@ func TestBaseStageReachesTheRegistryWithTheReleaseCredentialAlone(t *testing.T) 
 // by the promotion that refuses a tag of another digest; when that refuses,
 // nothing is handed on. What the job hands on is verified under the final
 // tags every time.
-func TestBasePromotionSignsOnlyAStageNotYetPromoted(t *testing.T) {
+func TestGitLabBehavior_BasePromotionSignsOnlyAStageNotYetPromoted(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -443,7 +443,7 @@ func TestBasePromotionSignsOnlyAStageNotYetPromoted(t *testing.T) {
 // "Check: release plan" calls plan gitlab-release-pipeline with flags that
 // command defines and no other: a flag the engine dropped would fail every
 // release at its first job, whatever the builder.
-func TestReleasePlanPassesOnlyTheFlagsOfItsCommand(t *testing.T) {
+func TestReleasePlan_PassesOnlyTheFlagsOfItsCommand(t *testing.T) {
 	t.Parallel()
 
 	given := map[string]any{

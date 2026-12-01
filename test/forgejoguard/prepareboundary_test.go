@@ -7,7 +7,7 @@ import "testing"
 
 // A config hook can persist across steps. Only the job boundary separates
 // project-controlled rendering from the job that later receives the SSH key.
-func TestPrepareReleaseIsolatesRenderingFromTheSigningJob(t *testing.T) {
+func TestPrepareRelease_IsolatesRenderingFromTheSigningJob(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, ".forgejo/workflows/prepare-release.yml")
@@ -57,7 +57,7 @@ func TestPrepareReleaseIsolatesRenderingFromTheSigningJob(t *testing.T) {
 // job waits for the version jobs, takes only their patches and digests, and
 // runs no build tool: it checks each patch against its job's digest and
 // commits only the paths bump-plan names.
-func TestPrepareReleaseIsolatesTheVersionBumpFromTheSigningJob(t *testing.T) {
+func TestPrepareRelease_IsolatesTheVersionBumpFromTheSigningJob(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, ".forgejo/workflows/prepare-release.yml")
@@ -115,7 +115,7 @@ func TestPrepareReleaseIsolatesTheVersionBumpFromTheSigningJob(t *testing.T) {
 // (forgejo/forgejo#12191). So the version job is never skipped: a plan
 // without a family runs one empty row, each step but the note is conditioned
 // on the row's family, and the signing job needs it on its success alone.
-func TestPrepareReleaseGoesOnWithoutAVersionBump(t *testing.T) {
+func TestPrepareReleaseGoesOn_WithoutAVersionBump(t *testing.T) {
 	t.Parallel()
 
 	parsed := loadWorkflow(t, ".forgejo/workflows/prepare-release.yml")

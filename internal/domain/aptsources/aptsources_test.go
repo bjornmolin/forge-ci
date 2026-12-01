@@ -272,7 +272,7 @@ func TestHTTPS_EveryNamedHost(t *testing.T) {
 	}
 }
 
-func TestFormatOf(t *testing.T) {
+func TestAPTSources_FormatOf(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

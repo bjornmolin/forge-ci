@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
 
-func TestSetupImageBuilderAdmitsKanikoWithoutBuildahEffects(t *testing.T) {
+func TestSetupImageBuilder_AdmitsKanikoWithoutBuildahEffects(t *testing.T) {
 	t.Parallel()
 
 	for _, arch := range []string{"amd64", "arm64"} {
@@ -46,7 +46,7 @@ func TestSetupImageBuilderAdmitsKanikoWithoutBuildahEffects(t *testing.T) {
 	}
 }
 
-func TestSetupImageBuilderRefusesInvalidInputsBeforeEffects(t *testing.T) {
+func TestSetupImageBuilder_RefusesInvalidInputsBeforeEffects(t *testing.T) {
 	t.Parallel()
 
 	// What the refusal says, where a policy author reads it to fix the input.
@@ -99,7 +99,7 @@ func TestSetupImageBuilderRefusesInvalidInputsBeforeEffects(t *testing.T) {
 	}
 }
 
-func TestSetupImageBuilderKeepsExistingImageAdmissionRefusals(t *testing.T) {
+func TestSetupImageBuilder_KeepsExistingImageAdmissionRefusals(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"wrong arch", "wrong source", "wrong title", "registry unavailable"} {
@@ -143,7 +143,7 @@ func TestSetupImageBuilderKeepsExistingImageAdmissionRefusals(t *testing.T) {
 	}
 }
 
-func TestSetupImageBuilderReusesBuildahStorageAndCancellation(t *testing.T) {
+func TestSetupImageBuilder_ReusesBuildahStorageAndCancellation(t *testing.T) {
 	t.Parallel()
 
 	scratch := t.TempDir()
@@ -201,7 +201,7 @@ func TestSetupImageBuilderPreinstalledBuildahJobImageKeepsToolInventory(t *testi
 }
 
 // An empty builder is Buildah, and the refusal names it.
-func TestSetupImageBuilderNamesTheDefaultBuilder(t *testing.T) {
+func TestSetupImageBuilder_NamesTheDefaultBuilder(t *testing.T) {
 	t.Parallel()
 
 	err := appcontainer.SetupImageBuilder(t.Context(), nil, nil, &fakeUsableImageRegistry{}, nil, nil, io.Discard, appcontainer.SetupImageBuilderInput{RequireJobImage: true})

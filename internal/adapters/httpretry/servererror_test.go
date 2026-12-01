@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestInternalServerErrorRetryPolicy(t *testing.T) {
+func TestInternalServerError_RetryPolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -103,7 +103,7 @@ func TestInternalServerErrorRetryPolicy(t *testing.T) {
 	}
 }
 
-func TestInternalServerErrorRetryHonoursCancellation(t *testing.T) {
+func TestInternalServerErrorRetry_HonoursCancellation(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())

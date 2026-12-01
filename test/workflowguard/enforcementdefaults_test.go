@@ -17,7 +17,7 @@ import (
 // A wrapper default must not silently replace the engine's report-only default
 // with enforcement. Required child inputs have no fallback: their parent must
 // forward the chosen value, as the administrator-forwarding guards also check.
-func TestShippedEnforcementDefaultsMatchTheEngineAcrossForges(t *testing.T) {
+func TestShippedEnforcementDefaults_MatchTheEngineAcrossForges(t *testing.T) {
 	t.Parallel()
 
 	policy, err := enforcement.Current()

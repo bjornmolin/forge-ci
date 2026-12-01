@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGitHubExactNestedPackageCleanup(t *testing.T) {
+func TestGitHub_ExactNestedPackageCleanup(t *testing.T) {
 	for _, scenario := range []string{"owned", "nil-owner", "foreign-owner", "id-drift", "owner-drift", "name-drift", "unacknowledged"} {
 		t.Run(scenario, func(t *testing.T) {
 			const name = "scratch-engine/forge-ci-runtime-base"
@@ -107,7 +107,7 @@ func TestGitHubExactNestedPackageCleanup(t *testing.T) {
 	}
 }
 
-func TestGitHubRuntimePackageCoordinates(t *testing.T) {
+func TestGitHub_RuntimePackageCoordinates(t *testing.T) {
 	engine := GitHubEngine{Owner: "Example-Org", Repository: "Scratch-Engine", Namespace: "ghcr.io/example-org/scratch-engine"}
 	names, err := engine.RuntimePackageNames()
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestGitHubRuntimePackageCoordinates(t *testing.T) {
 // The registry names a Maven package after coordinates the harness does not
 // know, so the repository binding selects it: the readback and the cleanup
 // touch the trial repository's package and leave another repository's alone.
-func TestGitHubMavenPackagesAreReadAndRemovedByRepositoryBinding(t *testing.T) {
+func TestGitHub_MavenPackagesAreReadAndRemovedByRepositoryBinding(t *testing.T) {
 	const mine, foreign = "org.example.library", "org.example.other"
 
 	var (
@@ -216,7 +216,7 @@ func (tb *cleanupErrors) Errorf(format string, args ...any) {
 // The visibilities of a cell run side by side unless its release publishes a
 // package the organization names apart from the repository. Every release
 // and lifecycle cell is held to the demos known to publish one.
-func TestGitHubReleaseSharesPackagesOfTheCells(t *testing.T) {
+func TestGitHubReleaseSharesPackages_OfTheCells(t *testing.T) {
 	shared := []string{"hello-android-library", "hello-monorepo", "hello-npm-package", "hello-npm-service"}
 
 	for _, cell := range GitHubCells {
@@ -242,7 +242,7 @@ func TestGitHubReleaseSharesPackagesOfTheCells(t *testing.T) {
 
 // A container under a declared image-name is the organization's, whatever
 // the repository: both visibilities would publish it.
-func TestGitHubReleaseSharesAnImageName(t *testing.T) {
+func TestGitHubRelease_SharesAnImageName(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "test", "live", "github", "workflows", "release-workflow.yml"),
 		"jobs:\n  release:\n    with:\n      artifacts-config: .forge-ci/artifacts.yml\n")

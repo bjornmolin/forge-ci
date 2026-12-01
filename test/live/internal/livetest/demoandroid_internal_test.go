@@ -19,7 +19,7 @@ import (
 )
 
 // Kotlin checks must run on Kotlin code, not a Java fixture in a Kotlin image.
-func TestAndroidDemosUseKotlinSourcesAndLintImage(t *testing.T) {
+func TestAndroidDemos_UseKotlinSourcesAndLintImage(t *testing.T) {
 	t.Parallel()
 
 	for demo, module := range map[string]string{"hello-android": "app", "hello-android-library": "lib"} {
@@ -79,7 +79,7 @@ func TestAndroidDemosUseKotlinSourcesAndLintImage(t *testing.T) {
 
 // The app builds its APKs and AAB, the library its AAR: neither signs, and
 // both run their tests.
-func TestAndroidForgejoGatesSeparateLintAndSDKBuild(t *testing.T) {
+func TestAndroidForgejoGates_SeparateLintAndSDKBuild(t *testing.T) {
 	t.Parallel()
 
 	for demo, tasks := range map[string]string{
@@ -122,7 +122,7 @@ func TestAndroidForgejoGatesSeparateLintAndSDKBuild(t *testing.T) {
 	}
 }
 
-func TestAndroidDemosBindBothJobsToPreparedEngine(t *testing.T) {
+func TestAndroidDemos_BindBothJobsToPreparedEngine(t *testing.T) {
 	t.Parallel()
 
 	for demo, variant := range map[string][2]string{
@@ -169,7 +169,7 @@ func TestAndroidDemosBindBothJobsToPreparedEngine(t *testing.T) {
 // Cosign; the oracle reads a Maven package back; and the fixture hands the
 // orchestrator the Android image of the build and the Java image of the
 // publication.
-func TestAndroidLibraryDemoReleasePublishesItsMavenPublication(t *testing.T) {
+func TestAndroidLibraryDemoRelease_PublishesItsMavenPublication(t *testing.T) {
 	t.Parallel()
 
 	consumer := "test/live/fixtures/consumers/hello-android-library/consumer/"

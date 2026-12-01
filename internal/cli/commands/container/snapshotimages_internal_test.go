@@ -25,7 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotPlanCLIEmitsRunnerOutputsAndPinsManualBranch(t *testing.T) {
+func TestSnapshotPlanCLI_EmitsRunnerOutputsAndPinsManualBranch(t *testing.T) {
 	for _, runner := range []string{"github", "forgejo"} {
 		t.Run(runner, func(t *testing.T) {
 			env := testenv.New(t)

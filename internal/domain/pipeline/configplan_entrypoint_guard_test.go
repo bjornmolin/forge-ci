@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestConfigPlanHasNoStandaloneEntryPoints keeps the validation boundary from
+// TestConfigPlan_HasNoStandaloneEntryPoints keeps the validation boundary from
 // growing a way around itself.
 //
 // A ConfigPlan crosses a process boundary as JSON, so every consumer decodes one
@@ -27,7 +27,7 @@ import (
 //
 // This is a structural check, not a behavioural one: it says which functions may
 // accept a ConfigPlan, not what they do with a valid one.
-func TestConfigPlanHasNoStandaloneEntryPoints(t *testing.T) {
+func TestConfigPlan_HasNoStandaloneEntryPoints(t *testing.T) {
 	t.Parallel()
 
 	// The functions whose whole job is the boundary itself.

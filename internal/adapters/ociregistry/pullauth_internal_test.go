@@ -16,7 +16,7 @@ type pullAuthTestTransport func(*http.Request) (*http.Response, error)
 
 func (f pullAuthTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestScopedPullRejectsCredentialsOutsideTrustedOrigins(t *testing.T) {
+func TestScopedPull_RejectsCredentialsOutsideTrustedOrigins(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -70,7 +70,7 @@ func TestScopedPullRejectsCredentialsOutsideTrustedOrigins(t *testing.T) {
 	}
 }
 
-func TestScopedPullTokenPostsRequireTrustedOrigin(t *testing.T) {
+func TestScopedPullTokenPosts_RequireTrustedOrigin(t *testing.T) {
 	t.Parallel()
 
 	adapter, err := WithRepositoryPullCredentials("registry.example/org/image", "reader", "fixture", "https://tokens.example")
@@ -98,7 +98,7 @@ func TestScopedPullTokenPostsRequireTrustedOrigin(t *testing.T) {
 	}
 }
 
-func TestScopedPullAuthOriginRejectsNonOrigins(t *testing.T) {
+func TestScopedPullAuthOrigin_RejectsNonOrigins(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"http://tokens.example", "//tokens.example", "https://tokens.example/token", "https://tokens.example/?", "https://tokens.example/#", "https://user@tokens.example"} {

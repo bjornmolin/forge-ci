@@ -18,7 +18,7 @@ import (
 // Execute both image steps with distinct engine and recipe identities. The
 // recipe must influence tags without replacing the revision of the source
 // checkout; both SHA-1 and SHA-256 repositories must fit OCI's tag limit.
-func TestSignerExampleSeparatesEngineAndRecipeCommits(t *testing.T) {
+func TestSignerExample_SeparatesEngineAndRecipeCommits(t *testing.T) {
 	t.Parallel()
 
 	var document struct {

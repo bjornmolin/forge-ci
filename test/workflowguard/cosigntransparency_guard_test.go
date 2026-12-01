@@ -26,7 +26,7 @@ var cosignSigningCall = regexp.MustCompile(`forge-ci (release sign|container sig
 // publishes. In Self Runtime Container, which every fork and mirror runs to
 // build its images, such a step is instead skipped when the repository
 // variable of the same name says none.
-func TestCosignSigningStepsCarryTheTransparencyChoice(t *testing.T) {
+func TestCosignSigningSteps_CarryTheTransparencyChoice(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")

@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
-func TestRunContextFlagNameCoverage(t *testing.T) {
+func TestCLI_RunContextFlagNameCoverage(t *testing.T) {
 	t.Parallel()
 
 	for _, concept := range runcontext.All() {
@@ -34,7 +34,7 @@ func TestRunContextFlagNameCoverage(t *testing.T) {
 	}
 }
 
-func TestRunContextFlagExemptionFixtures(t *testing.T) {
+func TestCLI_RunContextFlagExemptionFixtures(t *testing.T) {
 	t.Parallel()
 
 	const path = "forge-ci release sign"
@@ -74,7 +74,7 @@ func TestRunContextFlagExemptionFixtures(t *testing.T) {
 	}
 }
 
-func TestRunContextFlagShippedExemptionsStayNarrow(t *testing.T) {
+func TestRunContextFlagShippedExemptions_StayNarrow(t *testing.T) {
 	t.Parallel()
 
 	for key, reason := range runContextFlagExemptions() {

@@ -122,7 +122,7 @@ func versionBumpEnv(t *testing.T, store string) []string {
 // npm projects, not the Go tool. A planned family without its image stops
 // the release before any version job, and a request without a declaration
 // plans no version job.
-func TestVersionPlanNamesOneJobPerFamilyItsDeclarationNeeds(t *testing.T) {
+func TestVersionPlan_NamesOneJobPerFamilyItsDeclarationNeeds(t *testing.T) {
 	t.Parallel()
 
 	script := workflowStep(t, "prepare-release.yml", "plan", "Plan the version jobs").Run
@@ -190,7 +190,7 @@ func versionPatch(t *testing.T, store, family string) string {
 // copies. What it names is the release commit: with real Git, staging those
 // paths beside CHANGELOG.md leaves the rendered commit message, the helper
 // checkout and every other file out.
-func TestVersionJobsHandTheSigningJobADigestCheckedJoinedPatch(t *testing.T) {
+func TestVersionJobs_HandTheSigningJobADigestCheckedJoinedPatch(t *testing.T) {
 	t.Parallel()
 
 	store := filepath.Join(t.TempDir(), "artifacts")
@@ -257,7 +257,7 @@ func TestVersionJobsHandTheSigningJobADigestCheckedJoinedPatch(t *testing.T) {
 // A patch that differs from the digest its job reported, a planned family
 // whose job reported none, and a linked patch each stop the signing job
 // before anything is applied: the project files stay as the request has them.
-func TestVersionBumpSigningJobRefusesAPatchItsJobDidNotReport(t *testing.T) {
+func TestVersionBumpSigningJob_RefusesAPatchItsJobDidNotReport(t *testing.T) {
 	t.Parallel()
 
 	store := filepath.Join(t.TempDir(), "artifacts")
@@ -313,7 +313,7 @@ func slicesClone(values []string) []string { return append([]string(nil), values
 // A request without a declaration plans no bump: the version job's empty row
 // uploads nothing, and the signing job applies nothing and names no path, so
 // the release commit carries the changelog alone.
-func TestVersionBumpSigningJobGoesOnWithoutAPlannedBump(t *testing.T) {
+func TestVersionBumpSigningJobGoesOn_WithoutAPlannedBump(t *testing.T) {
 	t.Parallel()
 
 	box := versionBumpCheckout(t, false)

@@ -15,13 +15,13 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/cliflags"
 )
 
-// TestPlanScopesMatchCommandPaths pins every plan-file source to reality:
+// TestPlanScopes_MatchCommandPaths pins every plan-file source to reality:
 // its scope string must equal the command path it is attached to, and its
 // key must be a name of the very flag it feeds. Without this, renaming a
 // command or flag silently orphans the plan wiring — `plan write` would
 // validate against the NEW name while the source keeps reading the OLD
 // one, and every plan value would quietly stop arriving.
-func TestPlanScopesMatchCommandPaths(t *testing.T) {
+func TestPlanScopes_MatchCommandPaths(t *testing.T) {
 	t.Parallel()
 
 	root := cli.New(cli.BuildInfo{Version: "dev"})

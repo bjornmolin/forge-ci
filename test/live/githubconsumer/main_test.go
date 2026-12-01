@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 
 // This exercises the hosted package's normal TestMain without loading a hosted
 // context or reaching a provider. Neither this test nor its fixture is a scenario.
-func TestHostedSuiteSignalsRunCleanup(t *testing.T) {
+func TestHostedSuiteSignals_RunCleanup(t *testing.T) {
 	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
 		t.Run(signal.String(), func(t *testing.T) {
 			root := t.TempDir()
@@ -33,7 +33,7 @@ func TestHostedSuiteSignalsRunCleanup(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 
-			command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostedSuiteLifecycleFixture$")
+			command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostedSuite_LifecycleFixture$")
 
 			command.Env = []string{"FORGE_CI_LIVE_HOSTED_SIGNAL_FIXTURE=" + root}
 			if err := command.Start(); err != nil {
@@ -68,7 +68,7 @@ func TestHostedSuiteSignalsRunCleanup(t *testing.T) {
 	}
 }
 
-func TestHostedSuiteLifecycleFixture(t *testing.T) {
+func TestHostedSuite_LifecycleFixture(t *testing.T) {
 	root := os.Getenv("FORGE_CI_LIVE_HOSTED_SIGNAL_FIXTURE")
 	if root == "" {
 		return

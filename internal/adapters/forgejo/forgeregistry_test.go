@@ -188,7 +188,7 @@ func TestResolveForgeNPMRegistry_Forgejo(t *testing.T) {
 	}
 }
 
-func TestForgejoNPMScopeSupportsMixedCaseOwner(t *testing.T) {
+func TestForgejoNPMScope_SupportsMixedCaseOwner(t *testing.T) {
 	t.Parallel()
 
 	p := &forgejo.Provider{Env: envMap(map[string]string{

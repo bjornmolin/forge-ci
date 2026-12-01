@@ -19,7 +19,7 @@ import (
 
 // Exercise the generated shell with a fake installer, never real credentials or
 // a network request. The fake reports variable names only, even on failure.
-func TestConsumerPRPublicInstallCredentialBoundary(t *testing.T) {
+func TestConsumer_PRPublicInstallCredentialBoundary(t *testing.T) {
 	var doc struct {
 		Jobs map[string]struct {
 			Steps []struct {

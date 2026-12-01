@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCLISnapshotBuildsWithoutPublicationOrSecrets(t *testing.T) {
+func TestCLISnapshot_BuildsWithoutPublicationOrSecrets(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, "examples/go-cli/forgejo/release-snapshot-workflow.yml")
@@ -43,7 +43,7 @@ func TestCLISnapshotBuildsWithoutPublicationOrSecrets(t *testing.T) {
 // The consumer-side snapshot callers: the Go service's, container-only, and
 // the Maven application's, artifact-first, whose producer builds in the
 // digest-pinned Java toolchain image the caller names.
-func TestSnapshotCallerDelegatesWithoutReleaseAuthority(t *testing.T) {
+func TestSnapshotCaller_DelegatesWithoutReleaseAuthority(t *testing.T) {
 	t.Parallel()
 
 	for path, producerImage := range map[string]string{
@@ -78,7 +78,7 @@ func TestSnapshotCallerDelegatesWithoutReleaseAuthority(t *testing.T) {
 
 // The files-only caller asks for snapshot files and for nothing a release
 // or a registry needs: no secret, no image repository, no registry account.
-func TestSnapshotFilesCallerHoldsNoCredential(t *testing.T) {
+func TestSnapshotFilesCaller_HoldsNoCredential(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, "examples/go-cli/forgejo/test-snapshot-files.yml")

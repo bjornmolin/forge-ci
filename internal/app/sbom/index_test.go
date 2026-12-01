@@ -32,7 +32,7 @@ func localIndexBOM(t *testing.T) (appsbom.IndexBOMInput, []byte) {
 	return appsbom.IndexBOMInput{Root: root, IndexRef: fmt.Sprintf("registry.example/acme/widget@sha256:%x", sha256.Sum256(index)), IndexFile: "index.json", PartsFile: "parts.json", Output: filepath.Join(root, "result.json")}, native
 }
 
-func TestComposeIndexSBOMWritesPinnedOutputAndPreservesInputs(t *testing.T) {
+func TestComposeIndexSBOM_WritesPinnedOutputAndPreservesInputs(t *testing.T) {
 	t.Parallel()
 	in, native := localIndexBOM(t)
 	result, err := appsbom.ComposeIndex(in)
@@ -46,7 +46,7 @@ func TestComposeIndexSBOMWritesPinnedOutputAndPreservesInputs(t *testing.T) {
 	require.Equal(t, native, after)
 }
 
-func TestComposeIndexSBOMRejectsInputFailuresWithoutOutput(t *testing.T) {
+func TestComposeIndexSBOM_RejectsInputFailuresWithoutOutput(t *testing.T) {
 	t.Parallel()
 
 	for _, defect := range []string{"changed-native", "missing-native", "escape", "symlink", "unknown-field", "trailing-json", "version"} {
@@ -88,7 +88,7 @@ func TestComposeIndexSBOMRejectsInputFailuresWithoutOutput(t *testing.T) {
 	}
 }
 
-func TestComposeIndexSBOMCannotOverwriteNativeEvidence(t *testing.T) {
+func TestComposeIndexSBOM_CannotOverwriteNativeEvidence(t *testing.T) {
 	t.Parallel()
 	in, native := localIndexBOM(t)
 	in.Output = filepath.Join(in.Root, "native.json")

@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestForgejoNativeGraphAndSDKPin(t *testing.T) {
+func TestGenericCLI_ForgejoNativeGraphAndSDKPin(t *testing.T) {
 	body, err := os.ReadFile("forgejo-release.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestForgejoNativeGraphAndSDKPin(t *testing.T) {
 // A checkout by prepared SHA has no local tags. Exercise the workflow's actual
 // fetch prefix against native Git, so signature/prepared-source verification
 // gets both annotated objects without changing HEAD or converting object format.
-func TestForgejoFreshSourceFetchesRequestAndFinalTag(t *testing.T) {
+func TestForgejoFreshSource_FetchesRequestAndFinalTag(t *testing.T) {
 	body, err := os.ReadFile("forgejo-release.yml")
 	if err != nil {
 		t.Fatal(err)

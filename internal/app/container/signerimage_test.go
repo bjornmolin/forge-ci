@@ -175,7 +175,7 @@ func (f *fakeSignerImageTool) step(name string) error {
 	return nil
 }
 
-func TestSignerImageRejectsSourceThatSuffixWouldRepair(t *testing.T) {
+func TestSignerImage_RejectsSourceThatSuffixWouldRepair(t *testing.T) {
 	for _, tc := range []struct{ repository, suffix string }{
 		{"Org/", "image"}, {"Org", "/image"},
 	} {
@@ -221,7 +221,7 @@ func TestSignerImageRejectsSourceThatSuffixWouldRepair(t *testing.T) {
 	}
 }
 
-func TestSignerImageExternalDestinationPreservesSourceIdentity(t *testing.T) {
+func TestSignerImageExternalDestination_PreservesSourceIdentity(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeAuthFileForSignerImage(t, "auth.json")
 
@@ -248,7 +248,7 @@ func TestSignerImageExternalDestinationPreservesSourceIdentity(t *testing.T) {
 	}
 }
 
-func TestSignerImageRejectsInvalidExternalDestinationBeforeEffects(t *testing.T) {
+func TestSignerImage_RejectsInvalidExternalDestinationBeforeEffects(t *testing.T) {
 	for _, repository := range []string{"https://registry.example/team/image", "registry.example/team/image:tag", "registry.example/team/image@sha256:" + strings.Repeat("a", 64), "registry.example/Team/image", "image", " registry.example/team/image"} {
 		t.Run(repository, func(t *testing.T) {
 			t.Chdir(t.TempDir())

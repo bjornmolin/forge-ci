@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGoJobInstallsOnlyPinnedTestToolsBeforeRunningItsRecipes(t *testing.T) {
+func TestGoJob_InstallsOnlyPinnedTestToolsBeforeRunningItsRecipes(t *testing.T) {
 	t.Parallel()
 
 	file := ".github/workflows/self-pullrequest.yml"
@@ -86,7 +86,7 @@ esac
 // Both suite gates test the binary built from the exact source SHA: the suite
 // refuses to run without FORGE_CI_TEST_BINARY or FORGE_CI_TEST_SOURCE, and the
 // release gate builds the candidate the same way the pull-request gate does.
-func TestBlackboxGatesUseFreshBinaryFromTheExactCheckout(t *testing.T) {
+func TestBlackboxGates_UseFreshBinaryFromTheExactCheckout(t *testing.T) {
 	t.Parallel()
 
 	file := ".github/workflows/self-pullrequest.yml"

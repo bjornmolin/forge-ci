@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestNativeGPGFixtureUsesRealGoAndOrdinaryReleaseOwner(t *testing.T) {
+func TestNativeGPGFixture_UsesRealGoAndOrdinaryReleaseOwner(t *testing.T) {
 	root := filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-go-cli/consumer")
 	read := func(path string) map[string]any {
 		body, err := os.ReadFile(filepath.Join(root, path))

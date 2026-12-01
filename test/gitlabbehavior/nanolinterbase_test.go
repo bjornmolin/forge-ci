@@ -26,7 +26,7 @@ import (
 // the merge request. Run the real script against a local server repository
 // with GitLab's shallow checkout and a stand-in nanolinter that asks git what
 // the real one would.
-func TestNanolinterFetchesTheMergeRequestTarget(t *testing.T) {
+func TestNanolinter_FetchesTheMergeRequestTarget(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -70,7 +70,7 @@ func TestNanolinterFetchesTheMergeRequestTarget(t *testing.T) {
 // it as dubious ownership. The component trusts the checkout through
 // GIT_CONFIG_* for every git call, nanolinter's included, and keeps the
 // consumer's own entries.
-func TestNanolinterTrustsTheCheckoutItDoesNotOwn(t *testing.T) {
+func TestNanolinter_TrustsTheCheckoutItDoesNotOwn(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -95,7 +95,7 @@ func TestNanolinterTrustsTheCheckoutItDoesNotOwn(t *testing.T) {
 	}
 }
 
-func TestNanolinterUsesUTF8AndPreservesScannerFailure(t *testing.T) {
+func TestNanolinter_UsesUTF8AndPreservesScannerFailure(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
@@ -118,7 +118,7 @@ exit 3
 	}
 }
 
-func TestNanolinterBootstrapCAStaysInvocationScoped(t *testing.T) {
+func TestNanolinterBootstrapCA_StaysInvocationScoped(t *testing.T) {
 	dir := t.TempDir()
 
 	ca := filepath.Join(dir, "lab-ca.pem")
@@ -139,7 +139,7 @@ func TestNanolinterBootstrapCAStaysInvocationScoped(t *testing.T) {
 // as written: a project variable named like the shell value the component
 // assigns them to changes nothing. The engine itself refuses a variable named
 // like a setting (see internal/domain/enforcement).
-func TestNanolinterGivesTheEngineTheAdministratorSettings(t *testing.T) {
+func TestNanolinter_GivesTheEngineTheAdministratorSettings(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -162,7 +162,7 @@ func TestNanolinterGivesTheEngineTheAdministratorSettings(t *testing.T) {
 
 // disable-checks reaches nanolinter as --disable-check, beside the required
 // floor, and a SAST report that cannot be written fails a job whose gate passed.
-func TestNanolinterLeavesOutDisabledChecksAndFailsOnALostSASTReport(t *testing.T) {
+func TestNanolinter_LeavesOutDisabledChecksAndFailsOnALostSASTReport(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -192,7 +192,7 @@ func TestNanolinterLeavesOutDisabledChecksAndFailsOnALostSASTReport(t *testing.T
 	}
 }
 
-func TestNanolinterPublishesAnMRReportWithoutChangingTheGate(t *testing.T) {
+func TestNanolinter_PublishesAnMRReportWithoutChangingTheGate(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

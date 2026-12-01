@@ -194,7 +194,7 @@ cat %q
 }
 
 // select-parent hands on only what the verifying job wrote for the flavor.
-func TestBaseImagesSelectParentCLI(t *testing.T) {
+func TestBaseImages_SelectParentCLI(t *testing.T) {
 	t.Parallel()
 
 	file := t.TempDir() + "/parents.json"

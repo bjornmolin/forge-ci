@@ -149,7 +149,7 @@ func script(ctx context.Context, root string, arguments ...string) (string, erro
 	return stdout.String(), nil
 }
 
-func TestEngineBuildPreservesResourceControlsNotAmbientBuildFlags(t *testing.T) {
+func TestEngineBuild_PreservesResourceControlsNotAmbientBuildFlags(t *testing.T) {
 	root := reporoot.Path(t)
 	scratch := t.TempDir()
 	compiler := filepath.Join(scratch, "go")
@@ -278,7 +278,7 @@ func pinnedToolchain(t *testing.T, root string) string {
 
 // Every package the CLI is built from lies under a build input, so the list
 // the script prints names every source of the binary.
-func TestBuildInputsCoverEveryPackageOfTheCLI(t *testing.T) {
+func TestBuildInputs_CoverEveryPackageOfTheCLI(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

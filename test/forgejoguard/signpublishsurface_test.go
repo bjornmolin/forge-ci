@@ -73,7 +73,7 @@ func tagVerifyingJobs() []string {
 // The reusable workflow's inputs, their required flags, and their defaults are
 // the contract consumers pin. Defaults are asserted by value: a changed default
 // silently changes every consumer that omits the input.
-func TestSignPublishWorkflowCallSurface(t *testing.T) {
+func TestForgejoGuard_SignPublishWorkflowCallSurface(t *testing.T) {
 	t.Parallel()
 
 	root, err := parseDocument(reporoot.ReadFile(t, signPublishWorkflow))
@@ -129,7 +129,7 @@ func TestSignPublishWorkflowCallSurface(t *testing.T) {
 // The secret-free coordinates job gates the whole ladder, and each job after
 // it runs on the success of its needs alone: any other condition could let a
 // release publish while an earlier stage was skipped or had failed.
-func TestSignPublishJobLadder(t *testing.T) {
+func TestForgejoGuard_SignPublishJobLadder(t *testing.T) {
 	t.Parallel()
 
 	wantNeeds := map[string][]string{
@@ -188,7 +188,7 @@ var actingCommand = regexp.MustCompile(
 // Each job that acts on the release re-verifies the tag itself, in an
 // unconditional step ahead of its first acting step. Verifying once in an
 // earlier job would leave a window in which the tag is moved.
-func TestReleaseTagIsVerifiedInEveryActingJob(t *testing.T) {
+func TestReleaseTag_IsVerifiedInEveryActingJob(t *testing.T) {
 	t.Parallel()
 
 	const verify = "run_forge_ci release validate-tag"
@@ -245,7 +245,7 @@ func shellCommands(run string) string {
 // private workspace, a detached checkout of the expected SHA, and a rev-parse
 // that proves the checkout landed on it. Jobs do not inherit this from
 // each other, so each one must carry all three.
-func TestEverySignerJobPinsItsHelperCheckout(t *testing.T) {
+func TestEverySignerJob_PinsItsHelperCheckout(t *testing.T) {
 	t.Parallel()
 
 	pins := []string{
@@ -291,7 +291,7 @@ func credentialWiring() map[string]string {
 }
 
 // Every credential env name in the workflow is fed by its intended secret.
-func TestCredentialEnvNamesCarryTheirIntendedSecret(t *testing.T) {
+func TestCredentialEnvNames_CarryTheirIntendedSecret(t *testing.T) {
 	t.Parallel()
 
 	checked := 0
@@ -332,8 +332,8 @@ var signingCommand = regexp.MustCompile(
 // which finalization would otherwise publish as the signer's. The step is
 // unconditional, reads the dist only after its digest was verified, and comes
 // before every signing step. The engine-tagged
-// TestUnsignedHandOffStepThroughTheEngine runs it through the built binary.
-func TestUnsignedHandOffIsCheckedBeforeAnySigning(t *testing.T) {
+// TestForgejoBehavior_UnsignedHandOffStepThroughTheEngine runs it through the built binary.
+func TestUnsignedHandOff_IsCheckedBeforeAnySigning(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -381,7 +381,7 @@ func TestUnsignedHandOffIsCheckedBeforeAnySigning(t *testing.T) {
 // each through the engine verb named here. The engine owns the ledger
 // question: with --allow-missing-ledger it ends a release without images before it
 // reads a credential, and it still refuses a ledger the caller named that is
-// absent. The engine-tagged TestOptionalLedgerStepsThroughTheEngine shows
+// absent. The engine-tagged TestForgejoBehavior_OptionalLedgerStepsThroughTheEngine shows
 // both through the built binary.
 func optionalLedgerSteps() map[string]string {
 	return map[string]string{
@@ -391,7 +391,7 @@ func optionalLedgerSteps() map[string]string {
 	}
 }
 
-func TestOptionalLedgerStepsLeaveTheLedgerQuestionToTheEngine(t *testing.T) {
+func TestOptionalLedgerSteps_LeaveTheLedgerQuestionToTheEngine(t *testing.T) {
 	t.Parallel()
 
 	const ledgerInput = "${{ inputs['release-images-path'] }}"
@@ -440,9 +440,9 @@ func TestOptionalLedgerStepsLeaveTheLedgerQuestionToTheEngine(t *testing.T) {
 // FORGE_CI_PACKAGE_API_TOKEN; it reads no other forge's token. Each
 // step clears every such name before it sources the resolver and gives back
 // only the secret it captured, so no ambient variable can stand in for the
-// named secret. The engine-tagged TestOptionalLedgerStepsThroughTheEngine runs
+// named secret. The engine-tagged TestForgejoBehavior_OptionalLedgerStepsThroughTheEngine runs
 // the same steps with an ambient fallback set.
-func TestImageStepsLeaveTheEngineNoFallbackCredential(t *testing.T) {
+func TestImageSteps_LeaveTheEngineNoFallbackCredential(t *testing.T) {
 	t.Parallel()
 
 	const resolver = `source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"`
@@ -500,7 +500,7 @@ func TestImageStepsLeaveTheEngineNoFallbackCredential(t *testing.T) {
 
 // Checksums and release files exist for every release, so their signing must not be
 // skipped along with an absent image ledger.
-func TestBlobSigningDoesNotDependOnTheImageLedger(t *testing.T) {
+func TestBlobSigning_DoesNotDependOnTheImageLedger(t *testing.T) {
 	t.Parallel()
 
 	const stepName = "Cosign sign-blob checksums and release files"
@@ -524,8 +524,8 @@ func TestBlobSigningDoesNotDependOnTheImageLedger(t *testing.T) {
 // and refuses an unsafe --workflow path itself. The step names the release tag
 // and commit as flags, and the repository, builder and invocation stay the
 // runner's own variables. The base-image signer has its own policy,
-// TestBaseImageSigningIsOneEngineCall.
-func TestProvenanceStepsLeaveReleaseDataRulesToTheEngine(t *testing.T) {
+// TestBaseImageSigning_IsOneEngineCall.
+func TestForgejoGuard_ProvenanceStepsLeaveReleaseDataRulesToTheEngine(t *testing.T) {
 	t.Parallel()
 
 	const stepName = "Generate SLSA provenance"
@@ -659,7 +659,7 @@ func equalStrings(got, want []string) bool {
 // alone, after unsetting every name the engine could take another token
 // from, and leaves the question of whether the release declares packages to
 // the engine. It runs after the release is published.
-func TestPackagesJobPublishesTheVerifiedSignedHandOff(t *testing.T) {
+func TestPackagesJob_PublishesTheVerifiedSignedHandOff(t *testing.T) {
 	t.Parallel()
 
 	const publish = "run_forge_ci publish forge-packages distro-packages"
@@ -732,7 +732,7 @@ func TestPackagesJobPublishesTheVerifiedSignedHandOff(t *testing.T) {
 // admits the packages, with --admit, before its first signing step. The
 // packages job starts only on the sign job's word, so a release without the
 // declaration starts no container for it and maps it no secret.
-func TestDistroPackagesAreAdmittedBeforeTheReleaseIsPublic(t *testing.T) {
+func TestDistroPackages_AreAdmittedBeforeTheReleaseIsPublic(t *testing.T) {
 	t.Parallel()
 
 	const admit = "run_forge_ci publish forge-packages distro-packages --admit"

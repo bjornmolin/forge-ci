@@ -54,7 +54,7 @@ func (p *failingPublish) RunInherit(ctx context.Context, dir string, stdout, std
 // A package published to a forge that keeps packages under the owner is
 // linked to the run's repository, also when an earlier run had published
 // it, and never when the publication failed.
-func TestNPMPublishLinksThePackageItPublished(t *testing.T) {
+func TestNPMPublish_LinksThePackageItPublished(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -93,7 +93,7 @@ func TestNPMPublishLinksThePackageItPublished(t *testing.T) {
 // refuses is a warning that names the package and the reason, and the
 // publication stays a success. A package the publication made and the forge
 // does not list is a warning too.
-func TestARefusedLinkIsAWarningAndThePublicationStands(t *testing.T) {
+func TestARefusedLink_IsAWarningAndThePublicationStands(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -122,7 +122,7 @@ func TestARefusedLinkIsAWarningAndThePublicationStands(t *testing.T) {
 
 // Each Maven publication of an uploaded directory is one package, named by
 // its coordinates. A forge without the role is asked nothing.
-func TestMavenPublicationsAreLinkedByTheirCoordinates(t *testing.T) {
+func TestMavenPublications_AreLinkedByTheirCoordinates(t *testing.T) {
 	t.Parallel()
 
 	forge := &linkingForge{}
@@ -193,7 +193,7 @@ func (m *reactorMaven) RunInherit(_ context.Context, _, _ io.Writer, args ...str
 // project of it is then linked by its coordinates. One the forge does not
 // list was not deployed, which is Maven's decision and no warning; a link
 // the forge refuses is, and so is a reactor the forge lists none of.
-func TestForgeMavenDeployLinksTheReactorProjects(t *testing.T) {
+func TestForgeMavenDeploy_LinksTheReactorProjects(t *testing.T) {
 	t.Parallel()
 
 	const reactor = `<projects><project><groupId>org.example</groupId><artifactId>parent</artifactId><version>1.0.0</version></project>` +
@@ -236,7 +236,7 @@ func TestForgeMavenDeployLinksTheReactorProjects(t *testing.T) {
 // What the deploy cannot resolve the same way as its model, or would not
 // link, fails before anything is published; a deploy that fails links
 // nothing; and a forge that links nothing needs no model of a release.
-func TestForgeMavenDeployChecksBeforePublishing(t *testing.T) {
+func TestForgeMavenDeploy_ChecksBeforePublishing(t *testing.T) {
 	t.Parallel()
 
 	const release = `<project><groupId>org.example</groupId><artifactId>app</artifactId><version>1.0.0</version></project>`

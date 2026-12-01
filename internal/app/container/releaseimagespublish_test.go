@@ -306,7 +306,7 @@ func TestDigestOnlyPublicationRechecksAllScannedLayoutsBeforeUpload(t *testing.T
 
 // Every planned image is scanned, gated and pushed, and the one ledger the
 // job writes records each of them by the digest of the index it pushed.
-func TestPublishReleaseImagesRecordsEveryImageInOneLedger(t *testing.T) {
+func TestPublishReleaseImages_RecordsEveryImageInOneLedger(t *testing.T) {
 	fixture := newReleaseImagesPublishFixture(t)
 
 	require.NoError(t, fixture.publish(t))
@@ -405,7 +405,7 @@ func TestPublishReleaseImagesPublishesACustomPlanOfOneArchitecture(t *testing.T)
 
 // The gate decides before the first upload: a blocked layout publishes
 // nothing and leaves no ledger.
-func TestPublishReleaseImagesGatesBeforeAnyUpload(t *testing.T) {
+func TestPublishReleaseImages_GatesBeforeAnyUpload(t *testing.T) {
 	fixture := newReleaseImagesPublishFixture(t)
 	gated := []string{}
 	// Only the last image fails its gate; the ones before it pass theirs and
@@ -479,7 +479,7 @@ func TestPublishReleaseImagesGatesEachImageAtItsPlannedThreshold(t *testing.T) {
 // The layouts come from jobs that ran consumer code. Anything but the planned
 // layouts is refused before a scan or an upload: a ledger planted to be
 // appended to, an extra file, a link, a missing layout.
-func TestPublishReleaseImagesAdmitsOnlyThePlannedLayouts(t *testing.T) {
+func TestPublishReleaseImages_AdmitsOnlyThePlannedLayouts(t *testing.T) {
 	for name, plant := range map[string]func(t *testing.T, sources map[string]string){
 		"pre-seeded ledger": func(t *testing.T, sources map[string]string) {
 			t.Helper()
@@ -521,7 +521,7 @@ func TestPublishReleaseImagesAdmitsOnlyThePlannedLayouts(t *testing.T) {
 	}
 }
 
-func TestPublishReleaseImagesPinsOriginalInventoriesAndIndexBOM(t *testing.T) {
+func TestPublishReleaseImages_PinsOriginalInventoriesAndIndexBOM(t *testing.T) {
 	fixture := newReleaseImagesPublishFixture(t)
 	// Nano-shaped final declarations; bases go through the base-images
 	// lifecycle and are refused here.
@@ -659,7 +659,7 @@ func collectNativeImageEvidence(t *testing.T, images string) ([]byte, error) {
 // publication selection all participate in this journey. The image SBOMs end
 // up in the release's one SBOM bundle, beside the build's SBOM when it has
 // one, and none is a release file of its own.
-func TestNativeImageSBOMsJoinTheSBOMBundleJourney(t *testing.T) {
+func TestNativeImageSBOMs_JoinTheSBOMBundleJourney(t *testing.T) {
 	for _, defect := range []string{"", "no build SBOM", "missing index", "changed index", "missing platform", "changed platform", "extra publisher SBOM", "missing pin", "unregistered platform", "bundle not the checksummed one", "signature already written"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newReleaseImagesPublishFixture(t)
@@ -864,7 +864,7 @@ DIST_DIR=dist RELEASE_FILES_MANIFEST=dist/release-files.json CI_PROJECT_PATH=org
 	return args
 }
 
-func TestNativeImageCollectorAdmitsCompleteFlatDistMappingBeforeCopy(t *testing.T) {
+func TestNativeImageCollector_AdmitsCompleteFlatDistMappingBeforeCopy(t *testing.T) {
 	for _, defect := range []string{"premade root", "linked evidence", "existing destination"} {
 		t.Run(defect, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -889,7 +889,7 @@ func TestNativeImageCollectorAdmitsCompleteFlatDistMappingBeforeCopy(t *testing.
 	}
 }
 
-func TestPublishReleaseImagesEvidenceFailuresPrecedeAllUploads(t *testing.T) {
+func TestPublishReleaseImagesEvidenceFailures_PrecedeAllUploads(t *testing.T) {
 	for _, defect := range []string{"base without evidence", "base with evidence", "SBOM collision", "inventory missing", "wrong destination", "wrong architecture"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture := newReleaseImagesPublishFixture(t)

@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
-func TestInterruptedCleanupHasOneSharedGracePeriod(t *testing.T) {
+func TestInterruptedCleanup_HasOneSharedGracePeriod(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		work, interrupt := context.WithCancel(t.Context())
 
@@ -48,7 +48,7 @@ func TestInterruptedCleanupHasOneSharedGracePeriod(t *testing.T) {
 	})
 }
 
-func TestArchiveReadsStopOnCancellation(t *testing.T) {
+func TestArchiveReads_StopOnCancellation(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -61,7 +61,7 @@ func TestArchiveReadsStopOnCancellation(t *testing.T) {
 	}
 }
 
-func TestSuiteSignalsRunNormalTestCleanup(t *testing.T) {
+func TestSuiteSignals_RunNormalTestCleanup(t *testing.T) {
 	for _, signal := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
 		t.Run(signal.String(), func(t *testing.T) {
 			root := t.TempDir()
@@ -69,7 +69,7 @@ func TestSuiteSignalsRunNormalTestCleanup(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 
-			command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSuiteSignalFixture$")
+			command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLiveTest_SuiteSignalFixture$")
 			command.Env = []string{"FORGE_CI_LIVE_SIGNAL_FIXTURE=" + root}
 
 			var output bytes.Buffer
@@ -104,7 +104,7 @@ func TestSuiteSignalsRunNormalTestCleanup(t *testing.T) {
 
 // Only the subprocess above enables this fixture. It reaches no forge and
 // records cleanup through testing.T itself, not a second cleanup registry.
-func TestSuiteSignalFixture(t *testing.T) {
+func TestLiveTest_SuiteSignalFixture(t *testing.T) {
 	root := os.Getenv("FORGE_CI_LIVE_SIGNAL_FIXTURE")
 	if root == "" {
 		return

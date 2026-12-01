@@ -42,7 +42,7 @@ exit "${FAKE_NANOLINTER_STATUS:-0}"
 // It installs no nanolinter: without one on PATH it stops, and says what the
 // job is missing. The pinned, checksum-verified engine applies the immutable
 // policy after execution.
-func TestLintNanolinter(t *testing.T) {
+func TestForgejoBehavior_LintNanolinter(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "lint-nanolinter")
 	action.requireSteps(t, 2)

@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestForgejoCancelExactAcknowledgedRun(t *testing.T) {
+func TestLiveTest_ForgejoCancelExactAcknowledgedRun(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	input := os.Getenv("FORGE_CI_LIVE_CANCEL_EXACT_ACK")

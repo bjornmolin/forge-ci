@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestPrepareSignerImageAvailability(t *testing.T) {
+func TestForgejoBehavior_PrepareSignerImageAvailability(t *testing.T) {
 	t.Parallel()
 
 	const image = "registry.example/owner/signer@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

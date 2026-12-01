@@ -80,7 +80,7 @@ func releaseSignerFindings(git func(args ...string) (string, error), trust relea
 
 // The oracle against real git and real SSH signatures: it accepts the signer
 // it was told to expect and names each way another one differs.
-func TestReleaseSignerFindingsNameTheWrongSigner(t *testing.T) {
+func TestReleaseSignerFindings_NameTheWrongSigner(t *testing.T) {
 	t.Parallel()
 
 	gitBinary := evidence.RequireTool(t, "git")

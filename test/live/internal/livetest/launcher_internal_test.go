@@ -26,7 +26,7 @@ import (
 
 // Exercise the actual launcher with inert build/preflight collaborators and
 // the signal fixture in this test executable. No provider or container is used.
-func TestLiveLauncherWaitsForCleanupAndReleasesLock(t *testing.T) {
+func TestLiveLauncher_WaitsForCleanupAndReleasesLock(t *testing.T) {
 	for _, mode := range []string{"launcher signal", "process-group signal", "just recipe signal", "just release recipe signal", "provider-scoped signal", "just interruption recipe group interrupt"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
@@ -144,7 +144,7 @@ func TestLiveLauncherWaitsForCleanupAndReleasesLock(t *testing.T) {
 
 // Set the fixture's input only after TestMain has installed the normal suite
 // lifecycle. A fixture-specific TestMain branch must not make this regression pass.
-func TestLiveLauncherLifecycleFixture(t *testing.T) {
+func TestLiveLauncher_LifecycleFixture(t *testing.T) {
 	root := os.Getenv("FORGE_CI_LIVE_LAUNCHER_FIXTURE")
 	if root == "" {
 		return
@@ -156,14 +156,14 @@ func TestLiveLauncherLifecycleFixture(t *testing.T) {
 	}
 
 	t.Setenv("FORGE_CI_LIVE_SIGNAL_FIXTURE", root)
-	TestSuiteSignalFixture(t)
+	TestLiveTest_SuiteSignalFixture(t)
 }
 
 func liveLauncherCommand(t *testing.T, ctx context.Context, root, script, mode, gnu string) *exec.Cmd {
 	t.Helper()
 
 	if !strings.HasPrefix(mode, "just ") {
-		return exec.CommandContext(ctx, filepath.Join(gnu, "bash"), script, "focused", "^TestLiveLauncherLifecycleFixture$")
+		return exec.CommandContext(ctx, filepath.Join(gnu, "bash"), script, "focused", "^TestLiveLauncher_LifecycleFixture$")
 	}
 
 	just, err := exec.LookPath("just")
@@ -179,7 +179,7 @@ func liveLauncherCommand(t *testing.T, ctx context.Context, root, script, mode, 
 	case "just release recipe signal":
 		args = append(args, "test-live-gitlab-release", filepath.Join(root, "job.tar"), filepath.Join(root, "signer.tar"))
 	default:
-		args = append(args, "test-live", "^TestLiveLauncherLifecycleFixture$")
+		args = append(args, "test-live", "^TestLiveLauncher_LifecycleFixture$")
 	}
 
 	return exec.CommandContext(ctx, just, args...)
@@ -254,7 +254,7 @@ case "$mode" in
     output=$2
     if [[ "$mode" = test ]]; then
       output="${output%/}/livetest.test"
-      printf '#!/bin/bash\necho "$*" > "$FORGE_CI_LIVE_LAUNCHER_FIXTURE/test-flags"\nexec "$FORGE_CI_LIVE_FIXTURE_BINARY" -test.run=^TestLiveLauncherLifecycleFixture$\n' > "$output"
+      printf '#!/bin/bash\necho "$*" > "$FORGE_CI_LIVE_LAUNCHER_FIXTURE/test-flags"\nexec "$FORGE_CI_LIVE_FIXTURE_BINARY" -test.run=^TestLiveLauncher_LifecycleFixture$\n' > "$output"
     else
       printf '#!/bin/sh\nexit 0\n' > "$output"
     fi

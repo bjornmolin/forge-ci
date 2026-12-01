@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/consumerinit"
 )
 
-func TestLatestReleaseTag(t *testing.T) {
+func TestConsumerInit_LatestReleaseTag(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

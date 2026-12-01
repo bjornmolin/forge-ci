@@ -12,7 +12,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-func TestRetentionInventoryAllowsPinOnlyRulesAndRefusesMixedSelectors(t *testing.T) {
+func TestRetentionInventory_AllowsPinOnlyRulesAndRefusesMixedSelectors(t *testing.T) {
 	raw := fmt.Sprintf(`{"include":[{"repository":"ghcr.io/acme/runtime","digest":"sha256:%s"}]}`, strings.Repeat("a", 64))
 	for _, selection := range [][]string{
 		nil, {"--repository", "ghcr.io/acme/runtime"}, {"--repository-prefix", "ghcr.io/acme/"},
@@ -36,7 +36,7 @@ func TestRetentionInventoryAllowsPinOnlyRulesAndRefusesMixedSelectors(t *testing
 	}
 }
 
-func TestRetentionDigestRequiresExactlyOnePackage(t *testing.T) {
+func TestRetentionDigest_RequiresExactlyOnePackage(t *testing.T) {
 	for _, selection := range [][]string{
 		nil,
 		{"--repository-prefix", "ghcr.io/acme/runtime"},

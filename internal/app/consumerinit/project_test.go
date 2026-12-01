@@ -11,7 +11,7 @@ import (
 	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
 )
 
-func TestDetectProjectReadsTheBuildFiles(t *testing.T) {
+func TestDetectProject_ReadsTheBuildFiles(t *testing.T) {
 	t.Parallel()
 
 	file := func(body string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(body)} }

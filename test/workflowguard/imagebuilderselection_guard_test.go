@@ -56,7 +56,7 @@ var hardCodedArch = regexp.MustCompile(`--platform[= ]+["']?linux/|--arch[= ]+["
 // A shipped step that names Buildah directly ignores CI_IMAGE_BUILDER (the
 // cargo-container demo's export did, and kaniko was then refused there), so
 // only the builder selection and the documented Buildah-only paths may.
-func TestContainerBuildsUseTheSelectedImageBuilder(t *testing.T) {
+func TestContainerBuilds_UseTheSelectedImageBuilder(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -90,7 +90,7 @@ type githubBuilderStep struct {
 	With map[string]string `yaml:"with"`
 }
 
-func TestGitHubImageBuildersKeepHostArtifactsAndIsolateKaniko(t *testing.T) {
+func TestGitHubImageBuilders_KeepHostArtifactsAndIsolateKaniko(t *testing.T) {
 	t.Parallel()
 
 	for _, config := range []struct{ file, prepare, build string }{
@@ -226,7 +226,7 @@ func testGitHubBuilderAdmission(t *testing.T, script string, buildSecrets bool) 
 
 // A demo or example builds for the platforms its release selects, one native
 // job per architecture, never for one it names itself.
-func TestDemoContainerStepsFollowTheSelectedPlatforms(t *testing.T) {
+func TestDemoContainerSteps_FollowTheSelectedPlatforms(t *testing.T) {
 	t.Parallel()
 
 	for _, line := range shippedCILines(t, reporoot.Path(t), demoTrees) {
@@ -239,7 +239,7 @@ func TestDemoContainerStepsFollowTheSelectedPlatforms(t *testing.T) {
 // A Forgejo demo or example job that builds a container prepares the
 // selected builder, and a GitLab demo's build job builds none: its export
 // jobs do, with the policy's image builder.
-func TestDemoContainerBuildJobsPrepareTheSelectedBuilder(t *testing.T) {
+func TestWorkflowGuard_DemoContainerBuildJobsPrepareTheSelectedBuilder(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -314,7 +314,7 @@ func checkDemoBuildJob(t *testing.T, where string, container any, steps []struct
 
 	if where == "examples/forgejo/kaniko-job-image.yml job build" {
 		// The builder bootstraps itself in a pinned upstream debug image.
-		// forgejoguard.TestKanikoJobImageExampleBootstrapsNativelyPerArchitectureThenMerges
+		// forgejoguard.TestKanikoJobImageExample_BootstrapsNativelyPerArchitectureThenMerges
 		// checks its engine/context pins and native execution without actions.
 		return 1
 	}
@@ -403,7 +403,7 @@ func shippedCILines(t *testing.T, root string, trees []string) []ciLine {
 
 // The guard reads a command whole, whatever its flag order or line breaks,
 // and leaves the builder selection alone.
-func TestBuildahHardWiredReadsCommandsWhole(t *testing.T) {
+func TestBuildahHardWired_ReadsCommandsWhole(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()

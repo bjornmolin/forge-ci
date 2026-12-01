@@ -39,7 +39,7 @@ type nativeReleaseFixture struct {
 	adapter                *cosign.Adapter
 }
 
-func TestGitLabReleaseEvidenceNativeChain(t *testing.T) {
+func TestGitLab_ReleaseEvidenceNativeChain(t *testing.T) {
 	binary, cosignPath := Binary(t), HostTool(t, "cosign")
 	for _, goMetadata := range []bool{false, true} {
 		t.Run(fmt.Sprintf("goreleaser=%t", goMetadata), func(t *testing.T) {
@@ -55,7 +55,7 @@ func TestGitLabReleaseEvidenceNativeChain(t *testing.T) {
 	}
 }
 
-func TestGitLabReleaseEvidenceRejectsSubstitutions(t *testing.T) {
+func TestGitLabReleaseEvidence_RejectsSubstitutions(t *testing.T) {
 	fixture := newNativeReleaseFixture(t, Binary(t), HostTool(t, "cosign"), true)
 	for _, test := range []struct {
 		name   string

@@ -17,7 +17,7 @@ import (
 // Use the live gate renderer and each demo's actual declaration/scripts. The
 // shared checker expands the component jobs and release child before checking
 // structure; provider scheduling, credentials and dynamic rules remain live proof.
-func TestGitLabDemosStructurallyRenderForBothBuildersAndEvents(t *testing.T) {
+func TestGitLab_DemosStructurallyRenderForBothBuildersAndEvents(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -120,7 +120,7 @@ func TestGitLabDemosStructurallyRenderForBothBuildersAndEvents(t *testing.T) {
 	}
 }
 
-func TestCargoContainerDemoEnablesItsNativeExportJobs(t *testing.T) {
+func TestLiveTest_CargoContainerDemoEnablesItsNativeExportJobs(t *testing.T) {
 	t.Parallel()
 
 	commands, err := GitLabConsumerExportCommands(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-cargo-container/consumer"), nil)

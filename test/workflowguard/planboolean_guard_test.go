@@ -17,7 +17,7 @@ import (
 // The plan leaves an unset option out of its JSON, so a bare read of one is
 // null. A build stage that forwards it to a boolean input of the workflow it
 // calls must settle it first, as `|| false` or a comparison does.
-func TestBuildStagesSettleOptionalPlanBooleans(t *testing.T) {
+func TestBuild_StagesSettleOptionalPlanBooleans(t *testing.T) {
 	t.Parallel()
 
 	bare := regexp.MustCompile(`^\$\{\{\s*matrix\.artifact\.[a-z_]+\.[a-z_]+\s*\}\}$`)

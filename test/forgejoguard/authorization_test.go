@@ -38,7 +38,7 @@ func forgejoAuthorizationIssues(root ast.Node) []string {
 	return issues
 }
 
-func TestForgejoAuthorization(t *testing.T) {
+func TestForgejoGuard_ForgejoAuthorization(t *testing.T) {
 	t.Parallel()
 
 	check := func(relative string, body []byte) {
@@ -96,7 +96,7 @@ func forgejoAuthorizationWorkflow(relative string) bool {
 		(strings.HasPrefix(relative, "examples/") && strings.Contains(relative, "/forgejo/"))
 }
 
-func TestForgejoAuthorizationWorkflowSelection(t *testing.T) {
+func TestForgejoGuard_ForgejoAuthorizationWorkflowSelection(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -119,7 +119,7 @@ func TestForgejoAuthorizationWorkflowSelection(t *testing.T) {
 	}
 }
 
-func TestForgejoAuthorizationScopes(t *testing.T) {
+func TestForgejoAuthorization_Scopes(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

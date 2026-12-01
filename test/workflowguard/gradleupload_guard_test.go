@@ -21,7 +21,7 @@ import (
 // product: the snapshot's file selection skips it, and the release's two
 // uploads must leave its jar out too. The patterns are read from the workflow
 // and the template and matched against a project that has a buildSrc.
-func TestGradleBuildUploadsLeaveOutBuildSrc(t *testing.T) {
+func TestGradleBuildUploads_LeaveOutBuildSrc(t *testing.T) {
 	t.Parallel()
 
 	project := []string{

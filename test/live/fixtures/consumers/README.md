@@ -38,7 +38,7 @@ their own, and their CI files are the example's, filled in by
 `test/live/internal/livetest/exampledemos_internal_test.go`, which fails when
 one drifts. The GitLab release scripts of `hello-go-cli`, `hello-gradle` and
 `hello-meta` are their own, since their examples ship none. After changing an example, rewrite them with
-`go test ./test/live/internal/livetest -run TestExampleDemosAreTheirExamples -args -update-demos`.
+`go test ./test/live/internal/livetest -run TestExampleDemos_AreTheirExamples -args -update-demos`.
 `test/live/internal/livetest/demos_internal_test.go` renders every demo for
 each forge it declares and parses its artifact configuration, so a malformed
 demo fails `just test-unit`. Rendering is not a live run.

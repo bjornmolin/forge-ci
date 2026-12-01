@@ -40,7 +40,7 @@ func TestCraneOptions_LeaveRetryOwnershipWithGoContainerRegistry(t *testing.T) {
 	}
 }
 
-func TestBoundPublicationAuthenticatesAfterAuthFileDisappears(t *testing.T) {
+func TestBoundPublication_AuthenticatesAfterAuthFileDisappears(t *testing.T) {
 	t.Parallel()
 
 	backend := registry.New()

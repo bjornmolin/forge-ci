@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestReleaseCLIRejectsInvalidSelectionsBeforeNativeExecution(t *testing.T) {
+func TestReleaseCLI_RejectsInvalidSelectionsBeforeNativeExecution(t *testing.T) {
 	for _, tc := range []struct{ ecosystem, selection string }{
 		{"go", `{"packages":["./..."],"gate":"policy","run":null}`},
 		{"go", `{"packages":["./..."]}`},

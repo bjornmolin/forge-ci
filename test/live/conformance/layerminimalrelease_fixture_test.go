@@ -32,7 +32,7 @@ const (
 // happened to do: the tests run in the build job, before anything is handed
 // over, and the publisher starts only for a build that succeeded. Its
 // always() makes the condition, not needs alone, what holds it back.
-func TestMinimalReleaseFixtureGatesPublicationOnTheBuild(t *testing.T) {
+func TestMinimalReleaseFixture_GatesPublicationOnTheBuild(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Needs yaml.Node         `yaml:"needs"`

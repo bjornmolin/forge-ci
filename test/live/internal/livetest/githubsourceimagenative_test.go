@@ -40,7 +40,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestSourceImageNativePhaseEffects(t *testing.T) {
+func TestLiveTest_SourceImageNativePhaseEffects(t *testing.T) {
 	for _, scenario := range []string{"resume-public-go", "resume-private-go", "resume-default-rust", "version-drift", "invalid-receipt", "missing-phase", "invalid-phase", "publish-default-rust"} {
 		t.Run(scenario, func(t *testing.T) {
 			binary, err := os.Executable()
@@ -50,7 +50,7 @@ func TestSourceImageNativePhaseEffects(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 
-			command := exec.CommandContext(ctx, binary, "-test.run=^TestSourceImageNativeChild$", "-test.v")
+			command := exec.CommandContext(ctx, binary, "-test.run=^TestLiveTest_SourceImageNativeChild$", "-test.v")
 
 			for _, entry := range os.Environ() {
 				if !strings.HasPrefix(entry, "FORGE_CI_") && !strings.HasPrefix(entry, "FORGE_LAB_") {
@@ -135,7 +135,7 @@ func TestSourceImageNativePhaseEffects(t *testing.T) {
 // This child executes the actual live entrypoint, but all SDK/registry dials
 // terminate at one inert TLS server. Unknown destinations are hard-refused.
 // Subprocess isolation keeps these transports away from every other test/run.
-func TestSourceImageNativeChild(t *testing.T) {
+func TestLiveTest_SourceImageNativeChild(t *testing.T) {
 	scenario := os.Getenv("FORGE_CI_SOURCE_IMAGE_INERT_TEST")
 	if scenario == "" {
 		t.Skip("provider-free subprocess fixture only")
@@ -348,5 +348,5 @@ func TestSourceImageNativeChild(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(out, "requests.json"), body, 0o600))
 	})
-	TestGitHubSourceImageConsumerPullRequest(t)
+	TestGitHub_SourceImageConsumerPullRequest(t)
 }

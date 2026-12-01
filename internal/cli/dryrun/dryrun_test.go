@@ -15,7 +15,7 @@ import (
 
 // A deleting command previews unless told otherwise, and its help line says
 // so: the CLI library prints no default for a boolean that is true.
-func TestDeletionFlagPreviewsByDefaultAndSaysSo(t *testing.T) {
+func TestDeletionFlag_PreviewsByDefaultAndSaysSo(t *testing.T) {
 	t.Parallel()
 
 	for args, want := range map[string]bool{"": true, "--dry-run=false": false} {

@@ -10,7 +10,7 @@ import (
 	appversion "github.com/diggsweden/forge-ci/internal/app/version"
 )
 
-func TestPrereleaseTagCreationRequiresExplicitPolicy(t *testing.T) {
+func TestPrereleaseTagCreation_RequiresExplicitPolicy(t *testing.T) {
 	for _, policy := range []string{"", "stable", "stable-prerelease", "auto"} {
 		t.Run(policy, func(t *testing.T) {
 			repo := &fakeTagReleaseRepo{}

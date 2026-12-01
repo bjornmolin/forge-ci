@@ -20,7 +20,7 @@ const (
 	baseImagesWorkflow    = ".forgejo/workflows/base-images.yml"
 )
 
-func TestRegistryInputFetchSerializesArtifactFinalization(t *testing.T) {
+func TestRegistryInputFetch_SerializesArtifactFinalization(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range registryInputWorkflows {
@@ -51,7 +51,7 @@ func TestRegistryInputFetchSerializesArtifactFinalization(t *testing.T) {
 	}
 }
 
-func TestPrivateRegistryFetchIsSeparatedFromConsumerBuild(t *testing.T) {
+func TestPrivateRegistryFetch_IsSeparatedFromConsumerBuild(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range registryInputWorkflows {
@@ -130,7 +130,7 @@ func TestPrivateRegistryFetchIsSeparatedFromConsumerBuild(t *testing.T) {
 
 // A base stage separates pull and publication authority, and neither a
 // failed plan nor a failed build reaches the next job.
-func TestBaseImagesStageKeepsItsTokenAndItsGates(t *testing.T) {
+func TestBaseImagesStage_KeepsItsTokenAndItsGates(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, baseImagesWorkflow)
@@ -162,7 +162,7 @@ func TestBaseImagesStageKeepsItsTokenAndItsGates(t *testing.T) {
 	}
 }
 
-func TestBaseImagesPullsParentWithoutArtifactHandoff(t *testing.T) {
+func TestBaseImagesPullsParent_WithoutArtifactHandoff(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{baseImagesWorkflow, ".forgejo/workflows/base-image-lifecycle.yml"} {
@@ -238,7 +238,7 @@ func checkBaseParentPull(t *testing.T, file string) {
 // from the one step that verified the evidence, and no shell of the workflow
 // composes the map of reused parents: the engine writes it, and only for
 // authenticated reads.
-func TestBaseParentProjectionsComeFromTheVerifyingStep(t *testing.T) {
+func TestBaseParentProjections_ComeFromTheVerifyingStep(t *testing.T) {
 	t.Parallel()
 
 	const file = ".forgejo/workflows/verify-base-container-images.yml"

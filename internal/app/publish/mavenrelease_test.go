@@ -58,7 +58,7 @@ func releaseMavenFixture(t *testing.T) apprelease.FilesInput {
 	return apprelease.FilesInput{DistDir: "dist", ManifestFile: "dist/release-files.json", ManifestExplicit: true}
 }
 
-func TestStageReleaseMavenPublication(t *testing.T) {
+func TestPublish_StageReleaseMavenPublication(t *testing.T) {
 	files := releaseMavenFixture(t)
 	require.NoError(t, apppublish.StageReleaseMavenPublication(t.Context(), files, "dist/library-maven-publications", "staged", "1.2.3"))
 
@@ -71,7 +71,7 @@ func TestStageReleaseMavenPublication(t *testing.T) {
 	require.Equal(t, "prebuilt AAR bytes", string(body))
 }
 
-func TestStageReleaseMavenPublicationLeavesGPGSignaturesAsReleaseEvidence(t *testing.T) {
+func TestStageReleaseMavenPublication_LeavesGPGSignaturesAsReleaseEvidence(t *testing.T) {
 	files := releaseMavenFixture(t)
 	require.NoError(t, filepath.WalkDir("dist", func(name string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -94,7 +94,7 @@ func TestStageReleaseMavenPublicationLeavesGPGSignaturesAsReleaseEvidence(t *tes
 	require.Len(t, set.Files, 2)
 }
 
-func TestStageReleaseMavenPublicationPublishesNoUndeclaredFiles(t *testing.T) {
+func TestStageReleaseMavenPublication_PublishesNoUndeclaredFiles(t *testing.T) {
 	files := releaseMavenFixture(t)
 	require.NoError(t, os.WriteFile("dist/library-maven-publications/credentials.txt", []byte("not declared"), 0o600))
 	require.NoError(t, apppublish.StageReleaseMavenPublication(t.Context(), files, "dist/library-maven-publications", "staged", "1.2.3"))
@@ -103,7 +103,7 @@ func TestStageReleaseMavenPublicationPublishesNoUndeclaredFiles(t *testing.T) {
 	require.True(t, os.IsNotExist(err))
 }
 
-func TestAdmitReleaseMavenPublicationAcceptsOnlyCompleteUnsignedBytes(t *testing.T) {
+func TestAdmitReleaseMavenPublication_AcceptsOnlyCompleteUnsignedBytes(t *testing.T) {
 	files := releaseMavenFixture(t)
 	body, err := os.ReadFile(files.ManifestFile)
 	require.NoError(t, err)
@@ -131,7 +131,7 @@ func TestAdmitReleaseMavenPublicationAcceptsOnlyCompleteUnsignedBytes(t *testing
 	require.Error(t, apppublish.StageReleaseMavenPublication(t.Context(), files, "dist/library-maven-publications", "published", "1.2.3"), "unsigned admission must not enable publication")
 }
 
-func TestStageReleaseMavenPublicationRefusesInvalidHandoffs(t *testing.T) {
+func TestStageReleaseMavenPublication_RefusesInvalidHandoffs(t *testing.T) {
 	for _, testCase := range []string{"outside", "dist root", "missing", "wrong version", "changed payload", "unsigned", "symlink"} {
 		t.Run(testCase, func(t *testing.T) {
 			files := releaseMavenFixture(t)

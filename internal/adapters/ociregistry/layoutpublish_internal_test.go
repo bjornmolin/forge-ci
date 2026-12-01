@@ -71,7 +71,7 @@ func TestPushIndexLayout_RejectsAmbiguityAndDigestMismatchBeforeRequests(t *test
 	}
 }
 
-func TestPublicationTLSVerificationIsExplicit(t *testing.T) {
+func TestPublicationTLSVerification_IsExplicit(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewUnstartedServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
@@ -97,7 +97,7 @@ func TestPublicationTLSVerificationIsExplicit(t *testing.T) {
 	require.Equal(t, fmt.Sprintf("sha256:%x", sha256.Sum256(raw)), digest)
 }
 
-func TestExplicitTLSRefusesPlainHTTPPublication(t *testing.T) {
+func TestExplicitTLS_RefusesPlainHTTPPublication(t *testing.T) {
 	t.Parallel()
 	rec := newRecordingRegistry(t)
 	directory := t.TempDir()

@@ -70,7 +70,7 @@ func eachPreparedCase(t *testing.T, check func(t *testing.T, forge string, c Pre
 // harness's is pinned by; a GitLab release the demo's release build. A
 // GitLab gate, release and lifecycle hand the gate a lint archive, so the
 // demo's gate lints.
-func TestPreparedCasesRunWhatTheirDemoAdmits(t *testing.T) {
+func TestPreparedCases_RunWhatTheirDemoAdmits(t *testing.T) {
 	t.Parallel()
 
 	eachPreparedCase(t, func(t *testing.T, forge string, trialCase PreparedCase, consumer string) {
@@ -116,7 +116,7 @@ func TestPreparedCasesRunWhatTheirDemoAdmits(t *testing.T) {
 // The Go service ships no GitLab release build, so no GitLab release or
 // lifecycle; the Go CLI no container, so no lifecycle, while its snapshot is
 // admitted for the files it keeps.
-func TestAdmissionRefusesWhatADemoCannotRun(t *testing.T) {
+func TestAdmission_RefusesWhatADemoCannotRun(t *testing.T) {
 	t.Parallel()
 
 	service := demoConsumerDir(reporoot.Path(t), "hello-go-service")
@@ -152,7 +152,7 @@ func TestAdmissionRefusesWhatADemoCannotRun(t *testing.T) {
 // either bumps or requests, explicitly or by default, the version its demo's
 // manifest declares. A Forgejo release that bumps refuses a bump that
 // changes nothing, so its case requests another.
-func TestPreparedReleaseCasesRequestWhatTheirDemoDeclaresOrBump(t *testing.T) {
+func TestLiveTest_PreparedReleaseCasesRequestWhatTheirDemoDeclaresOrBump(t *testing.T) {
 	t.Parallel()
 
 	// Both forges' trials request 0.0.1 when no version is named.
@@ -201,7 +201,7 @@ func TestPreparedReleaseCasesRequestWhatTheirDemoDeclaresOrBump(t *testing.T) {
 // has a case to judge. On Forgejo the case reads its images back, and the
 // consumer's workflow is the plan of its packages; on GitLab the release's
 // own plan is.
-func TestTablesReleaseFilesPackageAndImagesTogether(t *testing.T) {
+func TestTables_ReleaseFilesPackageAndImagesTogether(t *testing.T) {
 	t.Parallel()
 
 	defaults, err := ParseTrialSettings(TrialRelease, nil)
@@ -256,7 +256,7 @@ func TestTablesReleaseFilesPackageAndImagesTogether(t *testing.T) {
 // holds its images. The GitLab recovery's demo releases what it admits
 // (GitLabRecoveryCandidate): one image, in the release's own repository,
 // under the version's tag and no moving one.
-func TestPreparedScenarioCasesAreThePrivateReleasesOfTheirDemos(t *testing.T) {
+func TestPreparedScenarioCases_AreThePrivateReleasesOfTheirDemos(t *testing.T) {
 	t.Parallel()
 
 	fixed := map[string]int{forgeForgejo: 1, forgeGitLab: 2}
@@ -341,7 +341,7 @@ func declaredDemoVersion(t *testing.T, consumer string) string {
 // A scenario a lane names, and the test that runs a table's cases of an
 // event, is a live test of the tier: `go test -run` passes on a name that
 // matches nothing.
-func TestPreparedLanesNameLiveTests(t *testing.T) {
+func TestPreparedLanes_NameLiveTests(t *testing.T) {
 	t.Parallel()
 
 	var source strings.Builder
@@ -383,7 +383,7 @@ func TestPreparedLanesNameLiveTests(t *testing.T) {
 // prepared.env is read as data and never evaluated: a line that is not
 // KEY=value with a capital key, an empty value, a key set twice, a NUL byte
 // and a file that names no commit are refused.
-func TestReadPreparedEnvFileRefusesWhatIsNotData(t *testing.T) {
+func TestReadPreparedEnvFile_RefusesWhatIsNotData(t *testing.T) {
 	t.Parallel()
 
 	const good = "# images\n\nPREPARED_COMMIT=0123\nJOB_IMAGE_GO=lab/go\n"
@@ -413,7 +413,7 @@ func TestReadPreparedEnvFileRefusesWhatIsNotData(t *testing.T) {
 // Every case's lane is one lane of its forge (PreparedLanes), which the
 // testing matrices list it under, and no two lanes of a forge run the same
 // cases.
-func TestPreparedCasesAreInAListedLane(t *testing.T) {
+func TestPreparedCases_AreInAListedLane(t *testing.T) {
 	t.Parallel()
 
 	listed := map[string]int{}

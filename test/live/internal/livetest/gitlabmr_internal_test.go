@@ -15,7 +15,7 @@ import (
 	gitlabapi "gitlab.com/gitlab-org/api/client-go"
 )
 
-func TestCreateGitLabMergeRequestRetriesOnlyDefiniteBranchRejection(t *testing.T) {
+func TestCreateGitLabMergeRequest_RetriesOnlyDefiniteBranchRejection(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -83,7 +83,7 @@ func (transport *failedMRTransport) RoundTrip(*http.Request) (*http.Response, er
 	return nil, transport.err
 }
 
-func TestCreateGitLabMergeRequestDoesNotReplayLostResponse(t *testing.T) {
+func TestCreateGitLabMergeRequest_DoesNotReplayLostResponse(t *testing.T) {
 	t.Parallel()
 
 	cause := errors.New("response lost after POST")
@@ -108,7 +108,7 @@ func TestCreateGitLabMergeRequestDoesNotReplayLostResponse(t *testing.T) {
 // appears only when the push is processed, after events for other refs and
 // for the branch's earlier commit, and a merge request opened before then
 // is the race.
-func TestWaitGitLabPushProcessedPrecedesTheMergeRequest(t *testing.T) {
+func TestWaitGitLabPushProcessed_PrecedesTheMergeRequest(t *testing.T) {
 	t.Parallel()
 
 	const (

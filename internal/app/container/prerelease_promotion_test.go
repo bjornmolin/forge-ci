@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 )
 
-func TestPrereleaseCannotPromoteStageAliases(t *testing.T) {
+func TestPrerelease_CannotPromoteStageAliases(t *testing.T) {
 	for _, stage := range []string{"", "dev", "staging", "release"} {
 		t.Run(stage, func(t *testing.T) {
 			journal := filepath.Join(t.TempDir(), "promotion.jsonl")

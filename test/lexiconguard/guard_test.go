@@ -75,7 +75,7 @@ func singleSources() []singleSource {
 
 const guardFile = "test/lexiconguard/guard_test.go"
 
-func TestPatternLiteralsAreSingleSourced(t *testing.T) {
+func TestPatternLiterals_AreSingleSourced(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

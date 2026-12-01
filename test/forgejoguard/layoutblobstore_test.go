@@ -16,7 +16,7 @@ import (
 // layout handoff therefore goes through the namespace's blob store, on both
 // sides with the same prefix: an upload without it spends the quota, and a
 // download without it would hand publication a layout missing its blobs.
-func TestLayoutHandoffsShareBlobsThroughTheRunsBlobStore(t *testing.T) {
+func TestLayoutHandoffs_ShareBlobsThroughTheRunsBlobStore(t *testing.T) {
 	t.Parallel()
 
 	for file, namespace := range map[string]string{

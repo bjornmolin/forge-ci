@@ -67,7 +67,7 @@ func (s *readbackStore) DownloadRunArtifact(_ context.Context, in provider.RunAr
 	return provider.RunArtifactInfo{}, nil
 }
 
-func TestUploadVerifiedExactInventoryAndCleanup(t *testing.T) {
+func TestUploadVerified_ExactInventoryAndCleanup(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"valid", "unreadable", "missing", "modified", "extra", "hidden_extra", "upload-error"} {
@@ -106,7 +106,7 @@ func TestUploadVerifiedExactInventoryAndCleanup(t *testing.T) {
 	}
 }
 
-func TestUploadVerifiedRejectsEmptyAndOptionalInventoryBeforeMutation(t *testing.T) {
+func TestUploadVerified_RejectsEmptyAndOptionalInventoryBeforeMutation(t *testing.T) {
 	t.Parallel()
 
 	for _, policy := range []provider.IfNoFilesPolicy{"", provider.IfNoFilesWarn, provider.IfNoFilesIgnore} {
@@ -118,7 +118,7 @@ func TestUploadVerifiedRejectsEmptyAndOptionalInventoryBeforeMutation(t *testing
 	}
 }
 
-func TestUploadVerifiedReusesFileGlobAndHiddenSelection(t *testing.T) {
+func TestUploadVerified_ReusesFileGlobAndHiddenSelection(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"files", "glob", "hidden"} {

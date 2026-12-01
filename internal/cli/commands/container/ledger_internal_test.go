@@ -169,10 +169,10 @@ func TestAuditDecorators_NarrateAndDelegate(t *testing.T) {
 	}
 }
 
-// TestLedgerMutatingVerbsHaveDryRun is the guardrail: every destructive
+// TestLedgerMutatingVerbs_HaveDryRun is the guardrail: every destructive
 // registry verb must support --dry-run so operators can preview before
 // mutating. Grow `required` as --dry-run coverage expands to other verbs.
-func TestLedgerMutatingVerbsHaveDryRun(t *testing.T) {
+func TestLedgerMutatingVerbs_HaveDryRun(t *testing.T) {
 	t.Parallel()
 
 	required := map[string]bool{"promote": true, "cleanup": true}

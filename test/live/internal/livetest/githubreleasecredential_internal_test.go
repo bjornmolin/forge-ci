@@ -21,7 +21,7 @@ import (
 	"golang.org/x/crypto/nacl/box"
 )
 
-func TestGitHubReleaseCredential(t *testing.T) {
+func TestGitHub_ReleaseCredential(t *testing.T) {
 	requireRoleTokenAdmission(t, GitHubReleaseToken)
 }
 
@@ -92,7 +92,7 @@ func requireRoleTokenAdmission(t *testing.T, read func(string) (string, error)) 
 	}
 }
 
-func TestGitHubReleaseCredentialUnderPrivateUmask(t *testing.T) {
+func TestGitHub_ReleaseCredentialUnderPrivateUmask(t *testing.T) {
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -101,14 +101,14 @@ func TestGitHubReleaseCredentialUnderPrivateUmask(t *testing.T) {
 	// A child owns the umask change; do not mutate the test process's global
 	// umask or depend on the invoking developer/runner's shell configuration.
 	cmd := exec.CommandContext(t.Context(), "sh", "-c",
-		`umask 077; exec "$1" -test.run '^TestGitHub(Release|CodeScanning)Credential$' -test.count=1`,
+		`umask 077; exec "$1" -test.run '^(TestGitHub_ReleaseCredential|TestGitHubCodeScanningCredential)$' -test.count=1`,
 		"credential-umask-fixture", binary)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("credential admission under private CI umask: %v\n%s", err, output)
 	}
 }
 
-func TestGitHubReleaseSecretErrorRedaction(t *testing.T) {
+func TestGitHub_ReleaseSecretErrorRedaction(t *testing.T) {
 	const release = "github_pat_inert-private-release-sentinel"
 
 	public, private, err := box.GenerateKey(rand.Reader)
@@ -167,7 +167,7 @@ func TestGitHubReleaseSecretErrorRedaction(t *testing.T) {
 	}
 }
 
-func TestGitHubConsumerReleaseCredentialWiring(t *testing.T) {
+func TestGitHub_ConsumerReleaseCredentialWiring(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(reporoot.Path(t), "test/live/githubconsumer/consumertrial_test.go"))
 	if err != nil {
 		t.Fatal(err)

@@ -17,7 +17,7 @@ import (
 
 // A release is held to its option alone: a draft only with the draft option,
 // a prerelease only with the prerelease option, and to nothing without one.
-func TestReleaseOptionFindings(t *testing.T) {
+func TestLiveTest_ReleaseOptionFindings(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -43,7 +43,7 @@ func TestReleaseOptionFindings(t *testing.T) {
 
 // Retention leaves an older release its checksums, signatures and SBOM bundle,
 // removes something else, and leaves the newest release whole.
-func TestReleaseRetentionFindings(t *testing.T) {
+func TestLiveTest_ReleaseRetentionFindings(t *testing.T) {
 	t.Parallel()
 
 	before := []string{"app-linux-amd64", "app-linux-arm64", "app-linux-amd64.bundle", "app-1.2.3-sboms.tar.gz", "checksums.sha256", "checksums.sha256.bundle", "slsa-provenance.intoto.json"}
@@ -159,7 +159,7 @@ func TestParseGitLabReleaseSettings_ReleaseOption(t *testing.T) {
 // An option case is named by its option and hands its trial the option
 // alone. On Forgejo the trial gives it as one repository variable, which the
 // case's demo must read in its release workflow.
-func TestPreparedOptionCases(t *testing.T) {
+func TestLiveTest_PreparedOptionCases(t *testing.T) {
 	t.Parallel()
 
 	c := PreparedCase{Lane: LaneReleaseVariants, Demo: "hello-cargo-container", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderBuildah, Version: "0.2.0", Option: OptionDraft}
@@ -220,7 +220,7 @@ func TestPreparedOptionCases(t *testing.T) {
 // product prints on finding the stage's final tags promoted and verified,
 // and hands on the earlier release's projections; a stage signed again, or
 // another digest handed on, is not reuse.
-func TestBaseStageReuseFindings(t *testing.T) {
+func TestLiveTest_BaseStageReuseFindings(t *testing.T) {
 	t.Parallel()
 
 	script, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".gitlab/bin/release.sh"))

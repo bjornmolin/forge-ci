@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
-func TestHashRegularFile(t *testing.T) {
+func TestPathSafe_HashRegularFile(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()

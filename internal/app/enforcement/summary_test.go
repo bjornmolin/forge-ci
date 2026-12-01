@@ -13,7 +13,7 @@ import (
 
 // The summary names what blocks and what only reports, and marks a setting
 // the command line changed.
-func TestSummarySaysWhatBlocks(t *testing.T) {
+func TestSummary_SaysWhatBlocks(t *testing.T) {
 	t.Parallel()
 
 	policy, err := enforcement.Policy{}.WithAdmin(enforcement.Admin{enforcement.Lint: "true"})

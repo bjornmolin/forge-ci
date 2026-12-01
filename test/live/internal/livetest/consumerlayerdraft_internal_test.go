@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestConsumerDraftLayerBindsWiringOnlyInPrivateIndex(t *testing.T) {
+func TestConsumerDraftLayer_BindsWiringOnlyInPrivateIndex(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"draft", "published", "mixed", "no native workflows", "documentation only"} {

@@ -72,7 +72,7 @@ func mavenInputs(overrides ...string) []string {
 // never as a rewrite: prepare-release.yml commits it. A build without a commit
 // is refused before the engine starts, because in a release it may not fall
 // back to the runner's; a build without a version checks none.
-func TestBuildMavenForwardsEveryInput(t *testing.T) {
+func TestBuildMaven_ForwardsEveryInput(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, buildMaven)
@@ -137,7 +137,7 @@ func TestBuildMavenForwardsEveryInput(t *testing.T) {
 // the same artifact name and the same paths, so publish-forge-packages finds
 // pom.xml and target/ where the from-build publisher reads them. An
 // application build uploads nothing.
-func TestBuildMavenUploadsTheLibraryHandOffGitHubUploads(t *testing.T) {
+func TestForgejoBehavior_BuildMavenUploadsTheLibraryHandOffGitHubUploads(t *testing.T) {
 	t.Parallel()
 
 	var github struct {
@@ -218,7 +218,7 @@ func TestBuildMavenUploadsTheLibraryHandOffGitHubUploads(t *testing.T) {
 
 // Everything the job keeps is rooted at working-directory, so a path that
 // leaves the workspace is refused by the engine before Maven runs.
-func TestBuildMavenRefusesAWorkingDirectoryOutsideTheWorkspace(t *testing.T) {
+func TestBuildMaven_RefusesAWorkingDirectoryOutsideTheWorkspace(t *testing.T) {
 	t.Parallel()
 
 	script := actionStep(t, buildMaven, "Build Maven project")
@@ -251,7 +251,7 @@ done
 // builds, with the release's version and commit in the environment, the jar
 // and the Build SBOM in the project's target/, and no versions:set anywhere.
 // A POM that declares another version is refused before Maven packages.
-func TestBuildMavenThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_BuildMavenThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	for _, declared := range []string{"1.2.3", "0.1.0-SNAPSHOT"} {

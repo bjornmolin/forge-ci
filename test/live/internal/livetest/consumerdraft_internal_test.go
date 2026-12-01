@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestConsumerDraftRendersCoordinatesAndPolicyBeforeServing(t *testing.T) {
+func TestConsumerDraft_RendersCoordinatesAndPolicyBeforeServing(t *testing.T) {
 	t.Parallel()
 
 	const marker = "PIN_FORGE_CI_SHA"
@@ -37,7 +37,7 @@ func TestConsumerDraftRendersCoordinatesAndPolicyBeforeServing(t *testing.T) {
 	}
 }
 
-func TestConsumerDraftAcceptsUniformPinAcrossWorkflows(t *testing.T) {
+func TestConsumerDraft_AcceptsUniformPinAcrossWorkflows(t *testing.T) {
 	t.Parallel()
 
 	const marker = "PIN_FORGE_CI_SHA"
@@ -51,7 +51,7 @@ func TestConsumerDraftAcceptsUniformPinAcrossWorkflows(t *testing.T) {
 	}
 }
 
-func TestConsumerDraftRejectsMixedPinsAndUnknownMarkers(t *testing.T) {
+func TestConsumerDraft_RejectsMixedPinsAndUnknownMarkers(t *testing.T) {
 	t.Parallel()
 
 	const use = "uses: https://forge.example/owner/engine/.forgejo/actions/setup-forge-ci@"
@@ -72,7 +72,7 @@ func TestConsumerDraftRejectsMixedPinsAndUnknownMarkers(t *testing.T) {
 	}
 }
 
-func TestConsumerPinSupportsFullSHA256LayerCommits(t *testing.T) {
+func TestConsumerPin_SupportsFullSHA256LayerCommits(t *testing.T) {
 	t.Parallel()
 
 	commit := strings.Repeat("a", 64)

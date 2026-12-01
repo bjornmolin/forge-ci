@@ -53,8 +53,8 @@ func releaseContextEnv(path, ref string) []string {
 // The first step of the prepare action forwards the request ref and the fixed
 // release policy flags to the engine, exactly, and stops on the engine's
 // status. What the engine derives is checked against the built binary in
-// TestPrepareReleaseContextEngine.
-func TestPrepareReleaseContextCallsTheEngine(t *testing.T) {
+// TestForgejoBehavior_PrepareReleaseContextEngine.
+func TestPrepareReleaseContext_CallsTheEngine(t *testing.T) {
 	t.Parallel()
 	script := actionStep(t, "prepare-release", releaseContextStep)
 
@@ -104,7 +104,7 @@ func TestPrepareReleaseContextCallsTheEngine(t *testing.T) {
 
 // The existing Go request owner checks the full OID, request tag and HEAD.
 // Keep that admission in the key-free pre-signing step, not shell derivation.
-func TestPrepareReleaseSourceBindingIsOwnedByRequestValidation(t *testing.T) {
+func TestPrepareReleaseSourceBinding_IsOwnedByRequestValidation(t *testing.T) {
 	t.Parallel()
 
 	derive := actionStep(t, "prepare-release", releaseContextStep)
@@ -122,7 +122,7 @@ func TestPrepareReleaseSourceBindingIsOwnedByRequestValidation(t *testing.T) {
 
 // The step runs this tree's engine: stable is the default, prereleases require
 // explicit opt-in. Source binding is separately admitted before signing.
-func TestPrepareReleaseContextEngine(t *testing.T) {
+func TestForgejoBehavior_PrepareReleaseContextEngine(t *testing.T) {
 	t.Parallel()
 	script := actionStep(t, "prepare-release", releaseContextStep)
 	engine := forgeCIEngine(t)

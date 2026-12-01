@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestVerificationDoesNotInheritTrustOrDestinationOverrides(t *testing.T) {
+func TestVerification_DoesNotInheritTrustOrDestinationOverrides(t *testing.T) {
 	for _, name := range []string{"SIGSTORE_ROOT_FILE", "TUF_ROOT", "COSIGN_REPOSITORY", "COSIGN_PUBLIC_KEY", "GPG_PRIVATE_KEY"} {
 		t.Setenv(name, "untrusted")
 	}
@@ -46,7 +46,7 @@ func TestVerificationDoesNotInheritTrustOrDestinationOverrides(t *testing.T) {
 	}
 }
 
-func TestVerificationKeepsOnlyTheSelectedKeyAuthentication(t *testing.T) {
+func TestVerification_KeepsOnlyTheSelectedKeyAuthentication(t *testing.T) {
 	for _, name := range []string{"PUBLIC_KEY", "AWS_SESSION_TOKEN", "GOOGLE_APPLICATION_CREDENTIALS", "AZURE_CLIENT_SECRET", "VAULT_TOKEN", "COSIGN_PKCS11_PIN", "SIGSTORE_ROOT_FILE"} {
 		t.Setenv(name, "test-value")
 	}

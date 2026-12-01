@@ -85,7 +85,7 @@ func TestAdminInputsOmitDefaultsAndCanBeEnabledIndependently(t *testing.T) {
 	}
 }
 
-func TestAdminInputsWritesOnlyTheControllerOwnedInclude(t *testing.T) {
+func TestAdminInputs_WritesOnlyTheControllerOwnedInclude(t *testing.T) {
 	for _, check := range enforcement.Checks {
 		t.Setenv(adminInputEnvironment(check), "false")
 	}
@@ -286,7 +286,7 @@ func TestSwapAdminOnlyReachesDeclaredSigningInput(t *testing.T) {
 	}
 }
 
-func TestConsumerPlanBindsAdminInputsOnlyInItsGeneratedWrappers(t *testing.T) {
+func TestConsumerPlan_BindsAdminInputsOnlyInItsGeneratedWrappers(t *testing.T) {
 	t.Parallel()
 
 	layer := sampleLayer()
@@ -308,7 +308,7 @@ func TestConsumerPlanBindsAdminInputsOnlyInItsGeneratedWrappers(t *testing.T) {
 	}
 }
 
-func TestForgejoAdminWrapperBindsOnlyInputsDeclaredByItsPinnedEngine(t *testing.T) {
+func TestForgejoAdminWrapper_BindsOnlyInputsDeclaredByItsPinnedEngine(t *testing.T) {
 	t.Parallel()
 
 	layer := sampleLayer()
@@ -350,7 +350,7 @@ func TestForgejoAdminWrapperBindsOnlyInputsDeclaredByItsPinnedEngine(t *testing.
 // of that fixture that declares the input, so it alone receives the literal:
 // neither release workflow takes a test setting, and the publisher is held
 // back by the build's result, not by a setting of its own.
-func TestMinimalReleaseFixtureBindsApplicationTestsOnItsBuildAlone(t *testing.T) {
+func TestMinimalReleaseFixture_BindsApplicationTestsOnItsBuildAlone(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -445,7 +445,7 @@ func assertAdminBooleans(t *testing.T, inputs *yaml.Node, wanted map[string]bool
 	}
 }
 
-func TestAdminWrapperRejectsConsumerValuesAndMergedInputAuthority(t *testing.T) {
+func TestAdminWrapper_RejectsConsumerValuesAndMergedInputAuthority(t *testing.T) {
 	t.Parallel()
 
 	layer := sampleLayer()
@@ -475,7 +475,7 @@ func TestAdminWrapperRejectsConsumerValuesAndMergedInputAuthority(t *testing.T) 
 // A wrapper may call only what the pinned layer holds: an action or a
 // workflow absent from its tree has no declaration to bind, and is refused
 // rather than passed through unbound.
-func TestAdminWrapperRefusesACallThePinnedLayerLacks(t *testing.T) {
+func TestAdminWrapper_RefusesACallThePinnedLayerLacks(t *testing.T) {
 	t.Parallel()
 
 	layer := sampleLayer()
@@ -497,7 +497,7 @@ func TestAdminWrapperRefusesACallThePinnedLayerLacks(t *testing.T) {
 	}
 }
 
-func TestGitHubAdminWrapperUsesItsEngineContract(t *testing.T) {
+func TestGitHubAdminWrapper_UsesItsEngineContract(t *testing.T) {
 	t.Parallel()
 
 	engine := trialEngine
@@ -519,7 +519,7 @@ func TestGitHubAdminWrapperUsesItsEngineContract(t *testing.T) {
 	assertAdminBooleans(t, gitlabMappingValue(job, "with"), map[string]bool{"enforce-lint": false, "enforce-vulnerabilities": false})
 }
 
-func TestGitLabAdminPolicyKeepsEnforcementOutOfConsumerRendering(t *testing.T) {
+func TestGitLabAdminPolicy_KeepsEnforcementOutOfConsumerRendering(t *testing.T) {
 	t.Parallel()
 
 	layer := Layer{ServerURL: "https://gitlab.k3s.forgelab", Repository: "forgeci/engine", Commit: strings.Repeat("b", 40), admin: testWorkflowAdmin(t)}
@@ -552,7 +552,7 @@ func TestGitLabAdminPolicyKeepsEnforcementOutOfConsumerRendering(t *testing.T) {
 	})
 }
 
-func TestAdminDeclarationsComeFromThePinnedGitTree(t *testing.T) {
+func TestAdminDeclarations_ComeFromThePinnedGitTree(t *testing.T) {
 	t.Parallel()
 
 	root, git := stageTestRepo(t, "sha1")
@@ -583,7 +583,7 @@ func TestAdminDeclarationsComeFromThePinnedGitTree(t *testing.T) {
 	}
 }
 
-func TestDevelopmentAdminPolicyPreservesRootPushAdmissionAndJobs(t *testing.T) {
+func TestDevelopmentAdminPolicy_PreservesRootPushAdmissionAndJobs(t *testing.T) {
 	t.Parallel()
 
 	root, git := stageTestRepo(t, "sha1")
@@ -622,7 +622,7 @@ func TestDevelopmentAdminPolicyPreservesRootPushAdmissionAndJobs(t *testing.T) {
 	}
 }
 
-func TestComponentAdminInputsAddOnlyWhatTheComponentDeclares(t *testing.T) {
+func TestComponentAdminInputs_AddOnlyWhatTheComponentDeclares(t *testing.T) {
 	t.Parallel()
 
 	layer := Layer{ServerURL: "https://gitlab.k3s.forgelab", Repository: "forgeci/engine", admin: testWorkflowAdmin(t)}
@@ -643,7 +643,7 @@ func TestComponentAdminInputsAddOnlyWhatTheComponentDeclares(t *testing.T) {
 // unless an orchestrator of that provider declares the check's input: the
 // run's record would otherwise claim a check nothing ran. With no check
 // turned on, or no single provider, nothing is read.
-func TestCheckAdminInputsConsumed(t *testing.T) {
+func TestLiveTest_CheckAdminInputsConsumed(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, ".forgejo", "workflows", "release-workflow.yml"),
 		"on:\n  workflow_call:\n    inputs:\n      enforce-lint:\n        type: boolean\n")

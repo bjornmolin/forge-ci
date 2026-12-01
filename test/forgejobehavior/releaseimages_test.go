@@ -19,7 +19,7 @@ import (
 
 // Only the transport is substituted: the workflow invokes the real verifier
 // against the downloaded bytes before it can change the consumer checkout.
-func TestReleaseImageContextOverlayVerifiesDownloadedBytes(t *testing.T) {
+func TestReleaseImageContextOverlay_VerifiesDownloadedBytes(t *testing.T) {
 	t.Parallel()
 
 	engine := forgeCIEngine(t)
@@ -88,7 +88,7 @@ printf '%s\0' "$@" >"${FAKE_ARGV_LOG:?}"
 pwd >"${FAKE_ARGV_LOG}.pwd"
 `
 
-func TestReleaseImageLabelsReachThePlanBeforeAnyBuild(t *testing.T) {
+func TestReleaseImageLabels_ReachThePlanBeforeAnyBuild(t *testing.T) {
 	t.Parallel()
 
 	box := newSandbox(t, "release-image-labels")

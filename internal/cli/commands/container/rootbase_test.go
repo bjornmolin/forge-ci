@@ -37,11 +37,11 @@ import (
 
 // Real CLI and OCI transport, exclusively on loopback. The builder, scanners
 // and signing tool are inert: this proves composition, not their efficacy.
-func TestRootBaseNativeCLIJourney(t *testing.T) {
+func TestContainer_RootBaseNativeCLIJourney(t *testing.T) {
 	nativeBaseCLIJourney(t, false)
 }
 
-func TestChildBaseNativeCLIJourney(t *testing.T) {
+func TestContainer_ChildBaseNativeCLIJourney(t *testing.T) {
 	nativeBaseCLIJourney(t, true)
 }
 

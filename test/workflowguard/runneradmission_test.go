@@ -20,7 +20,7 @@ import (
 // Execute only the plan step's shell against an inert function, not the CLI
 // or a provider. Every declared runner input must reach admission unchanged,
 // through env (not workflow expression interpolation into shell source).
-func TestGitHubPlansPassEveryDeclaredRunnerInput(t *testing.T) {
+func TestGitHubPlans_PassEveryDeclaredRunnerInput(t *testing.T) {
 	t.Parallel()
 
 	known, err := runners.Names(provider.ForgeGitHub)

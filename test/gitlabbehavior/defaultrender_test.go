@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestComponentsRenderAValidConfigurationWithTheirDefaults(t *testing.T) {
+func TestComponents_RenderAValidConfigurationWithTheirDefaults(t *testing.T) {
 	t.Parallel()
 
 	entries, err := os.ReadDir(filepath.Join(reporoot.Path(t), "templates"))
@@ -38,7 +38,7 @@ func TestComponentsRenderAValidConfigurationWithTheirDefaults(t *testing.T) {
 	}
 }
 
-func TestGitLabRenderProblemsFindsWhatGitLabRefuses(t *testing.T) {
+func TestGitLabRenderProblems_FindsWhatGitLabRefuses(t *testing.T) {
 	t.Parallel()
 
 	body := map[string]any{
@@ -67,7 +67,7 @@ func TestGitLabRenderProblemsFindsWhatGitLabRefuses(t *testing.T) {
 	}
 }
 
-func TestReleaseWithoutReleaseImagesNeedsNoBuilderJobImage(t *testing.T) {
+func TestReleaseWithoutReleaseImages_NeedsNoBuilderJobImage(t *testing.T) {
 	t.Parallel()
 
 	for _, builder := range []string{"buildah", "kaniko"} {
@@ -89,7 +89,7 @@ func TestReleaseWithoutReleaseImagesNeedsNoBuilderJobImage(t *testing.T) {
 	}
 }
 
-func TestReleaseWithImagesRendersAValidConfiguration(t *testing.T) {
+func TestReleaseWithImages_RendersAValidConfiguration(t *testing.T) {
 	t.Parallel()
 
 	builderImage := "registry.invalid/team/builder-job@sha256:" + strings.Repeat("7", 64)

@@ -60,7 +60,7 @@ func releaseRouting(t *testing.T, path string) (map[string]any, map[string]relea
 	return header, jobs
 }
 
-func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
+func TestRelease_ChecksRoutingAndPreparationBarrier(t *testing.T) {
 	t.Parallel()
 	_, jobs := releaseRouting(t, "templates/release-jobs.yml")
 
@@ -221,7 +221,7 @@ func TestReleaseChecksRoutingAndPreparationBarrier(t *testing.T) {
 
 // The summary lists the family jobs the request's plan names, and no other;
 // it plans again rather than downloading the jobs' files.
-func TestReleaseSummaryIncludesChecksAndOnlyThePlannedFamilyJobs(t *testing.T) {
+func TestReleaseSummaryIncludes_ChecksAndOnlyThePlannedFamilyJobs(t *testing.T) {
 	t.Parallel()
 
 	for _, planned := range [][]string{nil, {"Prepare: version (rust)", "Build: java", "Build: node", "Images: base plan (base)", "Images: bases promoted"}} {
@@ -268,7 +268,7 @@ rc_planned_jobs() { printf '%s' "${FAKE_PLANNED}" >"$1"; }; rc_release_summary`,
 
 // Execute the actual job script and checkout driver with an inert engine. A
 // rejection at any admission step must prevent the consumer command entirely.
-func TestConsumerChecksRevalidateImmutableRequestBeforeCommands(t *testing.T) {
+func TestConsumer_ChecksRevalidateImmutableRequestBeforeCommands(t *testing.T) {
 	t.Parallel()
 	_, jobs := releaseRouting(t, "templates/release-jobs.yml")
 	jobScript := strings.ReplaceAll(strings.Join(jobs["Check: consumer checks"].Script, "\n"), "$[[ inputs.checks ]]", "echo consumer-command")

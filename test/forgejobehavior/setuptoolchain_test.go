@@ -28,7 +28,7 @@ env >"${FAKE_ARGV_LOG:?}.env"
 
 // Each engine-delegating step passes its inputs as separate argv values, and
 // the mise GitHub token reaches the engine only as a presence flag.
-func TestSetupToolchainEngineCalls(t *testing.T) {
+func TestSetupToolchainEngine_Calls(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -84,7 +84,7 @@ func TestSetupToolchainEngineCalls(t *testing.T) {
 // engine the action's own timeout, and through the engine of this tree every
 // mise call of the install carries it as MISE_HTTP_TIMEOUT, whatever the job
 // environment held.
-func TestSetupToolchainInstallRaisesTheMiseHTTPTimeout(t *testing.T) {
+func TestSetupToolchainInstallRaisesTheMiseHTTP_Timeout(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "setup-toolchain")
 
@@ -132,7 +132,7 @@ func TestSetupToolchainInstallRaisesTheMiseHTTPTimeout(t *testing.T) {
 // now. setup-go runs only for a consumer whose mise config has no Go, and for
 // mise's Go the engine of this tree writes what setup-go wrote beside its
 // install.
-func TestSetupToolchainInstallsGoOnce(t *testing.T) {
+func TestSetupToolchainInstalls_GoOnce(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "setup-toolchain")
 
@@ -206,7 +206,7 @@ func TestSetupToolchainInstallsGoOnce(t *testing.T) {
 // The Go download ran outside the install's retry and failed a release on a
 // stalled link. Through the engine of this tree a runtime install that fails
 // once is tried again, and the tool install follows it.
-func TestSetupToolchainRetriesTheGoInstall(t *testing.T) {
+func TestSetupToolchain_RetriesTheGoInstall(t *testing.T) {
 	t.Parallel()
 
 	box, env := engineSandbox(t, "setup-toolchain", nil)
@@ -237,7 +237,7 @@ fi
 // installed rustup, and that download ran once. Through the engine of this
 // tree a rustup call that fails once is tried again, with the install's HTTP
 // timeout, and the tool install follows it.
-func TestSetupToolchainRetriesTheRustupToolchainDownload(t *testing.T) {
+func TestSetupToolchain_RetriesTheRustupToolchainDownload(t *testing.T) {
 	t.Parallel()
 
 	box, env := engineSandbox(t, "setup-toolchain", nil)
@@ -276,7 +276,7 @@ fi
 
 // Exposure is per-run runner state that the cache does not restore, so the
 // step must run on cache hits too.
-func TestSetupToolchainExposureIsUnconditional(t *testing.T) {
+func TestSetupToolchainExposure_IsUnconditional(t *testing.T) {
 	t.Parallel()
 
 	if selected := loadAction(t, "setup-toolchain").step(t, "Expose installed tools"); selected.If != "" {
@@ -286,7 +286,7 @@ func TestSetupToolchainExposureIsUnconditional(t *testing.T) {
 
 // The bootstrap step requires a mise version and both musl archive digests
 // from versions.env; Renovate bumps the values, not their shape.
-func TestSetupToolchainBootstrapPins(t *testing.T) {
+func TestSetupToolchainBootstrap_Pins(t *testing.T) {
 	t.Parallel()
 	s := newSandbox(t, "setup-toolchain")
 	versions := s.write("versions.env", string(reporoot.ReadFile(t, ".forgejo/actions/setup-toolchain/versions.env")), 0o600)

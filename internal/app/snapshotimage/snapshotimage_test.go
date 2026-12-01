@@ -48,7 +48,7 @@ func input(t *testing.T, body string) appsnapshot.PlanInput {
 	return appsnapshot.PlanInput{File: file, Branch: "manual-branch", SourceSHA: strings.Repeat("a", 40), ImageRepository: "registry.example/team/app", Publish: true}
 }
 
-func TestSourcePinLogicalBranchDefaultOnAndOptOut(t *testing.T) {
+func TestSnapshotImage_SourcePinLogicalBranchDefaultOnAndOptOut(t *testing.T) {
 	in := input(t, "containers:\n  - name: app\n")
 	git := &git{head: in.SourceSHA}
 	plan, err := appsnapshot.Plan(t.Context(), git, in)
@@ -83,7 +83,7 @@ func TestSourcePinLogicalBranchDefaultOnAndOptOut(t *testing.T) {
 
 // There is no scan opt-out: a configuration that still names one is refused,
 // so the consumer learns it does nothing.
-func TestScanOptOutIsRefused(t *testing.T) {
+func TestScanOptOut_IsRefused(t *testing.T) {
 	in := input(t, "containers:\n  - name: app\n    enable-scan: false\n")
 
 	_, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
@@ -91,7 +91,7 @@ func TestScanOptOutIsRefused(t *testing.T) {
 	require.ErrorContains(t, err, `unknown key "enable-scan"`)
 }
 
-func TestNoDeclaredContainersNeverInfersRootImage(t *testing.T) {
+func TestNoDeclaredContainers_NeverInfersRootImage(t *testing.T) {
 	t.Chdir(t.TempDir())
 	require.NoError(t, os.WriteFile("Containerfile", []byte("FROM scratch"), 0o600))
 	in := input(t, "artifacts:\n  - name: meta\n    project-type: meta\n")
@@ -111,7 +111,7 @@ func TestNoDeclaredContainersNeverInfersRootImage(t *testing.T) {
 	require.ErrorContains(t, err, "absent.yml")
 }
 
-func TestUnsupportedSnapshotRequestsFailBeforeBuild(t *testing.T) {
+func TestUnsupportedSnapshotRequests_FailBeforeBuild(t *testing.T) {
 	for _, body := range []string{
 		"containers:\n  - name: app\n    platforms: linux/s390x\n",
 		"containers:\n  - name: app\n    build-secrets: [token]\n",
@@ -125,7 +125,7 @@ func TestUnsupportedSnapshotRequestsFailBeforeBuild(t *testing.T) {
 // One declaration serves the release and the snapshot: what only a release
 // does, signing and provenance, is left out, and the snapshot image stays
 // unsigned.
-func TestSnapshotReadsTheReleaseDeclarationAndLeavesSigningOut(t *testing.T) {
+func TestSnapshot_ReadsTheReleaseDeclarationAndLeavesSigningOut(t *testing.T) {
 	in := input(t, "sign:\n  method: sigstore\n  transparency: public\ngit-signing:\n  method: ssh\ncontainers:\n  - name: app\n    enable-slsa: true\n")
 	git := &git{head: in.SourceSHA}
 
@@ -183,7 +183,7 @@ func releaseConfigPlan(t *testing.T, file string) pipeline.ConfigPlan {
 	return pipeline.NewConfigPlan(cfg)
 }
 
-func TestNativeBuildAndArtifactInputsRefuseBeforeTools(t *testing.T) {
+func TestNativeBuildAndArtifactInputs_RefuseBeforeTools(t *testing.T) {
 	in := input(t, "artifacts:\n  - name: server\n    project-type: go\ncontainers:\n  - name: app\n    from: [server]\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
 	require.NoError(t, err)
@@ -199,7 +199,7 @@ func TestNativeBuildAndArtifactInputsRefuseBeforeTools(t *testing.T) {
 	require.ErrorContains(t, err, "read snapshot dependencies")
 }
 
-func TestReadPlanStrictAndAtomicReceiptCollection(t *testing.T) {
+func TestReadPlan_StrictAndAtomicReceiptCollection(t *testing.T) {
 	in := input(t, "containers:\n  - name: app\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
 	require.NoError(t, err)
@@ -229,7 +229,7 @@ func TestReadPlanStrictAndAtomicReceiptCollection(t *testing.T) {
 	require.Contains(t, sink.Single("container-images-json"), r.Ref)
 }
 
-func TestCollectEmitsPortableGitLabScalarOutputs(t *testing.T) {
+func TestCollect_EmitsPortableGitLabScalarOutputs(t *testing.T) {
 	in := input(t, "containers:\n  - name: app\n    platforms: linux/amd64\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
 	require.NoError(t, err)

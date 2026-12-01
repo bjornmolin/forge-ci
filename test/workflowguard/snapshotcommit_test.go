@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotNativeArtifactsForwardFrozenCommitToConsumedEnvironment(t *testing.T) {
+func TestSnapshotNativeArtifacts_ForwardFrozenCommitToConsumedEnvironment(t *testing.T) {
 	t.Parallel()
 	stage, err := effectiveWorkflow(reporoot.ReadFile(t, ".github/workflows/release-snapshot-build-stage.yml"))
 	require.NoError(t, err)

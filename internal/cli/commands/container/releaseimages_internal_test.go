@@ -27,7 +27,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-func TestReleaseImagesGroupExposesBoundaryCommands(t *testing.T) {
+func TestReleaseImagesGroup_ExposesBoundaryCommands(t *testing.T) {
 	t.Parallel()
 
 	commands := releaseImagesGroup().Commands
@@ -632,7 +632,7 @@ func TestLoginUser_DefaultsToTheOwnerOnTheForgesOwnRegistryOnly(t *testing.T) {
 // The signer's default admits the image SBOM names the engine gives on every
 // forge, an index SBOM's and a single platform's, and nothing else: no
 // legacy name, no other directory.
-func TestDefaultReleaseImageSBOMPattern(t *testing.T) {
+func TestContainer_DefaultReleaseImageSBOMPattern(t *testing.T) {
 	pattern := regexp.MustCompile(defaultReleaseImageSBOMPattern("dist"))
 	engine := imageledger.ReleaseImageSBOMPath("", "app", "v1.2.3", strings.Repeat("ab", 20))
 

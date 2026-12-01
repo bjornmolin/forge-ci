@@ -11,7 +11,7 @@ import (
 // The publishing job reads the release back as its last engine call, from
 // the manifest it published, with no release secret in the engine's
 // environment: without GITLAB_TOKEN the engine uses the job token.
-func TestPublishedReleaseIsReadBackWithoutTheReleaseToken(t *testing.T) {
+func TestPublishedRelease_IsReadBackWithoutTheReleaseToken(t *testing.T) {
 	t.Parallel()
 
 	body := `rc_release_checkout() { :; }; ` +

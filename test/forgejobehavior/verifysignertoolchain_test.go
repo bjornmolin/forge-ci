@@ -60,7 +60,7 @@ func signerToolchainSandbox(t *testing.T) (*sandbox, string) {
 	return box, tools
 }
 
-func TestVerifySignerToolchainRequiresSSHAndRejectsCompilers(t *testing.T) {
+func TestVerifySignerToolchain_RequiresSSHAndRejectsCompilers(t *testing.T) {
 	for _, tool := range []string{"ssh-keygen", "go", "rustc", "gcc"} {
 		t.Run(tool, func(t *testing.T) {
 			box, tools := signerToolchainSandbox(t)
@@ -91,7 +91,7 @@ func TestVerifySignerToolchainRequiresSSHAndRejectsCompilers(t *testing.T) {
 // have to download in a step that holds a key. The signer image build runs
 // the same script with no checkout beside it, neither engine nor checksum,
 // and passes.
-func TestVerifySignerToolchainHoldsTheLayerEngineToItsPin(t *testing.T) {
+func TestVerifySignerToolchain_HoldsTheLayerEngineToItsPin(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

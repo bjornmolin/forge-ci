@@ -23,9 +23,9 @@ import (
 
 const execSafePackage = "github.com/diggsweden/forge-ci/internal/safeexec"
 
-// TestExecAdaptersClassifyStartFailures protects each subprocess's non-exit
+// TestExecAdapters_ClassifyStartFailures protects each subprocess's non-exit
 // failure path: a missing binary must not escape as an unclassified error (70).
-func TestExecAdaptersClassifyStartFailures(t *testing.T) {
+func TestExecAdapters_ClassifyStartFailures(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(reporoot.Path(t), "internal", "adapters")
 

@@ -163,8 +163,8 @@ var yamlComment = regexp.MustCompile(`(?m)[ \t]+#.*$`)
 // a demo run proves the example a person copies. Rewrite them after changing
 // an example with
 //
-//	go test ./test/live/internal/livetest -run TestExampleDemosAreTheirExamples -args -update-demos
-func TestExampleDemosAreTheirExamples(t *testing.T) {
+//	go test ./test/live/internal/livetest -run TestExampleDemos_AreTheirExamples -args -update-demos
+func TestExampleDemos_AreTheirExamples(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -221,7 +221,7 @@ func TestExampleDemosAreTheirExamples(t *testing.T) {
 // An example demo serves every forge its example has a pull-request
 // workflow for: the example's GitHub workflows once passed no runtime image,
 // which the GitHub renderer requires, and their demos had no GitHub variant.
-func TestExampleDemosServeEveryForgeTheirExampleDoes(t *testing.T) {
+func TestExampleDemos_ServeEveryForgeTheirExampleDoes(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

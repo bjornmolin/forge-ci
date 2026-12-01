@@ -387,7 +387,7 @@ a bare `err != nil`, which passes whatever the classification turns into.
 When changing workflows or workflow-facing binary behaviour, follow
 [workflow-design-policy.md](workflow-design-policy.md), keep public workflow
 contracts stable unless the change is versioned, and run `just lint-actions`,
-`just test-unit` (which runs `TestWorkflowInputContract`) and `bash -n` on
+`just test-unit` (which runs `TestWorkflowGuard_WorkflowInputContract`) and `bash -n` on
 touched bootstrap scripts. Add or update Go tests for behaviour changes.
 
 For a change under `.forgejo/`, or to a verb a Forgejo workflow or action

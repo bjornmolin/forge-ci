@@ -136,7 +136,7 @@ func (f *releaseOutputEvidence) VerifyAttestationOutput(_ context.Context, in co
 	return f.errProvenance
 }
 
-func TestReleaseImageOutputsReadback(t *testing.T) {
+func TestLiveTest_ReleaseImageOutputsReadback(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"matching", "wrong source", "wrong commit", "wrong tag", "wrong workflow", "wrong key", "wrong signature", "missing SBOM", "invalid provenance signature", "wrong digest", "coordinated digest swap", "missing final tag"} {
@@ -230,7 +230,7 @@ func TestReleaseImageOutputsReadback(t *testing.T) {
 	}
 }
 
-func TestReleaseImageOutputsRejectReceiptAuthorityBeforeReads(t *testing.T) {
+func TestReleaseImageOutputs_RejectReceiptAuthorityBeforeReads(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"missing output", "empty plan", "extra output", "wrong repository", "wrong tag", "wrong role", "wrong candidate", "missing source", "base scope", "duplicate output", "malformed ledger"} {
@@ -291,7 +291,7 @@ func TestReleaseImageOutputsRejectReceiptAuthorityBeforeReads(t *testing.T) {
 // the engine writes for the receipt's entries has no finding, also where it
 // promoted from the digest reference, and one that names another digest,
 // lacks an image or names one more has.
-func TestPromotionJournalNamesTheReleasedImages(t *testing.T) {
+func TestPromotionJournal_NamesTheReleasedImages(t *testing.T) {
 	t.Parallel()
 
 	in, entries := releaseOutputFixture(t)
@@ -339,7 +339,7 @@ func TestPromotionJournalNamesTheReleasedImages(t *testing.T) {
 	}
 }
 
-func TestReleaseImageOutputSettingsAreExplicitAndReleaseOnly(t *testing.T) {
+func TestReleaseImageOutputSettings_AreExplicitAndReleaseOnly(t *testing.T) {
 	t.Parallel()
 
 	for _, event := range []string{TrialPullRequest, TrialLifecycle, TrialSnapshot, TrialRelease} {
@@ -364,7 +364,7 @@ func TestReleaseImageOutputSettingsAreExplicitAndReleaseOnly(t *testing.T) {
 
 // The operator's native image release (docs/live-runs.md, Forgejo
 // release images) opts into the readback with these settings.
-func TestNativeReleaseSettingsSelectTheImageReadback(t *testing.T) {
+func TestNativeReleaseSettings_SelectTheImageReadback(t *testing.T) {
 	t.Parallel()
 
 	settings, err := ParseTrialSettings(TrialRelease, []string{"version=0.3.0", "release-images-config=.forge-ci/artifacts.yml", "RELEASE_PLATFORMS=linux/amd64"})

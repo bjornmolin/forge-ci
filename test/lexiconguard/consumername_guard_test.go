@@ -43,9 +43,9 @@ func consumerNameExceptions() map[string]string {
 	}
 }
 
-// TestTestTreeNamesNoDownstreamConsumer fails when a file under the neutral
+// TestTestTree_NamesNoDownstreamConsumer fails when a file under the neutral
 // roots names a downstream consumer, in its path or in its content.
-func TestTestTreeNamesNoDownstreamConsumer(t *testing.T) {
+func TestTestTree_NamesNoDownstreamConsumer(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

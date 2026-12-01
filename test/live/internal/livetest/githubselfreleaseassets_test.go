@@ -198,7 +198,7 @@ func selfReleaseAssetInventory(assets []*github.ReleaseAsset, version string) (m
 	return result, nil
 }
 
-func TestSelfReleaseAssetInventory(t *testing.T) {
+func TestLiveTest_SelfReleaseAssetInventory(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"complete", "empty", "missing", "duplicate", "unexpected", "zero-size", "zero-id"} {

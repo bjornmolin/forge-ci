@@ -23,7 +23,7 @@ const realKeyB64 = "AAAAC3NzaC1lZDI1NTE5AAAAIFKw6+NIKWOtsi2O+WmFbxgYTmak1rpcEPrv
 // blob — decodes to bytes that ssh.ParsePublicKey rejects.
 const invalidKeyB64 = "dGVzdA=="
 
-func TestValidateAllowedSignersFormat(t *testing.T) {
+func TestValidateAllowedSigners_Format(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

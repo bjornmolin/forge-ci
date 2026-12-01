@@ -14,7 +14,7 @@ import (
 	gitlabapi "gitlab.com/gitlab-org/api/client-go"
 )
 
-func TestPrepareGitLabTagsSeedsOnlyTheFirstRelease(t *testing.T) {
+func TestLiveTest_PrepareGitLabTagsSeedsOnlyTheFirstRelease(t *testing.T) {
 	t.Parallel()
 
 	var requests []string
@@ -93,7 +93,7 @@ func TestPrepareGitLabTagsSeedsOnlyTheFirstRelease(t *testing.T) {
 	}
 }
 
-func TestPrepareGitLabTagStopsOnBranchOrSeedFailure(t *testing.T) {
+func TestPrepareGitLabTag_StopsOnBranchOrSeedFailure(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []struct {
@@ -143,7 +143,7 @@ func TestPrepareGitLabTagStopsOnBranchOrSeedFailure(t *testing.T) {
 
 // A teardown's receipt is what a fresh read found. What the teardown owns and
 // left behind fails it; a package beside the name is reported and not judged.
-func TestScratchAbsenceReceipts(t *testing.T) {
+func TestLiveTest_ScratchAbsenceReceipts(t *testing.T) {
 	t.Parallel()
 
 	const repo = "fci-consumer-trial"

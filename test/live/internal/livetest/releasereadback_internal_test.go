@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestReleaseReadbackAuthenticatesCapturedChecksums(t *testing.T) {
+func TestReleaseReadback_AuthenticatesCapturedChecksums(t *testing.T) {
 	for _, retain := range []bool{false, true} {
 		for _, substitute := range []bool{false, true} {
 			t.Run(fmt.Sprintf("retain=%t/substitute=%t", retain, substitute), func(t *testing.T) {
@@ -95,7 +95,7 @@ func TestReleaseReadbackAuthenticatesCapturedChecksums(t *testing.T) {
 	}
 }
 
-func TestReleaseReadbackRetainsFailedVerification(t *testing.T) {
+func TestReleaseReadback_RetainsFailedVerification(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
 
 	names := []string{"checksums.sha256", "checksums.sha256.bundle", "payload.tar.gz"}
@@ -116,7 +116,7 @@ func TestReleaseReadbackRetainsFailedVerification(t *testing.T) {
 // Every file a release offers is signed or listed in the signed checksums;
 // the signature file of an offered file is neither and is no payload. A file
 // the checksums omit is refused, and so is a signature file of nothing.
-func TestReleaseReadbackRefusesAnUnboundFile(t *testing.T) {
+func TestReleaseReadback_RefusesAnUnboundFile(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "")
 
@@ -158,7 +158,7 @@ func TestReleaseReadbackRefusesAnUnboundFile(t *testing.T) {
 // Every file a release offers has a verified signature of its own, as on
 // GitHub: being listed in the signed checksums is not enough. A distro
 // package with its detached .sig is held to that signature elsewhere.
-func TestReleaseReadbackRefusesAFileWithoutItsOwnSignature(t *testing.T) {
+func TestReleaseReadback_RefusesAFileWithoutItsOwnSignature(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "")
 
@@ -204,7 +204,7 @@ func noOpenPGP([]byte, []byte) error {
 // bundle binds its files through them once the signature verifies with the
 // OpenPGP verifier, and refuses them when it does not; the Cosign verifier
 // never sees an .asc.
-func TestReleaseReadbackAuthenticatesOpenPGPChecksums(t *testing.T) {
+func TestReleaseReadbackAuthenticates_OpenPGPChecksums(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "")
 
@@ -249,7 +249,7 @@ func TestReleaseReadbackAuthenticatesOpenPGPChecksums(t *testing.T) {
 // A release whose declaration signs its files with GPG offers its checksums
 // and its provenance statement with an OpenPGP signature, and no file with
 // one also with a Cosign bundle.
-func TestGPGReleaseFileFindings(t *testing.T) {
+func TestLiveTest_GPGReleaseFileFindings(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -271,7 +271,7 @@ func TestGPGReleaseFileFindings(t *testing.T) {
 
 // Every release offers forge-ci's one checksums file, checksums.sha256, and
 // none under the name GoReleaser gives its own.
-func TestReleaseChecksumsMissing(t *testing.T) {
+func TestReleaseChecksums_Missing(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {

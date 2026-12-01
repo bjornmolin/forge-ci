@@ -520,7 +520,7 @@ func consumerRepositoryName(root, visibility, event, workflow, variant string) s
 	return name
 }
 
-func TestConsumerRepositoryNamesSeparateConcurrentEvents(t *testing.T) {
+func TestConsumerRepositoryNames_SeparateConcurrentEvents(t *testing.T) {
 	seen := map[string]bool{}
 
 	for _, visibility := range []string{"public", "private"} {

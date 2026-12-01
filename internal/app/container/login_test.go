@@ -67,7 +67,7 @@ func TestRegistryLogin_WritesAuthFile0600(t *testing.T) {
 	}
 }
 
-func TestRegistryLoginConcurrentWritesPreserveAllCredentials(t *testing.T) {
+func TestRegistryLoginConcurrentWrites_PreserveAllCredentials(t *testing.T) {
 	t.Parallel()
 
 	const loginCount = 40

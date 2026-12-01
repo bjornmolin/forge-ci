@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestSystemLayoutTargetsAreExplicit(t *testing.T) {
+func TestSystemLayoutTargets_AreExplicit(t *testing.T) {
 	t.Parallel()
 
 	for path, want := range map[string]string{
@@ -26,7 +26,7 @@ func TestSystemLayoutTargetsAreExplicit(t *testing.T) {
 	}
 }
 
-func TestSystemLayoutAliasRequiresItsExpectedTarget(t *testing.T) {
+func TestSystemLayoutAlias_RequiresItsExpectedTarget(t *testing.T) {
 	t.Parallel()
 
 	if os.Geteuid() != 0 {

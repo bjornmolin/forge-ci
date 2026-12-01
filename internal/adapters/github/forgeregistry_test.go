@@ -37,7 +37,7 @@ func TestResolveForgeMavenRegistry_GitHub(t *testing.T) {
 	}
 }
 
-func TestForgePackageCoordinatesNormalizeOnlyDestinationOwner(t *testing.T) {
+func TestForgePackageCoordinates_NormalizeOnlyDestinationOwner(t *testing.T) {
 	t.Parallel()
 
 	githubProvider := &github.Provider{Env: func(key string) string {

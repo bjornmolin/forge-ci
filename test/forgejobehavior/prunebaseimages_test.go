@@ -17,7 +17,7 @@ import (
 // in the environment and off the argument list, and stops before the engine
 // without the release images or the key that decide what is kept. It deletes
 // nothing unless the caller turns the dry run off.
-func TestPruneBaseImages(t *testing.T) {
+func TestForgejoBehavior_PruneBaseImages(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "prune-base-images")

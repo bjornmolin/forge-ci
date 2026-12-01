@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
-func TestChangelogSectionSelectsOneVersionAndPreservesLinks(t *testing.T) {
+func TestChangelogSection_SelectsOneVersionAndPreservesLinks(t *testing.T) {
 	t.Parallel()
 
 	for _, heading := range []string{"## [1.2.3] - 2026-10-07", "## [v1.2.3](https://example.invalid/tag)", "## v1.2.3"} {
@@ -27,7 +27,7 @@ func TestChangelogSectionSelectsOneVersionAndPreservesLinks(t *testing.T) {
 	}
 }
 
-func TestChangelogSectionFailsClosedOnMissingOrAmbiguousVersions(t *testing.T) {
+func TestChangelogSection_FailsClosedOnMissingOrAmbiguousVersions(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range []string{

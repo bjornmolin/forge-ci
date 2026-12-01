@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 )
 
-func TestRepositoryGrammarIsSharedByAllReferenceForms(t *testing.T) {
+func TestRepositoryGrammar_IsSharedByAllReferenceForms(t *testing.T) {
 	t.Parallel()
 
 	digest := "sha256:" + strings.Repeat("a", 64)

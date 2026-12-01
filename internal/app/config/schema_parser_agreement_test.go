@@ -42,7 +42,7 @@ const (
 	schemaAcceptsParserRejects
 )
 
-func TestSchemaAndParserAgree(t *testing.T) {
+func TestSchema_AndParserAgree(t *testing.T) {
 	t.Parallel()
 
 	const base = "artifacts:\n  - name: app\n    project-type: maven\n"

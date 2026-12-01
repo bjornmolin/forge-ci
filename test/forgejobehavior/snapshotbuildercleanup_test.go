@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestSnapshotBuilderPrivateAuthCleanupOnFailureAndCancellation(t *testing.T) {
+func TestSnapshotBuilderPrivateAuthCleanupOn_FailureAndCancellation(t *testing.T) {
 	for _, mode := range []string{"login", "admission", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()

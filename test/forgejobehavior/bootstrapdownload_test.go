@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestBootstrapDownloadPreservesVerificationAndCleanup(t *testing.T) {
+func TestBootstrapDownload_PreservesVerificationAndCleanup(t *testing.T) {
 	t.Parallel()
 
 	// Simulate transport outcomes without contacting an upstream or sleeping.

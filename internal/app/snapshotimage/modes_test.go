@@ -53,7 +53,7 @@ func nativeModeFixture(t *testing.T, kind string) (snapshotimage.Plan, string, s
 	return plan, "dist/linux-amd64/renamed-linux-amd64", "dist/linux-amd64/z-data.txt"
 }
 
-func TestNativeExecutablesSurviveRawProducerAndContextZIPTransports(t *testing.T) {
+func TestNativeExecutables_SurviveRawProducerAndContextZIPTransports(t *testing.T) {
 	for _, kind := range []string{"go", "cargo"} {
 		t.Run(kind, func(t *testing.T) {
 			plan, binary, data := nativeModeFixture(t, kind)
@@ -130,7 +130,7 @@ func executableNPMPackage(t *testing.T) snapshotimage.Plan {
 	return plan
 }
 
-func TestNPMPackagedExecutableSurvivesBothZIPTransports(t *testing.T) {
+func TestNPMPackagedExecutable_SurvivesBothZIPTransports(t *testing.T) {
 	plan := executableNPMPackage(t)
 	require.NoError(t, appsnapshot.BuildArtifact(t.Context(), &git{head: plan.SourceSHA}, nil, plan, appsnapshot.BuildArtifactInput{Name: "web", FromArtifact: "raw"}))
 	simulateArtifactZIP(t, snapshotimage.DefaultProducerDir)
@@ -165,7 +165,7 @@ func TestNPMPackagedExecutableSurvivesBothZIPTransports(t *testing.T) {
 	}
 }
 
-func TestUnsafeOrMissingRecordedModesRefuseBeforeAnyRestore(t *testing.T) {
+func TestUnsafeOrMissingRecordedModes_RefuseBeforeAnyRestore(t *testing.T) {
 	for _, mode := range []string{"", "04755", "02755", "01755", "0777", "0100755", "0755 ", "0640"} {
 		t.Run(mode, func(t *testing.T) {
 			plan, binary, data := nativeModeFixture(t, "go")
@@ -210,7 +210,7 @@ func TestUnsafeOrMissingRecordedModesRefuseBeforeAnyRestore(t *testing.T) {
 	}
 }
 
-func TestRawSpecialFilePermissionsAreRejected(t *testing.T) {
+func TestRawSpecialFilePermissions_AreRejected(t *testing.T) {
 	plan, _, _ := nativeModeFixture(t, "go")
 	require.NoError(t, os.Chmod("raw/linux-amd64/renamed-linux-amd64", os.ModeSetuid|0o755))
 

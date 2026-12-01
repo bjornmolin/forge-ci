@@ -238,7 +238,7 @@ CLI flag/env wiring, provider selection, or process exit-code wiring.
 
 | ID | Scenario | Expected observable result |
 |---|---|---|
-| DIST-01 | Compare `--help` / group help against `docs/cli-reference.md`. | Commands, flags, and defaults agree. Enforced by `TestDocsCLIReferenceInSync` + `just gen-cli-reference`. |
+| DIST-01 | Compare `--help` / group help against `docs/cli-reference.md`. | Commands, flags, and defaults agree. Enforced by `TestDocsCLI_ReferenceInSync` + `just gen-cli-reference`. |
 | DIST-02 | Workflow ↔ CLI parity: every `forge-ci <verb>` invoked in `.github/workflows/` resolves to a real command with the flags/env the workflow passes. | No drift between workflow call sites and the CLI surface. |
 | DIST-03 | Version-metadata parity for a release-style build (ldflags injected) vs a bare `go build`. | A release build reports the real version; a bare build's `dev`/empty version must not mask drift in release smoke checks. |
 

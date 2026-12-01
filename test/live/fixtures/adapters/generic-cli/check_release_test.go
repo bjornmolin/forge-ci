@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestLintDiagnosticAndApplicationGates(t *testing.T) {
+func TestLintDiagnosticAndApplication_Gates(t *testing.T) {
 	adapter, err := filepath.Abs("check-release.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestLintDiagnosticAndApplicationGates(t *testing.T) {
 
 // Inspect the real recipe without executing tools, analysis or provider effects.
 // The execution stubs above cannot establish that a source recipe exists.
-func TestGoAdapterUsesExistingPlatformLintRecipe(t *testing.T) {
+func TestGoAdapter_UsesExistingPlatformLintRecipe(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), "test/live/fixtures/adapters/generic-cli/checksource/source.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestGoAdapterUsesExistingPlatformLintRecipe(t *testing.T) {
 	}
 }
 
-func TestGoAdapterDelegatesOriginalSourceChecks(t *testing.T) {
+func TestGoAdapter_DelegatesOriginalSourceChecks(t *testing.T) {
 	adapter, err := filepath.Abs("check-release.sh")
 	if err != nil {
 		t.Fatal(err)

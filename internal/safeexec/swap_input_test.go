@@ -62,7 +62,7 @@ func TestSwapEnabled_RefusesFIFOWithoutAWriter(t *testing.T) {
 
 	// Only this owned child can block on the FIFO; CommandContext kills and
 	// Wait reaps it on timeout. No writer, host proc file or other tool is used.
-	cmd := exec.CommandContext(ctx, binary, "-test.v", "-test.run=^TestSwapInputFIFOChild$")
+	cmd := exec.CommandContext(ctx, binary, "-test.v", "-test.run=^TestSafeExec_SwapInputFIFOChild$")
 	cmd.Dir = root
 	cmd.Env = []string{"HOME=" + root, "TMPDIR=" + root, "FORGE_CI_SWAP_INPUT_CHILD=1", "FORGE_CI_PROC_SWAPS=" + path}
 	cmd.WaitDelay = time.Second
@@ -73,12 +73,12 @@ func TestSwapEnabled_RefusesFIFOWithoutAWriter(t *testing.T) {
 		t.Fatalf("swap reader blocked on a FIFO without a writer: %v", ctx.Err())
 	}
 
-	if err != nil || !strings.Contains(string(output), "--- PASS: TestSwapInputFIFOChild") {
+	if err != nil || !strings.Contains(string(output), "--- PASS: TestSafeExec_SwapInputFIFOChild") {
 		t.Fatalf("FIFO refusal child: %v\n%s", err, output)
 	}
 }
 
-func TestSwapInputFIFOChild(t *testing.T) {
+func TestSafeExec_SwapInputFIFOChild(t *testing.T) {
 	if os.Getenv("FORGE_CI_SWAP_INPUT_CHILD") != "1" {
 		return
 	}

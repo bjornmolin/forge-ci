@@ -23,7 +23,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestArtifactUploadRetriesWholeFile(t *testing.T) {
+func TestArtifactUpload_RetriesWholeFile(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -139,7 +139,7 @@ func TestArtifactUploadRetriesWholeFile(t *testing.T) {
 	}
 }
 
-func TestArtifactReadRetriesInternalServerError(t *testing.T) {
+func TestArtifactRead_RetriesInternalServerError(t *testing.T) {
 	t.Parallel()
 
 	for _, permanent := range []bool{false, true} {

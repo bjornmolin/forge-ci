@@ -26,7 +26,7 @@ import (
 // The image stage's settings are the policy's inputs, forwarded unchanged.
 // Buildah stays the default; the builder's job image is an input of its own,
 // empty by default, and no image job exists unless release-images is set.
-func TestReleaseImageStageTakesItsSettingsFromThePolicy(t *testing.T) {
+func TestReleaseImageStage_TakesItsSettingsFromThePolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{"templates/release.yml", "templates/release-jobs.yml"} {
@@ -172,7 +172,7 @@ func TestReleaseImageStageTakesItsSettingsFromThePolicy(t *testing.T) {
 // Buildah is set up from what its job image carries, installing nothing,
 // kaniko admitted only as the kaniko job image of this engine project, read
 // with the job token. Either needs its job image pinned by digest.
-func TestReleaseImageBuilderAdmitsOnlyTheKanikoJobImage(t *testing.T) {
+func TestReleaseImageBuilder_AdmitsOnlyTheKanikoJobImage(t *testing.T) {
 	t.Parallel()
 
 	kanikoImage := "registry.invalid/team/kaniko-job@sha256:" + strings.Repeat("a", 64)
@@ -248,7 +248,7 @@ const releaseImagesCheck = "rc_check_release_images '$[[ inputs.release-images ]
 // job image it runs in, a publication project that is not separate, or a plan
 // no image job carries out. Without release images it checks only that no
 // labels are set, which no image would carry.
-func TestReleaseRequestCheckRefusesAnImageStageThatWouldStop(t *testing.T) {
+func TestReleaseRequestCheck_RefusesAnImageStageThatWouldStop(t *testing.T) {
 	t.Parallel()
 
 	kanikoImage := "registry.invalid/team/kaniko-job@sha256:" + strings.Repeat("a", 64)
@@ -319,7 +319,7 @@ func TestReleaseRequestCheckRefusesAnImageStageThatWouldStop(t *testing.T) {
 // A consumer build no longer pushes or records release images: a ledger in
 // its dist stops the hand-off before any engine call, and image-context is
 // handed to the image jobs beside dist.
-func TestReleaseBuildHandoffRefusesAConsumerLedger(t *testing.T) {
+func TestReleaseBuildHandoff_RefusesAConsumerLedger(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct{ ledger, planted, baseLedger bool }{
@@ -406,7 +406,7 @@ func TestReleaseBuildHandoffRefusesAConsumerLedger(t *testing.T) {
 // are laid over the checkout, gives the build none of the job's credentials,
 // and hands off its layouts readable without after_script, which a kaniko job
 // may have no shell left for.
-func TestReleaseImageBuildHandsOffReadableLayouts(t *testing.T) {
+func TestReleaseImageBuild_HandsOffReadableLayouts(t *testing.T) {
 	t.Parallel()
 
 	work := t.TempDir()
@@ -457,7 +457,7 @@ func TestReleaseImageBuildHandsOffReadableLayouts(t *testing.T) {
 // Signing reads the hand-off the policy names and holds it to it: with
 // release images the publishing job's, which must carry the ledger; without,
 // the build's, which must not.
-func TestReleaseSigningReadsTheHandoffThePolicyNames(t *testing.T) {
+func TestReleaseSigning_ReadsTheHandoffThePolicyNames(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -537,7 +537,7 @@ func releaseDocumentBody(t *testing.T, path string) map[string]any {
 // Each architecture's hand-off contributes only its own <name>-arch-<arch>
 // layout directories: an entry of another architecture, which could replace
 // that job's layout, or anything but such a directory stops publishing.
-func TestReleaseImagesPublishAdmitsEachArchitecturesOwnLayouts(t *testing.T) {
+func TestReleaseImagesPublish_AdmitsEachArchitecturesOwnLayouts(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -625,7 +625,7 @@ func linkLayout(name string) func(t *testing.T, handoff string) {
 // images' users, root for Buildah and kaniko, and the signer jobs name their
 // image as a string, which replaces the image options entirely; all of them
 // clear RC_JOB_USER.
-func TestReleaseJobUserRunsOnlyTheJobImageJobs(t *testing.T) {
+func TestReleaseJobUser_RunsOnlyTheJobImageJobs(t *testing.T) {
 	t.Parallel()
 
 	requireImageUserVariable(t, releaseDocumentBody(t, "templates/release-jobs.yml")[".forge-ci-release"].(map[string]any),
@@ -692,7 +692,7 @@ var everyReleaseFamily = gitlabpipeline.ReleaseFamilies{
 // The release's labels input admits key=value lines only, each value a
 // single line without the quote that ends the literal it is assigned to,
 // and both release components admit the same.
-func TestReleaseLabelsInputAdmitsKeyValueLines(t *testing.T) {
+func TestReleaseLabelsInput_AdmitsKeyValueLines(t *testing.T) {
 	t.Parallel()
 
 	outer, _ := gitlabrender.InputSpec(t, "templates/release.yml")["labels"]["regex"].(string)

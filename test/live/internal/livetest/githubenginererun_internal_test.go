@@ -68,7 +68,7 @@ func engineBuildTrial(t *testing.T, tb TB, commit, first, second string) (*GitHu
 
 // Preparing the engine reruns the failed jobs of a build that failed or was
 // cancelled, once, and judges the new attempt, whatever it ended as.
-func TestPrepareRerunsAFailedEngineBuildOnce(t *testing.T) {
+func TestLiveTest_PrepareRerunsAFailedEngineBuildOnce(t *testing.T) {
 	t.Parallel()
 
 	commit := strings.Repeat("a", 40)
@@ -104,7 +104,7 @@ func TestPrepareRerunsAFailedEngineBuildOnce(t *testing.T) {
 
 // Reusing a prepared engine only reads: a failed build ends the trial as it
 // is, with no rerun asked for.
-func TestReuseNeverRerunsAFailedEngineBuild(t *testing.T) {
+func TestReuse_NeverRerunsAFailedEngineBuild(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()

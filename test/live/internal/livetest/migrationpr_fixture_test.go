@@ -38,7 +38,7 @@ func consumerPRTestWorkflow(body string) error {
 	return nil
 }
 
-func TestConsumerPRTestWorkflow(t *testing.T) {
+func TestConsumer_PRTestWorkflow(t *testing.T) {
 	for _, tc := range []struct {
 		body string
 		ok   bool
@@ -218,7 +218,7 @@ jobs:
 `, fixture.Runner, strings.TrimSuffix(matrix.String(), "\n"), indent(fixture.Prerequisites), fixture.Action, fixture.Digest, indent(fixture.Checks)), nil
 }
 
-func TestConsumerPRWorkflow(t *testing.T) {
+func TestConsumer_PRWorkflow(t *testing.T) {
 	for _, variant := range []struct{ runner, origin, namespace, digest string }{
 		{"linux", "https://forge.example", "fixtures/engine", strings.Repeat("a", 64)},
 		{"runner: isolated", "https://forge.other.example", "another/engine", strings.Repeat("b", 64)},
@@ -344,7 +344,7 @@ func TestConsumerPRWorkflow(t *testing.T) {
 	}
 }
 
-func TestConsumerPRFixtureVariation(t *testing.T) {
+func TestConsumer_PRFixtureVariation(t *testing.T) {
 	fixture := publicShellPRFixture("runner: \"quoted\"", "https://other.example/scratch/engine@commit", "digest")
 	fixture.Distros = []consumerPRDistro{{"alternate: distro", "registry.example/image:42", "9.8.7"}}
 	fixture.Checks = "set -euo pipefail\nprintf '%s\\n' \"quoted: check\"\njust verify"

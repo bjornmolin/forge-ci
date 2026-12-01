@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestPrebuiltMavenPublisherRefusesIncompleteHandoffWithoutRunningMaven(t *testing.T) {
+func TestPrebuiltMavenPublisher_RefusesIncompleteHandoffWithoutRunningMaven(t *testing.T) {
 	t.Parallel()
 	deploy := jobStep(t, ".github/workflows/publish-maven-github.yml", "publish-maven-github", "Publish original Maven library build bytes")
 	box, env := engineSandbox(t, "prebuilt-maven", map[string]string{"mvn": `#!/usr/bin/env bash
@@ -33,7 +33,7 @@ exit 99
 	}
 }
 
-func TestMavenPackagePublisherProfileThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_MavenPackagePublisherProfileThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	deploy := jobStep(t, ".github/workflows/publish-maven-github.yml", "publish-maven-github", "Publish Maven to GitHub Packages")
@@ -70,7 +70,7 @@ printf '%s\n' "$@" > "$FAKE_TOOL_LOG"
 	}
 }
 
-func TestMavenPackageStagesKeepTheLibraryBuildProfile(t *testing.T) {
+func TestMavenPackageStages_KeepTheLibraryBuildProfile(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{".github/workflows/release-publish-stage.yml", ".github/workflows/release-snapshot-publish-stage.yml"} {
@@ -92,7 +92,7 @@ func TestMavenPackageStagesKeepTheLibraryBuildProfile(t *testing.T) {
 	}
 }
 
-func TestSnapshotSBOMLayerStepThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_SnapshotSBOMLayerStepThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	resolve := jobStep(t, ".github/workflows/release-snapshot-publish-stage.yml", "sbom", "Resolve artifact SBOM layers")
@@ -128,7 +128,7 @@ func TestSnapshotSBOMLayerStepThroughTheEngine(t *testing.T) {
 // engine of the forge-ci version the route resolved or the consumer pinned.
 // It therefore takes no engine ref; the stage selects the image by the
 // artifact's package type.
-func TestPackagePublisherRunsInTheToolchainImageOfItsPackageType(t *testing.T) {
+func TestPackagePublisher_RunsInTheToolchainImageOfItsPackageType(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

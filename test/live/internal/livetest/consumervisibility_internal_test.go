@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestConsumerVisibilityDefaultsToBothAndAllowsFocusedSelection(t *testing.T) {
+func TestConsumerVisibility_DefaultsToBothAndAllowsFocusedSelection(t *testing.T) {
 	t.Parallel()
 
 	public, private := ConsumerVisibility{Name: "public"}, ConsumerVisibility{Name: "private", Private: true}
@@ -39,7 +39,7 @@ func TestConsumerVisibilityDefaultsToBothAndAllowsFocusedSelection(t *testing.T)
 	}
 }
 
-func TestConsumerVisibilityRequiresExplicitProviderFacts(t *testing.T) {
+func TestConsumerVisibility_RequiresExplicitProviderFacts(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -71,7 +71,7 @@ func TestConsumerVisibilityRequiresExplicitProviderFacts(t *testing.T) {
 	}
 }
 
-func TestScenarioPrivateOnlyWhenTheRunAsksForPrivateAlone(t *testing.T) {
+func TestScenarioPrivateOnlyWhenTheRun_AsksForPrivateAlone(t *testing.T) {
 	for value, want := range map[string]bool{"": false, "both": false, "public": false, "private": true} {
 		t.Setenv(consumerVisibilityEnv, value)
 

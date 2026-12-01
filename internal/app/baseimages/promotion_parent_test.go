@@ -27,7 +27,7 @@ func promotionParentInput() BaseImagePromoteInput {
 
 // These are application/port tests, not cryptographic acceptance tests. The
 // evidence recorder stands in for cosign's already-verified statement output.
-func TestPromotionParentSameStatement(t *testing.T) {
+func TestBaseImages_PromotionParentSameStatement(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"correct", "wrong ref", "wrong id", "missing", "split", "no map absent", "no map present", "explicit no expectation"} {
@@ -79,7 +79,7 @@ func TestPromotionParentSameStatement(t *testing.T) {
 	}
 }
 
-func TestPromotionExpectedInputsPreflight(t *testing.T) {
+func TestPromotionExpectedInputs_Preflight(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"empty", "missing", "duplicate", "conflict", "shared conflict", "bad own id", "bad flavor", "bad ref", "empty ref", "bad parent id", "empty parent id", "unused malformed", "unknown valid", "unknown valid no parent", "duplicate image", "later metadata"} {
@@ -145,7 +145,7 @@ func TestPromotionExpectedInputsPreflight(t *testing.T) {
 	}
 }
 
-func TestPromotionExactInputMapBatch(t *testing.T) {
+func TestBaseImages_PromotionExactInputMapBatch(t *testing.T) {
 	t.Parallel()
 
 	for _, complete := range []bool{true, false} {
@@ -182,7 +182,7 @@ func TestPromotionExactInputMapBatch(t *testing.T) {
 	}
 }
 
-func TestPromotionParentLaterMismatchPreventsAllCopies(t *testing.T) {
+func TestPromotionParentLaterMismatch_PreventsAllCopies(t *testing.T) {
 	t.Parallel()
 
 	in := promotionParentInput()

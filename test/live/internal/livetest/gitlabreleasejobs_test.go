@@ -25,7 +25,7 @@ func releaseEvidenceJobsFixture(t *testing.T) []*gitlabapi.Job {
 	return jobs
 }
 
-func TestSelectGitLabReleaseEvidenceJobs(t *testing.T) {
+func TestLiveTest_SelectGitLabReleaseEvidenceJobs(t *testing.T) {
 	jobs := releaseEvidenceJobsFixture(t)
 
 	got, err := SelectGitLabReleaseEvidenceJobs(jobs, 913, "request", true)
@@ -39,7 +39,7 @@ func TestSelectGitLabReleaseEvidenceJobs(t *testing.T) {
 	}
 }
 
-func TestSelectGitLabReleaseEvidenceJobsRejectsUnboundChains(t *testing.T) {
+func TestSelectGitLabReleaseEvidenceJobs_RejectsUnboundChains(t *testing.T) {
 	for _, name := range []string{"missing build", "missing publisher", "missing signer", "unexpected publisher", "duplicate build", "duplicate publisher", "duplicate signer", "failed publisher", "empty publisher", "wrong child", "wrong commit", "missing commit", "nil job", "invalid id"} {
 		t.Run(name, func(t *testing.T) {
 			jobs := releaseEvidenceJobsFixture(t)

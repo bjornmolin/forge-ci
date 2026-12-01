@@ -34,7 +34,7 @@ func resolvedBasePlan() pipeline.ReleaseImagesPlan {
 	}
 }
 
-func TestRegistryInputsRequirePinnedMatchingBuildArguments(t *testing.T) {
+func TestRegistryInputs_RequirePinnedMatchingBuildArguments(t *testing.T) {
 	ref := "ghcr.io/acme/private@sha256:" + strings.Repeat("a", 64)
 	for _, tc := range []struct {
 		name, key, argument, input string
@@ -76,7 +76,7 @@ func TestReadImageBuildPlan_PreservesConsumerPolicyWithoutBackendKnowledge(t *te
 	require.Equal(t, ordinary, got)
 }
 
-func TestResolvedBuildLabelsCannotReplaceReleaseIdentity(t *testing.T) {
+func TestResolvedBuildLabels_CannotReplaceReleaseIdentity(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range pipeline.StandardReleaseImageLabels {

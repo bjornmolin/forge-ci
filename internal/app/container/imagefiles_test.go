@@ -60,7 +60,7 @@ func imageFileArchive(t *testing.T, kind byte) []byte {
 	return buffer.Bytes()
 }
 
-func TestExtractLayoutFilesCopiesOnlySelectedImageBytesAndNeverOverwrites(t *testing.T) {
+func TestExtractLayoutFiles_CopiesOnlySelectedImageBytesAndNeverOverwrites(t *testing.T) {
 	t.Parallel()
 	directory := filepath.Join(t.TempDir(), "executables")
 
@@ -84,7 +84,7 @@ func TestExtractLayoutFilesCopiesOnlySelectedImageBytesAndNeverOverwrites(t *tes
 	}
 }
 
-func TestExtractLayoutFilesRejectsUnsafeMissingAndNonregularInputs(t *testing.T) {
+func TestExtractLayoutFiles_RejectsUnsafeMissingAndNonregularInputs(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

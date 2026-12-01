@@ -12,7 +12,7 @@ import (
 
 // Retention deletes only when the caller passes dry-run: false; the default,
 // and any other value, previews. The engine's max-delete bound stays wired.
-func TestCallableRetentionDeletesOnlyWhenAsked(t *testing.T) {
+func TestCallableRetention_DeletesOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 
 	file := ".forgejo/workflows/package-retention.yml"

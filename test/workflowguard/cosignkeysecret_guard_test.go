@@ -48,7 +48,7 @@ type keySecretJob struct {
 // signing steps after it. A step reads it only when the run signs with
 // env://COSIGN_KEY, so a keyless or cloud-KMS release never holds it, and no
 // job or workflow puts it in an environment every step inherits.
-func TestCosignKeySecretReachesOnlyBoundSigningSteps(t *testing.T) {
+func TestCosignKeySecret_ReachesOnlyBoundSigningSteps(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")

@@ -34,7 +34,7 @@ var literalAssignment = regexp.MustCompile(`\b([A-Z][A-Z0-9_]*)='\$\[\[ inputs\.
 // predefined ones. Set as one, under its own name, each policy value is
 // replaced by the literal input it is assigned from, or the runner setting
 // the job depends on stops the job before it fetches anything.
-func TestGitLabJobsTakeThePolicyFromTheirLiteralInputs(t *testing.T) {
+func TestGitLabJobs_TakeThePolicyFromTheirLiteralInputs(t *testing.T) {
 	t.Parallel()
 
 	pin := strings.Repeat("a", 40)
@@ -282,7 +282,7 @@ var heldVariables = map[string]string{
 
 // No job variable of a policy component carries one of its inputs but the
 // held ones: a project, group or instance variable outranks the job's own.
-func TestGitLabPolicyComponentsKeepTheirInputsOutOfJobVariables(t *testing.T) {
+func TestGitLabPolicyComponents_KeepTheirInputsOutOfJobVariables(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range policyTemplates {
@@ -330,7 +330,7 @@ var derivedPolicyNames = map[string]string{
 // What the GitLab jobs read under a policy value's name is a literal of a
 // policy component's script, or one of the derived values: never only a
 // variable, which a project can set.
-func TestGitLabScriptsReadPolicyValuesOnlyFromLiterals(t *testing.T) {
+func TestGitLabScripts_ReadPolicyValuesOnlyFromLiterals(t *testing.T) {
 	t.Parallel()
 
 	literal := map[string]bool{}
@@ -374,7 +374,7 @@ const serverLiteral = `^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1
 // variable compares it with, or derives it from, the literal. The release
 // and snapshot components take the registry the same way, since GitLab
 // configures it apart from the web host.
-func TestGitLabTokenDestinationsComeFromTheServerLiteral(t *testing.T) {
+func TestGitLabTokenDestinations_ComeFromTheServerLiteral(t *testing.T) {
 	t.Parallel()
 
 	admitted := []string{"https://gitlab.example.com", "https://gitlab.example.com:8443", "https://10.0.0.1"}

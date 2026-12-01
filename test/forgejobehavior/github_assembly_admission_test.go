@@ -18,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestGitHubUnsignedAssemblyAdmissionBeforeSigningMaterial(t *testing.T) {
+func TestGitHubUnsignedAssemblyAdmission_BeforeSigningMaterial(t *testing.T) {
 	var workflow struct {
 		Env  map[string]string `yaml:"env"`
 		Jobs map[string]struct {
@@ -120,7 +120,7 @@ func TestGitHubUnsignedAssemblyAdmissionBeforeSigningMaterial(t *testing.T) {
 // Each signer writes the SLSA provenance statement itself: from the assembly
 // it has just admitted, before any signing material is in scope, and before
 // the step that signs it with the release files.
-func TestGitHubSignerWritesTheProvenanceStatementItSigns(t *testing.T) {
+func TestGitHubSigner_WritesTheProvenanceStatementItSigns(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []githubReleaseStep `yaml:"steps"`

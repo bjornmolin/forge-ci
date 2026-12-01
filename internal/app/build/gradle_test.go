@@ -233,7 +233,7 @@ func TestGradleApplication_RunsTasks(t *testing.T) {
 	}
 }
 
-func TestGradleApplicationPackagingOptionsCannotSuppressTests(t *testing.T) {
+func TestGradleApplicationPackagingOptions_CannotSuppressTests(t *testing.T) {
 	ops := &fakeGradle{}
 	if err := appbuild.GradleApplication(t.Context(), ops, io.Discard, io.Discard, appbuild.GradleApplicationInput{Tasks: "assemble --dry-run"}); err != nil {
 		t.Fatal(err)
@@ -263,7 +263,7 @@ func TestGradleApplication_RefusesConsumerTestOptOut(t *testing.T) {
 	}
 }
 
-func TestGradleApplicationSharesBuildConfiguration(t *testing.T) {
+func TestGradleApplicationShares_BuildConfiguration(t *testing.T) {
 	for _, property := range []string{"-Pfixture=ci", "--project-prop fixture=ci", "-P fixture=ci", "-Dfixture=ci", "--system-prop=fixture=ci"} {
 		t.Run(property, func(t *testing.T) {
 			calls := 0
@@ -293,7 +293,7 @@ func TestGradleApplicationSharesBuildConfiguration(t *testing.T) {
 	}
 }
 
-func TestGradleApplicationRefusesAmbiguousConfigurationBeforeExecution(t *testing.T) {
+func TestGradleApplication_RefusesAmbiguousConfigurationBeforeExecution(t *testing.T) {
 	for _, tasks := range []string{"assemble --unknown", "test --tests only.OneTest", "assemble --project-prop", "--offline", "assemble --no-daemon=true"} {
 		t.Run(tasks, func(t *testing.T) {
 			ops := &fakeGradle{}

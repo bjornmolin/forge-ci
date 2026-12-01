@@ -16,7 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestPullRequestExamplesUseConsistentLabels(t *testing.T) {
+func TestPullRequestExamples_UseConsistentLabels(t *testing.T) {
 	t.Parallel()
 
 	for forge, pattern := range map[string]string{

@@ -24,7 +24,7 @@ func snapshotTestEnvironment(t *testing.T, extra ...string) []string {
 	return append(os.Environ(), append([]string{"PATH=" + testenv.GNUPath(t, "realpath") + ":" + os.Getenv("PATH")}, extra...)...)
 }
 
-func TestSnapshotNativeBuilderCoordinatesKeepBuildahOnTheRunnerDefault(t *testing.T) {
+func TestSnapshotNativeBuilderCoordinates_KeepBuildahOnTheRunnerDefault(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".forgejo/workflows/snapshot-images.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestSnapshotNativeBuilderCoordinatesKeepBuildahOnTheRunnerDefault(t *testin
 	}
 }
 
-func TestSnapshotNativeContextDelegatesRestoreAndPropagatesRefusal(t *testing.T) {
+func TestSnapshotNativeContextDelegates_RestoreAndPropagatesRefusal(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		t.Run(strconv.FormatBool(refused), func(t *testing.T) {
 			dir := testfs.NewReal(t).Root
@@ -128,7 +128,7 @@ printf 'ready-for-build\n'
 	}
 }
 
-func TestSnapshotNativePlanResolvesSelectedLogicalBranchOnce(t *testing.T) {
+func TestSnapshotNativePlan_ResolvesSelectedLogicalBranchOnce(t *testing.T) {
 	dir := testfs.NewReal(t).Root
 	program := `set -euo pipefail
 source "$1"
@@ -169,7 +169,7 @@ git -C snapshot-source rev-parse HEAD
 	}
 }
 
-func TestSnapshotNativePreparedPlanUsesProducerCommitWithoutResolvingBranchAgain(t *testing.T) {
+func TestSnapshotNativePreparedPlan_UsesProducerCommitWithoutResolvingBranchAgain(t *testing.T) {
 	dir := testfs.NewReal(t).Root
 	program := `set -euo pipefail
 source "$1"
@@ -198,7 +198,7 @@ test "$(<checkout-ref)" = "$sha"
 	}
 }
 
-func TestSnapshotNativeBuildDoesNotReceivePublicationCredentials(t *testing.T) {
+func TestSnapshotNativeBuild_DoesNotReceivePublicationCredentials(t *testing.T) {
 	dir := testfs.NewReal(t).Root
 	if err := os.Mkdir(filepath.Join(dir, "snapshot-source"), 0o700); err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ snapshot_build api amd64
 // On GitLab the kaniko job image is read with the job token, which a private
 // registry needs; elsewhere, and before the build, anonymously and with no
 // auth file left behind.
-func TestSnapshotNativeKanikoAdmissionReadsWithTheJobToken(t *testing.T) {
+func TestSnapshotNativeKanikoAdmission_ReadsWithTheJobToken(t *testing.T) {
 	image := "registry.example/team/kaniko-job@sha256:" + strings.Repeat("a", 64)
 
 	for name, tc := range map[string]struct {
@@ -280,7 +280,7 @@ if [ -f auth-path ]; then test ! -e "$(<auth-path)"; fi
 	}
 }
 
-func TestSnapshotNativeArtifactProducerUsesSharedCLIWithoutPublicationCredentials(t *testing.T) {
+func TestSnapshotNativeArtifactProducer_UsesSharedCLIWithoutPublicationCredentials(t *testing.T) {
 	dir := testfs.NewReal(t).Root
 	if err := os.Mkdir(filepath.Join(dir, "snapshot-source"), 0o700); err != nil {
 		t.Fatal(err)
@@ -309,7 +309,7 @@ snapshot_build_artifact web
 // A file output is built from the consumer's code, so the build holds no
 // token and no signing or registry secret; and the job that builds it keeps
 // the bundle in the run alone, for the documented seven days.
-func TestSnapshotNativeFilesAreBuiltWithoutCredentialsAndKeptInTheRun(t *testing.T) {
+func TestSnapshotNativeFiles_AreBuiltWithoutCredentialsAndKeptInTheRun(t *testing.T) {
 	dir := testfs.NewReal(t).Root
 	if err := os.Mkdir(filepath.Join(dir, "snapshot-source"), 0o700); err != nil {
 		t.Fatal(err)
@@ -403,7 +403,7 @@ snapshot_build_files cli
 // install it, and the snapshot's producer and files jobs must too, before
 // the build and only when the plan has the build write the SBOM. Without it
 // the first snapshot of a Go command stopped at "cyclonedx-gomod not found".
-func TestSnapshotNativeBuildsInstallTheBuildSBOMGeneratorTheyNeed(t *testing.T) {
+func TestSnapshotNative_BuildsInstallTheBuildSBOMGeneratorTheyNeed(t *testing.T) {
 	helpers := testfs.NewReal(t).Root
 	if err := os.MkdirAll(filepath.Join(helpers, "scripts/bootstrap"), 0o700); err != nil {
 		t.Fatal(err)
@@ -506,7 +506,7 @@ snapshot_build_sbom_tool app "$PROJECT_TYPE"
 // The plan step hands the caller's publish-files and registry-user to the
 // planner, and a plan with an image and no registry account is refused there,
 // when the plan is frozen, not in the publisher after every build.
-func TestSnapshotNativePlanForwardsFilesAndRefusesAnImageWithoutPublisher(t *testing.T) {
+func TestSnapshotNativePlan_ForwardsFilesAndRefusesAnImageWithoutPublisher(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps []struct {
@@ -598,7 +598,7 @@ snapshot_require_publisher
 	}
 }
 
-func TestSnapshotForgejoAutomaticProducerAndGatherOrdering(t *testing.T) {
+func TestForgejoBehavior_SnapshotForgejoAutomaticProducerAndGatherOrdering(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Needs    any    `yaml:"needs"`
@@ -672,7 +672,7 @@ func TestSnapshotForgejoAutomaticProducerAndGatherOrdering(t *testing.T) {
 // condition, and the summary still runs after them. The build's no-op row
 // holds the arch its runs-on reads: Forgejo fails the run when a row lacks
 // a dimension runs-on reads.
-func TestSnapshotForgejoPlanWithoutImageSettlesEveryJob(t *testing.T) {
+func TestSnapshotForgejoPlan_WithoutImageSettlesEveryJob(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Needs    any    `yaml:"needs"`
@@ -738,7 +738,7 @@ func TestSnapshotForgejoPlanWithoutImageSettlesEveryJob(t *testing.T) {
 	}
 }
 
-func TestSnapshotForgejoWorkflowUsesFrozenPlanAndWholeMatrixBarrier(t *testing.T) {
+func TestSnapshotForgejoWorkflow_UsesFrozenPlanAndWholeMatrixBarrier(t *testing.T) {
 	for _, file := range []string{".forgejo/workflows/snapshot-images.yml", ".forgejo/bin/snapshot-images.sh"} {
 		if strings.Contains(string(reporoot.ReadFile(t, file)), "jq ") {
 			t.Fatalf("%s reintroduced an undeclared jq dependency; native transport uses the typed engine", file)

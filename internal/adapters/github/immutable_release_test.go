@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestNumberedPrereleaseRetriesNeverReplacePublishedAssets(t *testing.T) {
+func TestNumberedPrereleaseRetries_NeverReplacePublishedAssets(t *testing.T) {
 	for _, method := range []string{"create", "reconcile"} {
 		t.Run(method, func(t *testing.T) {
 			fake := newFake()

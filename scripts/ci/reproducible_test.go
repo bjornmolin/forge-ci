@@ -12,7 +12,7 @@ import (
 )
 
 // Only the comparison mode runs: no compiler, checkout, network or product.
-func TestReleaseArchiveComparison(t *testing.T) {
+func TestCI_ReleaseArchiveComparison(t *testing.T) {
 	t.Parallel()
 
 	script, err := filepath.Abs("verify-reproducible.sh")

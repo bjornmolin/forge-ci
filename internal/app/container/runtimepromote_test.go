@@ -98,7 +98,7 @@ func (f runtimeBranchReader) BranchHead(ctx context.Context, server, repository,
 	return f(ctx, server, repository, branch)
 }
 
-func TestRuntimePromotionVerifiesAllEvidenceBeforeFreshnessAndCopy(t *testing.T) {
+func TestRuntimePromotion_VerifiesAllEvidenceBeforeFreshnessAndCopy(t *testing.T) {
 	in, image := runtimeSigningFixture(t)
 	registry := &runtimePromotionRegistry{fakeSignerImageTool: image, tags: map[string]string{}}
 	verifier := &fakeReleaseImageVerifier{}
@@ -120,7 +120,7 @@ func TestRuntimePromotionVerifiesAllEvidenceBeforeFreshnessAndCopy(t *testing.T)
 	require.Equal(t, manifestTestDigest(image.raw), registry.tags[final])
 }
 
-func TestRuntimePromotionRefusesUnsafePublicationAndNeverRetriesCopies(t *testing.T) {
+func TestRuntimePromotion_RefusesUnsafePublicationAndNeverRetriesCopies(t *testing.T) {
 	want := errors.New("publication transport failed")
 
 	for _, failure := range []string{"stale main", "source unavailable", "signature", "attestation", "changed index", "copy failure", "changed destination", "changed served bytes"} {
@@ -173,7 +173,7 @@ func TestRuntimePromotionRefusesUnsafePublicationAndNeverRetriesCopies(t *testin
 	}
 }
 
-func TestRuntimePromotionPreservesTheSourceTagPointerBehavior(t *testing.T) {
+func TestRuntimePromotion_PreservesTheSourceTagPointerBehavior(t *testing.T) {
 	in, image := runtimeSigningFixture(t)
 	final := in.Manifest.ImageRepository + ":sha-" + in.Manifest.SourceSHA
 	registry := &runtimePromotionRegistry{fakeSignerImageTool: image, tags: map[string]string{final: "sha256:" + strings.Repeat("f", 64)}}

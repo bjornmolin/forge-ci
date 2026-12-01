@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestUnsignedEvidenceDoesNotImposeNativeImageContractOnExistingLedgers(t *testing.T) {
+func TestUnsignedEvidence_DoesNotImposeNativeImageContractOnExistingLedgers(t *testing.T) {
 	for _, kind := range []imageledger.ImageKind{"", imageledger.ImageKindRelease, imageledger.ImageKindBase} {
 		t.Run(string(kind), func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -45,7 +45,7 @@ func TestUnsignedEvidenceDoesNotImposeNativeImageContractOnExistingLedgers(t *te
 	}
 }
 
-func TestUnsignedManifestExtendsProducerEvidenceWithoutRediscovery(t *testing.T) {
+func TestUnsignedManifestExtendsProducerEvidence_WithoutRediscovery(t *testing.T) {
 	t.Chdir(t.TempDir())
 	writeUnsignedReleaseFilesFixture(t)
 
@@ -65,7 +65,7 @@ func TestUnsignedManifestExtendsProducerEvidenceWithoutRediscovery(t *testing.T)
 	require.NoError(t, apprelease.ValidateReleaseFileManifest(apprelease.ValidateReleaseFileManifestInput{Unsigned: true}))
 }
 
-func TestUnsignedManifestEvidenceRefusalsPreserveOriginal(t *testing.T) {
+func TestUnsignedManifestEvidenceRefusals_PreserveOriginal(t *testing.T) {
 	for _, scenario := range []string{"missing", "duplicate", "reclassify", "link", "outside", "signed-original", "signed-evidence", "provenance", "without-unsigned", "assets-json", "release-plan"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -118,7 +118,7 @@ func TestUnsignedManifestEvidenceRefusalsPreserveOriginal(t *testing.T) {
 
 // A hand-off whose declaration plans a build SBOM declares at least one;
 // one that plans none needs none.
-func TestValidateReleaseFileManifestHoldsPlannedBuildSBOMs(t *testing.T) {
+func TestValidateReleaseFileManifest_HoldsPlannedBuildSBOMs(t *testing.T) {
 	const (
 		svc     = "dist/sboms/svc-1.2.3-0123abcd-build-sbom.cyclonedx.json"
 		svcCore = "dist/sboms/svc-core-1.2.3-0123abcd-build-sbom.cyclonedx.json"

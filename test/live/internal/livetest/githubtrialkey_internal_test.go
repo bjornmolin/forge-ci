@@ -17,7 +17,7 @@ import (
 // trial's key: its workflow gains the key's two secrets and two inputs once
 // each, and its artifacts config stops writing to the public log. One that
 // declares GPG writes to no log and runs as declared.
-func TestTrialKeySigningOfEveryShippedRelease(t *testing.T) {
+func TestLiveTest_TrialKeySigningOfEveryShippedRelease(t *testing.T) {
 	t.Parallel()
 
 	releases, err := filepath.Glob(filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/*/consumer", githubDemoWorkflows, "release-workflow.yml"))
@@ -75,7 +75,7 @@ func TestTrialKeySigningOfEveryShippedRelease(t *testing.T) {
 	}
 }
 
-func TestTrialKeySigningRefusesWhatItCannotRekey(t *testing.T) {
+func TestTrialKeySigning_RefusesWhatItCannotRekey(t *testing.T) {
 	t.Parallel()
 
 	if _, err := TrialKeyRelease("jobs:\n  release:\n    with:\n      branch: main\n"); !errors.Is(err, ErrPublicTransparency) {

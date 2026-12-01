@@ -25,9 +25,9 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-// TestGuardCLIProcess is the forge-ci child of a workflow step under test: it
+// TestWorkflowGuard_GuardCLIProcess is the forge-ci child of a workflow step under test: it
 // runs the actual CLI command tree with the local provider, never a forge.
-func TestGuardCLIProcess(t *testing.T) {
+func TestWorkflowGuard_GuardCLIProcess(t *testing.T) {
 	if os.Getenv("FORGE_CI_GUARD_CLI_CHILD") != "1" {
 		return
 	}
@@ -53,7 +53,7 @@ func TestGuardCLIProcess(t *testing.T) {
 // block that no configured key can verify: the gate through Prerequisites, the late
 // boundary by executing the workflow's own signature commands, with the
 // step's own environment, through the actual CLI.
-func TestLateRequestSignatureAgreesWithPrerequisiteGate(t *testing.T) {
+func TestLateRequestSignature_AgreesWithPrerequisiteGate(t *testing.T) {
 	repo := unverifiableSignedRelease(t)
 	t.Chdir(repo)
 
@@ -61,7 +61,7 @@ func TestLateRequestSignatureAgreesWithPrerequisiteGate(t *testing.T) {
 	require.NoError(t, err)
 
 	bin := t.TempDir()
-	mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte("#!/bin/bash\nexport FORGE_CI_GUARD_CLI_CHILD=1\nexec "+strconv.Quote(executable)+" -test.run='^TestGuardCLIProcess$' -- \"$@\"\n"))
+	mockbinary.WriteExecutable(t, filepath.Join(bin, "forge-ci"), []byte("#!/bin/bash\nexport FORGE_CI_GUARD_CLI_CHILD=1\nexec "+strconv.Quote(executable)+" -test.run='^TestWorkflowGuard_GuardCLIProcess$' -- \"$@\"\n"))
 
 	step := lateAuthorizationStep(t)
 

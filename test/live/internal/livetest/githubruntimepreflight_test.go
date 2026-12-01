@@ -15,7 +15,7 @@ import (
 
 // Inspect only the exact retained engine's runtime coordinates. This grants no
 // deletion authority and does not create packages or modify repository grants.
-func TestGitHubEngineRuntimePackagePreflight(t *testing.T) {
+func TestGitHub_EngineRuntimePackagePreflight(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	if os.Getenv(GitHubContextEnv) == "" {

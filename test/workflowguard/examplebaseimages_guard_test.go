@@ -21,7 +21,7 @@ import (
 // The base-images example's planner is what an adopter copies, so the plans
 // it prints are held to the admission its release runs them through: a root,
 // and a flavor or its siblings on the parent they were given and on no other.
-func TestBaseImagesExamplePlansAreAdmitted(t *testing.T) {
+func TestBaseImagesExamplePlans_AreAdmitted(t *testing.T) {
 	t.Parallel()
 
 	const repository = "registry.example/owner/app-base"

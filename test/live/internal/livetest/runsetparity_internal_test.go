@@ -112,7 +112,7 @@ func byName(a, b coveragePair) int { return strings.Compare(a.String(), b.String
 // but for the named exceptions, each of which must still hold: its pair in
 // the set on the other forges and on none of those it names. The small set
 // is smallCoverage on every forge.
-func TestRunSetsCoverTheSamePairsOnEveryForge(t *testing.T) {
+func TestRunSets_CoverTheSamePairsOnEveryForge(t *testing.T) {
 	t.Parallel()
 
 	forges := []string{forgeForgejo, forgeGitLab, matrixGitHub}

@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestRuntimeImagesUseCanonicalDeliveryArtifacts(t *testing.T) {
+func TestRuntimeImages_UseCanonicalDeliveryArtifacts(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {
@@ -76,7 +76,7 @@ func TestRuntimeImagesUseCanonicalDeliveryArtifacts(t *testing.T) {
 	require.Contains(t, build, "path: engine-cli/")
 }
 
-func TestRuntimeNativeSubsetsDriveVerificationBuildsAndMerge(t *testing.T) {
+func TestRuntimeNativeSubsets_DriveVerificationBuildsAndMerge(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

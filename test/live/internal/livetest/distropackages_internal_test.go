@@ -25,7 +25,7 @@ import (
 // declaration that publishes them, and the configuration and locked tools
 // the build needs, each at the root. The plan a trial makes of it renders.
 // Without the fixtures the demo is the release it was.
-func TestForgejoFixturesStageTheDemosPackagesRelease(t *testing.T) {
+func TestForgejoFixtures_StageTheDemosPackagesRelease(t *testing.T) {
 	t.Parallel()
 
 	_, demoRoot, source, git := stageTestDemo(t, "hello-go-cli")
@@ -97,7 +97,7 @@ func TestForgejoFixturesStageTheDemosPackagesRelease(t *testing.T) {
 // What a trial reads of a release's distro packages on the host: the demo's
 // ordinary release signs none and publishes none, and its packages release
 // signs them and publishes the package its GoReleaser configuration names.
-func TestForgejoDistroPackagesOfTheDemo(t *testing.T) {
+func TestLiveTest_ForgejoDistroPackagesOfTheDemo(t *testing.T) {
 	t.Parallel()
 
 	demo := demoConsumerDir(reporoot.Path(t), "hello-go-cli")
@@ -131,7 +131,7 @@ func TestForgejoDistroPackagesOfTheDemo(t *testing.T) {
 
 // A release trial takes the consumer's fixtures once, as a path inside it;
 // no other event stages any.
-func TestTrialSettingsTakeFixturesForARelease(t *testing.T) {
+func TestTrialSettings_TakeFixturesForARelease(t *testing.T) {
 	t.Parallel()
 
 	settings, err := ParseTrialSettings(TrialRelease, []string{"fixtures=" + ForgejoPackagesFixtures})
@@ -161,7 +161,7 @@ func TestTrialSettingsTakeFixturesForARelease(t *testing.T) {
 // test's own context is over, so a cleanup that lists or deletes with that
 // context removes nothing and fails here. The trial is a parallel subtest, so
 // it is over, cleanup and all, before the cleanup of this test judges it.
-func TestDistroPackagesOfARunAreRemovedAtCleanup(t *testing.T) {
+func TestDistroPackagesOfARun_AreRemovedAtCleanup(t *testing.T) {
 	t.Parallel()
 
 	before := []string{"0.3.0", "0.4.0-1"}

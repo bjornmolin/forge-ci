@@ -54,7 +54,7 @@ func commandContext(t *testing.T) context.Context {
 
 // Execute the actual component's guard. A fake Git records any attempted
 // checkout; all files stay in the test directory and no network tool is called.
-func TestCheckRefusesSigningMaterialAndMutablePinsBeforeCheckout(t *testing.T) {
+func TestCheck_RefusesSigningMaterialAndMutablePinsBeforeCheckout(t *testing.T) {
 	t.Parallel()
 	bootstrap := checkBootstrapScript(t)
 
@@ -134,7 +134,7 @@ func checkBootstrapScript(t *testing.T) string {
 	return job.Before[0]
 }
 
-func TestCheckPreservesPublicRootsAndExportsPrivateRegistryTrust(t *testing.T) {
+func TestCheck_PreservesPublicRootsAndExportsPrivateRegistryTrust(t *testing.T) {
 	t.Parallel()
 
 	bootstrap := checkBootstrapScript(t)
@@ -207,7 +207,7 @@ func TestCheckPreservesPublicRootsAndExportsPrivateRegistryTrust(t *testing.T) {
 // the Docker executor leaves the container's User empty, the Kubernetes
 // executor sets no runAsUser. Only the Kubernetes executor reads
 // image:kubernetes:user, so both are set.
-func TestCheckJobUserIsAVariableBothExecutorsRead(t *testing.T) {
+func TestCheckJobUser_IsAVariableBothExecutorsRead(t *testing.T) {
 	t.Parallel()
 
 	decoder := yaml.NewDecoder(bytes.NewReader(reporoot.ReadFile(t, "templates/check.yml")))

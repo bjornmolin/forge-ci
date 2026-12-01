@@ -31,7 +31,7 @@ func githubActionFixture(t *testing.T) appcontainer.GitHubKanikoAction {
 	return appcontainer.GitHubKanikoAction{Workspace: workspace, JobImage: "registry.invalid/engine/kaniko@sha256:" + strings.Repeat("a", 64), Engine: engine, Plan: []byte(`{"images":[],"builds":[]}`)}
 }
 
-func TestGitHubKanikoActionSeparatesSourceToolsAndOutput(t *testing.T) {
+func TestGitHubKanikoAction_SeparatesSourceToolsAndOutput(t *testing.T) {
 	t.Parallel()
 	in := githubActionFixture(t)
 	output, err := appcontainer.PrepareGitHubKanikoAction(in)
@@ -74,7 +74,7 @@ func TestGitHubKanikoActionSeparatesSourceToolsAndOutput(t *testing.T) {
 	require.Equal(t, "original", entries[0].Name())
 }
 
-func TestGitHubKanikoActionRefusesUnsafeOrExistingCoordinates(t *testing.T) {
+func TestGitHubKanikoAction_RefusesUnsafeOrExistingCoordinates(t *testing.T) {
 	t.Parallel()
 
 	for _, failure := range []string{"mutable image", "Dockerfile injection", "existing action", "existing output", "source symlink", "missing engine"} {
@@ -117,7 +117,7 @@ func TestGitHubKanikoActionRefusesUnsafeOrExistingCoordinates(t *testing.T) {
 	}
 }
 
-func TestGitHubKanikoEntrypointPreservesGatesAndExitStatus(t *testing.T) {
+func TestGitHubKanikoEntrypoint_PreservesGatesAndExitStatus(t *testing.T) {
 	t.Parallel()
 
 	for _, operation := range []string{"release", "snapshot", "base", "base-child"} {

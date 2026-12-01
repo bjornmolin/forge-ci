@@ -37,7 +37,7 @@ type workflowCallContract struct {
 // of this repository's workflows passes only inputs and secrets the called
 // workflow declares, and every input it requires, so a renamed or removed
 // input breaks this test instead of the first adopter's release.
-func TestExampleCallsMatchTheCalledWorkflows(t *testing.T) {
+func TestExampleCalls_MatchTheCalledWorkflows(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

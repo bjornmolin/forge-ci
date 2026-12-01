@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBranchHeadUsesAuthenticatedSDKAndAcceptsFullObjectIDs(t *testing.T) {
+func TestBranchHead_UsesAuthenticatedSDKAndAcceptsFullObjectIDs(t *testing.T) {
 	t.Parallel()
 
 	for _, size := range []int{40, 64} {
@@ -51,7 +51,7 @@ func TestBranchHeadUsesAuthenticatedSDKAndAcceptsFullObjectIDs(t *testing.T) {
 	}
 }
 
-func TestBranchHeadRefusesForeignSourceAndMalformedReplies(t *testing.T) {
+func TestBranchHead_RefusesForeignSourceAndMalformedReplies(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range []string{`null`, `{}`, `{"commit":null}`, `{"commit":{"id":"short"}}`} {
@@ -77,7 +77,7 @@ func TestBranchHeadRefusesForeignSourceAndMalformedReplies(t *testing.T) {
 	}
 }
 
-func TestBranchHeadCannotRedirectItsCredentialToAnotherAuthority(t *testing.T) {
+func TestBranchHead_CannotRedirectItsCredentialToAnotherAuthority(t *testing.T) {
 	t.Parallel()
 
 	var leaked atomic.Int64

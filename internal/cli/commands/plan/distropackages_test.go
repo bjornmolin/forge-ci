@@ -24,7 +24,7 @@ distro-packages: {}
 // The GitLab release has no registry for the packages, so its plan refuses
 // the block and writes no job. The plan the Forgejo release reads, of the
 // same declaration, admits it.
-func TestDistroPackagesAreRefusedByTheGitLabPlanAndAdmittedByForgejos(t *testing.T) {
+func TestDistroPackages_AreRefusedByTheGitLabPlanAndAdmittedByForgejos(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()

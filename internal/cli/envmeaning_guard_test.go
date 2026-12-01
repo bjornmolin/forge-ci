@@ -25,7 +25,7 @@ type sharedEnvSpelling struct {
 	Why       string
 }
 
-// TestEnvVarHasOneMeaningAcrossCommands walks the command tree and fails when
+// TestEnvVar_HasOneMeaningAcrossCommands walks the command tree and fails when
 // an environment variable feeds flags of different spellings that nobody has
 // recorded as the same setting.
 //
@@ -41,9 +41,9 @@ type sharedEnvSpelling struct {
 // must not read that name.
 //
 // Run-context names are skipped: runcontext owns them, and the concept guards
-// (TestOneFlagNamePerRunContextConcept, TestNoFlagCarriesAPartialRunContextChain)
+// (TestCLI_OneFlagNamePerRunContextConcept, TestNoFlag_CarriesAPartialRunContextChain)
 // already hold every binding of one to the same chain.
-func TestEnvVarHasOneMeaningAcrossCommands(t *testing.T) {
+func TestEnvVar_HasOneMeaningAcrossCommands(t *testing.T) {
 	t.Parallel()
 
 	owned := map[string]bool{}

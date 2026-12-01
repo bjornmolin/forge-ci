@@ -20,7 +20,7 @@ import (
 	githubapi "github.com/google/go-github/v91/github"
 )
 
-func TestSnapshotArtifactRequiresOneExactMember(t *testing.T) {
+func TestSnapshotArtifact_RequiresOneExactMember(t *testing.T) {
 	t.Parallel()
 
 	for _, count := range []int{0, 1, 2} {
@@ -93,7 +93,7 @@ func developmentArchive(t *testing.T) []byte {
 	return data.Bytes()
 }
 
-func TestDevelopmentAcceptanceChecksArtifactsAndStableState(t *testing.T) {
+func TestDevelopmentAcceptance_ChecksArtifactsAndStableState(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -259,7 +259,7 @@ func TestDevelopmentAcceptanceChecksArtifactsAndStableState(t *testing.T) {
 	}
 }
 
-func TestDevelopmentDispatchIsSentOnceAndReturnsIdentity(t *testing.T) {
+func TestDevelopmentDispatch_IsSentOnceAndReturnsIdentity(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32

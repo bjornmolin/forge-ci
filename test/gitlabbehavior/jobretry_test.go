@@ -94,7 +94,7 @@ func templateJobs(t *testing.T, path string) map[string]map[string]any {
 // the template, on the jobs listed and no other: a job that pushes, signs,
 // tags, promotes, publishes or deletes says retry: 0, fails once and is a
 // person's to run again.
-func TestGitLabPolicyJobsRetryOnceOnAnUnavailableDependencyOnly(t *testing.T) {
+func TestGitLabPolicyJobs_RetryOnceOnAnUnavailableDependencyOnly(t *testing.T) {
 	t.Parallel()
 
 	want := map[string]any{"max": 1, "exit_codes": int(errs.ExitCodeUnavailable)}
@@ -214,7 +214,7 @@ func helperFetch(t *testing.T, path string) string {
 // tells a forge it could not reach from a fetch the forge refused: the first
 // is asked three times and ends the job as unavailable, which GitLab retries
 // once; the second ends it at once with a plain failure.
-func TestHelperFetchRetriesOnlyAForgeItCouldNotReach(t *testing.T) {
+func TestHelperFetch_RetriesOnlyAForgeItCouldNotReach(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{"templates/release.yml", "templates/release-jobs.yml", "templates/check.yml", "templates/snapshot-image-jobs.yml"} {
@@ -256,7 +256,7 @@ func TestHelperFetchRetriesOnlyAForgeItCouldNotReach(t *testing.T) {
 // Node reads its extra roots from its own variable. Every job start that
 // gives the instance's CA to curl, Git and Go gives it to Node too, or npm
 // refuses the instance's package registry.
-func TestJobStartsGiveNodeTheInstanceCA(t *testing.T) {
+func TestJobStarts_GiveNodeTheInstanceCA(t *testing.T) {
 	t.Parallel()
 
 	templates, err := filepath.Glob(filepath.Join(reporoot.Path(t), "templates", "*.yml"))
@@ -285,7 +285,7 @@ func TestJobStartsGiveNodeTheInstanceCA(t *testing.T) {
 }
 
 // The export is made with the instance's CA and only with it.
-func TestReleaseJobsGiveNodeTheInstanceCA(t *testing.T) {
+func TestReleaseJobs_GiveNodeTheInstanceCA(t *testing.T) {
 	t.Parallel()
 
 	_, trust, found := strings.Cut(string(reporoot.ReadFile(t, "templates/release-jobs.yml")), "    git_options=(-c core.hooksPath=/dev/null -c credential.helper=)\n")

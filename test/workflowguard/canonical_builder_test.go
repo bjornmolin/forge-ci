@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestCanonicalBuilderProfileGraph(t *testing.T) {
+func TestWorkflowGuard_CanonicalBuilderProfileGraph(t *testing.T) {
 	t.Parallel()
 	root := readCanonicalConsumerWorkflow(t, "release-orchestrator.yml")
 	call := root.Jobs["canonical-cli"]
@@ -49,7 +49,7 @@ func TestCanonicalBuilderProfileGraph(t *testing.T) {
 	require.Empty(t, workflow.Jobs["canonical-admit"].Container.Image)
 }
 
-func TestCanonicalBuilderAdmissionBeforeExecution(t *testing.T) {
+func TestCanonicalBuilderAdmission_BeforeExecution(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

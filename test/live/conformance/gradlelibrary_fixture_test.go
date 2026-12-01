@@ -491,7 +491,7 @@ func TestGradleLibraryProbe_RenderedShell(t *testing.T) {
 	}
 }
 
-func TestChecksumReceipt(t *testing.T) {
+func TestConformance_ChecksumReceipt(t *testing.T) {
 	t.Parallel()
 
 	one, two := strings.Repeat("a", 64), strings.Repeat("b", 64)
@@ -524,7 +524,7 @@ func TestChecksumReceipt(t *testing.T) {
 	}
 }
 
-func TestGradlePublicationFindings(t *testing.T) {
+func TestConformance_GradlePublicationFindings(t *testing.T) {
 	t.Parallel()
 
 	jar := []byte("the registry's JAR")

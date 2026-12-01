@@ -205,7 +205,7 @@ func TestDerive_BuildArgsFraming(t *testing.T) {
 // layer out, so a declaration that says nothing about SBOMs releases; a
 // declaration that asks for the layer is refused when it is read, not when
 // the release assembles its SBOMs.
-func TestAndroidArtifactsHaveNoAnalyzedArtifactSBOM(t *testing.T) {
+func TestAndroidArtifacts_HaveNoAnalyzedArtifactSBOM(t *testing.T) {
 	t.Parallel()
 
 	const refusal = "there is no analyzed-artifact SBOM for an Android artifact"

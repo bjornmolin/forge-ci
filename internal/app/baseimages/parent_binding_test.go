@@ -48,7 +48,7 @@ func parentBindingPayload(t *testing.T, params ...map[string]any) []byte {
 	return body
 }
 
-func TestParentBindingMatchesOneStatement(t *testing.T) {
+func TestParentBinding_MatchesOneStatement(t *testing.T) {
 	t.Parallel()
 
 	expected := baseImageLineageExpectation{
@@ -121,7 +121,7 @@ func TestParentBindingMatchesOneStatement(t *testing.T) {
 	}
 }
 
-func TestVerifyExistingParentBinding(t *testing.T) {
+func TestBaseImages_VerifyExistingParentBinding(t *testing.T) {
 	t.Parallel()
 
 	for _, mode := range []string{"warm valid", "legacy fails expectation", "invalid ref", "invalid id", "invalid empty ref", "invalid empty id", "missing tag"} {

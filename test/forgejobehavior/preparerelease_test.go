@@ -49,7 +49,7 @@ func prepareReleaseRequired(inputs map[string]actionInput) []string {
 // The reusable workflow and the consumer template pass every required input
 // down the chain, and the security-relevant values are bound to the trusted
 // event context rather than left to the caller.
-func TestPrepareReleaseInputWiring(t *testing.T) {
+func TestForgejoBehavior_PrepareReleaseInputWiring(t *testing.T) {
 	t.Parallel()
 	actionInputs := loadAction(t, "prepare-release").Inputs
 
@@ -135,7 +135,7 @@ func TestPrepareReleaseInputWiring(t *testing.T) {
 // Only the signing step holds the SSH key, it runs after the key-free request
 // revalidation and before the key-free validation, and it hands the engine a
 // scrubbed environment.
-func TestPrepareReleaseSigningKeyBoundary(t *testing.T) {
+func TestPrepareReleaseSigningKey_Boundary(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -260,7 +260,7 @@ exit "${FAKE_SIGNER_STATUS:-0}"
 // keeps the SSH signing key from the resolver and the engine, refuses a
 // missing repository URL before starting the engine, and propagates the
 // engine status. Rendering belongs to the engine and the external black-box suite.
-func TestPrepareReleaseRenderChangelog(t *testing.T) {
+func TestForgejoBehavior_PrepareReleaseRenderChangelog(t *testing.T) {
 	t.Parallel()
 	script := loadAction(t, "generate-changelog").script(t, "Generate changelog without SSH key")
 
@@ -324,7 +324,7 @@ func TestPrepareReleaseRenderChangelog(t *testing.T) {
 // commit the caller took from the trusted event context, and asks for
 // signature verification exactly when the consumer enabled it. The checks
 // themselves are the engine's, tested in its own suite.
-func TestPrepareReleaseRevalidatesRequestTag(t *testing.T) {
+func TestForgejoBehavior_PrepareReleaseRevalidatesRequestTag(t *testing.T) {
 	t.Parallel()
 	script := loadAction(t, "prepare-release").script(t, "Revalidate release request before loading signing key")
 
@@ -400,7 +400,7 @@ func TestPrepareReleaseRevalidatesRequestTag(t *testing.T) {
 
 // The signing step runs only the engine this step verified, so verification
 // happens before the key is loaded and the key step sources no library code.
-func TestPrepareReleaseVerifiesTheSigningExecutable(t *testing.T) {
+func TestPrepareRelease_VerifiesTheSigningExecutable(t *testing.T) {
 	t.Parallel()
 	box := newSandbox(t, "prepare-release")
 	box.write(".engine/bin/lib-forge-ci.sh", `verify_forge_ci() {
@@ -416,7 +416,7 @@ func TestPrepareReleaseVerifiesTheSigningExecutable(t *testing.T) {
 
 // The reusable workflow's settings job refuses a release when a secret needed by
 // an enabled feature group is empty, and names exactly the missing ones.
-func TestPrepareReleaseSecretPreflight(t *testing.T) {
+func TestForgejoBehavior_PrepareReleaseSecretPreflight(t *testing.T) {
 	t.Parallel()
 
 	var workflow prepareReleaseWorkflow
@@ -539,7 +539,7 @@ func preparedReleaseFixture(t *testing.T, dir, tag string, lightweight bool) map
 // the single child of the authorized request commit and the release tag points
 // at it. The request commit is the reviewed input when set, else the event
 // commit.
-func TestPrepareReleaseValidatesPreparedRelease(t *testing.T) {
+func TestPrepareRelease_ValidatesPreparedRelease(t *testing.T) {
 	t.Parallel()
 	script := loadAction(t, "prepare-release").script(t, "validate-release")
 
@@ -611,7 +611,7 @@ func rendererPin(t *testing.T, name string) string {
 // checksums from the pins beside the action and hands them to the engine. It
 // passes no token, no tool-manager setting and no second renderer, and it
 // stops before the engine on a backend the layer does not pin.
-func TestPrepareReleaseInstallsThePinnedRenderer(t *testing.T) {
+func TestPrepareRelease_InstallsThePinnedRenderer(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "generate-changelog")
@@ -671,7 +671,7 @@ func TestPrepareReleaseInstallsThePinnedRenderer(t *testing.T) {
 
 // A verified version bump's files reach the engine as one more flag; an empty
 // input adds none, so a release without a bump commits as before.
-func TestPrepareReleaseSigningPassesTheVersionBumpPaths(t *testing.T) {
+func TestPrepareReleaseSigning_PassesTheVersionBumpPaths(t *testing.T) {
 	t.Parallel()
 
 	for _, paths := range []string{"", "/runner/temp/bump-paths"} {
@@ -695,7 +695,7 @@ func TestPrepareReleaseSigningPassesTheVersionBumpPaths(t *testing.T) {
 
 // An empty release-git-url leaves --git-url out, so the engine pushes to this
 // repository on the Forgejo web host.
-func TestPrepareReleaseSigningLeavesAnEmptyGitURLToTheEngine(t *testing.T) {
+func TestPrepareReleaseSigning_LeavesAnEmptyGitURLToTheEngine(t *testing.T) {
 	t.Parallel()
 
 	box := newSandbox(t, "prepare-release")

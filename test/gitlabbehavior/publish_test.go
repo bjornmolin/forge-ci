@@ -20,7 +20,7 @@ import (
 // Execute the templates' literal readers with artifact-controlled values.
 // Command substitutions, spaces and equals signs must survive as data, and
 // unrelated output names must never enter the job environment.
-func TestPublishOutputsAreDataAndOnlyKnownNamesAreImported(t *testing.T) {
+func TestPublishOutputs_AreDataAndOnlyKnownNamesAreImported(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"publish-apple-appstore.yml", "publish-forge-packages.yml", "publish-maven-central.yml"} {
@@ -116,7 +116,7 @@ func publisherScripts(t *testing.T, file string) []string {
 	return jobs["$[[ inputs.job-name ]]"].Script
 }
 
-func TestSignedGradlePublisherValidatesHandoffBeforeDeploy(t *testing.T) {
+func TestSignedGradlePublisher_ValidatesHandoffBeforeDeploy(t *testing.T) {
 	t.Parallel()
 
 	var body string

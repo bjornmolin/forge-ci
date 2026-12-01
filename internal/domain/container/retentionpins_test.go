@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestProtectedPackageInventoryKeepsTheUnionOfConsumerPins(t *testing.T) {
+func TestProtectedPackageInventory_KeepsTheUnionOfConsumerPins(t *testing.T) {
 	t.Parallel()
 
 	a, b, c := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64), "sha256:"+strings.Repeat("c", 64)
@@ -40,7 +40,7 @@ func TestProtectedPackageInventoryKeepsTheUnionOfConsumerPins(t *testing.T) {
 	}
 }
 
-func TestProtectedPackageInventoryRefusesTheWholeInvalidDeclaration(t *testing.T) {
+func TestProtectedPackageInventory_RefusesTheWholeInvalidDeclaration(t *testing.T) {
 	t.Parallel()
 
 	valid := fmt.Sprintf(`{"repository":"ghcr.io/acme/runtime","digest":"sha256:%s"}`, strings.Repeat("a", 64))

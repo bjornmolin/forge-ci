@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-func TestRepositoryParsersPreserveSourceIdentityWithoutEnvironment(t *testing.T) {
+func TestRepositoryParsers_PreserveSourceIdentityWithoutEnvironment(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range provider.AllForges() {
@@ -58,7 +58,7 @@ func TestRepositoryParsersPreserveSourceIdentityWithoutEnvironment(t *testing.T)
 	}
 }
 
-func TestRepositoryParserSelectionUsesForgeNotRunner(t *testing.T) {
+func TestRepositoryParserSelection_UsesForgeNotRunner(t *testing.T) {
 	for _, forge := range provider.AllForges() {
 		t.Run(string(forge), func(t *testing.T) {
 			testenv.New(t)
@@ -79,7 +79,7 @@ func TestRepositoryParserSelectionUsesForgeNotRunner(t *testing.T) {
 	}
 }
 
-func TestRepositoryAPIsRetainCaseAndEscapeOnlyAtTransportBoundary(t *testing.T) {
+func TestRepositoryAPIs_RetainCaseAndEscapeOnlyAtTransportBoundary(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

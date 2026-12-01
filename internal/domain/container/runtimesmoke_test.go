@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestRuntimeSmokeReceiptBindsEveryIdentity(t *testing.T) {
+func TestRuntimeSmokeReceipt_BindsEveryIdentity(t *testing.T) {
 	t.Parallel()
 
 	expected := RuntimeSmokeReceipt{Source: strings.Repeat("a", 40), Target: "go", Arch: "amd64", Ref: "registry.example/owner/runtime@sha256:" + strings.Repeat("b", 64)}

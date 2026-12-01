@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestCargoContractCollaboratorIsExposedOnlyAfterChecksumVerification(t *testing.T) {
+func TestCargoContractCollaborator_IsExposedOnlyAfterChecksumVerification(t *testing.T) {
 	t.Parallel()
 	step := jobStep(t, ".github/workflows/build-cargo.yml", "build-cargo", "Verify the native test engine collaborator")
 

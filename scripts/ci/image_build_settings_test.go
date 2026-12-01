@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestImagePreparationShellCheckSourceContract(t *testing.T) {
+func TestCI_ImagePreparationShellCheckSourceContract(t *testing.T) {
 	shellcheck, err := exec.LookPath("shellcheck")
 	if err != nil {
 		t.Fatal("requires installed ShellCheck")
@@ -86,7 +86,7 @@ case "$*" in
 esac
 `
 
-func TestImagePreparationSettingsOutputArray(t *testing.T) {
+func TestCI_ImagePreparationSettingsOutputArray(t *testing.T) {
 	for _, required := range []bool{false, true} {
 		for _, output := range []bool{false, true} {
 			root := t.TempDir()
@@ -135,7 +135,7 @@ fi
 	}
 }
 
-func TestImagePreparationOwnersApplyNativeLimits(t *testing.T) {
+func TestImagePreparationOwners_ApplyNativeLimits(t *testing.T) {
 	just, err := exec.LookPath("just")
 	if err != nil {
 		t.Skip("requires Just")
@@ -249,7 +249,7 @@ func imageOwnerCommand(t *testing.T, just, root, owner, archive string) *exec.Cm
 // commit it is built from, so a build for another commit never takes the
 // local name a running lane's GitLab job finds its image under; inputs with
 // uncommitted changes are refused before anything is built.
-func TestImagePreparationOwnersTagTheImageByCommit(t *testing.T) {
+func TestCI_ImagePreparationOwnersTagTheImageByCommit(t *testing.T) {
 	just, err := exec.LookPath("just")
 	if err != nil {
 		t.Skip("requires Just")
@@ -334,7 +334,7 @@ esac
 // as its Forgejo credential names it, so Forge Lab's own check that the
 // contract is that account's passes for any account; an account the contract
 // does not name stops the script before anything is built or published.
-func TestImagePreparationPublishesUnderTheContractAccount(t *testing.T) {
+func TestImagePreparation_PublishesUnderTheContractAccount(t *testing.T) {
 	for _, account := range []string{"", "demo", "refuse"} {
 		t.Run(cmp.Or(account, "default"), func(t *testing.T) {
 			root, bin := t.TempDir(), t.TempDir()
@@ -389,7 +389,7 @@ esac
 // hosted session's engine repository and pushed to the organization's GHCR
 // package, never to the lab: the token reaches podman on standard input
 // alone, and standard output is the one digest-pinned reference.
-func TestImagePreparationPublishesTheKanikoJobImageToGitHub(t *testing.T) {
+func TestImagePreparation_PublishesTheKanikoJobImageToGitHub(t *testing.T) {
 	const (
 		commit = "0123456789abcdef0123456789abcdef01234567"
 		digest = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
@@ -475,7 +475,7 @@ func copyImageFixture(t *testing.T, root, name string) {
 	}
 }
 
-func TestImagePreparationPrepareLivePassesSettingsBeforeCompilation(t *testing.T) {
+func TestImagePreparationPrepareLive_PassesSettingsBeforeCompilation(t *testing.T) {
 	root, bin := t.TempDir(), t.TempDir()
 	for _, name := range []string{"scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh"} {
 		copyImageFixture(t, root, name)

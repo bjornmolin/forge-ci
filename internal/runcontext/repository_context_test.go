@@ -9,7 +9,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
-func TestGitLabRepositoryContextPreservesNamespaceAndTrust(t *testing.T) {
+func TestGitLabRepositoryContext_PreservesNamespaceAndTrust(t *testing.T) {
 	t.Parallel()
 
 	values := map[string]string{

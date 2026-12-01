@@ -121,7 +121,7 @@ jobs:
           ` + indent(commands, 10) + "\n"
 }
 
-func TestGoModulePath(t *testing.T) {
+func TestConformance_GoModulePath(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -146,7 +146,7 @@ func TestGoModulePath(t *testing.T) {
 
 // The module witness changes one thing about the release it reuses, and the
 // change must leave the build producing the files the release is held to.
-func TestReleaseWorkflowWithBinaryName(t *testing.T) {
+func TestRelease_WorkflowWithBinaryName(t *testing.T) {
 	t.Parallel()
 
 	named, err := releaseWorkflowWithBinaryName(layerMinimalReleaseFixture)

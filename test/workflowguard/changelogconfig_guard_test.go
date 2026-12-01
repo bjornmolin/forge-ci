@@ -18,7 +18,7 @@ import (
 // non-empty default on the way was dead, and an empty one reached git-cliff
 // as --config "". The bundled default is therefore stated once, where
 // git-cliff runs, and names a template the runtime image copies to /opt.
-func TestChangelogConfigDefaultsOnlyWhereGitCliffRuns(t *testing.T) {
+func TestChangelogConfig_DefaultsOnlyWhereGitCliffRuns(t *testing.T) {
 	t.Parallel()
 
 	const bundled = "/opt/forge-ci/templates/gitcliff/default.toml"

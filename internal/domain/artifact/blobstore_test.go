@@ -75,7 +75,7 @@ func TestBlobArtifactName_IsStablePerOwnerAndFoundAmongCandidates(t *testing.T) 
 	}
 }
 
-func TestValidateBlobPrefix(t *testing.T) {
+func TestArtifact_ValidateBlobPrefix(t *testing.T) {
 	t.Parallel()
 
 	for prefix, ok := range map[string]bool{
@@ -95,7 +95,7 @@ func TestValidateBlobPrefix(t *testing.T) {
 	}
 }
 
-func TestParseBlobManifest(t *testing.T) {
+func TestArtifact_ParseBlobManifest(t *testing.T) {
 	t.Parallel()
 
 	blob := `{"path":"layout/blobs/sha256/` + digestA + `","digest":"sha256:` + digestA + `","size":3}`

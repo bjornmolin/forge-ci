@@ -13,7 +13,7 @@ import (
 
 const selectionBuildPlan = `{"version":1,"stage":"build","targets":{"go":{"runs":true,"items":[{"name":"cli","project_type":"go","go":{}}]},"cargo":{"runs":true,"items":[{"name":"rust","project_type":"cargo","cargo":{}}]}}}`
 
-func TestValidateReleaseSelectionsRejectsAmbiguousPlanBeforeOutputs(t *testing.T) {
+func TestValidateReleaseSelections_RejectsAmbiguousPlanBeforeOutputs(t *testing.T) {
 	for _, raw := range []string{
 		strings.Replace(selectionBuildPlan, `"targets":`, `"targets":{},"targets":`, 1),
 		strings.Replace(selectionBuildPlan, `"name":"cli"`, `"name":"other","name":"cli"`, 1),
@@ -26,7 +26,7 @@ func TestValidateReleaseSelectionsRejectsAmbiguousPlanBeforeOutputs(t *testing.T
 	}
 }
 
-func TestValidateReleaseSelectionsEmitsNothingOnLateMapFailure(t *testing.T) {
+func TestValidateReleaseSelections_EmitsNothingOnLateMapFailure(t *testing.T) {
 	sink := fakeoutputsink.New(t)
 
 	err := appplan.ValidateReleaseTestSelections(t.Context(), sink, selectionBuildPlan, `{"cli":{"packages":["./..."],"gate":"policy"}}`, `{"rust":false}`)
@@ -35,7 +35,7 @@ func TestValidateReleaseSelectionsEmitsNothingOnLateMapFailure(t *testing.T) {
 	}
 }
 
-func TestValidateReleaseSelectionsCanonicalizesLegacyEmptyMaps(t *testing.T) {
+func TestValidateReleaseSelectionsCanonicalizesLegacyEmpty_Maps(t *testing.T) {
 	sink := fakeoutputsink.New(t)
 	if err := appplan.ValidateReleaseTestSelections(t.Context(), sink, selectionBuildPlan, "  ", ""); err != nil {
 		t.Fatal(err)

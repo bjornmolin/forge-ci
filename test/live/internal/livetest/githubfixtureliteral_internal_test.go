@@ -58,7 +58,7 @@ func literalFixtureRefusal(t *testing.T, root, fixtures string, overrides map[st
 	}
 }
 
-func TestOriginalReviewerGPGExpressionCannotBypassRootBinding(t *testing.T) {
+func TestOriginalReviewerGPGExpression_CannotBypassRootBinding(t *testing.T) {
 	for _, viaOverride := range []bool{false, true} {
 		name := "raw-expression"
 		if viaOverride {
@@ -110,7 +110,7 @@ func TestOriginalReviewerGPGExpressionCannotBypassRootBinding(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileLiteralInputsUseDecodedYAML(t *testing.T) {
+func TestGitHubGPGProfileLiteralInputs_UseDecodedYAML(t *testing.T) {
 	for _, scalar := range []string{
 		`${{'.forge-ci/artifacts-gpg.yml'}}`,
 		`${{ format('{0}/{1}', '.forge-ci', 'artifacts-gpg.yml') }}`,
@@ -157,7 +157,7 @@ func TestGitHubGPGProfileLiteralInputsUseDecodedYAML(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileExpressionAliasRootAndOverridesRefuse(t *testing.T) {
+func TestGitHubGPGProfileExpressionAliasRootAndOverrides_Refuse(t *testing.T) {
 	for _, scenario := range []string{"yaml-alias", "yaml-merge", "hidden-raw-expression", "unknown-root-override", "dynamic-fixture-root", "dynamic-gpg-root", "step-expression", "step-override-expression", "quoted-key-unused-override"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, git := gpgProfileTestSource(t)
@@ -220,7 +220,7 @@ func TestGitHubGPGProfileExpressionAliasRootAndOverridesRefuse(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileLiteralYAMLFormsStageMatchedInventory(t *testing.T) {
+func TestGitHubGPGProfileLiteralYAMLForms_StageMatchedInventory(t *testing.T) {
 	for _, scalar := range []string{
 		`.forge-ci/artifacts-gpg.yml # ${{ expressions in comments are not inputs }}`,
 		`".forge-ci/artifacts-gpg.yml"`,
@@ -270,7 +270,7 @@ func TestGitHubGPGProfileLiteralYAMLFormsStageMatchedInventory(t *testing.T) {
 	}
 }
 
-func TestOriginalReviewerGPGIsolationClosure(t *testing.T) {
+func TestLiveTest_OriginalReviewerGPGIsolationClosure(t *testing.T) {
 	for _, alias := range []string{"./.forge-ci/artifacts-gpg.yml", ".forge-ci/./artifacts-gpg.yml"} {
 		for _, secondWriter := range []bool{true, false} {
 			name := alias + "/single"
@@ -316,7 +316,7 @@ func TestOriginalReviewerGPGIsolationClosure(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileNonConfigExpressionsStillStageDefault(t *testing.T) {
+func TestGitHub_GPGProfileNonConfigExpressionsStillStageDefault(t *testing.T) {
 	root, _ := gpgProfileTestSource(t)
 	overrides := map[string]string{"branch": "${{ github.ref_name }}"}
 

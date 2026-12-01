@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestSelectionDiagnosticsKeepTextAndUsageIdentity(t *testing.T) {
+func TestSelectionDiagnostics_KeepTextAndUsageIdentity(t *testing.T) {
 	for _, tc := range []struct{ body, diagnostic string }{
 		{`null`, "test selection: null is not a typed selection value"},
 		{`{"gate":"policy","Gate":"application"}`, `test selection: duplicate or invalid member "Gate"`},
@@ -32,7 +32,7 @@ func TestSelectionDiagnosticsKeepTextAndUsageIdentity(t *testing.T) {
 	}
 }
 
-func TestCargoIgnoredSelectionIsTypedAndKeepsDefaultArgv(t *testing.T) {
+func TestCargoIgnoredSelection_IsTypedAndKeepsDefaultArgv(t *testing.T) {
 	for _, kind := range []string{"package-bin", "package-test"} {
 		for _, field := range []string{"", `,"ignored":false`, `,"ignored":true`} {
 			body := `{"runs":[{"kind":"` + kind + `","package":"app","name":"contract","gate":"policy"` + field + `}]}`
@@ -74,7 +74,7 @@ func TestCargoIgnoredSelectionIsTypedAndKeepsDefaultArgv(t *testing.T) {
 	}
 }
 
-func TestSelectionsRejectOptOutsAndExtraArguments(t *testing.T) {
+func TestSelections_RejectOptOutsAndExtraArguments(t *testing.T) {
 	for _, body := range []string{`null`, `{}`, `{"packages":[]}`, `{"packages":["-race=false"]}`, `{"packages":["../outside"]}`, `{"packages":["./../outside"]}`, `{"packages":["./ok"],"race":false}`, `{"packages":["./ok"],"run":"["}`, `{"packages":["./ok"]} {}`} {
 		if _, err := ParseGoTestSelection(body); !errors.Is(err, errs.ErrUsage) {
 			t.Errorf("Go accepted %s: %v", body, err)
@@ -104,7 +104,7 @@ func TestSelectionsRejectOptOutsAndExtraArguments(t *testing.T) {
 	}
 }
 
-func TestGoSelectionRequiresGateAndRejectsExplicitNull(t *testing.T) {
+func TestGoSelection_RequiresGateAndRejectsExplicitNull(t *testing.T) {
 	for _, body := range []string{
 		`{"packages":["./..."]}`,
 		`{"packages":["./..."],"gate":"optional"}`,
@@ -124,7 +124,7 @@ func TestGoSelectionRequiresGateAndRejectsExplicitNull(t *testing.T) {
 	}
 }
 
-func TestSelectionDuplicateMembersUseUnicodeFold(t *testing.T) {
+func TestSelectionDuplicateMembers_UseUnicodeFold(t *testing.T) {
 	for _, body := range []string{
 		`{"runs":[{"kind":"package-test","package":"app","name":"guard","gate":"policy"}],"runſ":[{"kind":"package-bin","package":"app","name":"main","gate":"application"}]}`,
 		`{"runs":[],"RUNS":[]}`,

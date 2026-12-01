@@ -58,7 +58,7 @@ func runIsolationThroughRoot(t *testing.T, workflow string, extra ...string) err
 	return cli.ClassifyError(root.Run(context.Background(), argv))
 }
 
-func TestIsolationCommaSeparatedSigningSecretsStillRejectsEitherSecret(t *testing.T) {
+func TestIsolationCommaSeparatedSigningSecretsStill_RejectsEitherSecret(t *testing.T) {
 	t.Parallel()
 
 	for _, secret := range []string{"CUSTOM_ONE", "CUSTOM_TWO"} {
@@ -465,7 +465,7 @@ func TestIsolationCmd_DefaultsAreTheLayers(t *testing.T) {
 // itself on Forgejo, so its workflow directory holds the layer's own files,
 // unedited, next to the installed self-release.yml, and prepare checks that
 // directory with the fork as the subject and its own tree as contract root.
-func TestIsolationPassesAForkReleasingItself(t *testing.T) {
+func TestIsolation_PassesAForkReleasingItself(t *testing.T) {
 	repo := reporoot.Path(t)
 	fsys := testfs.NewReal(t)
 

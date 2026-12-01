@@ -9,6 +9,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 )
 
-func TestCargoRestrictiveUmask(t *testing.T) {
+func TestBuild_CargoRestrictiveUmask(t *testing.T) {
 	evidence.UnderUmask(t, "^TestCargoBuildBinaries_")
 }

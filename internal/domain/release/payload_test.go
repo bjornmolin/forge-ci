@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCanonicalPayloadAdmission(t *testing.T) {
+func TestRelease_CanonicalPayloadAdmission(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"dist/asset", "premade-sboms/base.cdx.json", "other/asset", "digest", "dist/release-images-publication.json", "premade-sboms/base-images-publication.json", "dist/back\\slash", "dist/control\n"} {

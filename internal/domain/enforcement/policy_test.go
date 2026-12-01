@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestPolicySettingsAreIndependent(t *testing.T) {
+func TestPolicySettings_AreIndependent(t *testing.T) {
 	for bits := range 16 {
 		policy := Policy{EnforceLint: bits&1 != 0, EnforceVulnerabilities: bits&2 != 0, EnforceApplicationTests: bits&4 != 0, EnforceReproducibleBuilds: bits&8 != 0}
 		for index, check := range []Check{Lint, Vulnerabilities, ApplicationTests, ReproducibleBuilds} {
@@ -33,7 +33,7 @@ func TestPolicySettingsAreIndependent(t *testing.T) {
 	}
 }
 
-func TestDecideCountsValidatesEligibleSubset(t *testing.T) {
+func TestDecideCounts_ValidatesEligibleSubset(t *testing.T) {
 	for _, counts := range [][2]int{{-1, 0}, {1, -1}, {1, 2}} {
 		if _, err := (Policy{}).DecideCounts(Vulnerabilities, counts[0], counts[1]); !errors.Is(err, errs.ErrUsage) {
 			t.Fatalf("counts %v: %v", counts, err)
@@ -46,7 +46,7 @@ func TestDecideCountsValidatesEligibleSubset(t *testing.T) {
 	}
 }
 
-func TestPolicyDecodeRefusesAmbiguity(t *testing.T) {
+func TestPolicyDecode_RefusesAmbiguity(t *testing.T) {
 	for _, body := range []string{
 		`null`, `[]`, `{"enforce-lint":null}`, `{"enforce-lint":"false"}`,
 		`{"enforce-lint":0}`, `{"enforce-reproducible-builds":"no"}`, `{"enforce-lint":true,"enforce-lint":false}`,
@@ -63,7 +63,7 @@ func TestPolicyDecodeRefusesAmbiguity(t *testing.T) {
 	}
 }
 
-func TestShippedPolicyReportsAllClassesAndAllowsExplicitEnforcement(t *testing.T) {
+func TestShippedPolicy_ReportsAllClassesAndAllowsExplicitEnforcement(t *testing.T) {
 	t.Parallel()
 
 	defaults, err := Current()
@@ -91,7 +91,7 @@ func TestShippedPolicyReportsAllClassesAndAllowsExplicitEnforcement(t *testing.T
 	}
 }
 
-func TestCurrentPolicyCannotBeReplacedByConsumerState(t *testing.T) {
+func TestCurrentPolicy_CannotBeReplacedByConsumerState(t *testing.T) {
 	before, err := Current()
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ var nativeTestFixtures = []struct {
 	{"xctest no verdict", XCTest, "Executed 5 tests, with 2 failures (0 unexpected)\n", 0},
 }
 
-func TestNativeTestFailureClassification(t *testing.T) {
+func TestNativeTest_FailureClassification(t *testing.T) {
 	for _, test := range nativeTestFixtures {
 		t.Run(test.name, func(t *testing.T) {
 			if got := FailedTests(test.protocol, test.body); got != test.count {
@@ -193,7 +193,7 @@ func TestNativeTestFailureClassification(t *testing.T) {
 	}
 }
 
-func TestAdminSettingsReplaceOnlyTheDefaultsTheyName(t *testing.T) {
+func TestAdminSettings_ReplaceOnlyNamedDefaults(t *testing.T) {
 	defaults := Policy{EnforceLint: true, EnforceVulnerabilities: true, EnforceApplicationTests: true, EnforceReproducibleBuilds: true}
 
 	policy, err := defaults.WithAdmin(Admin{Lint: "false", ReproducibleBuilds: "true"})
@@ -221,7 +221,7 @@ func TestAdminSettingsReplaceOnlyTheDefaultsTheyName(t *testing.T) {
 	}
 }
 
-func TestAdminSettingsAreAdmittedExactly(t *testing.T) {
+func TestAdminSettings_AreAdmittedExactly(t *testing.T) {
 	for _, raw := range []string{"", "TRUE", "False", "1", "0", "t", "f", "yes", "no", " true", "true\n", "on"} {
 		if _, err := (Policy{}).WithAdmin(Admin{Lint: raw}); !errors.Is(err, errs.ErrUsage) {
 			t.Errorf("admitted %q: %v", raw, err)
@@ -233,7 +233,7 @@ func TestAdminSettingsAreAdmittedExactly(t *testing.T) {
 	}
 }
 
-func TestEnvironmentNamedLikeASettingIsRefused(t *testing.T) {
+func TestEnvironmentNamedLikeASetting_IsRefused(t *testing.T) {
 	for _, name := range []string{
 		"ENFORCE_LINT", "enforce_lint", "FORGE_CI_ENFORCE_VULNERABILITIES", "RC_ENFORCE_APPLICATION_TESTS",
 		"ENFORCE_REPRODUCIBLE_BUILDS", "CI_ENFORCE_REPRODUCIBLE_BUILDS",

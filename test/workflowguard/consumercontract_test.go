@@ -30,7 +30,7 @@ import (
 )
 
 // regenerateContractsEnv, when set to 1, makes
-// TestConsumerContractSnapshot rewrite the snapshot instead of
+// TestWorkflowGuard_ConsumerContractSnapshot rewrite the snapshot instead of
 // comparing against it — the deliberate way to change the contract.
 const regenerateContractsEnv = "REGENERATE_CONTRACTS"
 
@@ -53,7 +53,7 @@ type consumerContract struct {
 	Outputs         map[string]string        `json:"outputs"`
 }
 
-// TestConsumerContractSnapshot pins the consumer-facing API of this
+// TestWorkflowGuard_ConsumerContractSnapshot pins the consumer-facing API of this
 // repository on all three forges to a checked-in snapshot: the
 // `on.workflow_call` inputs (names + required + types) and secret names
 // of every GitHub *-orchestrator.yml and every reusable Forgejo
@@ -68,8 +68,8 @@ type consumerContract struct {
 // To change the contract deliberately, regenerate the snapshot and
 // commit both sides:
 //
-//	REGENERATE_CONTRACTS=1 go test ./test/workflowguard -run TestConsumerContractSnapshot
-func TestConsumerContractSnapshot(t *testing.T) {
+//	REGENERATE_CONTRACTS=1 go test ./test/workflowguard -run TestWorkflowGuard_ConsumerContractSnapshot
+func TestWorkflowGuard_ConsumerContractSnapshot(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -125,13 +125,13 @@ func TestConsumerContractSnapshot(t *testing.T) {
 	want, err := os.ReadFile(snapshot)
 	require.NoErrorf(t, err,
 		"consumer-contract snapshot missing; generate it deliberately with "+
-			regenerateContractsEnv+"=1 go test ./test/workflowguard -run TestConsumerContractSnapshot")
+			regenerateContractsEnv+"=1 go test ./test/workflowguard -run TestWorkflowGuard_ConsumerContractSnapshot")
 
 	require.Equalf(t, string(want), got,
 		"the consumer contract changed: the inputs, secrets and outputs of the workflows, "+
 			"actions and components are the public API every consuming repository codes against. "+
 			"If the change is deliberate, regenerate the snapshot and commit it: "+
-			regenerateContractsEnv+"=1 go test ./test/workflowguard -run TestConsumerContractSnapshot")
+			regenerateContractsEnv+"=1 go test ./test/workflowguard -run TestWorkflowGuard_ConsumerContractSnapshot")
 }
 
 // parseConsumerContract extracts the workflow_call inputs and secret

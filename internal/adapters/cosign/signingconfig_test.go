@@ -23,7 +23,7 @@ import (
 // through the adapter. Every entry MUST honour the transparency setting: each
 // of these uploads to the public Rekor log otherwise, and a Rekor entry is
 // permanent, public, and append-only. Adding a new write verb without adding it
-// here leaves TestEveryWriteVerbSuppressesTheLog green, so keep the list in
+// here leaves TestCosign_EveryWriteVerbSuppressesTheLog green, so keep the list in
 // step with the adapter's write surface — the count assertion is the tripwire.
 type signWrite struct {
 	name string
@@ -87,7 +87,7 @@ done
 	}
 }
 
-// TestEveryWriteVerbSuppressesTheLog is the load-bearing test for "we do not
+// TestCosign_EveryWriteVerbSuppressesTheLog is the load-bearing test for "we do not
 // publish to a transparency log unless we mean to".
 //
 // cosign uploads to the public Rekor log by default, and cosign 3.x deprecated
@@ -95,7 +95,7 @@ done
 // service. So the ONLY thing standing between a signing run and a permanent
 // public record is this flag reaching every write subcommand, pointing at a
 // config that actually names no log.
-func TestEveryWriteVerbSuppressesTheLog(t *testing.T) {
+func TestCosign_EveryWriteVerbSuppressesTheLog(t *testing.T) {
 	t.Parallel()
 
 	for _, verb := range writeVerbs() {
@@ -136,11 +136,11 @@ func TestEveryWriteVerbSuppressesTheLog(t *testing.T) {
 	}
 }
 
-// TestEveryWriteVerbUsesLocalTrustWithoutLog holds the no-log path to a local
+// TestEveryWriteVerb_UsesLocalTrustWithoutLog holds the no-log path to a local
 // --trusted-root, avoiding the default public Sigstore TUF lookup during cosign's
 // signature self-check. The signing config controls log upload; neither setting
 // disables registry or KMS calls.
-func TestEveryWriteVerbUsesLocalTrustWithoutLog(t *testing.T) {
+func TestEveryWriteVerb_UsesLocalTrustWithoutLog(t *testing.T) {
 	t.Parallel()
 
 	for _, verb := range writeVerbs() {
@@ -203,11 +203,11 @@ func TestSigningConfig_DoesNotOutliveTheCall(t *testing.T) {
 	}
 }
 
-// TestPublicTransparencyLeavesCosignOnItsDefault pins the other direction: the
+// TestPublicTransparency_LeavesCosignOnItsDefault pins the other direction: the
 // public setting must NOT invent a flag. Keyless signing genuinely needs Fulcio
 // and a Rekor inclusion proof, so the public default has to remain reachable —
 // this is an opt-out, not a new default.
-func TestPublicTransparencyLeavesCosignOnItsDefault(t *testing.T) {
+func TestPublicTransparency_LeavesCosignOnItsDefault(t *testing.T) {
 	t.Parallel()
 
 	bins := mockbinary.New(t)
@@ -231,12 +231,12 @@ func TestPublicTransparencyLeavesCosignOnItsDefault(t *testing.T) {
 	}
 }
 
-// TestZeroValueAdapterPublishes pins the fail-safe direction of the zero value.
+// TestZeroValueAdapter_Publishes pins the fail-safe direction of the zero value.
 // An Adapter built as a bare literal (as tests and any future call site might)
 // must behave like cosign's own default. If the zero value meant "none", a
 // forgotten field would silently withhold the public record instead of loudly
 // publishing — the wrong way round for a default nobody typed.
-func TestZeroValueAdapterPublishes(t *testing.T) {
+func TestZeroValueAdapter_Publishes(t *testing.T) {
 	t.Parallel()
 
 	bins := mockbinary.New(t)
@@ -297,10 +297,10 @@ func verifyVerbs() []signWrite {
 	}
 }
 
-// TestEveryVerifyVerbHonoursTheTlogPolicy is the counterpart to the write-verb
+// TestEvery_VerifyVerbHonoursTheTlogPolicy is the counterpart to the write-verb
 // test. cosign couples the halves, which is why one setting drives both: this
 // asserts the verify side reads the same source of truth as the sign side.
-func TestEveryVerifyVerbHonoursTheTlogPolicy(t *testing.T) {
+func TestEvery_VerifyVerbHonoursTheTlogPolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, verb := range verifyVerbs() {
@@ -324,11 +324,11 @@ func TestEveryVerifyVerbHonoursTheTlogPolicy(t *testing.T) {
 	}
 }
 
-// TestTlogPolicyDefaultsToFullyChecked pins the default. Verification must
+// TestTlogPolicy_DefaultsToFullyChecked pins the default. Verification must
 // require a log inclusion proof unless explicitly told not to: cosign's own
 // warning is that artifacts "cannot be publicly verified when not included in
 // a log", so this is the setting that must never drift on by accident.
-func TestTlogPolicyDefaultsToFullyChecked(t *testing.T) {
+func TestTlogPolicy_DefaultsToFullyChecked(t *testing.T) {
 	t.Parallel()
 
 	for _, verb := range verifyVerbs() {
@@ -351,12 +351,12 @@ func TestTlogPolicyDefaultsToFullyChecked(t *testing.T) {
 	}
 }
 
-// TestSignAndVerifyCannotDisagree is why this is one setting and not two. The
+// TestSignAndVerify_CannotDisagree is why this is one setting and not two. The
 // previous design had an independent env var per half, and cosign requires them
 // to match: suppressing the log while still demanding a proof produces "not
 // enough verified log entries", an error that names none of its causes. Here
 // the halves are derived from one value, so the mismatch has nowhere to live.
-func TestSignAndVerifyCannotDisagree(t *testing.T) {
+func TestSignAndVerify_CannotDisagree(t *testing.T) {
 	t.Parallel()
 
 	for _, transparency := range domainrelease.ValidTransparencies {
@@ -385,12 +385,12 @@ func TestSignAndVerifyCannotDisagree(t *testing.T) {
 	}
 }
 
-// TestTransparencyEnvFallsBackToPublish pins that a value we cannot parse
+// TestTransparencyEnv_FallsBackToPublish pins that a value we cannot parse
 // leaves the log ON. TransparencyFromEnv runs in a constructor with nowhere to
 // return an error, so it must fail towards publishing: a typo that silently
 // withheld the public record is worse than one that published. The typo is
 // caught with a real error upstream, where sign.transparency is validated.
-func TestTransparencyEnvFallsBackToPublish(t *testing.T) {
+func TestTransparencyEnv_FallsBackToPublish(t *testing.T) {
 	for _, v := range []string{"", "0", "false", "no", "off", "maybe", "NONE", "None"} {
 		t.Setenv(cosign.EnvTransparency, v)
 
@@ -466,7 +466,7 @@ func TestBuildSigningConfig_NamesSelfHostedServices(t *testing.T) {
 	}
 }
 
-// TestEverySigningVerbOnTheAdapterIsCovered derives the surface from the
+// TestEverySigningVerbOnTheAdapter_IsCovered derives the surface from the
 // adapter instead of counting the tables in this file.
 //
 // This replaces two "count is pinned" tests that could not do what they said.
@@ -482,7 +482,7 @@ func TestBuildSigningConfig_NamesSelfHostedServices(t *testing.T) {
 // transparency setting — and a Rekor entry is permanent, public and
 // append-only, which is why the guard is worth having at all rather than
 // trusting the next author to remember.
-func TestEverySigningVerbOnTheAdapterIsCovered(t *testing.T) {
+func TestEverySigningVerbOnTheAdapter_IsCovered(t *testing.T) {
 	t.Parallel()
 
 	covered := map[string]bool{}

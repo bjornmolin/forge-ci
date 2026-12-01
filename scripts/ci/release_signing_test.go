@@ -18,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestOwnCLIReleaseTargets(t *testing.T) {
+func TestCI_OwnCLIReleaseTargets(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile("../../.goreleaser.yml")
@@ -59,7 +59,7 @@ func TestOwnCLIReleaseTargets(t *testing.T) {
 }
 
 // The signer is an inert stub. No product entry point, OIDC or network runs.
-func TestReleaseSigningRequiresMatchingRebuild(t *testing.T) {
+func TestReleaseSigning_RequiresMatchingRebuild(t *testing.T) {
 	t.Parallel()
 
 	script, err := filepath.Abs("sign-reproducible-release.sh")
@@ -167,7 +167,7 @@ func TestReleaseSigningRequiresMatchingRebuild(t *testing.T) {
 	}
 }
 
-func TestReleaseWorkflowPreparesReferenceBeforeSigning(t *testing.T) {
+func TestReleaseWorkflowPrepares_ReferenceBeforeSigning(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile("../../.github/workflows/release-binary.yml")
@@ -248,7 +248,7 @@ func TestReleaseWorkflowPreparesReferenceBeforeSigning(t *testing.T) {
 
 // Exercise the checkout/cache/tag plumbing with inert packager output. Git
 // history belongs only to the disposable fixture; the project is never changed.
-func TestFinalTagReferenceBuild(t *testing.T) {
+func TestCI_FinalTagReferenceBuild(t *testing.T) {
 	t.Parallel()
 
 	script, err := filepath.Abs("verify-reproducible.sh")

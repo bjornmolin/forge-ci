@@ -10,11 +10,11 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/evidence"
 )
 
-func TestPublicVersionFileRestrictiveUmask(t *testing.T) {
-	evidence.UnderUmask(t, "^TestPublicVersionFileModes$")
+func TestVersion_PublicVersionFileRestrictiveUmask(t *testing.T) {
+	evidence.UnderUmask(t, "^TestVersion_PublicVersionFileModes$")
 }
 
-func TestPublicVersionFileModes(t *testing.T) {
+func TestVersion_PublicVersionFileModes(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

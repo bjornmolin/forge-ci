@@ -14,7 +14,7 @@ import (
 // A scratch engine must not export layers into a package owned by a different
 // repository's token. Import and export must agree, and verification stays
 // read-only with no registry cache on pull requests.
-func TestSelfRuntimeCacheIsRepositoryScoped(t *testing.T) {
+func TestSelfRuntimeCache_IsRepositoryScoped(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

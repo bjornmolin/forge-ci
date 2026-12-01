@@ -24,7 +24,7 @@ var planEnvUse = regexp.MustCompile(`FORGE_CI_PLAN:[ \t]*[^"'\s]|FORGE_CI_PLAN:[
 // one path and read none: the container build did, and every hosted release
 // with an image failed on a missing --mode. A step takes its inputs from its
 // own env, and a plan file is named by a literal path.
-func TestGitHubWorkflowsNameNoPlanThroughTheEnvironment(t *testing.T) {
+func TestGitHubWorkflows_NameNoPlanThroughTheEnvironment(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")

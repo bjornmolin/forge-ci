@@ -108,7 +108,7 @@ func checkSnapshotArtifactEvidence(planBytes, resultBytes, inventoryBytes []byte
 	return r, file, nil
 }
 
-func TestSnapshotArtifactEvidenceRefusesWrongSourceOrNonExecutableContext(t *testing.T) {
+func TestSnapshotArtifactEvidence_RefusesWrongSourceOrNonExecutableContext(t *testing.T) {
 	cfg, err := config.Parse([]byte(snapshotArtifactConfig))
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestSnapshotArtifactEvidenceRefusesWrongSourceOrNonExecutableContext(t *tes
 	}
 }
 
-func TestSnapshotArtifactFixtureSeparatesSelectedSource(t *testing.T) {
+func TestSnapshotArtifactFixture_SeparatesSelectedSource(t *testing.T) {
 	if snapshotCanaryFiles(false)["main.go"] == snapshotCanaryFiles(true)["main.go"] {
 		t.Fatal("source branch must differ from policy branch")
 	}

@@ -23,7 +23,7 @@ import (
 // release component with artifacts-config left empty: the file the input's
 // description names, and the file the engine's plan reads for an empty --file.
 // A harness default of its own would test a release no consumer runs.
-func TestGitLabReleaseImagesDefaultIsTheComponents(t *testing.T) {
+func TestGitLabReleaseImagesDefault_IsTheComponents(t *testing.T) {
 	t.Parallel()
 
 	var spec struct {
@@ -81,7 +81,7 @@ func releaseImagesPlanFileDefault(t *testing.T) string {
 	return ""
 }
 
-func TestGitLabReleaseImagesPicksOneDeclaration(t *testing.T) {
+func TestGitLabReleaseImages_PicksOneDeclaration(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -146,7 +146,7 @@ func TestGitLabReleaseImagesPicksOneDeclaration(t *testing.T) {
 // Every GitLab release demo declares its release images once: in
 // artifacts.yml, or in release-images.yml only where artifacts.yml carries a
 // shape release images refuse. Its Forgejo release reads the same file.
-func TestGitLabReleaseDemosDeclareTheirImagesOnce(t *testing.T) {
+func TestGitLabReleaseDemos_DeclareTheirImagesOnce(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(reporoot.Path(t), "test", "live", "fixtures", "consumers")

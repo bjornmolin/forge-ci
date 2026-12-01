@@ -210,7 +210,7 @@ func envFileValue(t *testing.T, body, key string) string {
 // A job downloads Go once: mise brings it when the consumer's mise config
 // declares go, in either config file, and go.mod decides otherwise. Only for
 // mise's Go does the command write what setup-go would have.
-func TestSetupGoEnv(t *testing.T) {
+func TestSetup_GoEnv(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 

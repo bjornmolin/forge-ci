@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-func TestSnapshotPipelineRejectsInvalidGraphsBeforeRendering(t *testing.T) {
+func TestSnapshotPipeline_RejectsInvalidGraphsBeforeRendering(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"mutable-pin", "mutable-image", "unknown-builder", "unknown-architecture", "unknown-image", "missing-build", "duplicate-build", "unsafe-name", "kaniko-image-mismatch"} {
@@ -51,7 +51,7 @@ func TestSnapshotPipelineRejectsInvalidGraphsBeforeRendering(t *testing.T) {
 // A file output is one job that builds in its family's image and keeps its
 // bundle as its own artifact, under the plan's name and for the documented
 // retention. A plan without an image renders no image job beside it.
-func TestSnapshotPipelineKeepsFileOutputsAsJobArtifacts(t *testing.T) {
+func TestSnapshotPipeline_KeepsFileOutputsAsJobArtifacts(t *testing.T) {
 	t.Parallel()
 
 	image := "registry.example/engine@sha256:" + strings.Repeat("b", 64)

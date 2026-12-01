@@ -47,7 +47,7 @@ import (
 // type-checked — the same bounded approach the credential guard uses — so it
 // follows the provider package under whatever local name a file gives it, and a
 // comment or a string containing the same words is not a comparison.
-func TestAppAndDomainDoNotBranchOnForgeIdentity(t *testing.T) {
+func TestArchitecture_AppAndDomainDoNotBranchOnForgeIdentity(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

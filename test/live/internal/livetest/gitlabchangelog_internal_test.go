@@ -15,7 +15,7 @@ import (
 // A demo chooses its GitLab renderer by the configuration it carries: the
 // component's default git-cliff one, or git-chglog's .chglog/. The git-cliff
 // demo's configurations are init's templates byte for byte.
-func TestGitLabChangelogInputsFollowTheConsumersConfiguration(t *testing.T) {
+func TestGitLabChangelogInputs_FollowTheConsumersConfiguration(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

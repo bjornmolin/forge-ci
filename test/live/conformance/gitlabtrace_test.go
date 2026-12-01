@@ -52,7 +52,7 @@ func gitlabTraceEnd(trace string) string {
 	return "the end of the failed job's trace:\n" + strings.Join(lines, "\n")
 }
 
-func TestGitLabTraceEndRetainsErrorBeforeTimestampedBlankLines(t *testing.T) {
+func TestGitLabTraceEnd_RetainsErrorBeforeTimestampedBlankLines(t *testing.T) {
 	const (
 		prefix  = "2026-11-04T08:48:02.284379Z 01O "
 		message = "ERROR: candidate publication failed"
@@ -68,7 +68,7 @@ func TestGitLabTraceEndRetainsErrorBeforeTimestampedBlankLines(t *testing.T) {
 	}
 }
 
-func TestGitLabRecoveryCheckpointTrace(t *testing.T) {
+func TestConformance_GitLabRecoveryCheckpointTrace(t *testing.T) {
 	const (
 		marker       = "fci-live-candidate-checkpoint-ready"
 		prefix       = "2026-11-04T08:48:02.284379Z 01O "

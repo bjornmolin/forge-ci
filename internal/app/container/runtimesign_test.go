@@ -70,7 +70,7 @@ func runtimeSigningFixture(t *testing.T) (appcontainer.RuntimePublicationSignInp
 	}, registry
 }
 
-func TestRuntimeSigningReusesNativeVerificationAndPrebuiltSBOMs(t *testing.T) {
+func TestRuntimeSigning_ReusesNativeVerificationAndPrebuiltSBOMs(t *testing.T) {
 	in, registry := runtimeSigningFixture(t)
 	signer := &recordingImageSigner{beforeSign: func() {
 		require.Contains(t, registry.events, "raw", "index verification must finish before signing")
@@ -97,7 +97,7 @@ func TestRuntimeSigningReusesNativeVerificationAndPrebuiltSBOMs(t *testing.T) {
 	require.Empty(t, registry.mergeTags, "signing cannot publish a new index")
 }
 
-func TestRuntimeSigningRefusesAllBadEvidenceBeforeRegistryOrSigning(t *testing.T) {
+func TestRuntimeSigning_RefusesAllBadEvidenceBeforeRegistryOrSigning(t *testing.T) {
 	for _, failure := range []string{"second SBOM changed", "missing architecture", "wrong index", "non-object SBOM", "symlink SBOM", "bad native metadata", "wrong ref", "inconsistent signing identity"} {
 		t.Run(failure, func(t *testing.T) {
 			in, registry := runtimeSigningFixture(t)
@@ -131,7 +131,7 @@ func TestRuntimeSigningRefusesAllBadEvidenceBeforeRegistryOrSigning(t *testing.T
 	}
 }
 
-func TestRuntimeSigningRejectsRegistrySubstitutionBeforeSigning(t *testing.T) {
+func TestRuntimeSigning_RejectsRegistrySubstitutionBeforeSigning(t *testing.T) {
 	in, registry := runtimeSigningFixture(t)
 	registry.raw = []byte(`{"changed":"index"}`)
 	signer := &recordingImageSigner{}
@@ -140,7 +140,7 @@ func TestRuntimeSigningRejectsRegistrySubstitutionBeforeSigning(t *testing.T) {
 	require.Empty(t, signer.attests)
 }
 
-func TestRuntimeSigningRequiresEveryNativeImageToMatchTheSource(t *testing.T) {
+func TestRuntimeSigning_RequiresEveryNativeImageToMatchTheSource(t *testing.T) {
 	for _, label := range []string{"org.opencontainers.image.source", "org.opencontainers.image.revision"} {
 		t.Run(label, func(t *testing.T) {
 			in, registry := runtimeSigningFixture(t)
@@ -153,7 +153,7 @@ func TestRuntimeSigningRequiresEveryNativeImageToMatchTheSource(t *testing.T) {
 	}
 }
 
-func TestRuntimeSigningCancellationPrecedesReads(t *testing.T) {
+func TestRuntimeSigning_CancellationPrecedesReads(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -165,7 +165,7 @@ func TestRuntimeSigningCancellationPrecedesReads(t *testing.T) {
 	require.Empty(t, signer.signs)
 }
 
-func TestRuntimeSigningStopsAtTheFirstPublicationFailure(t *testing.T) {
+func TestRuntimeSigning_StopsAtFirstPublicationFailure(t *testing.T) {
 	operations := []string{"sign", "attest:cyclonedx", "attest:cyclonedx", "attest:cyclonedx", "attest:slsaprovenance1"}
 	for _, tc := range []struct {
 		name   string

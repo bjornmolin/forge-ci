@@ -45,7 +45,7 @@ func publicCATestPEM(t *testing.T) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
-func TestCallerTruststoreArgumentsRefusedBeforePreparation(t *testing.T) {
+func TestCallerTruststoreArguments_RefusedBeforePreparation(t *testing.T) {
 	for _, property := range []string{"trustStore=/private/store", "trustStorePassword=private", "trustStoreType=PKCS12"} {
 		for _, route := range []string{"options-evaluate", "options-run", "arguments-run"} {
 			t.Run(property+"/"+route, func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestCallerTruststoreArgumentsRefusedBeforePreparation(t *testing.T) {
 	}
 }
 
-func TestJavaFallbackUsesChildPATH(t *testing.T) {
+func TestJavaFallback_UsesChildPATH(t *testing.T) {
 	parent, child := t.TempDir(), t.TempDir()
 	for _, home := range []string{parent, child} {
 		for _, dir := range []string{"bin", "lib/security"} {
@@ -127,7 +127,7 @@ func TestJavaFallbackUsesChildPATH(t *testing.T) {
 	t.Fatal("missing generated JVM options")
 }
 
-func TestPublicCATrustSnapshot(t *testing.T) {
+func TestMaven_PublicCATrustSnapshot(t *testing.T) {
 	home := t.TempDir()
 	write := func(path, body string, mode os.FileMode) {
 		t.Helper()
@@ -214,7 +214,7 @@ printf '\nimported-ca' >> "$store"
 	}
 }
 
-func TestMavenJavaWrapperReportsActualRuntime(t *testing.T) {
+func TestMavenJavaWrapper_ReportsActualRuntime(t *testing.T) {
 	launcher, runtime := t.TempDir(), t.TempDir()
 	java := filepath.Join(launcher, "java")
 
@@ -250,7 +250,7 @@ printf '    java.home = %%s\n' '%s' >&2
 	}
 }
 
-func TestInvalidJavaHomeRefusesBeforeTrustWorkspace(t *testing.T) {
+func TestInvalidJavaHome_RefusesBeforeTrustWorkspace(t *testing.T) {
 	root := t.TempDir()
 	ca := filepath.Join(root, "ca.pem")
 	java := filepath.Join(root, "java")
@@ -280,7 +280,7 @@ func TestInvalidJavaHomeRefusesBeforeTrustWorkspace(t *testing.T) {
 	}
 }
 
-func TestMavenJavaDiscoveryCancellationAndOutputBounds(t *testing.T) {
+func TestMavenJavaDiscoveryCancellationAndOutput_Bounds(t *testing.T) {
 	root := t.TempDir()
 
 	java := filepath.Join(root, "java")
@@ -301,7 +301,7 @@ func TestMavenJavaDiscoveryCancellationAndOutputBounds(t *testing.T) {
 	}
 }
 
-func TestPublicCAFileKindsAndSplitTrustArguments(t *testing.T) {
+func TestMaven_PublicCAFileKindsAndSplitTrustArguments(t *testing.T) {
 	root := t.TempDir()
 	if _, err := readMavenCAs(root); err == nil {
 		t.Fatal("accepted directory as public CA")
@@ -327,7 +327,7 @@ func TestPublicCAFileKindsAndSplitTrustArguments(t *testing.T) {
 	}
 }
 
-func TestNoExplicitCALeavesEnvironmentUntouched(t *testing.T) {
+func TestNoExplicitCA_LeavesEnvironmentUntouched(t *testing.T) {
 	a := &Adapter{Env: []string{"MAVEN_OPTS=-Djavax.net.ssl.trustStore=/caller/store"}}
 
 	env, cleanup, err := a.trustedEnvironment(t.Context(), "")
@@ -338,7 +338,7 @@ func TestNoExplicitCALeavesEnvironmentUntouched(t *testing.T) {
 	}
 }
 
-func TestMavenJavaDiscoveryFailureRetainsRedactedCause(t *testing.T) {
+func TestMavenJavaDiscoveryFailure_RetainsRedactedCause(t *testing.T) {
 	root := t.TempDir()
 	java := filepath.Join(root, "java")
 
@@ -372,7 +372,7 @@ exit 1
 	}
 }
 
-func TestMavenMiseDiscoveryPreservesAdmittedRuntimeEnvironment(t *testing.T) {
+func TestMavenMiseDiscovery_PreservesAdmittedRuntimeEnvironment(t *testing.T) {
 	root, runtime, working := testfs.NewReal(t).Root, testfs.NewReal(t).Root, testfs.NewReal(t).Root
 	java, capture := filepath.Join(root, "java"), filepath.Join(root, "environment")
 
@@ -421,7 +421,7 @@ printf 'java.home = %%s\n' '%s' >&2
 	}
 }
 
-func TestMavenInterruptedDiscoveryRetainsRedactedCause(t *testing.T) {
+func TestMavenInterruptedDiscovery_RetainsRedactedCause(t *testing.T) {
 	for _, interruption := range []string{"deadline", "cancel"} {
 		t.Run(interruption, func(t *testing.T) {
 			root, work := t.TempDir(), t.TempDir()

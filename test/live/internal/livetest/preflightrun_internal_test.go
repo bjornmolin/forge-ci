@@ -12,7 +12,7 @@ import (
 // A preflight run passes when every scenario that ran was admitted and none
 // failed; a scenario that skipped before its boundary, as one that declares
 // none does, leaves the run unadmitted.
-func TestReadLivePreflightRun(t *testing.T) {
+func TestRead_LivePreflightRun(t *testing.T) {
 	const (
 		admitted   = "=== RUN   TestTrial\nFORGE_CI_LIVE_SCENARIO TestTrial\nFORGE_CI_LIVE_ADMITTED TestTrial\n--- SKIP: TestTrial (0s)"
 		unbounded  = "=== RUN   TestOther\nFORGE_CI_LIVE_SCENARIO TestOther\n--- SKIP: TestOther (0s)"
@@ -65,7 +65,7 @@ func (n *namedTB) skipped() string { return strings.Join(n.skips, "; ") }
 // change nothing; in one, a scenario runs past registration and stops at
 // Admitted, one without a boundary is skipped at its first lab effect, a
 // contract read is not an effect, and the lab client is refused.
-func TestPreflightRunStopsBeforeEffects(t *testing.T) {
+func TestPreflightRun_StopsBeforeEffects(t *testing.T) {
 	t.Run("an ordinary run", func(t *testing.T) {
 		t.Setenv(livePreflightEnv, "")
 

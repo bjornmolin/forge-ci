@@ -20,7 +20,7 @@ import (
 
 // Keep the ordinary contributor commands visible in each provider's job. There
 // is no separate self-build recipe, publisher or privileged release dependency.
-func TestSelfBuildJobsUseTheSameExistingCommands(t *testing.T) {
+func TestSelfBuildJobs_UseTheSameExistingCommands(t *testing.T) {
 	t.Parallel()
 
 	want := []string{
@@ -112,7 +112,7 @@ func TestSelfBuildJobsUseTheSameExistingCommands(t *testing.T) {
 	}
 }
 
-func TestForgejoSelfBuildBootstrapsWithoutPublishedEngine(t *testing.T) {
+func TestForgejoSelfBuild_BootstrapsWithoutPublishedEngine(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, ".forgejo/workflows/self-pullrequest.yml"))
@@ -130,7 +130,7 @@ func TestForgejoSelfBuildBootstrapsWithoutPublishedEngine(t *testing.T) {
 // The suite coordinates are administrator variables, but they reach git. A
 // value that is not an owner/name on this forge, or not a full commit, stops
 // the job before anything is fetched.
-func TestForgejoBlackboxFetchRejectsUnreviewedCoordinates(t *testing.T) {
+func TestForgejoBlackboxFetch_RejectsUnreviewedCoordinates(t *testing.T) {
 	t.Parallel()
 
 	fetch := workflowStep(t, "self-pullrequest.yml", "blackbox", "Fetch the pinned suite")
@@ -188,7 +188,7 @@ func TestForgejoBlackboxFetchRejectsUnreviewedCoordinates(t *testing.T) {
 	}
 }
 
-func TestSelfBuildDispatchDoesNotLaunchTheFullGitHubGate(t *testing.T) {
+func TestSelfBuildDispatch_DoesNotLaunchTheFullGitHubGate(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {
@@ -215,7 +215,7 @@ func TestSelfBuildDispatchDoesNotLaunchTheFullGitHubGate(t *testing.T) {
 	}
 }
 
-func TestSelfBuildTrialUsesTheExistingRepositoryReadinessBarriers(t *testing.T) {
+func TestSelfBuildTrial_UsesTheExistingRepositoryReadinessBarriers(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, "test/live/internal/livetest/selfbuild_live_test.go"))

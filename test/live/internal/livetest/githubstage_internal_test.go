@@ -46,7 +46,7 @@ func stageTestCommit(t *testing.T, git layerGit, root string) {
 	mustLayerGit(t, git, root, "commit", "--quiet", "-m", "fixture")
 }
 
-func TestGitHubStageRejectsControlLinksWithoutTouchingSource(t *testing.T) {
+func TestGitHubStage_RejectsControlLinksWithoutTouchingSource(t *testing.T) {
 	for _, path := range []string{".github", ".github/workflows", ".github/workflows/test.yml", consumerCanary} {
 		t.Run(path, func(t *testing.T) {
 			root, git := stageTestRepo(t, "sha1")
@@ -101,7 +101,7 @@ func TestGitHubStageRejectsControlLinksWithoutTouchingSource(t *testing.T) {
 	}
 }
 
-func TestGitHubStagePreservesBlobsModesAndExportAttributes(t *testing.T) {
+func TestGitHubStage_PreservesBlobsModesAndExportAttributes(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			root, git := stageTestRepo(t, format)
@@ -154,7 +154,7 @@ func TestGitHubStagePreservesBlobsModesAndExportAttributes(t *testing.T) {
 	}
 }
 
-func TestGitHubStageConsumerUsesObjectSnapshot(t *testing.T) {
+func TestGitHubStageConsumer_UsesObjectSnapshot(t *testing.T) {
 	for _, history := range []bool{false, true} {
 		root, git := stageTestRepo(t, "sha1")
 		stageTestWrite(t, root, "fixtures/workflows/pullrequest-workflow.yml", fixturePullRequest, 0644)
@@ -174,7 +174,7 @@ func TestGitHubStageConsumerUsesObjectSnapshot(t *testing.T) {
 	}
 }
 
-func TestGitHubStageRefusesWholeSourceChanges(t *testing.T) {
+func TestGitHubStage_RefusesWholeSourceChanges(t *testing.T) {
 	for _, dirty := range []string{"tracked", "untracked"} {
 		t.Run(dirty, func(t *testing.T) {
 			root, git := stageTestRepo(t, "sha1")

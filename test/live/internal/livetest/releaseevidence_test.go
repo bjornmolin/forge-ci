@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestReleaseEvidencePersistsBeforeCleanup(t *testing.T) {
+func TestReleaseEvidence_PersistsBeforeCleanup(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", root)
 
@@ -114,7 +114,7 @@ func TestReleaseEvidencePersistsBeforeCleanup(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceProviderCoordinates(t *testing.T) {
+func TestLiveTest_ReleaseEvidenceProviderCoordinates(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
 
 	for _, forge := range []provider.ForgeAPI{provider.ForgeForgejo, provider.ForgeGitLab, provider.ForgeGitHub} {
@@ -138,7 +138,7 @@ func TestReleaseEvidenceProviderCoordinates(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceExistingEnvironment(t *testing.T) {
+func TestLiveTest_ReleaseEvidenceExistingEnvironment(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "")
 
@@ -159,7 +159,7 @@ func TestReleaseEvidenceExistingEnvironment(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceCaptureReadback(t *testing.T) {
+func TestLiveTest_ReleaseEvidenceCaptureReadback(t *testing.T) {
 	for _, defect := range []string{"", "download", "budget", "secret", "disabled"} {
 		t.Run(defect, func(t *testing.T) {
 			t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
@@ -232,7 +232,7 @@ func TestReleaseEvidenceCaptureReadback(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceCaptureOnceWithoutRetention(t *testing.T) {
+func TestReleaseEvidenceCaptureOnce_WithoutRetention(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", "")
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE", "")
 
@@ -275,7 +275,7 @@ func TestReleaseEvidenceCaptureOnceWithoutRetention(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceRejectsNamesLimitsAndSecrets(t *testing.T) {
+func TestReleaseEvidence_RejectsNamesLimitsAndSecrets(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR", t.TempDir())
 
 	for _, names := range [][]string{{"../escape"}, {"a/b"}, {`a\b`}, {"."}, {""}, {"a\x00b"}, {"a\nb"}, {"a", "a"}, make([]string, 4097)} {
@@ -317,7 +317,7 @@ func TestReleaseEvidenceRejectsNamesLimitsAndSecrets(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceConfinedWriterFailure(t *testing.T) {
+func TestReleaseEvidenceConfinedWriter_Failure(t *testing.T) {
 	root := t.TempDir()
 
 	outside := t.TempDir()
@@ -352,7 +352,7 @@ func TestReleaseEvidenceConfinedWriterFailure(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceRejectsCheckoutDestinations(t *testing.T) {
+func TestReleaseEvidence_RejectsCheckoutDestinations(t *testing.T) {
 	engine, consumer := t.TempDir(), t.TempDir()
 
 	cwd := filepath.Join(engine, "internal", "livetest")
@@ -398,7 +398,7 @@ func TestReleaseEvidenceRejectsCheckoutDestinations(t *testing.T) {
 	}
 }
 
-func TestReleaseEvidenceExternalDestinationOverrides(t *testing.T) {
+func TestLiveTest_ReleaseEvidenceExternalDestinationOverrides(t *testing.T) {
 	consumer := t.TempDir()
 	t.Setenv("FORGE_CI_LIVE_CONSUMER", consumer)
 

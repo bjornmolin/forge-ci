@@ -62,7 +62,7 @@ func jobSecrets(node ast.Node) []string {
 // Each sign-and-publish job references exactly the secrets its role needs.
 // Step-level channels are pinned by secretchannel_test.go; this pins the job
 // boundary, so a new secret reference anywhere in a job needs review.
-func TestSignPublishJobSecretSets(t *testing.T) {
+func TestSignPublishJobSecret_Sets(t *testing.T) {
 	t.Parallel()
 
 	want := map[string][]string{
@@ -100,7 +100,7 @@ func TestSignPublishJobSecretSets(t *testing.T) {
 
 // Publication runs one release at a time per repository and never cancels a
 // running attempt, and a failure retries forward instead of rolling back.
-func TestSignPublishIsSerialAndRetriesForward(t *testing.T) {
+func TestSignPublish_IsSerialAndRetriesForward(t *testing.T) {
 	t.Parallel()
 
 	root, err := parseDocument(reporoot.ReadFile(t, signPublishWorkflowPath))
@@ -146,7 +146,7 @@ func TestSignPublishIsSerialAndRetriesForward(t *testing.T) {
 // target. The anchor is always the caller's two inputs: the layer ships no key
 // and the step names no file of the helper checkout. What the step writes is
 // tested in test/forgejobehavior; what the binding does, in the command tests.
-func TestCosignSigningBindsKeyToTrustAnchor(t *testing.T) {
+func TestCosignSigning_BindsKeyToTrustAnchor(t *testing.T) {
 	t.Parallel()
 
 	const stepName = "Bind Cosign signing key to trusted public key"
@@ -198,7 +198,7 @@ func TestCosignSigningBindsKeyToTrustAnchor(t *testing.T) {
 // pipes the registry token on stdin. The token is cleared from the environment
 // before the child-capable resolver is sourced, and the step leaves the
 // runner's own source variables, which the signed statement reads, untouched.
-func TestBaseImageSigningIsOneEngineCall(t *testing.T) {
+func TestBaseImageSigning_IsOneEngineCall(t *testing.T) {
 	t.Parallel()
 
 	const stepName = "Sign and attest images"
@@ -250,7 +250,7 @@ func TestBaseImageSigningIsOneEngineCall(t *testing.T) {
 // another one, the engine reads from its host. Neither workflow passes
 // --registry or sets CONTAINER_REGISTRY, which would rename the forge's own
 // registry, and each input description states the rule its caller meets.
-func TestBaseImageSigningAndPromotionNameTheirRegistry(t *testing.T) {
+func TestForgejoGuard_BaseImageSigningAndPromotionNameTheirRegistry(t *testing.T) {
 	t.Parallel()
 
 	namesRegistry := regexp.MustCompile(`--registry([ =]|$)|CONTAINER_REGISTRY`)
@@ -337,7 +337,7 @@ func signerViolations(root ast.Node) []string {
 	return found
 }
 
-func TestSignerStaysLockedAndDelegatesToTheEngine(t *testing.T) {
+func TestSigner_StaysLockedAndDelegatesToTheEngine(t *testing.T) {
 	t.Parallel()
 
 	root, err := parseDocument(reporoot.ReadFile(t, signPublishWorkflowPath))
@@ -352,7 +352,7 @@ func TestSignerStaysLockedAndDelegatesToTheEngine(t *testing.T) {
 	}
 }
 
-func TestSignerViolationsAreDetected(t *testing.T) {
+func TestSignerViolations_AreDetected(t *testing.T) {
 	t.Parallel()
 
 	for _, document := range []string{
@@ -378,7 +378,7 @@ func TestSignerViolationsAreDetected(t *testing.T) {
 // Release and registry tokens never reach argv or a token-bearing curl
 // config. The container signing workflow and the token verifier are held to
 // the same rule; the verifier must also never enable shell tracing.
-func TestTokensStayOffArgv(t *testing.T) {
+func TestTokens_StayOffArgv(t *testing.T) {
 	t.Parallel()
 
 	tokenInArgv := regexp.MustCompile(`\bcurl |Authorization: token|\s-K\s|write_token_curl_config`)
@@ -426,7 +426,7 @@ func registryLoginOrderViolation(run string) string {
 	return ""
 }
 
-func TestRegistryLoginClearsTheTokenBeforeTheResolver(t *testing.T) {
+func TestRegistryLogin_ClearsTheTokenBeforeTheResolver(t *testing.T) {
 	t.Parallel()
 
 	root, err := parseDocument(reporoot.ReadFile(t, ".forgejo/actions/registry-login/action.yml"))

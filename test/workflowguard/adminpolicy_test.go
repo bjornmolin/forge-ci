@@ -18,7 +18,7 @@ import (
 // The engine scans every exported layout. Its provider must install the scanner
 // whenever it exports one, offer no consumer scan toggle, and preserve reports
 // after a blocking scan rather than silently losing the evidence.
-func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
+func TestPublishedLayoutScan_CannotLosePrerequisiteOrReports(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github/workflows/release-images-build.yml"))
@@ -114,7 +114,7 @@ func TestPublishedLayoutScanCannotLosePrerequisiteOrReports(t *testing.T) {
 // full runtime image, where Trivy is baked in, with no install step a
 // consumer could condition; the Forgejo and GitLab providers install the
 // scanner for every image.
-func TestSnapshotPublicationAlwaysInstallsTheScanner(t *testing.T) {
+func TestSnapshotPublicationAlways_InstallsTheScanner(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -181,7 +181,7 @@ func TestSnapshotPublicationAlwaysInstallsTheScanner(t *testing.T) {
 	}
 }
 
-func TestRuntimePublicationInstallsScannerBeforeItsScan(t *testing.T) {
+func TestRuntimePublication_InstallsScannerBeforeItsScan(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github/workflows/self-runtime-container.yml"))
@@ -252,7 +252,7 @@ func TestRuntimePublicationInstallsScannerBeforeItsScan(t *testing.T) {
 // repository's administrator opts in: only the variable's value `enforce`
 // turns the gate on, and a value that is neither it nor unset refuses the run,
 // since whoever set it meant to enforce.
-func TestRuntimePublicationEnforcesOnlyOnItsAdministratorsWord(t *testing.T) {
+func TestRuntimePublication_EnforcesOnlyOnItsAdministratorsWord(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

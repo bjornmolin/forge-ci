@@ -57,7 +57,7 @@ type admissionStep struct {
 	Name string `yaml:"name"`
 }
 
-// TestEveryContainerImageIsAdmittedByTheResolver: a job container starts
+// TestEveryContainerImage_IsAdmittedByTheResolver: a job container starts
 // before any of its steps, and an empty image runs the job on the runner
 // itself, so every image a reusable workflow's container job runs is named in
 // that workflow's resolver call, which refuses anything but a digest before
@@ -65,7 +65,7 @@ type admissionStep struct {
 // require the resolver's success. The line is required unless the job picks the image from its
 // plan's matrix; then the plan job refuses a planned family that was not
 // passed.
-func TestEveryContainerImageIsAdmittedByTheResolver(t *testing.T) {
+func TestEveryContainerImage_IsAdmittedByTheResolver(t *testing.T) {
 	t.Parallel()
 
 	paths, err := filepath.Glob(filepath.Join(reporoot.Path(t), ".github", "workflows", "*.yml"))

@@ -47,7 +47,7 @@ type lineageWorkflow struct {
 	jobs map[string]*yaml.Node
 }
 
-func TestArtifactDownloadsHaveANeedsReachableProducer(t *testing.T) {
+func TestArtifactDownloads_HaveANeedsReachableProducer(t *testing.T) {
 	t.Parallel()
 
 	findings, resolved := lineageFindings(loadLineageWorkflows(t))

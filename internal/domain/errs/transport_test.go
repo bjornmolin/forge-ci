@@ -23,7 +23,7 @@ import (
 // hold them; the other positive lines are the same and other tools' wording
 // of the remaining transport failures. The rest look alike and are the
 // product's, or nobody's, to explain.
-func TestTransportEvidenceIsOnlyATransportFailureWithItsHost(t *testing.T) {
+func TestTransportEvidence_IsOnlyATransportFailureWithItsHost(t *testing.T) {
 	t.Parallel()
 
 	for line, want := range map[string]string{
@@ -98,7 +98,7 @@ func TestTransportEvidenceIsOnlyATransportFailureWithItsHost(t *testing.T) {
 // transport failure and no answer: a mirror that refused the connection
 // does not make the 404, the registry's refusal or the checksum mismatch
 // after it worth asking again. A 429 is the one answer that is.
-func TestToolFailureLetsAnAnswerOutweighAnUnreachedHost(t *testing.T) {
+func TestToolFailure_LetsAnAnswerOutweighAnUnreachedHost(t *testing.T) {
 	t.Parallel()
 
 	const refused = "FATAL init error: 2 errors occurred:\n\t* Get \"https://mirror.example/v2/\": dial tcp 192.0.2.7:443: connect: connection refused\n"
@@ -149,7 +149,7 @@ func TestToolFailureLetsAnAnswerOutweighAnUnreachedHost(t *testing.T) {
 // Only a tool's own error lines are its report. What it repeats from the
 // content it read, and what a hook or a program it ran printed, can say
 // anything.
-func TestAToolsReportLeavesOutWhatItRead(t *testing.T) {
+func TestAToolsReport_LeavesOutWhatItRead(t *testing.T) {
 	t.Parallel()
 
 	const lookalike = "Could not resolve host: demo.example"
@@ -185,7 +185,7 @@ func TestAToolsReportLeavesOutWhatItRead(t *testing.T) {
 // Buildah's report is the error it ends on. A registry it could not reach
 // is unavailable; a RUN step that failed, a registry that answered and a
 // pull it tried again before another error are the build's own failure.
-func TestBuildahReportIsTheErrorItEndsOn(t *testing.T) {
+func TestBuildahReport_IsTheErrorItEndsOn(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -224,7 +224,7 @@ func TestBuildahReportIsTheErrorItEndsOn(t *testing.T) {
 // kaniko's lines from logs of the day before; the other lines follow the
 // formats the tools' binaries hold. What only looks like an unreached host,
 // in a test's or a step's output or beside another error, is the project's.
-func TestAFetchingToolsReportIsItsOwnTransferFailure(t *testing.T) {
+func TestAFetchingToolsReport_IsItsOwnTransferFailure(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -293,7 +293,7 @@ func TestAFetchingToolsReportIsItsOwnTransferFailure(t *testing.T) {
 // A request the network stopped is transport; a certificate that does not
 // verify, a TLS alert and an operating-system error are not, though some of
 // them travel as network errors.
-func TestIsTransportLeavesOutCertificatesAndAlerts(t *testing.T) {
+func TestIsTransport_LeavesOutCertificatesAndAlerts(t *testing.T) {
 	t.Parallel()
 
 	for name, scenario := range map[string]struct {

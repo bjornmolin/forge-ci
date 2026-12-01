@@ -18,14 +18,14 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/cliflags"
 )
 
-// TestRunContextEnvVarsGoThroughCienv walks every flag in the assembled
+// TestRunContextEnvVars_GoThroughCienv walks every flag in the assembled
 // command tree and fails when a run-context environment variable (the
 // forge-provided and canonical bare names that internal/cli/cienv owns)
 // is wired through an inline cli.EnvVars(...) chain instead of a cienv
 // chain. Inline chains are how the same concept drifted into different
 // names, orders, and fallbacks across commands; cienv is the single
 // source of truth for these, so any inline use is a bug.
-func TestRunContextEnvVarsGoThroughCienv(t *testing.T) {
+func TestRunContextEnvVars_GoThroughCienv(t *testing.T) {
 	t.Parallel()
 
 	offenders := runContextFlagViolations(t, cli.New(cli.BuildInfo{Version: "dev"}), runContextFlagExemptions())

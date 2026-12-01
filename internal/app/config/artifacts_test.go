@@ -193,7 +193,7 @@ func TestEmitReleaseImagesPlan_ScansEveryImageAndRefusesTheOptOut(t *testing.T) 
 	require.Empty(t, refused.Keys())
 }
 
-func TestEmitReleaseImagesPlanRefusesIncompleteContextBeforeReadingConfig(t *testing.T) {
+func TestEmitReleaseImagesPlan_RefusesIncompleteContextBeforeReadingConfig(t *testing.T) {
 	t.Parallel()
 
 	for _, pair := range [][2]string{{"context", ""}, {"", strings.Repeat("a", 64)}, {"context", "bad"}} {

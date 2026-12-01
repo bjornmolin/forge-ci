@@ -20,13 +20,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestNoShippedSurfaceNamesARuntimeRelease keeps every forge-ci-runtime-*
+// TestNoShippedSurface_NamesARuntimeRelease keeps every forge-ci-runtime-*
 // image out of the workflows and components as a literal. A literal names one
 // registry and one release: forks ran upstream's images, and a release cut
 // that missed a site shipped the previous release's runtime. GitHub workflows
 // resolve the image from the serving repository and the selected release;
 // GitLab components take it as a required input.
-func TestNoShippedSurfaceNamesARuntimeRelease(t *testing.T) {
+func TestNoShippedSurface_NamesARuntimeRelease(t *testing.T) {
 	t.Parallel()
 
 	// self-runtime-container.yml builds the runtime images themselves
@@ -101,7 +101,7 @@ func collectRuntimeTagSites(rel, content string, verifyTagAllowedFiles map[strin
 func selfGraphImageTag(rel, tag string) bool {
 	switch rel {
 	case ".github/workflows/self-pullrequest.yml":
-		// TestSelfPullRequestUsesThePublishedRollingImageTag pins the exact value.
+		// TestSelfPullRequest_UsesThePublishedRollingImageTag pins the exact value.
 		return rollingImageTag.MatchString(tag)
 	case ".github/workflows/self-release.yml":
 		return tag == "$"
@@ -113,10 +113,10 @@ func selfGraphImageTag(rel, tag string) bool {
 // rollingImageTag is the shape of the rolling image line, for example v0.90.0-pre.
 var rollingImageTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-pre$`)
 
-// TestSelfPullRequestUsesThePublishedRollingImageTag keeps the rolling tag in
+// TestSelfPullRequest_UsesThePublishedRollingImageTag keeps the rolling tag in
 // one place: Self Pull Request must consume exactly the tag Self Runtime
 // Container publishes, so moving the release baseline moves both.
-func TestSelfPullRequestUsesThePublishedRollingImageTag(t *testing.T) {
+func TestSelfPullRequest_UsesThePublishedRollingImageTag(t *testing.T) {
 	t.Parallel()
 
 	published := regexp.MustCompile(`RUNTIME_CHANNEL:.*'(v[0-9]+\.[0-9]+\.[0-9]+-pre)'`).FindStringSubmatch(
@@ -134,10 +134,10 @@ func TestSelfPullRequestUsesThePublishedRollingImageTag(t *testing.T) {
 	}
 }
 
-// TestRuntimeImageTagGuardFindsPins proves the guard's scanner flags a pinned
+// TestRuntimeImageTagGuard_FindsPins proves the guard's scanner flags a pinned
 // release and honours the :verify and self-graph allowances, so a future
 // regex or allowlist change cannot quietly blind the guard.
-func TestRuntimeImageTagGuardFindsPins(t *testing.T) {
+func TestRuntimeImageTagGuard_FindsPins(t *testing.T) {
 	t.Parallel()
 
 	allowed := map[string]bool{".github/workflows/self-runtime-container.yml": true}
@@ -176,7 +176,7 @@ func TestRuntimeImageTagGuardFindsPins(t *testing.T) {
 // macOS lanes build it from a checkout of it.
 const binaryRefInput = "forge-ci-sha"
 
-// TestReleaseRevisionIsOneModeledVersion keeps one graph on one revision.
+// TestReleaseRevision_IsOneModeledVersion keeps one graph on one revision.
 // forge-ci-sha is the full engine commit the caller's workflow ref
 // names, required everywhere and admitted by the resolver; a default would
 // name a revision the caller did not ask for. A runtime image default is
@@ -185,7 +185,7 @@ const binaryRefInput = "forge-ci-sha"
 // The self graph builds and consumes the CLI of the release being cut before
 // that release exists, through one rolling pre-release tag; every literal of
 // it must be the channel the self-runtime publisher owns.
-func TestReleaseRevisionIsOneModeledVersion(t *testing.T) {
+func TestReleaseRevision_IsOneModeledVersion(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -244,12 +244,12 @@ func collectRollingPreReleaseSites(rel, content string, found map[string]string)
 	}
 }
 
-// TestReleaseRevisionGuardCatchesDrift proves each half of the coupling fails
+// TestReleaseRevisionGuard_CatchesDrift proves each half of the coupling fails
 // when it should: a plain-runner job left on the previous CLI, a runtime image
 // pinned by a digest that carries no version, and a rolling pre-release naming
 // a release other than the one being cut. A guard that only ever passes against
 // the current tree cannot show it would catch the next cut's missed site.
-func TestReleaseRevisionGuardCatchesDrift(t *testing.T) {
+func TestReleaseRevisionGuard_CatchesDrift(t *testing.T) {
 	t.Parallel()
 
 	refs, digests := map[string][]string{}, []string(nil)

@@ -24,7 +24,7 @@ import (
 // policy path in the environment has no effect; an environment variable named
 // like a setting is refused; only the command-line admin input replaces a
 // default.
-func TestCompiledAdminPolicyCannotBeOverriddenByConsumers(t *testing.T) {
+func TestCompiledAdminPolicy_CannotBeOverriddenByConsumers(t *testing.T) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)

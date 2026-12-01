@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestMergeLedgerDocsFailsClosedWithoutEntries(t *testing.T) {
+func TestMergeLedgerDocs_FailsClosedWithoutEntries(t *testing.T) {
 	t.Parallel()
 
 	emptyDir := t.TempDir()

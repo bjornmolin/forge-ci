@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGitLabConsumerPreservesChecksAndChangesOnlyTrialCoordinates(t *testing.T) {
+func TestGitLabConsumer_PreservesChecksAndChangesOnlyTrialCoordinates(t *testing.T) {
 	t.Parallel()
 
 	pipeline := `# Consumer licence header.
@@ -134,7 +134,7 @@ include:
 
 // A gate without merge-request rules gets no pipeline on GitLab, so it is
 // refused before anything is pushed, with the line to add.
-func TestGitLabConsumerRefusesAGateThatNeverRunsForMergeRequests(t *testing.T) {
+func TestGitLabConsumer_RefusesAGateThatNeverRunsForMergeRequests(t *testing.T) {
 	t.Parallel()
 
 	pipeline := `include:
@@ -157,7 +157,7 @@ func TestGitLabConsumerRefusesAGateThatNeverRunsForMergeRequests(t *testing.T) {
 // trial binds both to the layer under test, each to its own image, and refuses
 // any other component, an image the consumer fixed itself, or a lint gate the
 // trial has no lint image for.
-func TestGitLabConsumerBindsTheNanolinterComponentToo(t *testing.T) {
+func TestGitLabConsumer_BindsTheNanolinterComponentToo(t *testing.T) {
 	t.Parallel()
 
 	pipeline := `workflow:
@@ -230,7 +230,7 @@ include:
 // by catalog release as nanolinter is; it runs forge-ci from its runtime
 // image, so the trial binds that to the job image carrying the engine under
 // test. A build component may run as several jobs.
-func TestGitLabConsumerBindsBuildComponents(t *testing.T) {
+func TestGitLabConsumerBinds_BuildComponents(t *testing.T) {
 	t.Parallel()
 
 	pipeline := `workflow:
@@ -305,7 +305,7 @@ include:
 // A gate may check its parts in images of their own: each check component is
 // a job of its own, and $CI_JOB_IMAGE_<NAME> takes the trial's further image
 // of that name. One it was not given is named in the refusal.
-func TestGitLabConsumerBindsAFurtherJobImagePerCheck(t *testing.T) {
+func TestGitLabConsumer_BindsAFurtherJobImagePerCheck(t *testing.T) {
 	t.Parallel()
 
 	check := func(name, image, project string) string {
@@ -378,7 +378,7 @@ func TestGitLabConsumerBindsAFurtherJobImagePerCheck(t *testing.T) {
 
 // The binder takes a component's job name, when the include names none, to
 // be the component's name: each gate component's job-name input defaults to it.
-func TestGitLabGateComponentsDefaultTheirJobNameToTheirName(t *testing.T) {
+func TestGitLabGateComponents_DefaultTheirJobNameToTheirName(t *testing.T) {
 	t.Parallel()
 
 	for name := range gitlabGateImageInputs {
@@ -410,7 +410,7 @@ func TestGitLabGateComponentsDefaultTheirJobNameToTheirName(t *testing.T) {
 // consumer's own checks read that tree: one that held the lab's coordinates
 // in its gate alone would disagree with its workflows, its policy tests and
 // its documentation, and fail checks it passes on its own forge.
-func TestGitLabTrialBindsTheGateOutsideTheConsumersTree(t *testing.T) {
+func TestGitLabTrial_BindsTheGateOutsideTheConsumersTree(t *testing.T) {
 	t.Parallel()
 
 	gate := "workflow:\n  rules:\n    - if: $CI_PIPELINE_SOURCE == \"merge_request_event\"\ninclude:\n" +

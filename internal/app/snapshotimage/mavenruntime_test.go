@@ -29,7 +29,7 @@ import (
 
 // Execute the real build command in a child with exactly the producer's env and
 // cwd, rather than mutating the test process's HOME or bypassing CLI isolation.
-func TestSnapshotMavenBuildCommand(t *testing.T) {
+func TestSnapshotImage_SnapshotMavenBuildCommand(t *testing.T) {
 	separator := slices.Index(os.Args, "--snapshot-maven-command")
 	if separator < 0 {
 		return
@@ -61,7 +61,7 @@ func runtimeCA(t *testing.T) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
-func TestSnapshotMavenRuntimeComposition(t *testing.T) {
+func TestSnapshotImage_SnapshotMavenRuntimeComposition(t *testing.T) {
 	for _, scenario := range []string{"image selectors", "no selectors", "missing data", "missing config", "missing override", "JAVA_HOME precedence", "invalid CA", "cancel discovery"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()
@@ -169,7 +169,7 @@ printf 'synthetic jar' > target/service.jar
 			defer cancel()
 
 			runner := &artifactRunner{run: func(request appsnapshot.ArtifactBuildRequest) error {
-				args := []string{"-test.run=^TestSnapshotMavenBuildCommand$", "--"}
+				args := []string{"-test.run=^TestSnapshotImage_SnapshotMavenBuildCommand$", "--"}
 				if scenario == "cancel discovery" {
 					args = append(args, "--snapshot-maven-cancel")
 				}

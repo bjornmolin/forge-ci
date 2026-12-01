@@ -52,7 +52,7 @@ func xzTar(t *testing.T, files map[string]string) []byte {
 
 // An upstream release such as cargo-cyclonedx's ships only .tar.xz. The
 // engine unpacks it with UntarStripOne's defenses, so a runner needs no xz.
-func TestUntarXzStripOne(t *testing.T) {
+func TestArchive_UntarXzStripOne(t *testing.T) {
 	t.Parallel()
 
 	good := xzTar(t, map[string]string{"tool-x86_64/tool": "binary"})

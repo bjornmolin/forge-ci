@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestCanonicalConsumerIntegratedWorkflowContract(t *testing.T) {
+func TestWorkflowGuard_CanonicalConsumerIntegratedWorkflowContract(t *testing.T) {
 	t.Parallel()
 
 	documents := map[string][]byte{}
@@ -43,7 +43,7 @@ type canonicalConsumerStep struct {
 	With map[string]any    `yaml:"with"`
 }
 
-func TestCanonicalConsumerActionOrder(t *testing.T) {
+func TestWorkflowGuard_CanonicalConsumerActionOrder(t *testing.T) {
 	t.Parallel()
 
 	var action struct {
@@ -113,7 +113,7 @@ func readCanonicalConsumerWorkflow(t *testing.T, file string) canonicalConsumerW
 	return workflow
 }
 
-func TestCanonicalConsumerWorkflowGraph(t *testing.T) {
+func TestWorkflowGuard_CanonicalConsumerWorkflowGraph(t *testing.T) {
 	t.Parallel()
 
 	for file, jobs := range map[string][]string{
@@ -298,7 +298,7 @@ func TestCanonicalConsumerWorkflowGraph(t *testing.T) {
 	}
 }
 
-func TestPullRequestReportsFromOneVerifiedJob(t *testing.T) {
+func TestPullRequest_ReportsFromOneVerifiedJob(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.ReadFile(t, ".github/workflows/pullrequest-orchestrator.yml")
@@ -334,7 +334,7 @@ func TestPullRequestReportsFromOneVerifiedJob(t *testing.T) {
 	require.Equal(t, "ci-results-pr-quality", report.Steps[6].With["name"])
 }
 
-func TestReleaseAcquisitionSeparatesSourceFromProducerInventory(t *testing.T) {
+func TestReleaseAcquisition_SeparatesSourceFromProducerInventory(t *testing.T) {
 	t.Parallel()
 	workflow := readCanonicalConsumerWorkflow(t, "release-create-github.yml")
 	steps := workflow.Jobs["assemble-release"].Steps
@@ -364,7 +364,7 @@ func TestReleaseAcquisitionSeparatesSourceFromProducerInventory(t *testing.T) {
 	require.Contains(t, steps[indices["Set deterministic release epoch"]].Run, "git rev-parse")
 }
 
-func TestCanonicalConsumerContextRefusesBeforeInertEffect(t *testing.T) {
+func TestCanonicalConsumerContext_RefusesBeforeInertEffect(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"release-orchestrator.yml", "release-prepare-stage.yml"} {
@@ -420,10 +420,10 @@ func TestCanonicalConsumerContextRefusesBeforeInertEffect(t *testing.T) {
 	}
 }
 
-// TestLintGateRefusesAnUnapprovedIdentity: the lint jobs have no resolver job
+// TestLintGate_RefusesAnUnapprovedIdentity: the lint jobs have no resolver job
 // in front, so their first step is the only check of the engine repository
 // and commit a caller passed, whichever source the CLI comes from.
-func TestLintGateRefusesAnUnapprovedIdentity(t *testing.T) {
+func TestLintGate_RefusesAnUnapprovedIdentity(t *testing.T) {
 	t.Parallel()
 
 	for file, job := range map[string]string{"lint-nanolinter.yml": "nanolinter-lint", "lint-megalinter.yml": "megalinter-lint"} {

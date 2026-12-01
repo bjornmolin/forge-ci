@@ -49,7 +49,7 @@ func dependencyFixture(t *testing.T) (snapshotimage.Plan, appsnapshot.BuildInput
 	return plan, appsnapshot.BuildInput{Name: "app", Arch: "amd64", HostArch: "amd64", MetadataDir: "metadata", ServerURL: "https://forge.example", Repository: "team/app"}
 }
 
-func TestDependencyInventoryValidatesBeforeBuilderOrMetadataMutation(t *testing.T) {
+func TestDependencyInventory_ValidatesBeforeBuilderOrMetadataMutation(t *testing.T) {
 	for _, defect := range []string{"foreign source", "wrong artifact", "wrong platform", "substituted bytes", "extra file", "missing file", "symlink ancestor", "symlink", "fifo", "unknown field", "trailing document", "duplicate field"} {
 		t.Run(defect, func(t *testing.T) {
 			plan, in := dependencyFixture(t)
@@ -113,7 +113,7 @@ func TestDependencyInventoryValidatesBeforeBuilderOrMetadataMutation(t *testing.
 	}
 }
 
-func TestBuildRequiresSourceInventoryEvenWithoutArtifactDependencies(t *testing.T) {
+func TestBuild_RequiresSourceInventoryEvenWithoutArtifactDependencies(t *testing.T) {
 	t.Chdir(t.TempDir())
 	in := input(t, "containers:\n  - name: app\n    platforms: linux/amd64\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
@@ -135,7 +135,7 @@ func TestBuildRequiresSourceInventoryEvenWithoutArtifactDependencies(t *testing.
 	require.Equal(t, 1, builder.calls)
 }
 
-func TestSnapshotJSONRejectsSymlinkPathsAndPreservesOutputs(t *testing.T) {
+func TestSnapshotJSON_RejectsSymlinkPathsAndPreservesOutputs(t *testing.T) {
 	plan, _ := dependencyFixture(t)
 	require.NoError(t, appsnapshot.WriteJSON("plan.json", plan))
 

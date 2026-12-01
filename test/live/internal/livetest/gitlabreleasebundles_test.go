@@ -11,7 +11,7 @@ import (
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 )
 
-func TestGitLabReleaseEvidenceHandoffDigests(t *testing.T) {
+func TestGitLab_ReleaseEvidenceHandoffDigests(t *testing.T) {
 	for _, changed := range []string{"", "build", "publisher", "signer"} {
 		t.Run("changed="+changed, func(t *testing.T) {
 			dirs := make([]string, 0, 3)

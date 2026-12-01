@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPrerequisitesGPGPublicAuthorizationRefusesWithoutPrivateProcesses(t *testing.T) {
+func TestPrerequisitesGPGPublicAuthorization_RefusesWithoutPrivateProcesses(t *testing.T) {
 	for _, refusal := range []string{"signature", "foreign-signer"} {
 		t.Run(refusal, func(t *testing.T) {
 			root := t.TempDir()

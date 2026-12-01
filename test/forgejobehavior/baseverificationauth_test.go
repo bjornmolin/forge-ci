@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestBaseVerificationWorkflowPassesOnlyExplicitAuth(t *testing.T) {
+func TestBaseVerificationWorkflow_PassesOnlyExplicitAuth(t *testing.T) {
 	t.Parallel()
 
 	run := workflowStep(t, "verify-base-container-images.yml", "verify-base-container-images", "Verify existing base images").Run

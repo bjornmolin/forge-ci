@@ -27,7 +27,7 @@ var selfEntryPointExamples = []string{"examples/forgejo/self-release.yml", "exam
 // adds its own, the release and runtime callers from the examples among them,
 // with no change here. Such a file is a consumer of the layer, so it may name
 // its own organization and pin its own images. Name and trigger are held to
-// agree (TestOwnPipelineNamesMatchTheirTriggers), so a layer workflow cannot
+// agree (TestOwnPipelineNames_MatchTheirTriggers), so a layer workflow cannot
 // become one without a rename.
 func isSelfEntryPoint(path string) bool {
 	path = filepath.ToSlash(path)
@@ -95,7 +95,7 @@ func callableOnlyViolation(data []byte) string {
 // another workflow calls it, so a push, a pull request or a schedule in this
 // repository starts none of them, and none can reach a signing secret of the
 // hosting organization.
-func TestLayerWorkflowsStartOnlyWhenCalled(t *testing.T) {
+func TestLayerWorkflows_StartOnlyWhenCalled(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range reusableWorkflows(t) {
@@ -105,7 +105,7 @@ func TestLayerWorkflowsStartOnlyWhenCalled(t *testing.T) {
 	}
 }
 
-func TestSelfBuildIsTheOnlyUnprivilegedLocalEntryPoint(t *testing.T) {
+func TestSelfBuild_IsTheOnlyUnprivilegedLocalEntryPoint(t *testing.T) {
 	t.Parallel()
 	body := reporoot.ReadFile(t, selfBuildWorkflow)
 
@@ -144,7 +144,7 @@ func TestSelfBuildIsTheOnlyUnprivilegedLocalEntryPoint(t *testing.T) {
 
 // The example, and the copy a fork installs from it, keep the same shape. The
 // example pins a placeholder; an installed copy pins a full commit.
-func TestSelfReleaseSeparatesBuildFromPublication(t *testing.T) {
+func TestSelfReleaseSeparates_BuildFromPublication(t *testing.T) {
 	t.Parallel()
 
 	const example = "examples/forgejo/self-release.yml"
@@ -273,7 +273,7 @@ func enginePins(w workflow) []string {
 // A self entry point runs one reviewed engine: the workflows and actions it
 // uses and the engine commit it passes them are the same commit. A caller that
 // mixed two would run one commit's workflow with another commit's binary.
-func TestSelfEntryPointsPinOneEngineCommit(t *testing.T) {
+func TestSelfEntryPoints_PinOneEngineCommit(t *testing.T) {
 	t.Parallel()
 
 	files := append([]string(nil), selfEntryPointExamples...)
@@ -304,7 +304,7 @@ func TestSelfEntryPointsPinOneEngineCommit(t *testing.T) {
 	}
 }
 
-func TestSelfEntryPointsAreSelfWorkflows(t *testing.T) {
+func TestSelfEntryPoints_AreSelfWorkflows(t *testing.T) {
 	t.Parallel()
 
 	for path, want := range map[string]bool{
@@ -327,7 +327,7 @@ func TestSelfEntryPointsAreSelfWorkflows(t *testing.T) {
 // a file part of the layer. A self-*.yml name must say the same: otherwise a
 // layer workflow whose workflow_call gave way to a push would start here, with
 // this repository's secrets, as an own pipeline.
-func TestOwnPipelineNamesMatchTheirTriggers(t *testing.T) {
+func TestOwnPipelineNames_MatchTheirTriggers(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range allWorkflows(t) {
@@ -337,7 +337,7 @@ func TestOwnPipelineNamesMatchTheirTriggers(t *testing.T) {
 	}
 }
 
-func TestCallableOnlyRejectsEveryOtherTrigger(t *testing.T) {
+func TestCallableOnly_RejectsEveryOtherTrigger(t *testing.T) {
 	t.Parallel()
 
 	if violation := callableOnlyViolation([]byte("on:\n  workflow_call:\n    inputs: {}\njobs: {}\n")); violation != "" {

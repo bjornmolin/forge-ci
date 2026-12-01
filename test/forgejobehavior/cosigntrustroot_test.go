@@ -42,7 +42,7 @@ func trustRootSites() []struct{ file, job, step string } {
 // Each step that trusts a Cosign public key reads it from the workflow's two
 // inputs, which are required and have no default: the layer ships no key, so
 // there is nothing a default could name.
-func TestCosignTrustRootInputsAreRequired(t *testing.T) {
+func TestCosignTrustRootInputs_AreRequired(t *testing.T) {
 	t.Parallel()
 
 	for _, site := range trustRootSites() {
@@ -76,8 +76,8 @@ func TestCosignTrustRootInputsAreRequired(t *testing.T) {
 // reaches the engine as a file ending in one newline, which is the form its
 // digest is taken over. Half a pair, or none, reaches the engine as it is, and
 // the engine refuses the empty half
-// (TestCallerCosignTrustRootThroughTheEngine).
-func TestCosignTrustRootIsTheCallersInputs(t *testing.T) {
+// (TestForgejoBehavior_CallerCosignTrustRootThroughTheEngine).
+func TestCosignTrustRoot_IsTheCallersInputs(t *testing.T) {
 	t.Parallel()
 
 	const callerKey, callerDigest = "-----BEGIN PUBLIC KEY-----\ncaller\n-----END PUBLIC KEY-----", "caller-digest"

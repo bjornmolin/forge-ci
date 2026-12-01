@@ -26,7 +26,7 @@ type githubReleaseStep struct {
 	With             map[string]any    `yaml:"with"`
 }
 
-func TestGitHubPublisherReusesDigestBoundSignedPayload(t *testing.T) {
+func TestGitHubPublisher_ReusesDigestBoundSignedPayload(t *testing.T) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Needs       []string            `yaml:"needs"`

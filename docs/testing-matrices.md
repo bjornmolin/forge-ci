@@ -156,7 +156,7 @@ something is a judgement; `go run ./test/live/internal/livetest/preflight
 testing-evidence ~/.local/state/forge-ci/live-runs` drafts the lab forges'
 lines for review from the recorded verdicts; a hosted GitHub trial's line is
 written by hand from its log. A refusal carries the planner's or the
-admission's reason. `TestTestingMatricesInSync` in
+admission's reason. `TestLiveTest_TestingMatricesInSync` in
 `test/live/internal/livetest` fails when the committed tables are stale.
 No prepared lane runs on hosted GitHub. There a
 line is the fixture workflow a demo ships under `test/live/github/workflows`

@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestReleasePolicyComesFromTrustedInputNotAmbientVariables(t *testing.T) {
+func TestReleasePolicy_ComesFromTrustedInputNotAmbientVariables(t *testing.T) {
 	// Run its trusted-input binding before the network/bootstrap portion.
 	prefix, _, found := strings.Cut(releaseJobStart(t, "Check: release request", "buildah"), "expected=")
 	if !found {
@@ -42,7 +42,7 @@ rc_release_context
 	}
 }
 
-func TestCentralPublisherBindsItsOwnReleasePolicy(t *testing.T) {
+func TestCentralPublisher_BindsItsOwnReleasePolicy(t *testing.T) {
 	scripts := publisherScripts(t, "publish-maven-central.yml")
 
 	prefix, _, found := strings.Cut(scripts[0], "CI_OUTPUT=")

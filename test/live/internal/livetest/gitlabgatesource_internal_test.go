@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestGitLabGateImportPreservesSourceAndUsesAdmittedBlob(t *testing.T) {
+func TestGitLabGateImport_PreservesSourceAndUsesAdmittedBlob(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			root, git := stageTestRepo(t, format)

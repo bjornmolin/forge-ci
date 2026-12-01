@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReadPinnedIndexBOMInventories(t *testing.T) {
+func TestSBOM_ReadPinnedIndexBOMInventories(t *testing.T) {
 	t.Parallel()
 
 	for _, defect := range []string{"", "malformed", "wrong index", "wrong repository", "missing components", "wrong hash algorithm", "wrong reference type", "unsafe name", "missing inventory", "changed inventory"} {
@@ -79,7 +79,7 @@ func TestReadPinnedIndexBOMInventories(t *testing.T) {
 // The signer attests each inventory on the child digest the index BOM names,
 // so a document is an index BOM only when every platform is a complete,
 // pinned reference inside the index repository.
-func TestIndexBOMInventoriesNamesEachChildByDigest(t *testing.T) {
+func TestIndexBOMInventories_NamesEachChildByDigest(t *testing.T) {
 	t.Parallel()
 
 	ref, raw, parts := indexBOMFixture(t)

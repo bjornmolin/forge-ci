@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestReleaseFileComparisonIsProducerNeutralAndRejectsInventoryDrift(t *testing.T) {
+func TestReleaseFileComparison_IsProducerNeutralAndRejectsInventoryDrift(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid", "changed", "extra", "link", "overlap"} {

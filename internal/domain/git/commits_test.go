@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/git"
 )
 
-func TestParseRawLogReadsSignatureKindAndTrailers(t *testing.T) {
+func TestParseRawLog_ReadsSignatureKindAndTrailers(t *testing.T) {
 	t.Parallel()
 
 	const raw = "commit aaa111\ntree t\nparent p\nauthor Ada Lind <ada@example.org> 1 +0000\ncommitter C <c@example.org> 1 +0000\n" +

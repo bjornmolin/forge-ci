@@ -182,10 +182,10 @@ func TestIsAlreadyPrintedByCLI_MatchesOnlyWhatTheFrameworkPrints(t *testing.T) {
 	}
 }
 
-// TestAlreadyPrintedIsASubsetOfUsage keeps the two lists from drifting apart.
+// TestAlreadyPrinted_IsASubsetOfUsage keeps the two lists from drifting apart.
 // Everything the framework prints is a usage message; the reverse is not true,
 // and that asymmetry is the whole reason there are two functions.
-func TestAlreadyPrintedIsASubsetOfUsage(t *testing.T) {
+func TestAlreadyPrinted_IsASubsetOfUsage(t *testing.T) {
 	t.Parallel()
 
 	for _, msg := range []string{

@@ -22,7 +22,7 @@ import (
 
 const androidAARConsumer = "test/live/fixtures/consumers/hello-android-library/consumer/"
 
-func TestAndroidAARGitLabReleaseChecksMatchTheMergeRequest(t *testing.T) {
+func TestAndroidAARGitLabReleaseChecks_MatchTheMergeRequest(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	mockbinary.WriteExecutable(t, filepath.Join(root, "gradlew"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\"\n"))
@@ -37,7 +37,7 @@ func TestAndroidAARGitLabReleaseChecksMatchTheMergeRequest(t *testing.T) {
 	require.Contains(t, string(gate), strings.TrimSpace("./gradlew "+string(out)))
 }
 
-func TestAndroidAARForgejoReleaseKeepsSDKBuildKeyFree(t *testing.T) {
+func TestAndroidAARForgejoRelease_KeepsSDKBuildKeyFree(t *testing.T) {
 	t.Parallel()
 	body := reporoot.ReadFile(t, androidAARConsumer+".forgejo/workflows/release-workflow.yml")
 
@@ -83,7 +83,7 @@ func TestAndroidAARForgejoReleaseKeepsSDKBuildKeyFree(t *testing.T) {
 
 // Stand-ins exercise only the fixture's handoff wiring. They are not an
 // Android compilation, SBOM generation, signature or publication acceptance.
-func TestAndroidAARReleaseScriptStagesUnsignedFiles(t *testing.T) {
+func TestAndroidAARReleaseScript_StagesUnsignedFiles(t *testing.T) {
 	t.Parallel()
 	script := filepath.Join(reporoot.Path(t), androidAARConsumer, ".gitlab/build-release.sh")
 	root, tools := t.TempDir(), t.TempDir()
@@ -181,7 +181,7 @@ esac
 	require.Contains(t, string(calls), "--asset dist/hello-android-library-maven-publications/com/example/library/0.2.0/library-0.2.0.pom")
 }
 
-func TestAndroidAARFilesFixtureKeepsMavenPublicationExplicit(t *testing.T) {
+func TestAndroidAARFilesFixture_KeepsMavenPublicationExplicit(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(reporoot.Path(t), androidAARConsumer)
 	changelog, err := GitLabChangelogInputs(root)

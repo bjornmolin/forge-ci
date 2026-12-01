@@ -106,7 +106,7 @@ func packageOf(format provider.DistroPackageFormat, content string, place ...str
 // path of the place; the registry is found to list it by the digest it
 // serves; a second upload is the registry's refusal, not an error; and the
 // same package version with other content is not listed.
-func TestRegistryUploadsOnceAndReadsBackByDigest(t *testing.T) {
+func TestDistroregistry_RegistryUploadsOnceAndReadsBackByDigest(t *testing.T) {
 	t.Parallel()
 
 	for upload, place := range map[string]provider.DistroPackage{
@@ -162,7 +162,7 @@ func TestRegistryUploadsOnceAndReadsBackByDigest(t *testing.T) {
 
 // The upload follows no redirect: the token and the package go to the
 // registry alone.
-func TestRegistryUploadFollowsNoRedirect(t *testing.T) {
+func TestRegistryUpload_FollowsNoRedirect(t *testing.T) {
 	t.Parallel()
 
 	var elsewhere atomic.Int64
@@ -191,7 +191,7 @@ func TestRegistryUploadFollowsNoRedirect(t *testing.T) {
 // redirect. The read follows one, without the token, also when the address
 // is the registry's own host, where a client would keep the header; it
 // follows no second one, and none that is not HTTPS.
-func TestRegistryReadFollowsOneRedirectWithoutTheToken(t *testing.T) {
+func TestRegistryRead_FollowsOneRedirectWithoutTheToken(t *testing.T) {
 	t.Parallel()
 
 	var beyond atomic.Int64
@@ -239,7 +239,7 @@ func TestRegistryReadFollowsOneRedirectWithoutTheToken(t *testing.T) {
 
 // Before any request: a registry that is not HTTPS, a place or a package
 // name that is more than one path step, and a missing token.
-func TestRegistryRefusesAnAddressItWouldNotSendATokenTo(t *testing.T) {
+func TestRegistry_RefusesAnAddressItWouldNotSendATokenTo(t *testing.T) {
 	t.Parallel()
 
 	var requests atomic.Int64
@@ -280,7 +280,7 @@ func TestRegistryRefusesAnAddressItWouldNotSendATokenTo(t *testing.T) {
 	require.LessOrEqual(t, requests.Load(), int64(1), "only the Alpine upload, whose path is valid, reaches the server")
 }
 
-func TestRegistryClassifiesARefusedToken(t *testing.T) {
+func TestRegistry_ClassifiesARefusedToken(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
@@ -298,7 +298,7 @@ func TestRegistryClassifiesARefusedToken(t *testing.T) {
 
 // A registry that could not be reached is unavailable; one whose certificate
 // does not verify is a failure the next attempt meets again.
-func TestRegistryTellsAnUnreachedHostFromARefusedCertificate(t *testing.T) {
+func TestRegistry_TellsAnUnreachedHostFromARefusedCertificate(t *testing.T) {
 	t.Parallel()
 
 	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
@@ -318,7 +318,7 @@ func TestRegistryTellsAnUnreachedHostFromARefusedCertificate(t *testing.T) {
 }
 
 // An HTTPS registry's read is not followed to plain HTTP, loopback or not.
-func TestRegistryReadFollowsNoPlainRedirectFromHTTPS(t *testing.T) {
+func TestRegistryRead_FollowsNoPlainRedirectFromHTTPS(t *testing.T) {
 	t.Parallel()
 
 	var plain atomic.Int64
@@ -342,7 +342,7 @@ func TestRegistryReadFollowsNoPlainRedirectFromHTTPS(t *testing.T) {
 
 // The address is checked without a request, so a release is refused for it
 // before it is signed.
-func TestCheckRegistryRefusesPlainHTTPOutsideLoopback(t *testing.T) {
+func TestCheckRegistry_RefusesPlainHTTPOutsideLoopback(t *testing.T) {
 	t.Parallel()
 
 	require.ErrorIs(t, distroregistry.CheckRegistry(provider.ForgeDistroRegistry{URL: "http://forge.example" + owner}), errs.ErrInvalidConfig)

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotImageWorkflowKeepsWholeMatrixPublicationBarrier(t *testing.T) {
+func TestSnapshotImageWorkflow_KeepsWholeMatrixPublicationBarrier(t *testing.T) {
 	t.Parallel()
 	doc, err := effectiveWorkflow(reporoot.ReadFile(t, ".github/workflows/snapshot-images.yml"))
 	require.NoError(t, err)
@@ -64,7 +64,7 @@ func TestSnapshotImageWorkflowKeepsWholeMatrixPublicationBarrier(t *testing.T) {
 
 // A file output is kept in the run alone, under a name that carries the
 // snapshot version, for the documented seven days: no registry, no release.
-func TestSnapshotFilesAreKeptAsARunArtifactOnly(t *testing.T) {
+func TestSnapshotFiles_AreKeptAsARunArtifactOnly(t *testing.T) {
 	t.Parallel()
 
 	doc, err := effectiveWorkflow(reporoot.ReadFile(t, ".github/workflows/snapshot-images.yml"))
@@ -110,7 +110,7 @@ func TestSnapshotFilesAreKeptAsARunArtifactOnly(t *testing.T) {
 // jobs the forge-ci baked into the admitted runtime image of their role, the
 // host build legs the canonical CLI the caller's delivery built, received
 // before the frozen source checkout.
-func TestSnapshotImageWorkflowRunsTheAdmittedEngineAndFrozenSource(t *testing.T) {
+func TestSnapshotImageWorkflow_RunsTheAdmittedEngineAndFrozenSource(t *testing.T) {
 	t.Parallel()
 
 	body := reporoot.ReadFile(t, ".github/workflows/snapshot-images.yml")
@@ -199,7 +199,7 @@ func TestSnapshotImageWorkflowRunsTheAdmittedEngineAndFrozenSource(t *testing.T)
 // Both native legs receive the file of their own architecture from the one
 // canonical delivery, so no leg installs from source and the plan retains
 // only the plan: an arch-conditional engine step would be the old split.
-func TestSnapshotImageNativeLegsShareOneDelivery(t *testing.T) {
+func TestSnapshotImageNativeLegs_ShareOneDelivery(t *testing.T) {
 	t.Parallel()
 	doc, err := effectiveWorkflow(reporoot.ReadFile(t, ".github/workflows/snapshot-images.yml"))
 	require.NoError(t, err)
@@ -222,7 +222,7 @@ func TestSnapshotImageNativeLegsShareOneDelivery(t *testing.T) {
 	}
 }
 
-func TestSnapshotRootPreservesLogicalBranchAndSameSourceAcrossOutputs(t *testing.T) {
+func TestSnapshotRoot_PreservesLogicalBranchAndSameSourceAcrossOutputs(t *testing.T) {
 	t.Parallel()
 	doc, err := effectiveWorkflow(reporoot.ReadFile(t, ".github/workflows/release-snapshot-orchestrator.yml"))
 	require.NoError(t, err)

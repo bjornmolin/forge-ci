@@ -25,7 +25,7 @@ import (
 // the inputs declaration count, without comment lines: a comment or another
 // input's description that mentions an input does not read it.
 
-func TestDeclaredInputsAreRead(t *testing.T) {
+func TestWorkflowGuard_DeclaredInputsAreRead(t *testing.T) {
 	t.Parallel()
 
 	var findings []string

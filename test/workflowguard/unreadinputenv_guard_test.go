@@ -19,7 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestDeclaredInputsAreRead counts an input read once anything reads it, and
+// TestWorkflowGuard_DeclaredInputsAreRead counts an input read once anything reads it, and
 // passing it into an environment variable is a read. Such an input is still
 // ignored when nothing reads the variable. The variable counts as read when
 // another value of the same file names it, as a run script or an expression
@@ -42,7 +42,7 @@ var (
 	componentInputs = inputEnvironment{"variables", regexp.MustCompile(`\$\[\[\s*inputs\.`)}
 )
 
-func TestInputEnvironmentVariablesAreRead(t *testing.T) {
+func TestWorkflowGuard_InputEnvironmentVariablesAreRead(t *testing.T) {
 	t.Parallel()
 
 	readers := identifiers(engineReaderText(t))

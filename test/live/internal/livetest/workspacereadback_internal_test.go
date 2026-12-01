@@ -19,7 +19,7 @@ import (
 // Run 660 published successfully; the ad-hoc driver then selected the binary
 // extraction declaration for image-only readback. Readback must use the same
 // signed-source declaration as the publishing job.
-func TestWorkspaceReadbackUsesThePublishingDeclaration(t *testing.T) {
+func TestWorkspaceReadback_UsesThePublishingDeclaration(t *testing.T) {
 	t.Parallel()
 
 	const consumer = "test/live/fixtures/consumers/hello-cargo-workspace/consumer"
@@ -59,7 +59,7 @@ func TestWorkspaceReadbackUsesThePublishingDeclaration(t *testing.T) {
 	}
 }
 
-func TestForgejoGPGFilesCaseIncludesIndependentImageReadback(t *testing.T) {
+func TestForgejoGPGFilesCase_IncludesIndependentImageReadback(t *testing.T) {
 	t.Parallel()
 
 	const consumer = "test/live/fixtures/consumers/hello-go-service/consumer"

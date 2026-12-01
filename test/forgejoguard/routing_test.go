@@ -94,7 +94,7 @@ func routingViolation(entry job) string {
 // on one of the caller's inputs, so no job can land on an unreviewed runner. A
 // per-architecture build runs on the build input of its architecture, and the
 // jobs that read a signing key, and only they, on the signer input.
-func TestReusableWorkflowsRunOnTheCallersRunner(t *testing.T) {
+func TestReusableWorkflows_RunOnTheCallersRunner(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range reusableWorkflows(t) {
@@ -127,7 +127,7 @@ func TestReusableWorkflowsRunOnTheCallersRunner(t *testing.T) {
 
 // Each consumer release template routes every job, direct or reusable,
 // through the repository's runner variable.
-func TestConsumerReleaseTemplateUsesTheRepositoryRunner(t *testing.T) {
+func TestConsumerReleaseTemplate_UsesTheRepositoryRunner(t *testing.T) {
 	t.Parallel()
 
 	for _, kit := range consumerKits() {
@@ -141,7 +141,7 @@ func TestConsumerReleaseTemplateUsesTheRepositoryRunner(t *testing.T) {
 
 // Every job in the consumer pull-request template routes through the
 // repository's configured runner label.
-func TestConsumerPRTemplateJobsUseTheRepositoryRunner(t *testing.T) {
+func TestConsumerPRTemplateJobs_UseTheRepositoryRunner(t *testing.T) {
 	t.Parallel()
 
 	for _, kit := range consumerKits() {
@@ -155,7 +155,7 @@ func TestConsumerPRTemplateJobsUseTheRepositoryRunner(t *testing.T) {
 
 // Every template call to setup-toolchain supplies each required input, and the
 // release build keeps its own cache key.
-func TestConsumerReleaseTemplateSuppliesSetupToolchainInputs(t *testing.T) {
+func TestForgejoGuard_ConsumerReleaseTemplateSuppliesSetupToolchainInputs(t *testing.T) {
 	t.Parallel()
 
 	var required []string
@@ -203,7 +203,7 @@ func TestConsumerReleaseTemplateSuppliesSetupToolchainInputs(t *testing.T) {
 
 // prepare-release checks every secret the consumer template hands it before
 // either checkout, so a misconfigured consumer fails before touching code.
-func TestPrepareReleaseChecksEverySecretBeforeCheckout(t *testing.T) {
+func TestPrepareRelease_ChecksEverySecretBeforeCheckout(t *testing.T) {
 	t.Parallel()
 
 	prepare, ok := loadWorkflow(t, ".forgejo/workflows/prepare-release.yml").jobs["coordinates"]

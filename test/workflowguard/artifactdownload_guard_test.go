@@ -32,10 +32,10 @@ type artifactDownloadStep struct {
 	With map[string]string `yaml:"with"`
 }
 
-// TestArtifactDownloadJobsDeclareActionsRead covers both permission boundaries:
+// TestArtifactDownloadJobs_DeclareActionsRead covers both permission boundaries:
 // the job that calls the Actions artifact REST API and every repository-internal
 // reusable-workflow caller in the chain leading to that job.
-func TestArtifactDownloadJobsDeclareActionsRead(t *testing.T) {
+func TestArtifactDownloadJobs_DeclareActionsRead(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")
@@ -71,7 +71,7 @@ func TestArtifactDownloadJobsDeclareActionsRead(t *testing.T) {
 	}
 }
 
-func TestArtifactDownloadPermissionGuardCoversExecutorsAndCallers(t *testing.T) {
+func TestArtifactDownloadPermissionGuard_CoversExecutorsAndCallers(t *testing.T) {
 	t.Parallel()
 
 	workflows := map[string]artifactDownloadWorkflow{

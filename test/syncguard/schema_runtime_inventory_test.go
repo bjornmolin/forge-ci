@@ -69,7 +69,7 @@ func declaredArtifactsSchemaDifferences() []declaredSchemaDifference {
 	}
 }
 
-func TestArtifactsSchemaMatchesTheTypesThatParseTheYAML(t *testing.T) {
+func TestArtifactsSchema_MatchesTheTypesThatParseTheYAML(t *testing.T) {
 	t.Parallel()
 
 	document := parseSchemaDocument(t, ".forge-ci/artifacts.schema.json")
@@ -92,7 +92,7 @@ func TestArtifactsSchemaMatchesTheTypesThatParseTheYAML(t *testing.T) {
 	}
 }
 
-func TestReleaseImagesSchemaMatchesTheTypesThatParseTheJSON(t *testing.T) {
+func TestReleaseImagesSchema_MatchesTheTypesThatParseTheJSON(t *testing.T) {
 	t.Parallel()
 
 	document := parseSchemaDocument(t, "docs/schemas/release-images.schema.json")

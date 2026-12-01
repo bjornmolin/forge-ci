@@ -136,9 +136,9 @@ func TestAnnotations_AreActuallyEmitted(t *testing.T) {
 // RunInherit: a status, not its output.
 var errExitStatus = errors.New("exit status 1")
 
-// TestNPMFailureReturnsStatusWithoutCopyingOutput keeps tool output out of the
+// TestNPMFailure_ReturnsStatusWithoutCopyingOutput keeps tool output out of the
 // returned error and annotations while preserving the blocking exit status.
-func TestNPMFailureReturnsStatusWithoutCopyingOutput(t *testing.T) {
+func TestNPMFailure_ReturnsStatusWithoutCopyingOutput(t *testing.T) {
 	t.Parallel()
 
 	rec := toolrecorder.New(t)

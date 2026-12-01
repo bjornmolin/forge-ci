@@ -112,7 +112,7 @@ func checkMetaReleaseAssembly(t *testing.T, configPlan pipeline.ConfigPlan, plan
 
 // This characterizes the missing product unit, not successful SNAPSHOT output.
 // A meta declaration is admitted today but cannot describe a file producer.
-func TestMetaSnapshotDeclarationHasNoFileTransfer(t *testing.T) {
+func TestMetaSnapshotDeclaration_HasNoFileTransfer(t *testing.T) {
 	plan, err := pipeline.NewSnapshotReleasePlan(pipeline.SnapshotReleasePlanInput{ConfigPlan: metaConfigPlan(t), Branch: "main"})
 	if err != nil {
 		t.Fatal(err)

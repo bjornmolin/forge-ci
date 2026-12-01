@@ -20,7 +20,7 @@ import (
 // the command never reads: a public repository passed anonymously, and a
 // private one failed with "could not read Username". Every GitHub step that
 // runs it passes the job's token, and no release write token it would ignore.
-func TestValidateTagStepsPassTheJobToken(t *testing.T) {
+func TestValidateTagSteps_PassTheJobToken(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")

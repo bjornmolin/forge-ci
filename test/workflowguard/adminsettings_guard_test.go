@@ -35,7 +35,7 @@ import (
 // directly and inherit the shipped defaults; examples and demos are consumer
 // configuration. Self Runtime Container has no caller to take the setting
 // from: its administrator's repository variable is resolved to true or false
-// by one step (TestRuntimePublicationEnforcesOnlyOnItsAdministratorsWord).
+// by one step (TestRuntimePublication_EnforcesOnlyOnItsAdministratorsWord).
 
 var adminSettings = []string{"lint", "vulnerabilities", "application-tests", "reproducible-builds"}
 
@@ -137,7 +137,7 @@ func adminFlagsMissing(line string, settings []string) []string {
 	return missing
 }
 
-func TestEveryGateCallPassesTheAdministratorSettings(t *testing.T) {
+func TestEveryGateCall_PassesTheAdministratorSettings(t *testing.T) {
 	t.Parallel()
 
 	var findings []string
@@ -207,7 +207,7 @@ func TestEveryGateCallPassesTheAdministratorSettings(t *testing.T) {
 // A carrier of a setting, such as a step's ADMIN_LINT, is bound to the input
 // of the same setting, and every --enforce-* value names its own setting's
 // input or carrier: no variable, no other setting, no literal.
-func TestAdministratorSettingsComeOnlyFromTheirInputs(t *testing.T) {
+func TestAdministratorSettings_ComeOnlyFromTheirInputs(t *testing.T) {
 	t.Parallel()
 
 	envName := map[string]string{}
@@ -289,7 +289,7 @@ func TestAdministratorSettingsComeOnlyFromTheirInputs(t *testing.T) {
 // input in the job's own script, or a variable of that name would supply it.
 // Each carrier a template, or a library its jobs source, reads is assigned
 // read-only from the input of its setting in the job start.
-func TestGitLabCarriersAreAssignedFromTheirInputs(t *testing.T) {
+func TestGitLabCarriers_AreAssignedFromTheirInputs(t *testing.T) {
 	t.Parallel()
 
 	read := regexp.MustCompile(`\$\{?((RC|SNAPSHOT)_ADMIN_[A-Z_]+)`)
@@ -342,7 +342,7 @@ func TestGitLabCarriersAreAssignedFromTheirInputs(t *testing.T) {
 // A reusable workflow or component that takes a setting is called with it:
 // each caller declares the setting and forwards its own input, so the value
 // the administrator gives the top-level workflow reaches the leaf.
-func TestAdministratorSettingsAreForwardedToEveryCallee(t *testing.T) {
+func TestAdministratorSettings_AreForwardedToEveryCallee(t *testing.T) {
 	t.Parallel()
 
 	var findings []string
@@ -444,7 +444,7 @@ var consumerSetting = regexp.MustCompile(`(?i)enforce[-_](lint|vulnerabilities|a
 // and consumer fixtures, and the live tests' consumer files. A setting is
 // the administrator's, in the administrator's own entry point; a copy in a
 // consumer's file would teach the consumer to relax its own gate.
-func TestConsumerFilesNeverSetAnEnforcementSetting(t *testing.T) {
+func TestWorkflowGuard_ConsumerFilesNeverSetAnEnforcementSetting(t *testing.T) {
 	isolatedenv.Isolate(t)
 
 	findings, scanned := consumerEnforcementFindings(t, reporoot.Path(t))
@@ -497,7 +497,7 @@ func consumerEnforcementFindings(t *testing.T, root string) ([]string, int) {
 	return findings, scanned
 }
 
-func TestConsumerEnforcementGuardUsesRepositoryFiles(t *testing.T) {
+func TestConsumerEnforcementGuard_UsesRepositoryFiles(t *testing.T) {
 	isolatedenv.Isolate(t)
 	root := t.TempDir()
 
@@ -551,7 +551,7 @@ func TestConsumerEnforcementGuardUsesRepositoryFiles(t *testing.T) {
 // job of the same name from the earlier file is merged under the gate's. The
 // gate therefore states the keys that decide its outcome, so the consumer's
 // file cannot make it optional or replace what it runs.
-func TestGateComponentsStateTheirOutcomeKeys(t *testing.T) {
+func TestWorkflowGuard_GateComponentsStateTheirOutcomeKeys(t *testing.T) {
 	t.Parallel()
 
 	gates := []string{"nanolinter", "megalinter", "check", "build-go", "build-maven", "build-npm", "build-cargo", "build-gradle", "build-gradle-android"}

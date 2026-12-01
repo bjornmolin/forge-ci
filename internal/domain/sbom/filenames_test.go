@@ -67,7 +67,7 @@ func TestBuildLayerFilename_WithAndWithoutSHA(t *testing.T) {
 	)
 }
 
-func TestImageSBOMFilename(t *testing.T) {
+func TestSBOM_ImageSBOMFilename(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

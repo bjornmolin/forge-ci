@@ -44,7 +44,7 @@ func executableLayer(t *testing.T, name, body string) v1.Layer {
 	return static.NewLayer(data.Bytes(), types.OCIUncompressedLayer)
 }
 
-func TestLayoutExtractionUsesEffectiveImageLayersAndWhiteouts(t *testing.T) {
+func TestLayoutExtraction_UsesEffectiveImageLayersAndWhiteouts(t *testing.T) {
 	t.Parallel()
 
 	for _, deleted := range []bool{false, true} {
@@ -95,7 +95,7 @@ func TestLayoutExtractionUsesEffectiveImageLayersAndWhiteouts(t *testing.T) {
 	}
 }
 
-func TestLayoutExtractionRefusesCorruptBlobsBeforeWritingOutput(t *testing.T) {
+func TestLayoutExtraction_RefusesCorruptBlobsBeforeWritingOutput(t *testing.T) {
 	t.Parallel()
 	layer := executableLayer(t, "worker", "built bytes")
 

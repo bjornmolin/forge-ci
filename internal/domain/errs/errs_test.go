@@ -302,7 +302,7 @@ func TestRuntimeRequired_NamesTheProviderOrNone(t *testing.T) {
 // A job that lacks a tool lacks it on the next attempt too. Exit 69 is what
 // a job is retried on, so a missing or wrongly set up prerequisite must not
 // carry it: it exits 78 with the other conditions a retry cannot change.
-func TestAMissingPrerequisiteIsNotAnUnavailableDependency(t *testing.T) {
+func TestAMissingPrerequisite_IsNotAnUnavailableDependency(t *testing.T) {
 	t.Parallel()
 
 	err := fmt.Errorf("trivy not found in $PATH: %w", errs.ErrPrerequisite)
@@ -313,7 +313,7 @@ func TestAMissingPrerequisiteIsNotAnUnavailableDependency(t *testing.T) {
 
 // The engine's own client sees a status itself: a 408, a 429 and a 5xx are
 // worth another attempt, every other refusal is an answer.
-func TestFromHTTPStatusRetriesOnlyAServerThatCouldNotServe(t *testing.T) {
+func TestFromHTTPStatus_RetriesOnlyAServerThatCouldNotServe(t *testing.T) {
 	t.Parallel()
 
 	for status, want := range map[int]error{

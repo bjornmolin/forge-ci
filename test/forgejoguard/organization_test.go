@@ -73,7 +73,7 @@ func layerActions(t *testing.T) []string {
 // copy of this repository. They name no organization and no forge, anywhere in
 // the document: a name in a default, a step, a script, a label or a
 // description would follow the files into a fork.
-func TestLayerNamesNoOrganization(t *testing.T) {
+func TestLayer_NamesNoOrganization(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range append(reusableWorkflows(t), layerActions(t)...) {
@@ -84,7 +84,7 @@ func TestLayerNamesNoOrganization(t *testing.T) {
 }
 
 // The walk above finds a name wherever a document can carry one.
-func TestOrganizationMentionsReachKeysScalarsAndSequences(t *testing.T) {
+func TestOrganizationMentions_ReachKeysScalarsAndSequences(t *testing.T) {
 	t.Parallel()
 
 	document, err := parseDocument([]byte("inputs:\n  x:\n    default: Itiquette/r\njobs:\n  codefloe-job:\n    steps:\n      - run: clone diggsweden/r\n"))
@@ -109,7 +109,7 @@ func TestOrganizationMentionsReachKeysScalarsAndSequences(t *testing.T) {
 // caller's variable, and no default: on a Forgejo instance a built-in owner
 // names a repository that is not there. With neither, the preflight stops
 // with a message that names both, before any checkout.
-func TestHelperRepositoryIsTheCallersInputOrVariable(t *testing.T) {
+func TestHelperRepository_IsTheCallersInputOrVariable(t *testing.T) {
 	t.Parallel()
 
 	const want = "${{ inputs['forge-ci-repository'] || vars.FORGE_CI_REPOSITORY }}"
@@ -117,7 +117,7 @@ func TestHelperRepositoryIsTheCallersInputOrVariable(t *testing.T) {
 	for _, path := range reusableWorkflows(t) {
 		// Retention executes an explicitly checksum-pinned job-image engine,
 		// not helper source. Its alternative bootstrap and preview default
-		// are checked by TestCallableRetentionDeletesOnlyWhenAsked.
+		// are checked by TestCallableRetention_DeletesOnlyWhenAsked.
 		if path == ".forgejo/workflows/package-retention.yml" {
 			continue
 		}
@@ -150,7 +150,7 @@ func TestHelperRepositoryIsTheCallersInputOrVariable(t *testing.T) {
 // No line of any file of the layer, of the signer image definition or of the
 // consumer examples names an organization, comments included: only the
 // copyright line may name its holder.
-func TestLayerFilesNameNoOrganization(t *testing.T) {
+func TestLayerFiles_NameNoOrganization(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -204,7 +204,7 @@ func TestLayerFilesNameNoOrganization(t *testing.T) {
 // The release example names the serving repository as a literal in every call
 // of a layer workflow: the owner and repository of the `uses:` line beside it.
 // A consumer who copies it depends on no variable to find the layer.
-func TestConsumerReleaseTemplateNamesTheServingRepository(t *testing.T) {
+func TestConsumerReleaseTemplate_NamesTheServingRepository(t *testing.T) {
 	t.Parallel()
 
 	for _, kit := range consumerKits() {

@@ -18,7 +18,7 @@ import (
 
 // Exercise the maintained exporter, not a second fixture-copy implementation.
 // Its source location may change; consumer contents and checkout behavior may not.
-func TestDemoCheckoutPreservesConsumer(t *testing.T) {
+func TestDemoCheckout_PreservesConsumer(t *testing.T) {
 	root := reporoot.Path(t)
 	sources, err := filepath.Glob(filepath.Join(root, "test", "live", "fixtures", "consumers", "*", "consumer"))
 	require.NoError(t, err)
@@ -56,7 +56,7 @@ func TestDemoCheckoutPreservesConsumer(t *testing.T) {
 	}
 }
 
-func TestDemoCheckoutRefusesExistingContents(t *testing.T) {
+func TestDemoCheckout_RefusesExistingContents(t *testing.T) {
 	root := reporoot.Path(t)
 	destination := t.TempDir()
 	sentinel := filepath.Join(destination, "keep")

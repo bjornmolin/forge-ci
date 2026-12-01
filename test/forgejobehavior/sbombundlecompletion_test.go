@@ -44,7 +44,7 @@ func signJobSteps(t *testing.T) []step {
 // before the provenance statement and every signature. No later step of the
 // job changes the bundle, and the step that completes it is given no key and
 // no token.
-func TestSBOMBundleIsCompletedBeforeProvenanceAndSignatures(t *testing.T) {
+func TestSBOMBundle_IsCompletedBeforeProvenanceAndSignatures(t *testing.T) {
 	t.Parallel()
 
 	steps := signJobSteps(t)
@@ -175,7 +175,7 @@ func writeCompletionHandoff(t *testing.T, box *sandbox) map[string]string {
 // the hand-off is left as it is; an inventory that is not the one the index
 // SBOM records, or a signature that already covers the bundle, stops the job
 // with the hand-off unchanged.
-func TestSBOMBundleCompletionStepThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_SBOMBundleCompletionStepThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	engine := forgeCIEngine(t)

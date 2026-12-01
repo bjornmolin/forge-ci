@@ -151,7 +151,7 @@ func TestUpdateOrAddProperty_AppendsToFileWithoutTrailingNewline(t *testing.T) {
 	}
 }
 
-func TestIncrementVersionCode(t *testing.T) {
+func TestVersion_IncrementVersionCode(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

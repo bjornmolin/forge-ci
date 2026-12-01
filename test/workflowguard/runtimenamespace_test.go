@@ -13,11 +13,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestOwnerDerivedImagePathsAreLowercased refuses an image path built from
+// TestOwnerDerivedImagePaths_AreLowercased refuses an image path built from
 // the owner or repository as GitHub spells it: an OCI repository path cannot
 // hold capitals, and an expression cannot lowercase, so these are derived in a
 // shell step and passed on.
-func TestOwnerDerivedImagePathsAreLowercased(t *testing.T) {
+func TestOwnerDerivedImagePaths_AreLowercased(t *testing.T) {
 	t.Parallel()
 
 	unlowered := regexp.MustCompile(`format\('[^']*ghcr\.io[^']*', github\.repository(_owner)?\)|ghcr\.io/\$\{\{ github\.repository(_owner)? \}\}`)
@@ -29,7 +29,7 @@ func TestOwnerDerivedImagePathsAreLowercased(t *testing.T) {
 	}
 }
 
-func TestRuntimePublicationNamespaceCoherence(t *testing.T) {
+func TestWorkflowGuard_RuntimePublicationNamespaceCoherence(t *testing.T) {
 	t.Parallel()
 
 	const namespace = "${{ needs.image-coordinates.outputs.image-namespace }}"

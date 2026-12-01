@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReleaseAndroidMavenArtifacts(t *testing.T) {
+func TestPipeline_ReleaseAndroidMavenArtifacts(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

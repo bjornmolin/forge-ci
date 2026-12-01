@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPreparedRequestBindingUsesExactRemoteAndCallerCredential(t *testing.T) {
+func TestPreparedRequestBinding_UsesExactRemoteAndCallerCredential(t *testing.T) {
 	t.Parallel()
 
 	parent, requestObject := strings.Repeat("b", 40), strings.Repeat("c", 40)
@@ -80,7 +80,7 @@ func TestPreparedRequestBindingUsesExactRemoteAndCallerCredential(t *testing.T) 
 
 // Native Git fixtures use only local bare remotes, unsigned annotated tags and
 // isolated identity/config. They prove reference/object semantics, not signatures.
-func TestPreparedRequestBindingWithNativeGit(t *testing.T) {
+func TestPreparedRequestBinding_WithNativeGit(t *testing.T) {
 	isolatedenv.Isolate(t)
 
 	gitBin, err := exec.LookPath("git")
@@ -197,7 +197,7 @@ func TestPreparedRequestBindingWithNativeGit(t *testing.T) {
 	}
 }
 
-func TestPreparedRequestBindingRejectsRequestAsPreparedCommit(t *testing.T) {
+func TestPreparedRequestBinding_RejectsRequestAsPreparedCommit(t *testing.T) {
 	t.Parallel()
 
 	queries := 0

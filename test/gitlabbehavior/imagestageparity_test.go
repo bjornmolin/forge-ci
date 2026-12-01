@@ -31,7 +31,7 @@ const (
 // one stage on two forges: for the same containers: declaration both plan,
 // build every planned architecture natively, publish after every build, hand
 // the result to signing, and run the builds with the same builder.
-func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
+func TestReleaseImageStage_MatchesTheForgejoWorkflow(t *testing.T) {
 	t.Parallel()
 
 	plan := parityPlan(t)
@@ -136,7 +136,7 @@ func TestReleaseImageStageMatchesTheForgejoWorkflow(t *testing.T) {
 
 // Without an arm64 runner there is no arm64 build, and publishing, whose need
 // of it is optional, runs after the amd64 build alone.
-func TestReleaseImageStageWithoutAnARM64Runner(t *testing.T) {
+func TestReleaseImageStage_WithoutAnARM64Runner(t *testing.T) {
 	t.Parallel()
 
 	gitlab := renderGitLabImageStage(t, "true", "buildah", "[]")
@@ -156,7 +156,7 @@ func TestReleaseImageStageWithoutAnARM64Runner(t *testing.T) {
 
 // Without release images there is no image stage, and signing reads the
 // build's hand-off.
-func TestReleaseImageStageIsAbsentWithoutReleaseImages(t *testing.T) {
+func TestReleaseImageStage_IsAbsentWithoutReleaseImages(t *testing.T) {
 	t.Parallel()
 
 	gitlab := renderGitLabImageStage(t, "false", "buildah", `["arm64"]`)
@@ -173,7 +173,7 @@ func TestReleaseImageStageIsAbsentWithoutReleaseImages(t *testing.T) {
 
 // Each hand-off directory the image jobs upload is the one the next job's
 // function in release.sh reads.
-func TestReleaseImageHandoffsAreTheOnesTheirReadersRead(t *testing.T) {
+func TestReleaseImageHandoffs_AreTheOnesTheirReadersRead(t *testing.T) {
 	t.Parallel()
 
 	for reader, reads := range map[string][]string{

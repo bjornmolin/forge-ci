@@ -19,14 +19,14 @@ import (
 // retryOwner holds the one retry loop; everything else calls retry.Do/Run.
 const retryOwner = "internal/retry/retry.go"
 
-// TestRetryBackoffIsSingleSourced is a lint rule: in a loop body, once an
+// TestRetryBackoff_IsSingleSourced is a lint rule: in a loop body, once an
 // `if x == nil { return }` (or `break`) has run, no later statement or else
 // branch may wait. A wait is time.Sleep, time.After or time.NewTimer under any
 // import name, a local bound to time.Sleep, or a receive from the `.C` of a
 // timer assigned in the loop.
 // That is a hand-written retry, however its delay is computed. Waits inside
 // closures, go and defer statements and nested loops are not judged here.
-func TestRetryBackoffIsSingleSourced(t *testing.T) {
+func TestRetryBackoff_IsSingleSourced(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -62,7 +62,7 @@ func TestRetryBackoffIsSingleSourced(t *testing.T) {
 	require.Empty(t, findings, "local retry wait outside internal/retry; use retry.Do/Run")
 }
 
-func TestRetryWaits(t *testing.T) {
+func TestRetry_Waits(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

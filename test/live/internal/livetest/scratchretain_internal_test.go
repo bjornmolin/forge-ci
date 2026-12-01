@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestRetainedScratchIsArchivedWithoutHidingActionsHistory(t *testing.T) {
+func TestRetainedScratch_IsArchivedWithoutHidingActionsHistory(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []struct {
@@ -116,7 +116,7 @@ func retainedScratchReply(scenario string, readback bool) retainedScratch {
 	return state
 }
 
-func TestRetainedScratchRefusesUnacceptedOrForeignCoordinates(t *testing.T) {
+func TestRetainedScratch_RefusesUnacceptedOrForeignCoordinates(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []struct {

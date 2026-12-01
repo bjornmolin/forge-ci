@@ -48,7 +48,7 @@ const publicationCaller = `jobs:
       RELEASE_REGISTRY_TOKEN: ${{ secrets.PACKAGE_PUBLISH_TOKEN }}
 `
 
-func TestPublicationCallerContract(t *testing.T) {
+func TestLiveTest_PublicationCallerContract(t *testing.T) {
 	t.Parallel()
 
 	migrated, err := migratePublicationRepository(publicationCaller)
@@ -130,7 +130,7 @@ func TestPublicationCallerContract(t *testing.T) {
 	}
 }
 
-func TestPublicationMigrationRejectsSplitAuthority(t *testing.T) {
+func TestPublicationMigration_RejectsSplitAuthority(t *testing.T) {
 	t.Parallel()
 
 	if _, err := migratePublicationRepository(strings.Replace(publicationCaller, "      registry-user:", "      image-repository: other/authority\n      registry-user:", 1)); !errors.Is(err, errs.ErrValidation) {

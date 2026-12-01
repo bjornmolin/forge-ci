@@ -16,7 +16,7 @@ import (
 // Against a real repository: the range is what the change adds, newest
 // first, with trailers read from real commit objects; an end git could take
 // for an option is refused before git runs.
-func TestCommitRangeReadsTheCommitsOfAChange(t *testing.T) {
+func TestCommitRange_ReadsTheCommitsOfAChange(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()

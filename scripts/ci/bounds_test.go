@@ -19,7 +19,7 @@ var timeoutBound = regexp.MustCompile(`context\.WithTimeout\([^,]+,\s*([^)]+)\)`
 // deadline sized to the idle machine kills a healthy script and reads as a
 // failure: the provider-lane test held its lane under 20 seconds and was
 // killed. Every deadline here is liveCommandBound, which only catches a hang.
-func TestScriptDeadlinesOnlyCatchAHang(t *testing.T) {
+func TestCI_ScriptDeadlinesOnlyCatchAHang(t *testing.T) {
 	t.Parallel()
 
 	files, err := filepath.Glob("*_test.go")

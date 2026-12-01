@@ -13,7 +13,7 @@ import (
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 )
 
-func TestRuntimeSmokeCommandForwardsAllExpectedIdentities(t *testing.T) {
+func TestRuntimeSmokeCommand_ForwardsAllExpectedIdentities(t *testing.T) {
 	t.Parallel()
 
 	expected := domaincontainer.RuntimeSmokeReceipt{Source: strings.Repeat("a", 40), Target: "go", Arch: "amd64", Ref: "registry.example/owner/runtime@sha256:" + strings.Repeat("b", 64)}

@@ -19,7 +19,7 @@ import (
 // from argv, from the engine environment and from the shell the resolver is
 // sourced into, and the inputs map to their own engine flags. Auth-file
 // writing is covered by the external black-box suite.
-func TestRegistryLogin(t *testing.T) {
+func TestForgejoBehavior_RegistryLogin(t *testing.T) {
 	t.Parallel()
 	script := actionStep(t, "registry-login", "login")
 
@@ -75,7 +75,7 @@ func TestRegistryLogin(t *testing.T) {
 // job: under the runner's temporary directory, readable by its owner alone.
 // The shared file in HOME, which every later step and, on a runner that keeps
 // its home, every later job can read, is written only when asked for.
-func TestRegistryLoginDefaultsToAnIsolatedAuthFile(t *testing.T) {
+func TestRegistryLogin_DefaultsToAnIsolatedAuthFile(t *testing.T) {
 	t.Parallel()
 
 	action := loadAction(t, "registry-login")

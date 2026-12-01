@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 )
 
-func TestIsolationChecksInputsAgainstTheSuppliedLayer(t *testing.T) {
+func TestIsolation_ChecksInputsAgainstTheSuppliedLayer(t *testing.T) {
 	t.Parallel()
 
 	const pin = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

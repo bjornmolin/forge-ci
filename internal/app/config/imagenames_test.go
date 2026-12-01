@@ -17,7 +17,7 @@ import (
 // Every declared container's Containerfile is read, with or without a from.
 // A fully named image is silent, a shared Containerfile is reported once and
 // a name that cannot be judged is said to be unchecked, not guessed at.
-func TestWarnContainerfileShortImageNames(t *testing.T) {
+func TestWarnContainerfileShortImage_Names(t *testing.T) {
 	t.Parallel()
 
 	const declaration = `

@@ -58,7 +58,7 @@ func gpgProfileTestSource(t *testing.T) (string, layerGit) {
 	return root, git
 }
 
-func TestGitHubGPGProfileStagesExactlyOneRelease(t *testing.T) {
+func TestGitHubGPGProfile_StagesExactlyOneRelease(t *testing.T) {
 	root, git := gpgProfileTestSource(t)
 
 	head, err := git.run(t.Context(), root, "rev-parse", "HEAD")
@@ -143,7 +143,7 @@ func TestGitHubGPGProfileStagesExactlyOneRelease(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileRefusesAmbiguousCommittedDirectory(t *testing.T) {
+func TestGitHubGPGProfile_RefusesAmbiguousCommittedDirectory(t *testing.T) {
 	root, git := gpgProfileTestSource(t)
 
 	body, err := os.ReadFile(filepath.Join(root, "test/live/github-gpg/workflows/release-gpg.yml"))
@@ -183,7 +183,7 @@ func TestGitHubGPGProfileRefusesAmbiguousCommittedDirectory(t *testing.T) {
 	t.Fatal("ambiguous native staging returned")
 }
 
-func TestGitHubGPGProfileKeepsOtherFixtureContracts(t *testing.T) {
+func TestGitHubGPGProfile_KeepsOtherFixtureContracts(t *testing.T) {
 	ordinary := "jobs:\n  release:\n    with:\n      artifacts-config: custom.yml\n      matrix-input: [linux, amd64]\n"
 	for _, profile := range []struct {
 		fixtures  string
@@ -206,7 +206,7 @@ func TestGitHubGPGProfileKeepsOtherFixtureContracts(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileAdmissionPrecedesEffects(t *testing.T) {
+func TestGitHubGPGProfileAdmission_PrecedesEffects(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), "test/live/githubconsumer/consumertrial_test.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func requireGPGStagingRefusal(t *testing.T, root, fixtures string, overrides map
 // Independent review's highest-severity reproduction: equivalent native-reader
 // paths plus a second real same-tag writer. Both admission boundaries must refuse;
 // no filtering/deleting the second workflow is an acceptable outcome.
-func TestIndependentGPGIsolationEquivalentConfigPath(t *testing.T) {
+func TestLiveTest_IndependentGPGIsolationEquivalentConfigPath(t *testing.T) {
 	for _, alias := range []string{"./.forge-ci/artifacts-gpg.yml", ".forge-ci/./artifacts-gpg.yml"} {
 		t.Run(alias, func(t *testing.T) {
 			root, git := gpgProfileTestSource(t)
@@ -291,7 +291,7 @@ func TestIndependentGPGIsolationEquivalentConfigPath(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileConfigBindingRefusesNativeAliases(t *testing.T) {
+func TestGitHubGPGProfileConfigBinding_RefusesNativeAliases(t *testing.T) {
 	for _, config := range []string{
 		"./.forge-ci/artifacts-gpg.yml", ".forge-ci/./artifacts-gpg.yml",
 		".forge-ci//artifacts-gpg.yml", ".forge-ci/../.forge-ci/artifacts-gpg.yml",
@@ -344,7 +344,7 @@ func TestGitHubGPGProfileConfigBindingRefusesNativeAliases(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileDefaultAndOverrideBinding(t *testing.T) {
+func TestGitHub_GPGProfileDefaultAndOverrideBinding(t *testing.T) {
 	for _, scenario := range []struct {
 		name, fixtures, config string
 		overrides              map[string]string
@@ -404,7 +404,7 @@ func TestGitHubGPGProfileDefaultAndOverrideBinding(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileYAMLAliasAndCanonicalOverrideStage(t *testing.T) {
+func TestGitHub_GPGProfileYAMLAliasAndCanonicalOverrideStage(t *testing.T) {
 	root, git := gpgProfileTestSource(t)
 	workflowPath := githubGPGFixtures + "/workflows/" + githubGPGWorkflow
 
@@ -459,7 +459,7 @@ func TestGitHubGPGProfileYAMLAliasAndCanonicalOverrideStage(t *testing.T) {
 	}
 }
 
-func TestGitHubGPGProfileRootAndRegularConfigBinding(t *testing.T) {
+func TestGitHub_GPGProfileRootAndRegularConfigBinding(t *testing.T) {
 	for _, scenario := range []string{"fixture-dot", "fixture-slash", "wrong-basename", "canonical-config-symlink"} {
 		t.Run(scenario, func(t *testing.T) {
 			root, git := gpgProfileTestSource(t)

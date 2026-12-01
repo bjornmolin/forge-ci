@@ -115,7 +115,7 @@ runtime-images:
 // with only what a person must decide left over: the bot identity and the
 // artifact's name. A placeholder the substitution table misses, or an
 // example that grows a new one, fails here rather than in a consumer's run.
-func TestRunLeavesOnlyThePersonsChoices(t *testing.T) {
+func TestRun_LeavesOnlyThePersonsChoices(t *testing.T) {
 	t.Parallel()
 
 	mirrors := map[provider.ForgeAPI]string{
@@ -201,7 +201,7 @@ func checkFilled(t *testing.T, forge provider.ForgeAPI, mirror, example string) 
 	}
 }
 
-func TestRunFromRenamedForgejoForkPreservesFullPins(t *testing.T) {
+func TestRunFromRenamedForgejoFork_PreservesFullPins(t *testing.T) {
 	t.Parallel()
 
 	for _, commit := range []string{strings.Repeat("a", 40), strings.Repeat("b", 64)} {
@@ -250,7 +250,7 @@ func TestRunFromRenamedForgejoForkPreservesFullPins(t *testing.T) {
 // and stop without it, so init writes the release's; GitHub's release brings
 // its own. Only workflows go to .forgejo/workflows: the go-service Forgejo
 // directory also holds a Containerfile.example the README places elsewhere.
-func TestRunWritesWhatTheForgesReleaseReads(t *testing.T) {
+func TestRun_WritesWhatTheForgesReleaseReads(t *testing.T) {
 	t.Parallel()
 
 	changelog := []string{".forge-ci/gitcliff/keepachangelog.toml", ".forge-ci/gitcliff/minimal.toml"}
@@ -313,7 +313,7 @@ func TestRunWritesWhatTheForgesReleaseReads(t *testing.T) {
 // The changelog configuration may already be there: copied by hand, as the
 // guides said before init wrote it, or by init for the repository's other
 // forge. Init keeps it and writes the rest instead of refusing.
-func TestRunKeepsExistingChangelogConfiguration(t *testing.T) {
+func TestRun_KeepsExistingChangelogConfiguration(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -349,7 +349,7 @@ func TestRunKeepsExistingChangelogConfiguration(t *testing.T) {
 
 // A release from before init wrote changelog configuration still
 // initializes, with the files it has.
-func TestRunFromAReleaseWithoutChangelogConfiguration(t *testing.T) {
+func TestRun_FromAReleaseWithoutChangelogConfiguration(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -365,7 +365,7 @@ func TestRunFromAReleaseWithoutChangelogConfiguration(t *testing.T) {
 	}
 }
 
-func TestRunWritesNothingWhenATargetExists(t *testing.T) {
+func TestRun_WritesNothingWhenATargetExists(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -390,7 +390,7 @@ func TestRunWritesNothingWhenATargetExists(t *testing.T) {
 	}
 }
 
-func TestRunPreservesConsumerLinterConfigs(t *testing.T) {
+func TestRun_PreservesConsumerLinterConfigs(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{"github", "gitlab", "forgejo"} {
@@ -424,7 +424,7 @@ func TestRunPreservesConsumerLinterConfigs(t *testing.T) {
 	}
 }
 
-func TestResolveSourceRefusesWhatItCannotPin(t *testing.T) {
+func TestResolveSource_RefusesWhatItCannotPin(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -452,7 +452,7 @@ func TestResolveSourceRefusesWhatItCannotPin(t *testing.T) {
 
 // A fork's release makes vX.Y.Z-WORD.N tags, and under its policy init pins
 // the newest of those, never upstream's plain tag that the fork carries.
-func TestRunPinsAForksOwnBuildUnderItsPolicy(t *testing.T) {
+func TestRun_PinsAForksOwnBuildUnderItsPolicy(t *testing.T) {
 	t.Parallel()
 
 	remote := fakeCheckout{tags: []string{"v1.3.0", "v1.2.0-acme.2", "v1.2.0-acme.10", "v1.3.0-rc.1", "v1.3.0-other.1"}, defaults: "forge: forgejo\n"}
@@ -478,7 +478,7 @@ func TestRunPinsAForksOwnBuildUnderItsPolicy(t *testing.T) {
 	}
 }
 
-func TestRunDryRunMatchesGeneratedProposal(t *testing.T) {
+func TestRunDryRun_MatchesGeneratedProposal(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{"github", "gitlab", "forgejo"} {
@@ -529,7 +529,7 @@ func TestRunDryRunMatchesGeneratedProposal(t *testing.T) {
 	}
 }
 
-func TestRunDryRunReportsAllConflictsWithoutChangingFiles(t *testing.T) {
+func TestRunDryRun_ReportsAllConflictsWithoutChangingFiles(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -569,7 +569,7 @@ func TestRunDryRunReportsAllConflictsWithoutChangingFiles(t *testing.T) {
 	}
 }
 
-func TestRunDryRunErrorsDoNotLookLikeEmptySuccess(t *testing.T) {
+func TestRunDryRunErrors_DoNotLookLikeEmptySuccess(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -614,7 +614,7 @@ func (emptyRelease) Export(_ context.Context, _, dest string, _ []string) ([]str
 	return []string{domain.DefaultsFile}, nil
 }
 
-func TestRunDryRunRefusesEmptyExample(t *testing.T) {
+func TestRunDryRun_RefusesEmptyExample(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -671,7 +671,7 @@ func snapshotProject(t *testing.T, dir string) map[string]projectEntry {
 
 // The workflows name the fork by the checkout's origin, an SSH address
 // read as the forge's web address; without an origin, --url is required.
-func TestRunNamesTheForkByTheCheckoutsOrigin(t *testing.T) {
+func TestRun_NamesTheForkByTheCheckoutsOrigin(t *testing.T) {
 	t.Parallel()
 
 	result, err := appinit.Run(t.Context(), appinit.Input{
@@ -692,7 +692,7 @@ func TestRunNamesTheForkByTheCheckoutsOrigin(t *testing.T) {
 
 // A commit SHA pins that commit. A release tag on it still names the
 // release; without one, GitLab's components take the commit as version.
-func TestRunPinsACommitSHA(t *testing.T) {
+func TestRun_PinsACommitSHA(t *testing.T) {
 	t.Parallel()
 
 	sha := strings.Repeat("cd", 20)
@@ -734,7 +734,7 @@ func TestRunPinsACommitSHA(t *testing.T) {
 
 // Without --release-policy, a checkout whose tags hold one fork's builds
 // pins that fork's newest build; several forks need a choice.
-func TestRunTakesTheForkPolicyItsTagsShow(t *testing.T) {
+func TestRun_TakesTheForkPolicyItsTagsShow(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -794,7 +794,7 @@ func (c symlinkCheckout) Export(ctx context.Context, commit, dest string, paths 
 
 // A link in the fork's tree that leaves the export is never followed, so no
 // file of the person's machine lands in their repository.
-func TestRunNeverFollowsALinkOutOfTheExport(t *testing.T) {
+func TestRun_NeverFollowsALinkOutOfTheExport(t *testing.T) {
 	t.Parallel()
 
 	secret := filepath.Join(t.TempDir(), "id_ed25519")

@@ -85,7 +85,7 @@ func run(t *testing.T, cosign *fakeCosign, in appvalidate.SigningKeyInput) (stri
 }
 
 // The signing key deriving the trusted public key is the whole point.
-func TestVerifySigningKeyAcceptsTheTrustedKey(t *testing.T) {
+func TestVerifySigningKey_AcceptsTheTrustedKey(t *testing.T) {
 	t.Parallel()
 
 	keyPath, digestPath := writeTrustAnchor(t, trustedKeyPEM, digestOf(trustedKeyPEM))
@@ -111,7 +111,7 @@ func TestVerifySigningKeyAcceptsTheTrustedKey(t *testing.T) {
 
 // The case the check exists for: a real key, correctly formed, that is simply
 // not the project's key.
-func TestVerifySigningKeyRejectsADifferentKey(t *testing.T) {
+func TestVerifySigningKey_RejectsADifferentKey(t *testing.T) {
 	t.Parallel()
 
 	keyPath, _ := writeTrustAnchor(t, trustedKeyPEM, "")
@@ -137,7 +137,7 @@ func TestVerifySigningKeyRejectsADifferentKey(t *testing.T) {
 }
 
 // No key material may reach the operator-facing output on either path.
-func TestVerifySigningKeyNeverPrintsKeyMaterial(t *testing.T) {
+func TestVerifySigningKey_NeverPrintsKeyMaterial(t *testing.T) {
 	t.Parallel()
 
 	keyPath, _ := writeTrustAnchor(t, trustedKeyPEM, "")
@@ -164,7 +164,7 @@ func TestVerifySigningKeyNeverPrintsKeyMaterial(t *testing.T) {
 
 // A swapped trust anchor is caught before it becomes the comparison target:
 // without this, replacing both the key and the signing secret would pass.
-func TestVerifySigningKeyRejectsATamperedTrustAnchor(t *testing.T) {
+func TestVerifySigningKey_RejectsATamperedTrustAnchor(t *testing.T) {
 	t.Parallel()
 
 	keyPath, digestPath := writeTrustAnchor(t, otherKeyPEM, digestOf(trustedKeyPEM))
@@ -180,7 +180,7 @@ func TestVerifySigningKeyRejectsATamperedTrustAnchor(t *testing.T) {
 }
 
 // A sidecar that cannot be read as a digest is a failure, not a skip.
-func TestVerifySigningKeyRejectsAMalformedDigestSidecar(t *testing.T) {
+func TestVerifySigningKey_RejectsAMalformedDigestSidecar(t *testing.T) {
 	t.Parallel()
 
 	for name, recorded := range map[string]string{
@@ -218,7 +218,7 @@ func TestVerifySigningKeyRejectsAMalformedDigestSidecar(t *testing.T) {
 var errDerivationFailed = errors.New("cosign: key not found")
 
 // A cosign that fails, or returns nothing, must not read as a match.
-func TestVerifySigningKeyFailsClosedOnDerivationTrouble(t *testing.T) {
+func TestVerifySigningKey_FailsClosedOnDerivationTrouble(t *testing.T) {
 	t.Parallel()
 
 	keyPath, _ := writeTrustAnchor(t, trustedKeyPEM, "")
@@ -239,7 +239,7 @@ func TestVerifySigningKeyFailsClosedOnDerivationTrouble(t *testing.T) {
 
 // Missing inputs and an unreadable or empty trust anchor are usage/validation
 // failures, never a pass.
-func TestVerifySigningKeyRejectsUnusableInputs(t *testing.T) {
+func TestVerifySigningKey_RejectsUnusableInputs(t *testing.T) {
 	t.Parallel()
 
 	keyPath, _ := writeTrustAnchor(t, trustedKeyPEM, "")

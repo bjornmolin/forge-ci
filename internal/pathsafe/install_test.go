@@ -17,7 +17,7 @@ import (
 
 var errArtifactInstallation = errors.New("installation failed")
 
-func TestArtifactStagingReplacesFilesAndPreservesUnrelatedContent(t *testing.T) {
+func TestPathSafe_ArtifactStagingReplacesFilesAndPreservesUnrelatedContent(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -48,7 +48,7 @@ func TestArtifactStagingReplacesFilesAndPreservesUnrelatedContent(t *testing.T) 
 	assertFileBody(t, filepath.Join(destination, "unrelated"), "keep")
 }
 
-func TestArtifactStagingRejectsSymlinkWithoutChangingDestination(t *testing.T) {
+func TestArtifactStaging_RejectsSymlinkWithoutChangingDestination(t *testing.T) {
 	t.Parallel()
 
 	destination := t.TempDir()
@@ -77,7 +77,7 @@ func TestArtifactStagingRejectsSymlinkWithoutChangingDestination(t *testing.T) {
 // The tar route keeps relative links, but only those that stay inside the
 // destination: a link out of it would let a later entry be written through it.
 // Nothing but files, directories and such links is ever installed.
-func TestArtifactStagingWithRelativeSymlinksRefusesWhatLeavesTheDestination(t *testing.T) {
+func TestArtifactStagingWithRelativeSymlinks_RefusesWhatLeavesTheDestination(t *testing.T) {
 	t.Parallel()
 
 	// target is where a/link points; an empty one stages a named pipe instead.
@@ -159,7 +159,7 @@ func fillStage(t *testing.T, stage *os.Root, target string) {
 	}
 }
 
-func TestInstallTransactionRollsBackReplacedFile(t *testing.T) {
+func TestInstall_TransactionRollsBackReplacedFile(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -196,7 +196,7 @@ func TestInstallTransactionRollsBackReplacedFile(t *testing.T) {
 	assertFileBody(t, filepath.Join(destination, "replace"), "old")
 }
 
-func TestInstallTransactionRetainsBackupWhenRestorationFails(t *testing.T) {
+func TestInstallTransaction_RetainsBackupWhenRestorationFails(t *testing.T) {
 	t.Parallel()
 	destination := t.TempDir()
 
@@ -232,7 +232,7 @@ func TestInstallTransactionRetainsBackupWhenRestorationFails(t *testing.T) {
 	assertFileBody(t, filepath.Join(destination, "original", "keep"), "unrelated")
 }
 
-func TestArtifactStagingDoesNotReopenDestinationPath(t *testing.T) {
+func TestArtifactStaging_DoesNotReopenDestinationPath(t *testing.T) {
 	t.Parallel()
 
 	base := t.TempDir()
@@ -308,7 +308,7 @@ func mustWriteFile(t *testing.T, path, body string) {
 	}
 }
 
-// TestArtifactStagingKeepsWritesPrivateUntilInstall checks the property the
+// TestArtifactStaging_KeepsWritesPrivateUntilInstall checks the property the
 // whole two-phase design exists for, which the test above cannot see.
 //
 // That test writes through Root() and asserts the destination afterwards. Both
@@ -321,7 +321,7 @@ func mustWriteFile(t *testing.T, path, body string) {
 //
 // So the destination is read at three points: seeded, after the writes, and
 // after Install. Only the third may differ.
-func TestArtifactStagingKeepsWritesPrivateUntilInstall(t *testing.T) {
+func TestArtifactStaging_KeepsWritesPrivateUntilInstall(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -372,10 +372,10 @@ func TestArtifactStagingKeepsWritesPrivateUntilInstall(t *testing.T) {
 	assertFileBody(t, filepath.Join(destination, "unrelated"), "keep")
 }
 
-// TestArtifactStagingAbandonedStageLeavesTheDestinationUntouched is the other
+// TestArtifactStagingAbandonedStage_LeavesTheDestinationUntouched is the other
 // half: a staging that is never installed must publish nothing and leave no
 // remains for the next run to trip over.
-func TestArtifactStagingAbandonedStageLeavesTheDestinationUntouched(t *testing.T) {
+func TestArtifactStagingAbandonedStage_LeavesTheDestinationUntouched(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -414,7 +414,7 @@ func TestArtifactStagingAbandonedStageLeavesTheDestinationUntouched(t *testing.T
 	}
 }
 
-// TestArtifactStagingPreflightRefusesTheWholeTreeBeforeAnyMutation covers the
+// TestArtifactStagingPreflight_RefusesTheWholeTreeBeforeAnyMutation covers the
 // ordering that makes Install safe to call on a populated destination.
 //
 // install validates every staged path against the DESTINATION before it
@@ -429,7 +429,7 @@ func TestArtifactStagingAbandonedStageLeavesTheDestinationUntouched(t *testing.T
 // those two designs. Here every staged entry is fine and the conflict is in
 // the destination, which is the only way to reach the preflight with a full
 // tree in hand.
-func TestArtifactStagingPreflightRefusesTheWholeTreeBeforeAnyMutation(t *testing.T) {
+func TestArtifactStagingPreflight_RefusesTheWholeTreeBeforeAnyMutation(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -475,7 +475,7 @@ func TestArtifactStagingPreflightRefusesTheWholeTreeBeforeAnyMutation(t *testing
 	}
 }
 
-// TestArtifactStagingRefusesToInstallTwice states what happens to a stage that
+// TestArtifactStaging_RefusesToInstallTwice states what happens to a stage that
 // has already been consumed.
 //
 // Install moves the staged entries out, so the stage is empty afterwards and a
@@ -484,7 +484,7 @@ func TestArtifactStagingPreflightRefusesTheWholeTreeBeforeAnyMutation(t *testing
 // good destination with nothing. It refuses instead, and this pins that a
 // second call neither succeeds silently nor damages what the first one
 // published.
-func TestArtifactStagingRefusesToInstallTwice(t *testing.T) {
+func TestArtifactStaging_RefusesToInstallTwice(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -525,13 +525,13 @@ func TestArtifactStagingRefusesToInstallTwice(t *testing.T) {
 // reading the destination — a private directory that looks like published
 // output.
 
-// TestArtifactStagingCloseIsIdempotentAndSafeOnNil pins the lifecycle calls a
+// TestArtifactStagingClose_IsIdempotentAndSafeOnNil pins the lifecycle calls a
 // deferred cleanup actually makes.
 //
 // A `defer stage.Close()` next to an explicit Close on the success path means
 // Close runs twice, which is the normal shape and must not error or panic. A
 // nil receiver is the shape a failed constructor leaves behind.
-func TestArtifactStagingCloseIsIdempotentAndSafeOnNil(t *testing.T) {
+func TestArtifactStagingClose_IsIdempotentAndSafeOnNil(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -554,11 +554,11 @@ func TestArtifactStagingCloseIsIdempotentAndSafeOnNil(t *testing.T) {
 	}
 }
 
-// TestArtifactStagingCloseReportsAFailedCleanupWithItsCause makes the staged
+// TestArtifactStagingClose_ReportsAFailedCleanupWithItsCause makes the staged
 // content unremovable, so the cleanup inside Close fails. Close returns that
 // failure with the filesystem's own permission cause rather than reporting a
 // clean release, and a second Close after the obstacle is gone is quiet.
-func TestArtifactStagingCloseReportsAFailedCleanupWithItsCause(t *testing.T) {
+func TestArtifactStagingClose_ReportsAFailedCleanupWithItsCause(t *testing.T) {
 	t.Parallel()
 
 	if os.Geteuid() == 0 {
@@ -602,11 +602,11 @@ func TestArtifactStagingCloseReportsAFailedCleanupWithItsCause(t *testing.T) {
 	}
 }
 
-// TestArtifactStagingInstallAfterCloseIsRefused states what a caller gets for
+// TestArtifactStagingInstallAfterClose_IsRefused states what a caller gets for
 // installing a staging it has already released. Silently succeeding would be
 // the worst answer: the stage is gone, so nothing would be published and the
 // caller would be told the release was installed.
-func TestArtifactStagingInstallAfterCloseIsRefused(t *testing.T) {
+func TestArtifactStagingInstallAfterClose_IsRefused(t *testing.T) {
 	t.Parallel()
 
 	destination := filepath.Join(t.TempDir(), "destination")
@@ -634,10 +634,10 @@ func TestArtifactStagingInstallAfterCloseIsRefused(t *testing.T) {
 	}
 }
 
-// TestArtifactStagingLeavesNoPrivateDirectory checks the destination is clean
+// TestArtifactStaging_LeavesNoPrivateDirectory checks the destination is clean
 // after Close on all three outcomes, since the staging directory is created
 // inside it.
-func TestArtifactStagingLeavesNoPrivateDirectory(t *testing.T) {
+func TestArtifactStaging_LeavesNoPrivateDirectory(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

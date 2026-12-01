@@ -19,7 +19,7 @@ import (
 // xcode-version, and it wins over the declaration's: each orchestrator hands
 // its input to its build stage, and each build stage calls the Xcode build
 // with the input first and the declared version as the fallback.
-func TestCallerXcodeVersionReachesTheXcodeBuild(t *testing.T) {
+func TestCallerXcodeVersion_ReachesTheXcodeBuild(t *testing.T) {
 	t.Parallel()
 
 	type calls struct {

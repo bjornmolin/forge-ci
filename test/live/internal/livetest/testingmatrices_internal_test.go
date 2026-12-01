@@ -12,14 +12,14 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-// TestTestingMatricesInSync asserts that the generated sections of
+// TestLiveTest_TestingMatricesInSync asserts that the generated sections of
 // docs/testing-matrices.md, the E2E variants and the demos, match what the
 // tree says now: the shipped demos' declarations as the admission reads
 // them, the case tables and the live-evidence overlay. A demo, a case or a
 // mark changed without the page is a matrix that lies about coverage.
 //
 // On failure, run `just gen-testing-matrices` to refresh the page.
-func TestTestingMatricesInSync(t *testing.T) {
+func TestLiveTest_TestingMatricesInSync(t *testing.T) {
 	t.Parallel()
 
 	got := reporoot.ReadFile(t, TestingMatricesPage)
@@ -36,7 +36,7 @@ func TestTestingMatricesInSync(t *testing.T) {
 
 // The overlay is hand-kept, so a malformed line is refused with its number
 // rather than silently dropped from the matrices.
-func TestReadMatrixEvidenceRefusesMalformedLines(t *testing.T) {
+func TestReadMatrixEvidence_RefusesMalformedLines(t *testing.T) {
 	t.Parallel()
 
 	for name, body := range map[string]string{
@@ -67,7 +67,7 @@ func TestReadMatrixEvidenceRefusesMalformedLines(t *testing.T) {
 // development and lifecycle cells have a line.
 // The multi-image demos' snapshot lines judge every planned image; the
 // monorepo has one on each lab forge.
-func TestRenderTestingMatricesReadsTheShippedTree(t *testing.T) {
+func TestRenderTestingMatrices_ReadsTheShippedTree(t *testing.T) {
 	t.Parallel()
 
 	// The shipped overlay must load, and is then left out: these lines are
@@ -111,7 +111,7 @@ func TestRenderTestingMatricesReadsTheShippedTree(t *testing.T) {
 // The seed keeps each flow's latest run whatever the record order; a run of
 // no demo is left out. A run with a release option is another case than a
 // plain run of its flow, so a later plain pass leaves its failure standing.
-func TestSeedTestingEvidenceKeepsTheLatestRunOfEachFlow(t *testing.T) {
+func TestSeedTestingEvidence_KeepsTheLatestRunOfEachFlow(t *testing.T) {
 	t.Parallel()
 
 	live := t.TempDir()
@@ -136,7 +136,7 @@ func TestSeedTestingEvidenceKeepsTheLatestRunOfEachFlow(t *testing.T) {
 }
 
 // An overlay mark no cell would show is refused, not dropped.
-func TestReadMatricesRefusesAnUnknownSubject(t *testing.T) {
+func TestReadMatrices_RefusesAnUnknownSubject(t *testing.T) {
 	t.Parallel()
 
 	data := matrices{demos: []matrixDemo{{name: "hello-maven"}}, evidence: matrixEvidence{"github/hello-mavn/release": {{mark: "✅"}}}}
@@ -149,7 +149,7 @@ func TestReadMatricesRefusesAnUnknownSubject(t *testing.T) {
 // an unqualified mark leaves a run-selected axis at the line, since nothing
 // says which value proved it. A case's builder is its own, and the caller's
 // visibility covers both.
-func TestLaneValueCellShowsAMarkOnTheValuesItsRunHad(t *testing.T) {
+func TestLaneValueCell_ShowsAMarkOnTheValuesItsRunHad(t *testing.T) {
 	t.Parallel()
 
 	lane := matrixLane{name: "lc-forgejo", provider: forgeForgejo, cases: []PreparedCase{
@@ -187,7 +187,7 @@ func TestLaneValueCellShowsAMarkOnTheValuesItsRunHad(t *testing.T) {
 // On hosted GitHub the builder is the cell's: a lifecycle cell stands for
 // Buildah, the default, as the demo's lifecycle, and the cell that names
 // kaniko for kaniko as its own event, with a mark only of a run that had it.
-func TestLaneValueCellShowsTheBuilderOfGitHubCells(t *testing.T) {
+func TestLaneValueCell_ShowsTheBuilderOfGitHubCells(t *testing.T) {
 	t.Parallel()
 
 	const demo = "hello-cargo-container"
@@ -222,7 +222,7 @@ func TestLaneValueCellShowsTheBuilderOfGitHubCells(t *testing.T) {
 
 // The axis words lead the note; a flow is marked once per set of them, and
 // a qualifier outside its values is refused.
-func TestReadMatrixEvidenceReadsAxisQualifiers(t *testing.T) {
+func TestReadMatrixEvidence_ReadsAxisQualifiers(t *testing.T) {
 	t.Parallel()
 
 	path := writeFile(t, filepath.Join(t.TempDir(), "evidence.txt"), "forgejo d lifecycle ✅ visibility=public image-builder=kaniko root a\n"+
@@ -246,7 +246,7 @@ func TestReadMatrixEvidenceReadsAxisQualifiers(t *testing.T) {
 // rank it as a pass and say in the cell what it was, before the line's own
 // note; no other mark takes the suffix. The seed writes the mark for a case
 // whose tests passed in its row's rerun, and for no other.
-func TestMatrixEvidenceMarksAPassOnRerun(t *testing.T) {
+func TestMatrixEvidence_MarksAPassOnRerun(t *testing.T) {
 	t.Parallel()
 
 	path := writeFile(t, filepath.Join(t.TempDir(), "evidence.txt"), "forgejo d release ✅+rerun 2026-11-11\nforgejo d pull-request ✅+rerun\n")
@@ -295,7 +295,7 @@ func TestMatrixEvidenceMarksAPassOnRerun(t *testing.T) {
 // and, for a delta in turn, its own run before it, is left out with a
 // comment that names it. Runs that record no prepared directory match only
 // each other.
-func TestSeedTestingEvidenceAddsADeltaRunToItsRunsBefore(t *testing.T) {
+func TestSeedTestingEvidence_AddsADeltaRunToItsRunsBefore(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -380,7 +380,7 @@ func TestSeedTestingEvidenceAddsADeltaRunToItsRunsBefore(t *testing.T) {
 // A lifecycle run is seeded for the axis values its verdict header records,
 // so runs of two builders are two lines, each qualified as the overlay reads
 // it; an axis the header lacks is left out.
-func TestSeedTestingEvidenceQualifiesLifecycleRuns(t *testing.T) {
+func TestSeedTestingEvidenceQualifiesLifecycle_Runs(t *testing.T) {
 	t.Parallel()
 
 	live := t.TempDir()
@@ -413,7 +413,7 @@ forgejo hello-maven-service lifecycle ✅ visibility=private image-builder=kanik
 // its other tests did, one still running is unfinished, a lifecycle carries
 // its builder and visibility, and a test of no case is left out, as is a case
 // under another test than the one that runs its forge's cases of its event.
-func TestSeedTestingEvidenceReadsPreparedCasesFromTheirTests(t *testing.T) {
+func TestSeedTestingEvidence_ReadsPreparedCasesFromTheirTests(t *testing.T) {
 	t.Parallel()
 
 	live := t.TempDir()
@@ -456,7 +456,7 @@ gitlab hello-maven-service lifecycle ✅ visibility=private image-builder=kaniko
 
 // A snapshot run is evidence for the matrices' snapshot flow, development,
 // on either lab forge, whatever event name it was started with.
-func TestSeedTestingEvidenceReadsSnapshotRunsAsDevelopment(t *testing.T) {
+func TestSeedTestingEvidenceReadsSnapshot_RunsAsDevelopment(t *testing.T) {
 	t.Parallel()
 
 	live := t.TempDir()

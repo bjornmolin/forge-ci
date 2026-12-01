@@ -20,7 +20,7 @@ import (
 
 // A fork builds its own release from this file unchanged: the
 // repository comes from the origin remote, never from a name written here.
-func TestGoReleaserRootNamesNoRepository(t *testing.T) {
+func TestGoReleaserRoot_NamesNoRepository(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".goreleaser.yml"))
 	require.NoError(t, err)
 
@@ -38,7 +38,7 @@ func TestGoReleaserRootNamesNoRepository(t *testing.T) {
 // Execute the signing arguments shipped to GoReleaser through the real CLI and
 // cosign adapter. The fixture signer has no network or real credentials. Nearby
 // files catch accidental broadening from one checksum manifest to the defaults.
-func TestGoReleaserChecksumSigning(t *testing.T) {
+func TestRelease_GoReleaserChecksumSigning(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".goreleaser.yml"))
 	require.NoError(t, err)
 

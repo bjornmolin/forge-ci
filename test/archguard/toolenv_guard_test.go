@@ -18,7 +18,7 @@ import (
 
 // Process creation stays in the reviewed environment-policy owners. A new
 // execution path must extend both this inventory and subprocess behavior tests.
-func TestSigningAndBuilderProcessesUseTheReviewedEnvironmentOwners(t *testing.T) {
+func TestSigningAndBuilderProcesses_UseTheReviewedEnvironmentOwners(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join(reporoot.Path(t), "internal", "adapters")
 	owners := map[string]map[string]string{

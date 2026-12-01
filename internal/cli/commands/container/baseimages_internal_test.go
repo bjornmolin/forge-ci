@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-func TestBaseImagesGroupExposesWorkflowCommands(t *testing.T) {
+func TestBaseImagesGroup_ExposesWorkflowCommands(t *testing.T) {
 	t.Parallel()
 
 	found := map[string]bool{}
@@ -27,7 +27,7 @@ func TestBaseImagesGroupExposesWorkflowCommands(t *testing.T) {
 	}
 }
 
-// TestRequireRegistrySurfaceMatches pins the refusals that stop a
+// TestRequireRegistrySurface_Matches pins the refusals that stop a
 // --local-registry setting contradicting where the bases actually live.
 //
 // Neither mismatch fails legibly on its own: a forge package API asked to
@@ -35,7 +35,7 @@ func TestBaseImagesGroupExposesWorkflowCommands(t *testing.T) {
 // adapter pointed at a forge registry would refuse every shared manifest
 // rather than deleting the version it was asked for. Both are configuration
 // errors and should read as such.
-func TestRequireRegistrySurfaceMatches(t *testing.T) {
+func TestRequireRegistrySurface_Matches(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

@@ -86,7 +86,7 @@ func privateDependencyForkGaps(body []byte) []string {
 // expression GitHub evaluates, so this pins its two halves: the expression
 // and its place in each build workflow, and the gate it runs, which refuses
 // every pull-request event.
-func TestPrivateDependencyBuildsRefuseForkPullRequestsFirst(t *testing.T) {
+func TestPrivateDependencyBuilds_RefuseForkPullRequestsFirst(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range privateDependencyBuilds {
@@ -112,7 +112,7 @@ func TestPrivateDependencyBuildsRefuseForkPullRequestsFirst(t *testing.T) {
 	}
 }
 
-func TestPrivateDependencyForkGapsCanFail(t *testing.T) {
+func TestWorkflowGuard_PrivateDependencyForkGapsCanFail(t *testing.T) {
 	t.Parallel()
 
 	const refusal = `      - name: Refuse private dependency access from fork pull requests

@@ -206,7 +206,7 @@ neither read the environment nor cross a layer; a variant that needs an import
 is linted and guarded under a GOOS that builds it. The same test fails if a
 generated product file appears.
 
-`TestEveryCommandGroupHasALiveDisposition` maps every command group under
+`TestEveryCommandGroup_HasALiveDisposition` maps every command group under
 `internal/cli/commands` either to one conformance scenario or to its coverage
 gap. It fails on an unmapped group, a stale entry, or a named scenario that is
 gone or no longer holds its group's name as a string literal.
@@ -231,7 +231,7 @@ CLI there instead: `scripts/ci/engine-binary.sh build` builds it from the tree
 once per test binary, and the step's own shell runs against it. A renamed verb
 or flag, a refusal the workflow relies on, or a manifest the signer step would
 finalize differently fails here and not inside a release job
-(`TestForgeCICLIContract` checks every call in `.forgejo/`, the Forgejo and
+(`TestForgejoBehavior_ForgeCICLIContract` checks every call in `.forgejo/`, the Forgejo and
 GitLab examples under `examples/`, `.github/workflows/`, `templates/` and
 `.gitlab/bin/` against the built CLI's own help). Nothing in the tier
 reaches a forge, a registry or a container runtime.
@@ -320,7 +320,7 @@ Two habits keep a guard useful:
   next; the contributor can already see what they did.
 - **Poison it once.** A guard that has never been seen to fail is a guard that
   may not work. Several carry a companion test that feeds them a violation on
-  purpose (`TestRuntimeImageTagGuardFindsPins`).
+  purpose (`TestRuntimeImageTagGuard_FindsPins`).
 
 Repository-wide guards live under `test/`; Go behavior tests stay next to
 the code they exercise. The default `go test ./...` gate discovers both.
@@ -355,21 +355,23 @@ first.
 
 ## Test naming conventions
 
-Outer test names follow `Test<Component>_<Method>_<Scenario>`:
+Outer test names follow `Test<Area>_<BehaviorOrScenario>`. Add further
+subdivisions when they clarify the case; three parts are not required:
 
 ```go
-func TestApply_RawValue_EmitsLiteral(t *testing.T) { ... }
+func TestRuntimeSigning_StopsAtFirstPublicationFailure(t *testing.T) { ... }
 func TestApply_RefBranch_DoesNotFireOnTag(t *testing.T) { ... }
 ```
 
-The guard packages under `test/` name a test as one sentence, with no
-underscore (`TestSelfGatesProveTheForgejoLayerBinary`), because a guard
-states a rule about the tree and has no component and method to name.
+The guard packages under `test/` use the same convention: the area names
+the contract being checked, for example
+`TestPinnedSuite_UsesStrictBlackboxContract`. Preserve Go's special
+`TestMain` entry point; fuzz targets and benchmarks retain their own names.
 
-Subtest names are plain words that say the case. snake_case is not required:
+Use short, descriptive snake_case names for table cases:
 
 ```go
-t.Run("raw value emits literal", func(t *testing.T) { ... })
+t.Run("raw_value_emits_literal", func(t *testing.T) { ... })
 ```
 
 ### What a test file's suffix says

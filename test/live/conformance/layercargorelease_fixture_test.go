@@ -302,7 +302,7 @@ func archivedFile(archive []byte, name string, limit int64) ([]byte, error) {
 	}
 }
 
-func TestDeclaredReleaseBumps(t *testing.T) {
+func TestDeclaredRelease_Bumps(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -359,7 +359,7 @@ func TestDeclaredReleaseBumps(t *testing.T) {
 // The product's own planner reads the canary's declaration as the witness
 // needs it: a Rust version job, and a Cargo build that is the consumer's
 // (artifact-first), with no image.
-func TestCargoCanaryDeclarationPlansARustVersionJobAndAnArtifactFirstBuild(t *testing.T) {
+func TestCargoCanaryDeclaration_PlansARustVersionJobAndAnArtifactFirstBuild(t *testing.T) {
 	t.Parallel()
 
 	declaration := filepath.Join(t.TempDir(), "artifacts.yml")
@@ -387,7 +387,7 @@ func TestCargoCanaryDeclarationPlansARustVersionJobAndAnArtifactFirstBuild(t *te
 	}
 }
 
-func TestReleaseRunJobs(t *testing.T) {
+func TestRelease_RunJobs(t *testing.T) {
 	t.Parallel()
 
 	// The jobs of the release without a family, as the minimal release has
@@ -427,7 +427,7 @@ func TestReleaseRunJobs(t *testing.T) {
 	}
 }
 
-func TestVersionPatchFindings(t *testing.T) {
+func TestConformance_VersionPatchFindings(t *testing.T) {
 	t.Parallel()
 
 	patch := map[string][]byte{"version-bump.patch": []byte("diff")}
@@ -456,7 +456,7 @@ func TestVersionPatchFindings(t *testing.T) {
 // The Cargo witness changes the release fixture in six lines and nothing else,
 // and what it changes them to is a workflow that builds with build-cargo in
 // the image, before the hand-off, behind the same gate.
-func TestReleaseWorkflowForCargo(t *testing.T) {
+func TestRelease_WorkflowForCargo(t *testing.T) {
 	t.Parallel()
 
 	const image = "registry.example/rust@sha256:1111111111111111111111111111111111111111111111111111111111111111"
@@ -622,7 +622,7 @@ func cargoWorkflowFinding(text, image string) string {
 	return ""
 }
 
-func TestShapeCargoCanary(t *testing.T) {
+func TestConformance_ShapeCargoCanary(t *testing.T) {
 	t.Parallel()
 
 	const image = "registry.example/rust@sha256:1111111111111111111111111111111111111111111111111111111111111111"
@@ -671,7 +671,7 @@ func TestShapeCargoCanary(t *testing.T) {
 
 // The crate is consistent as it is requested, and the product's own bump of
 // its manifest gives the release the witness then looks for.
-func TestCargoCanaryCrate(t *testing.T) {
+func TestConformance_CargoCanaryCrate(t *testing.T) {
 	t.Parallel()
 
 	if findings := cargoVersionFindings(cargoCanaryManifest, cargoCanaryLock, cargoCanaryCrate, "0.0.0"); len(findings) != 0 {
@@ -697,7 +697,7 @@ func TestCargoCanaryCrate(t *testing.T) {
 	}
 }
 
-func TestCargoVersionFindings(t *testing.T) {
+func TestConformance_CargoVersionFindings(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -725,7 +725,7 @@ func TestCargoVersionFindings(t *testing.T) {
 	}
 }
 
-func TestArchivedFile(t *testing.T) {
+func TestConformance_ArchivedFile(t *testing.T) {
 	t.Parallel()
 
 	var packed bytes.Buffer

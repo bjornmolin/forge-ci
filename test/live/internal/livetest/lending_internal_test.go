@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestLocalLendingRefusesUnacceptedForeignAndUnknownCasesBeforeEffects(t *testing.T) {
+func TestLocalLending_RefusesUnacceptedForeignAndUnknownCasesBeforeEffects(t *testing.T) {
 	t.Setenv(liveProfileEnv, profileFocused)
 
 	for _, tc := range []struct {
@@ -47,7 +47,7 @@ func TestLocalLendingRefusesUnacceptedForeignAndUnknownCasesBeforeEffects(t *tes
 	}
 }
 
-func TestLendingWorkerUsesTheAcceptedEndpointOnEitherRoad(t *testing.T) {
+func TestLendingWorker_UsesTheAcceptedEndpointOnEitherRoad(t *testing.T) {
 	for _, host := range []string{"forgejo.compose.forgelab:8443", "forgejo.k3s.forgelab", "forgejo.k3s.forgelab:8443"} {
 		t.Run(host, func(t *testing.T) {
 			dir := t.TempDir()
@@ -82,7 +82,7 @@ esac
 	}
 }
 
-func TestLendingProcessKeepsCredentialsOnStdinAndDropsAmbientAuthority(t *testing.T) {
+func TestLendingProcess_KeepsCredentialsOnStdinAndDropsAmbientAuthority(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "ambient-canary")
 	t.Setenv("CONTAINER_HOST", "ssh://foreign-engine")
 	tool := filepath.Join(t.TempDir(), "inert-podman")
@@ -112,7 +112,7 @@ printf 'stdin-only'
 	}
 }
 
-func TestLendingPollingPreservesCancellationAndObservationFailure(t *testing.T) {
+func TestLendingPolling_PreservesCancellationAndObservationFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -133,7 +133,7 @@ func TestLendingPollingPreservesCancellationAndObservationFailure(t *testing.T) 
 // The lent runner's job asserts the worker's group as well as its user: the
 // container runs as lendingWorkerUser, and a UID check alone passes a job
 // that kept a privileged group.
-func TestLendingJobChecksTheWorkersUserAndGroup(t *testing.T) {
+func TestLendingJob_ChecksTheWorkersUserAndGroup(t *testing.T) {
 	t.Parallel()
 
 	workflow := lendingJobWorkflow("lender-1")

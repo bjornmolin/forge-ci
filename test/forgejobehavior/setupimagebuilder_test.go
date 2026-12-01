@@ -16,7 +16,7 @@ import (
 // The builder is the repository's choice, made by CI_IMAGE_BUILDER: Buildah is
 // set up as setup-buildah does it, and the kaniko job image is admitted only by
 // digest and by its labels, so no workflow has to know which builder runs.
-func TestSetupImageBuilder(t *testing.T) {
+func TestForgejoBehavior_SetupImageBuilder(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "setup-image-builder")
 	action.requireSteps(t, 1)

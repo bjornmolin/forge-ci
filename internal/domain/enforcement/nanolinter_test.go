@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestNanolinterSeparatesDependencyFindingsFromLint(t *testing.T) {
+func TestNanolinter_SeparatesDependencyFindingsFromLint(t *testing.T) {
 	body := []byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter","rules":[{"id":"format"},{"id":"osv"}]}},"results":[
 {"ruleId":"format","message":{"text":"format finding"},"properties":{"source":"curated","check_id":"format","class":"formatter","status":"fail"}},
 {"ruleId":"CVE-EXAMPLE","message":{"text":"dependency finding"},"properties":{"source":"curated","check_id":"osv","class":"security","status":"fail"}},
@@ -46,11 +46,11 @@ func TestNanolinterSeparatesDependencyFindingsFromLint(t *testing.T) {
 	}
 }
 
-// TestNanolinterReportOnlyChecksAreNoLintFindings: a check the plan demotes to
+// TestNanolinterReportOnlyChecks_AreNoLintFindings: a check the plan demotes to
 // warn is reported and not counted by the lint gate, while a check the floor
 // requires is reported as blocking and is counted. A demoted dependency check
 // still counts as a vulnerability.
-func TestNanolinterReportOnlyChecksAreNoLintFindings(t *testing.T) {
+func TestNanolinterReportOnlyChecks_AreNoLintFindings(t *testing.T) {
 	t.Parallel()
 
 	report, err := ParseNanolinter([]byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[
@@ -74,7 +74,7 @@ func TestNanolinterReportOnlyChecksAreNoLintFindings(t *testing.T) {
 // On a pull request nanolinter marks each dependency advisory with the SARIF
 // baselineState. One the merge base already had is not a vulnerability
 // finding of the request; it is still listed in the security SARIF.
-func TestNanolinterUnchangedAdvisoriesAreNoVulnerabilityFindings(t *testing.T) {
+func TestNanolinterUnchangedAdvisories_AreNoVulnerabilityFindings(t *testing.T) {
 	t.Parallel()
 
 	report, err := ParseNanolinter([]byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[
@@ -95,14 +95,14 @@ func TestNanolinterUnchangedAdvisoriesAreNoVulnerabilityFindings(t *testing.T) {
 	}
 }
 
-func TestNanolinterUnknownSecurityClassIsNeverLintOnly(t *testing.T) {
+func TestNanolinterUnknownSecurityClass_IsNeverLintOnly(t *testing.T) {
 	report, err := ParseNanolinter([]byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[{"ruleId":"future","properties":{"source":"curated","check_id":"future-scanner","class":"security","status":"fail"}}]}]}`))
 	if err != nil || report.LintFindings != 1 || report.VulnerabilityFindings != 1 {
 		t.Fatalf("unknown finding escaped an enforcing class: %+v %v", report, err)
 	}
 }
 
-func TestNanolinterRefusesMissingAndMalformedReports(t *testing.T) {
+func TestNanolinter_RefusesMissingAndMalformedReports(t *testing.T) {
 	for _, body := range []string{"", `{}`, `null`, `{"version":"2.1.0","runs":[]}`, `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"other"}},"results":[]}]}`, `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}}}]}`, `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[null]}]}`} {
 		if _, err := ParseNanolinter([]byte(body)); !errors.Is(err, errs.ErrMalformedInput) {
 			t.Errorf("accepted %s: %v", body, err)
@@ -110,7 +110,7 @@ func TestNanolinterRefusesMissingAndMalformedReports(t *testing.T) {
 	}
 }
 
-func TestNanolinterOperationalFailureCannotBecomeFindings(t *testing.T) {
+func TestNanolinterOperational_FailureCannotBecomeFindings(t *testing.T) {
 	for _, properties := range []string{
 		`"details":"tool failed (exit 2)","exit_code":2`,
 		`"failure_reason_category":"network"`,
@@ -145,7 +145,7 @@ func TestNanolinterOperationalFailureCannotBecomeFindings(t *testing.T) {
 // scan. That is not a check that could not complete: reported n/a it passes
 // and is listed, and only a check reported skip fails the report. Nanolinter
 // 0.8.6 writes no row for either, which reads as a report without them.
-func TestNanolinterNothingToScanIsNotACheckThatCouldNotComplete(t *testing.T) {
+func TestNanolinterNothingToScan_IsNotACheckThatCouldNotComplete(t *testing.T) {
 	const iac = `{"ruleId":"iac","properties":{"source":"curated","check_id":"iac","class":"security","status":"%s"}}`
 
 	for _, test := range []struct {
@@ -177,7 +177,7 @@ func TestNanolinterNothingToScanIsNotACheckThatCouldNotComplete(t *testing.T) {
 	}
 }
 
-func TestTestArgumentOptOutSpellingsAreRefused(t *testing.T) {
+func TestTestArgumentOptOutSpellings_AreRefused(t *testing.T) {
 	for _, args := range [][]string{{"-DskipTests"}, {"-Dmaven.test.skip=true"}, {"--define", "maven.test.failure.ignore=true"}, {"--define=skipTests=true"}, {"-D", "skipTests=true"}} {
 		if err := MavenTestArguments(args); !errors.Is(err, errs.ErrUsage) {
 			t.Errorf("accepted %v: %v", args, err)
@@ -221,7 +221,7 @@ func TestTestArgumentOptOutSpellingsAreRefused(t *testing.T) {
 // Two conditions the rule above turns on. A skipped check that is not a
 // security check fails nothing, and a gate where one scan ran is not
 // "not-applicable" for another that does not apply.
-func TestNanolinterSkipAndNotApplicableAreScopedToTheirGate(t *testing.T) {
+func TestNanolinterSkipAndNotApplicable_AreScopedToTheirGate(t *testing.T) {
 	const row = `{"ruleId":"%[1]s","properties":{"source":"curated","check_id":"%[1]s","class":"%[2]s","status":"%[3]s"}}`
 
 	parse := func(rows string) NanolinterReport {
@@ -248,7 +248,7 @@ func TestNanolinterSkipAndNotApplicableAreScopedToTheirGate(t *testing.T) {
 
 // A check without a verdict is recorded on the gate it belongs to and on no
 // other, so each gate's enforcement decides for its own checks.
-func TestIncompleteIsRecordedPerGate(t *testing.T) {
+func TestIncomplete_IsRecordedPerGate(t *testing.T) {
 	t.Parallel()
 
 	report, err := ParseNanolinter([]byte(`{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"nanolinter"}},"results":[
@@ -267,11 +267,11 @@ func TestIncompleteIsRecordedPerGate(t *testing.T) {
 	}
 }
 
-// TestNanolinterCodeQualityListsTheFailedQualityFindings: the report holds
+// TestNanolinterCodeQuality_ListsTheFailedQualityFindings: the report holds
 // what the security SARIF leaves out, at each finding's file and line. A
 // passed check, a suppressed finding and one the merge base had add nothing,
 // and a repeated finding keeps its own fingerprint.
-func TestNanolinterCodeQualityListsTheFailedQualityFindings(t *testing.T) {
+func TestNanolinterCodeQuality_ListsTheFailedQualityFindings(t *testing.T) {
 	t.Parallel()
 
 	const located = `"locations":[{"physicalLocation":{"artifactLocation":{"uri":"docs/a.md"},"region":{"startLine":%d}}}]`

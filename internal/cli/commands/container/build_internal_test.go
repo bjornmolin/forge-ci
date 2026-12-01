@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestSplitSecretSpecs(t *testing.T) {
+func TestContainer_SplitSecretSpecs(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

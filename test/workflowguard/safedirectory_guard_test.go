@@ -31,7 +31,7 @@ import (
 // through git -c and git config.
 var trustsEveryDirectory = regexp.MustCompile(`GIT_CONFIG_VALUE_[0-9]+["']?\s*[:=]\s*["']?\*["']?\s*$|safe\.directory["']?\s*[= ]\s*["']?\*`)
 
-func TestTrustsEveryDirectory(t *testing.T) {
+func TestWorkflowGuard_TrustsEveryDirectory(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -55,7 +55,7 @@ func TestTrustsEveryDirectory(t *testing.T) {
 	}
 }
 
-func TestConsumerFilesTrustOnlyTheirCheckout(t *testing.T) {
+func TestConsumerFiles_TrustOnlyTheirCheckout(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

@@ -30,7 +30,7 @@ const releaseImageDigest = "0000000000000000000000000000000000000000000000000000
 // login, and a release with images is refused when the named secret is empty,
 // whatever other credential variable the job environment carries. No case
 // reaches a registry: the engine's login only writes its private auth config.
-func TestOptionalLedgerStepsThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_OptionalLedgerStepsThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	engine := forgeCIEngine(t)
@@ -128,7 +128,7 @@ func TestOptionalLedgerStepsThroughTheEngine(t *testing.T) {
 // hand-off passes; a signature or a bundle next to a declared file, or a
 // provenance statement, is refused before any signing step could publish it as
 // the signer's.
-func TestUnsignedHandOffStepThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_UnsignedHandOffStepThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	engine := forgeCIEngine(t)
@@ -207,7 +207,7 @@ func forgejoRunnerEnv() []string {
 // forge's registry; on another registry it is refused before the login. The
 // command tests cover the rules; the cases here show the step's flags reach
 // them.
-func TestBaseImageSigningThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_BaseImageSigningThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	engine := forgeCIEngine(t)

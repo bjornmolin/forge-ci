@@ -32,7 +32,7 @@ func (tool identifiedStagingTool) Identity() (domaincontainer.BuilderIdentity, e
 	return (&kaniko.Adapter{Executor: tool.executable}).Identity()
 }
 
-func TestPreparedInputsPreservePublicBuildsWithoutRegistryAccess(t *testing.T) {
+func TestPreparedInputs_PreservePublicBuildsWithoutRegistryAccess(t *testing.T) {
 	t.Chdir(t.TempDir())
 	// A closed registry makes an accidental fetch or ambient-auth lookup fail.
 	server := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
@@ -56,7 +56,7 @@ func TestPreparedInputsPreservePublicBuildsWithoutRegistryAccess(t *testing.T) {
 // The build reads <inputs-dir>/<name>-arch-<arch>, so a fetch names that
 // directory: its missing parents are created, as the metadata directory's
 // are, but the directory itself must be new and no parent may be a link.
-func TestFetchedInputsCreateTheirParentsButNotOverAnExistingDirectory(t *testing.T) {
+func TestFetchedInputs_CreateTheirParentsButNotOverAnExistingDirectory(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	input := appcontainer.SignerImageBuildArchInput{
@@ -76,7 +76,7 @@ func TestFetchedInputsCreateTheirParentsButNotOverAnExistingDirectory(t *testing
 	require.NoDirExists(t, filepath.Join("elsewhere", "image-arch-amd64"))
 }
 
-func TestPreparedInputPolicyMismatchRefusesBeforeBuilder(t *testing.T) {
+func TestPreparedInputPolicyMismatch_RefusesBeforeBuilder(t *testing.T) {
 	for _, record := range []string{
 		`{"parents":null,"sourceSHA":"different-source","arch":"amd64"}`,
 		`{"parents":null,"sourceSHA":"` + strings.Repeat("b", 40) + `","arch":"arm64"}`,

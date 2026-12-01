@@ -18,7 +18,7 @@ import (
 // urfave/cli takes the first backticked word of a flag's Usage as the value
 // placeholder in --help, so `--plan config parse-artifacts` would replace
 // "string". Flag usages quote with double quotes instead.
-func TestFlagUsageHasNoBacktick(t *testing.T) {
+func TestFlagUsage_HasNoBacktick(t *testing.T) {
 	t.Parallel()
 
 	var walk func(cmd *cli.Command, path string)
@@ -43,7 +43,7 @@ func TestFlagUsageHasNoBacktick(t *testing.T) {
 // A key=value is one value even when its data contains commas. Exercise each
 // declared pair flag through the real parser while replacing only the action:
 // no registry, build tool or provider is involved in this contract.
-func TestKeyValueSliceFlagsPreserveCommas(t *testing.T) {
+func TestKeyValueSliceFlags_PreserveCommas(t *testing.T) {
 	t.Parallel()
 
 	var walk func(cmd *cli.Command, path string)

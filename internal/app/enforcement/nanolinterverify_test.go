@@ -25,7 +25,7 @@ func (r *verifyRunner) Run(ctx context.Context, out, stderr io.Writer, args []st
 	return r.delegate.Run(ctx, out, stderr, args)
 }
 
-func TestNanolinterVerifyOwnsTheStandardPRArguments(t *testing.T) {
+func TestNanolinterVerify_OwnsTheStandardPRArguments(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -54,7 +54,7 @@ func TestNanolinterVerifyOwnsTheStandardPRArguments(t *testing.T) {
 	}
 }
 
-func TestNanolinterVerifyKeepsExistingPolicyAndExecutionFailureSemantics(t *testing.T) {
+func TestNanolinterVerify_KeepsExistingPolicyAndExecutionFailureSemantics(t *testing.T) {
 	t.Parallel()
 
 	for _, enforced := range []string{"true", "false"} {

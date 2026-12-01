@@ -73,7 +73,7 @@ func supplyChainViolations(body []byte) []string {
 	return failures
 }
 
-func TestExternalWorkflowReferencesAreImmutable(t *testing.T) {
+func TestExternalWorkflowReferences_AreImmutable(t *testing.T) {
 	t.Parallel()
 	root := reporoot.Path(t)
 

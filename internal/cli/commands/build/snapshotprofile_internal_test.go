@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotMavenProfileAppliesToEveryPhaseAsOneArgument(t *testing.T) {
+func TestSnapshotMavenProfile_AppliesToEveryPhaseAsOneArgument(t *testing.T) {
 	for _, kind := range []string{"app", "lib"} {
 		t.Run(kind, func(t *testing.T) {
 			env := testenv.New(t)
@@ -28,7 +28,7 @@ func TestSnapshotMavenProfileAppliesToEveryPhaseAsOneArgument(t *testing.T) {
 			require.NoError(t, err)
 			// The fixture only dispatches to the Go argv recorder below; it performs
 			// no Maven operations or workflow decisions.
-			mockbinary.WriteExecutable(t, filepath.Join(bin, "mvn"), []byte("#!/bin/sh\nexec \""+executable+"\" -test.run=TestSnapshotMavenArgvHelper -- \"$@\"\n"))
+			mockbinary.WriteExecutable(t, filepath.Join(bin, "mvn"), []byte("#!/bin/sh\nexec \""+executable+"\" -test.run=TestBuild_SnapshotMavenArgvHelper -- \"$@\"\n"))
 			env.Setenv("PATH", bin+":/usr/bin:/bin")
 			env.Setenv("FORGE_CI_MAVEN_HELPER", "1")
 			env.Setenv("FORGE_CI_MAVEN_LOG", env.Path("maven-argv.jsonl"))
@@ -52,7 +52,7 @@ func TestSnapshotMavenProfileAppliesToEveryPhaseAsOneArgument(t *testing.T) {
 	}
 }
 
-func TestSnapshotMavenArgvHelper(t *testing.T) {
+func TestBuild_SnapshotMavenArgvHelper(t *testing.T) {
 	if os.Getenv("FORGE_CI_MAVEN_HELPER") != "1" {
 		return
 	}

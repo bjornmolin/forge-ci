@@ -59,7 +59,7 @@ func (s *pinnedHandoffTransport) DownloadRunArtifact(_ context.Context, in provi
 	return provider.RunArtifactInfo{Name: in.Name, FileCount: len(s.files)}, nil
 }
 
-func TestCanonicalPinnedHandoffProducerTransportSignerRoundTrip(t *testing.T) {
+func TestCanonicalPinnedHandoffProducerTransportSigner_RoundTrip(t *testing.T) {
 	// Keep the signer's ordinary workspace different from the verified root.
 	t.Chdir(t.TempDir())
 	producer := filepath.Join(t.TempDir(), "payload")

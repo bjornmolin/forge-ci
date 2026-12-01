@@ -25,7 +25,7 @@ var githubExampleRuntimeImage = regexp.MustCompile(`ghcr\.io/diggsweden/forge-ci
 // engine's own digests, would not show it. A zero digest is no better:
 // doctor could not see it. Each image is a PIN_<FAMILY>_IMAGE_DIGEST
 // placeholder, which init's scan reports until the person fills it in.
-func TestGitHubExamplesPinRuntimeImagesByPlaceholder(t *testing.T) {
+func TestGitHubExamples_PinRuntimeImagesByPlaceholder(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -71,7 +71,7 @@ func TestGitHubExamplesPinRuntimeImagesByPlaceholder(t *testing.T) {
 	}
 }
 
-func TestGitHubCosignExampleReportsItsUnfilledTrustPin(t *testing.T) {
+func TestGitHubCosignExample_ReportsItsUnfilledTrustPin(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), "examples/signing/cosign-key/github/release-workflow.yml"))
@@ -89,7 +89,7 @@ func TestGitHubCosignExampleReportsItsUnfilledTrustPin(t *testing.T) {
 	}
 }
 
-func TestArtifactExampleDocumentationIsPinnedByInit(t *testing.T) {
+func TestArtifactExampleDocumentation_IsPinnedByInit(t *testing.T) {
 	t.Parallel()
 
 	for _, example := range []string{"go-cli", "gradle-app", "signing/cosign-key", "signing/openbao-kms", "signing/sigstore-keyless"} {

@@ -47,7 +47,7 @@ func (f *fetchCargo) Run(_ context.Context, in appbuild.CargoRunInput) error {
 // Only the network is worth another attempt, and only it is an unavailable
 // dependency. A crate cargo refuses is refused again, so it is returned from
 // the first attempt as cargo's own failure.
-func TestCargoFetchRetriesOnlyATransportFailure(t *testing.T) {
+func TestCargoFetch_RetriesOnlyATransportFailure(t *testing.T) {
 	t.Parallel()
 
 	offline := &fetchCargo{failures: 9}
@@ -63,7 +63,7 @@ func TestCargoFetchRetriesOnlyATransportFailure(t *testing.T) {
 	require.Len(t, refused.calls, 1)
 }
 
-func TestCargoFetchBoundedReads(t *testing.T) {
+func TestCargoFetchBounded_Reads(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []struct {
@@ -89,7 +89,7 @@ func TestCargoFetchBoundedReads(t *testing.T) {
 	}
 }
 
-func TestCargoFetchRefusesInvalidRetryAndCancellationBeforeExecution(t *testing.T) {
+func TestCargoFetch_RefusesInvalidRetryAndCancellationBeforeExecution(t *testing.T) {
 	t.Parallel()
 
 	for _, in := range []appbuild.CargoFetchInput{{Attempts: 0}, {Attempts: 11}, {Attempts: 1, RetryDelay: -1}, {Attempts: 1, RetryDelay: time.Minute + 1}} {

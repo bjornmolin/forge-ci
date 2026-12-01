@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 )
 
-// TestReleaseImagesSchemaInSync asserts that docs/schemas/release-images.schema.json
+// TestReleaseImagesSchema_InSync asserts that docs/schemas/release-images.schema.json
 // on disk matches what cmd/gen-release-images-schema would produce right now.
 // The schema's portable pattern hints and enums are rendered from the Go schema
 // patterns, digest constants, and ImageKind set. Runtime OCI validation remains
@@ -25,7 +25,7 @@ import (
 // rejected fields the Entry accepts).
 //
 // On failure, run `just gen-release-images-schema`.
-func TestReleaseImagesSchemaInSync(t *testing.T) {
+func TestReleaseImagesSchema_InSync(t *testing.T) {
 	t.Parallel()
 
 	want := imageledger.RenderReleaseImagesJSONSchema()

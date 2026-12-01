@@ -106,7 +106,7 @@ func builtByARelease(expr constraint.Expr) bool {
 	return false
 }
 
-func TestBuiltByARelease(t *testing.T) {
+func TestArchitecture_BuiltByARelease(t *testing.T) {
 	t.Parallel()
 
 	for expr, want := range map[string]bool{

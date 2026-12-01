@@ -23,7 +23,7 @@ type sourceCheckError int
 func (e sourceCheckError) Error() string { return fmt.Sprintf("inert exit %d", e) }
 func (e sourceCheckError) ExitCode() int { return int(e) }
 
-func TestGenericCLIOriginalGates(t *testing.T) {
+func TestGenericCLIOriginal_Gates(t *testing.T) {
 	for _, tc := range []struct {
 		name, fail string
 		status     int
@@ -70,7 +70,7 @@ func TestGenericCLIOriginalGates(t *testing.T) {
 	})
 }
 
-func TestGenericCLIOriginalTreeGate(t *testing.T) {
+func TestChecksource_GenericCLIOriginalTreeGate(t *testing.T) {
 	for _, tampered := range []bool{false, true} {
 		t.Run(fmt.Sprintf("tampered=%t", tampered), func(t *testing.T) {
 			testenv.New(t)

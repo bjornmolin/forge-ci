@@ -45,7 +45,7 @@ func declaresVersion(t *testing.T, consumer, version string) bool {
 // are ones the trial takes, and a release of a demo that declares the
 // version a hosted release requests by default asks for another, or it
 // would prove no version bump.
-func TestGitHubCellsAreTheDemosHostedFixtures(t *testing.T) {
+func TestGitHubCells_AreTheDemosHostedFixtures(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -118,7 +118,7 @@ func TestGitHubCellsAreTheDemosHostedFixtures(t *testing.T) {
 // one lifecycle with one visibility, every other demo's pull request and
 // release, the variants and the small set; the small one a pull request of
 // each ecosystem, one release that bumps and one development build.
-func TestGitHubCellSetsAreAsApproved(t *testing.T) {
+func TestGitHubCellSets_AreAsApproved(t *testing.T) {
 	t.Parallel()
 
 	in := func(set string) []string {
@@ -174,7 +174,7 @@ func TestGitHubCellSetsAreAsApproved(t *testing.T) {
 // A run of cells is refused before it starts for what a cell would be
 // refused for later: a release with no release credential named, and a
 // setting an event does not take. The credential's file is never opened.
-func TestGitHubCellRunsRefuseWhatACellWouldFailOn(t *testing.T) {
+func TestGitHubCellRuns_RefuseWhatACellWouldFailOn(t *testing.T) {
 	t.Parallel()
 
 	unset := func(string) string { return "" }
@@ -214,7 +214,7 @@ func TestGitHubCellRunsRefuseWhatACellWouldFailOn(t *testing.T) {
 // A cell lints with the run's image of the flavor its demo's pull-request
 // fixture pins, and a run is refused before it starts for a flavor it names
 // no image for, or a lint image not given per flavor.
-func TestGitHubCellRunsLintEachDemoWithItsFlavor(t *testing.T) {
+func TestGitHubCellRuns_LintEachDemoWithItsFlavor(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -307,7 +307,7 @@ func TestGitHubCellRunsTakeThePreparedPublicLintImages(t *testing.T) {
 // consumer's CI_IMAGE_BUILDER_JOB_IMAGE, and no other cell does; a run of a
 // set with such a cell is refused before it starts when it names no kaniko
 // job image, or one not pinned by digest or named twice.
-func TestGitHubCellRunsGiveAKanikoCellTheRunsJobImage(t *testing.T) {
+func TestGitHubCellRuns_GiveAKanikoCellTheRunsJobImage(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -398,7 +398,7 @@ func TestGitHubCellRunsKeepTheRunsOneVisibility(t *testing.T) {
 // publish-container.yml admits it by, for the hosted runners' architecture.
 // It is refused before any build without the session's context or the
 // registry credential, whose token is never printed.
-func TestGitHubKanikoJobTarget(t *testing.T) {
+func TestGitHub_KanikoJobTarget(t *testing.T) {
 	t.Parallel()
 
 	if got, want := githubKanikoJobTarget("Example-Org", "fci-"), "https://github.com/Example-Org/fci-forge-ci\tghcr.io/example-org/forge-ci-live-kaniko-job\tamd64"; got != want {

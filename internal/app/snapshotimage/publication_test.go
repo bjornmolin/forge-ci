@@ -139,7 +139,7 @@ func publicationFixture(t *testing.T) (snapshotimage.Plan, appsnapshot.PublishIn
 	return plan, appsnapshot.PublishInput{Name: "app", MetadataDir: filepath.Join(root, "gathered"), AuthFile: auth, ServerURL: server.URL, Repository: "team/app", EvidenceDir: "evidence"}, writes
 }
 
-func TestPublicationCompleteNativeSetAndScanBarrier(t *testing.T) {
+func TestSnapshotImage_PublicationCompleteNativeSetAndScanBarrier(t *testing.T) {
 	for _, defect := range []string{"missing sibling", "wrong source", "wrong platform", "failed scan", "failed SBOM", "missing scanner", "missing SBOM tool", "symlink metadata", "nonregular metadata", "unknown metadata field"} {
 		t.Run(defect, func(t *testing.T) {
 			plan, in, writes := publicationFixture(t)
@@ -258,7 +258,7 @@ func replaceStagedIdentity(t *testing.T, plan snapshotimage.Plan, in appsnapshot
 
 // Every published snapshot image is scanned, with its SBOM when asked for; a
 // frozen plan that would publish an image unscanned is refused before upload.
-func TestSnapshotScansEveryImageAndReceiptBindsServedIndex(t *testing.T) {
+func TestSnapshotScansEveryImageAndReceipt_BindsServedIndex(t *testing.T) {
 	plan, in, writes := publicationFixture(t)
 	plan.Images[0].SBOM = true
 	scan := &scanner{t: t, severity: "CRITICAL,HIGH"}

@@ -58,7 +58,7 @@ func TestReleaseImagesPlan_AnEmptyFileNameNamesNoFile(t *testing.T) {
 	}
 }
 
-func TestReleaseImagesPlanContextEnvironmentAdmission(t *testing.T) {
+func TestReleaseImages_PlanContextEnvironmentAdmission(t *testing.T) {
 	for _, tc := range []struct {
 		name, artifact, digest string
 		valid                  bool

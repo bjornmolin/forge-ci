@@ -119,7 +119,7 @@ func fromLedger() apprelease.WriteReleaseFileManifestInput {
 // platform's SBOM, and the inventories an index SBOM names. A base image
 // is a build input whose SBOM is outside dist: it is not bundled and does not
 // stop the release.
-func TestHandoffLedgerImageSBOMsJoinTheSBOMBundle(t *testing.T) {
+func TestHandoffLedgerImageSBOMs_JoinTheSBOMBundle(t *testing.T) {
 	for _, buildSBOM := range []bool{true, false} {
 		t.Run(fmt.Sprintf("build SBOM %t", buildSBOM), func(t *testing.T) {
 			before := declareHandoff(t, buildSBOM)
@@ -183,7 +183,7 @@ func TestHandoffLedgerImageSBOMsJoinTheSBOMBundle(t *testing.T) {
 // The SBOM name ledger add --default-sbom records for a release image is
 // one the SBOM bundle admits: a consumer that takes the default records a
 // ledger the release accepts.
-func TestHandoffLedgerAdmitsTheLedgerAddDefaultSBOM(t *testing.T) {
+func TestHandoffLedger_AdmitsTheLedgerAddDefaultSBOM(t *testing.T) {
 	declareHandoff(t, true)
 
 	scratch := t.TempDir() + "/release-images.json"
@@ -212,7 +212,7 @@ func TestHandoffLedgerAdmitsTheLedgerAddDefaultSBOM(t *testing.T) {
 
 // Every admitted file is held to the checksum the ledger or the index SBOM
 // records, and a refused hand-off keeps its bundle, checksums and manifest.
-func TestHandoffLedgerImageSBOMRefusalsLeaveTheHandoffUnchanged(t *testing.T) {
+func TestHandoffLedgerImageSBOMRefusals_LeaveTheHandoffUnchanged(t *testing.T) {
 	for _, defect := range []string{"changed index", "missing index", "changed inventory", "missing inventory", "index of another image", "shared SBOM file", "named and from ledger", "without a ledger", "image SBOM as evidence", "bundle not the checksummed one", "no name for a new bundle", "pinned outside dist", "release image without a pin", "legacy name", "legacy single-platform name", "another name", "another version", "another commit", "index under a platform name"} {
 		t.Run(defect, func(t *testing.T) {
 			declareHandoff(t, defect != "no name for a new bundle")
@@ -316,7 +316,7 @@ func TestHandoffLedgerImageSBOMRefusalsLeaveTheHandoffUnchanged(t *testing.T) {
 // checksums line it leaves is the line of the bundle in dist. A bundle that
 // changed after its line was written does not pass the checksum validation
 // the provenance and signing steps start with.
-func TestSBOMBundleIsFinalBeforeAnythingCoversIt(t *testing.T) {
+func TestSBOMBundle_IsFinalBeforeAnythingCoversIt(t *testing.T) {
 	for _, covered := range []string{"", handoffBundle + ".asc", handoffBundle + ".sig", handoffBundle + ".bundle", "dist/checksums.sha256.asc", "dist/slsa-provenance.intoto.json"} {
 		t.Run("already written "+covered, func(t *testing.T) {
 			declareHandoff(t, true)

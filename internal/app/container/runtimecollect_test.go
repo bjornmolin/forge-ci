@@ -77,7 +77,7 @@ func runtimeCollectInput(t *testing.T) (string, appcontainer.RuntimePublicationI
 	}
 }
 
-func TestRuntimeCollectBindsCandidateMetadataBeforeSchedulingSmoke(t *testing.T) {
+func TestRuntimeCollect_BindsCandidateMetadataBeforeSchedulingSmoke(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct{ name, field, value string }{
@@ -116,7 +116,7 @@ func TestRuntimeCollectBindsCandidateMetadataBeforeSchedulingSmoke(t *testing.T)
 	}
 }
 
-func TestRuntimeCollectAdmitsAllInputsBeforeDownloads(t *testing.T) {
+func TestRuntimeCollect_AdmitsAllInputsBeforeDownloads(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []string{"empty", "object", "unknown", "duplicate", "mixed", "invalid", "checksum", "source", "ref"} {
@@ -159,7 +159,7 @@ func TestRuntimeCollectAdmitsAllInputsBeforeDownloads(t *testing.T) {
 	}
 }
 
-func TestRuntimeCollectDownloadFailurePreservesErrorAndCleansWorkspace(t *testing.T) {
+func TestRuntimeCollectDownloadFailure_PreservesErrorAndCleansWorkspace(t *testing.T) {
 	t.Parallel()
 
 	workspace, in := runtimeCollectInput(t)
@@ -177,7 +177,7 @@ func TestRuntimeCollectDownloadFailurePreservesErrorAndCleansWorkspace(t *testin
 	require.Empty(t, leftovers)
 }
 
-func TestRuntimeCollectNeverEmitsAPartialNativeSet(t *testing.T) {
+func TestRuntimeCollect_NeverEmitsAPartialNativeSet(t *testing.T) {
 	t.Parallel()
 
 	workspace, in := runtimeCollectInput(t)
@@ -200,7 +200,7 @@ func TestRuntimeCollectNeverEmitsAPartialNativeSet(t *testing.T) {
 	require.Empty(t, sink.Keys())
 }
 
-func TestRuntimeCollectCancellationPrecedesReadsAndDownloads(t *testing.T) {
+func TestRuntimeCollectCancellationPrecedes_ReadsAndDownloads(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())

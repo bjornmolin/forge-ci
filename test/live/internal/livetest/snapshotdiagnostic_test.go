@@ -18,7 +18,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestForgejoSnapshotPublicOutputDiagnostic(t *testing.T) {
+func TestLiveTest_ForgejoSnapshotPublicOutputDiagnostic(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	for _, mode := range []string{"artifact-first", "container-first"} {

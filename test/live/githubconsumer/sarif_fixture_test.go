@@ -179,7 +179,7 @@ func codeScanningUnavailable(err error) (string, bool) {
 	return "", false
 }
 
-func TestSARIFAnalysisGap(t *testing.T) {
+func TestGitHubConsumer_SARIFAnalysisGap(t *testing.T) {
 	want := sarifWant{Commit: "c0ffee", Ref: "refs/heads/main", Category: sarifAcceptedSubject, Tool: sarifFixtureTool, Results: 1}
 	accepted := func() *sdk.ScanningAnalysis {
 		return &sdk.ScanningAnalysis{
@@ -249,7 +249,7 @@ func TestContainerScanGap(t *testing.T) {
 	}
 }
 
-func TestSARIFAlertGap(t *testing.T) {
+func TestGitHubConsumer_SARIFAlertGap(t *testing.T) {
 	found := func() *sdk.Alert {
 		return &sdk.Alert{Number: new(1), Rule: &sdk.Rule{ID: new(sarifFixtureRule)}, MostRecentInstance: &sdk.MostRecentInstance{
 			CommitSHA: new("c0ffee"), Location: &sdk.Location{Path: new(sarifFixtureFile)},
@@ -283,7 +283,7 @@ func TestSARIFAlertGap(t *testing.T) {
 
 // The fixture report is what the product uploads, so it must be the SARIF the
 // oracle's constants describe.
-func TestSARIFFixtureReportNamesItsOracle(t *testing.T) {
+func TestSARIFFixtureReport_NamesItsOracle(t *testing.T) {
 	for _, needle := range []string{`"version": "2.1.0"`, `"name": "` + sarifFixtureTool + `"`, `"ruleId": "` + sarifFixtureRule + `"`, `"uri": "` + sarifFixtureFile + `"`} {
 		if !strings.Contains(sarifFixtureReport, needle) {
 			t.Errorf("the fixture report lacks %s", needle)
@@ -291,7 +291,7 @@ func TestSARIFFixtureReportNamesItsOracle(t *testing.T) {
 	}
 }
 
-func TestCodeScanningUnavailableIsNarrow(t *testing.T) {
+func TestCodeScanningUnavailable_IsNarrow(t *testing.T) {
 	denied := func(body string) error {
 		return fmt.Errorf("upload sarif: HTTP 403: %s: %w", body, errs.ErrPermissionDenied)
 	}

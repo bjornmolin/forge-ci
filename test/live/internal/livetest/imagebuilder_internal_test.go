@@ -17,7 +17,7 @@ import (
 
 // The trial labels a kaniko job image with the layer it runs from, and only an
 // image titled as containers/kaniko-job titles it, or one built from it.
-func TestLabelKanikoJobImageNamesTheLayerOfAKanikoJobImageOnly(t *testing.T) {
+func TestLabelKanikoJobImage_NamesTheLayerOfAKanikoJobImageOnly(t *testing.T) {
 	t.Parallel()
 
 	base, err := random.Image(64, 1)
@@ -66,7 +66,7 @@ func TestLabelKanikoJobImageNamesTheLayerOfAKanikoJobImageOnly(t *testing.T) {
 	}
 }
 
-func TestGitLabKanikoReadsTheTrialsSetting(t *testing.T) {
+func TestGitLabKaniko_ReadsTheTrialsSetting(t *testing.T) {
 	for value, want := range map[string]bool{"": false, "buildah": false, "kaniko": true} {
 		t.Setenv(GitLabImageBuilderEnv, value)
 
@@ -76,7 +76,7 @@ func TestGitLabKanikoReadsTheTrialsSetting(t *testing.T) {
 	}
 }
 
-func TestSelectedImageBuilderReadsEachForgesSetting(t *testing.T) {
+func TestSelectedImageBuilder_ReadsEachForgesSetting(t *testing.T) {
 	t.Setenv(GitLabImageBuilderEnv, ImageBuilderKaniko)
 	t.Setenv(ForgejoImageBuilderEnv, "")
 
@@ -99,7 +99,7 @@ func TestSelectedImageBuilderReadsEachForgesSetting(t *testing.T) {
 	}
 }
 
-func TestKanikoDevelopmentAdmissionRefusesBuildahOnlyRecipes(t *testing.T) {
+func TestKanikoDevelopmentAdmission_RefusesBuildahOnlyRecipes(t *testing.T) {
 	t.Parallel()
 
 	const workflow = `env:
@@ -159,7 +159,7 @@ jobs:
 // A Forgejo trial builds with the builder its settings name, buildah when
 // they name none. A builder that is neither, and a run selector that names
 // the other one, are refused before any resource exists.
-func TestForgejoConsumerImageBuilder(t *testing.T) {
+func TestLiveTest_ForgejoConsumerImageBuilder(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ variable, selector, want string }{
@@ -185,7 +185,7 @@ func TestForgejoConsumerImageBuilder(t *testing.T) {
 
 // A role whose archive is pushed already takes that image, and makes no
 // project of its own: the target is never accepted, so a push would fail.
-func TestJobImagesPushTakesTheImageOfAnArchivePushedAlready(t *testing.T) {
+func TestJobImagesPush_TakesTheImageOfAnArchivePushedAlready(t *testing.T) {
 	images := JobImages{"/prepared/java.tar": "registry.example/fci-job@sha256:1"}
 
 	got := images.Push(t, Target{}, "/prepared/java.tar", func() string {

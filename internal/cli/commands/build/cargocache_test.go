@@ -26,7 +26,7 @@ func (tool *locateWorkspaceTool) Run(_ context.Context, in appbuild.CargoRunInpu
 	return err
 }
 
-func TestCargoCacheUsesWorkspaceLockfile(t *testing.T) {
+func TestCargoCache_UsesWorkspaceLockfile(t *testing.T) {
 	t.Setenv("ACTIONS_CACHE_URL", "http://cache.invalid")
 	t.Setenv("ACTIONS_RUNTIME_TOKEN", "test-token")
 	t.Setenv("ACTIONS_CACHE_SERVICE_V2", "")
@@ -46,7 +46,7 @@ func TestCargoCacheUsesWorkspaceLockfile(t *testing.T) {
 	require.Equal(t, []string{"locate-project", "--workspace", "--message-format", "plain"}, tool.input.Args)
 }
 
-func TestCargoCacheUnavailableSkipsWorkspaceDiscovery(t *testing.T) {
+func TestCargo_CacheUnavailableSkipsWorkspaceDiscovery(t *testing.T) {
 	for _, scenario := range []struct{ name, url, token, v2 string }{
 		{"missing_url", "", "token", ""},
 		{"missing_token", "http://cache.invalid", "", ""},

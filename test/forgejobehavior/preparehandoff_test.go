@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPrepareReleaseImportsOnlyRegularRenderedData(t *testing.T) {
+func TestForgejoBehavior_PrepareReleaseImportsOnlyRegularRenderedData(t *testing.T) {
 	t.Parallel()
 
 	script := workflowStep(t, "prepare-release.yml", "prepare", "Download rendered release data").Run

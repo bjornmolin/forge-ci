@@ -72,7 +72,7 @@ rc_images_build amd64 buildah ''
 // The request check refuses, before Prepare pushes anything, an export the
 // export jobs would not carry out, and export commands without export-files,
 // which would have no effect.
-func TestReleaseExportCheckRefusesWhatTheJobsWouldNotCarryOut(t *testing.T) {
+func TestReleaseExportCheck_RefusesWhatTheJobsWouldNotCarryOut(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -110,7 +110,7 @@ func TestReleaseExportCheckRefusesWhatTheJobsWouldNotCarryOut(t *testing.T) {
 // nothing; every other runs. Empty selects linux/amd64, the platform a
 // container declares when it names none: the arm64 runner serves an
 // architecture and never selects one.
-func TestReleaseExportJobRunsForTheSelectedArchitectures(t *testing.T) {
+func TestReleaseExportJob_RunsForTheSelectedArchitectures(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -134,7 +134,7 @@ func TestReleaseExportJobRunsForTheSelectedArchitectures(t *testing.T) {
 // and the exports linux/amd64: the request check refuses a plan that would
 // build an arm64 image then, so the two never build different
 // architectures. Named, both build what release-platforms names.
-func TestReleaseExportCheckKeepsTheExportsToTheImagesArchitectures(t *testing.T) {
+func TestReleaseExportCheck_KeepsTheExportsToTheImagesArchitectures(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -165,7 +165,7 @@ func TestReleaseExportCheckKeepsTheExportsToTheImagesArchitectures(t *testing.T)
 
 // The build job takes every export's dist/ and refuses a path two of them
 // both hold, or one that is not a regular file or directory.
-func TestReleaseBuildGathersTheExportsWithoutOverwriting(t *testing.T) {
+func TestReleaseBuild_GathersExportsWithoutOverwriting(t *testing.T) {
 	t.Parallel()
 
 	project := t.TempDir()
@@ -222,7 +222,7 @@ const emptyReleasePlatforms = "Empty builds each container's declared platforms,
 
 // The GitLab release and the Forgejo release-images workflow describe an
 // empty release-platforms alike, as the planner they share carries it out.
-func TestEmptyReleasePlatformsIsDescribedAlikeOnEveryForge(t *testing.T) {
+func TestEmptyReleasePlatforms_IsDescribedAlikeOnEveryForge(t *testing.T) {
 	t.Parallel()
 
 	described := map[string]string{

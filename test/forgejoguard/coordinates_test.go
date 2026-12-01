@@ -22,7 +22,7 @@ import (
 )
 
 // The input surface of sign-and-publish is pinned by
-// TestSignPublishWorkflowCallSurface and the signer job counts by
+// TestForgejoGuard_SignPublishWorkflowCallSurface and the signer job counts by
 // signerWorkflows; what remains is the coordinate preflight every helper
 // workflow shares.
 
@@ -133,7 +133,7 @@ func validateStep(t *testing.T, parsed workflow, relative string) ast.Node {
 // root are the calling organization's: required, with no default this
 // repository could only fill with someone's coordinates. The exact commit
 // stays a separate required input.
-func TestCoordinateInputsAreSeparateFromTheExactSHA(t *testing.T) {
+func TestForgejoGuard_CoordinateInputsAreSeparateFromTheExactSHA(t *testing.T) {
 	t.Parallel()
 
 	for relative, contract := range coordinateWorkflows() {
@@ -173,7 +173,7 @@ func TestCoordinateInputsAreSeparateFromTheExactSHA(t *testing.T) {
 // did would face none of the preflight rules above, exactly as an unlisted
 // signer workflow would escape the bootstrap contract, which is why its
 // sibling guard exists next door.
-func TestNoUnlistedWorkflowTakesACoordinateInput(t *testing.T) {
+func TestNoUnlistedWorkflow_TakesACoordinateInput(t *testing.T) {
 	t.Parallel()
 
 	for _, relative := range allWorkflows(t) {
@@ -200,7 +200,7 @@ func TestNoUnlistedWorkflowTakesACoordinateInput(t *testing.T) {
 // every other job reads only its outputs, after it: no job may consume a raw
 // coordinate, run a signer container from anything but the validated image, or
 // start before the preflight finished.
-func TestCoordinatesArePreflightedBeforeUse(t *testing.T) {
+func TestCoordinates_ArePreflightedBeforeUse(t *testing.T) {
 	t.Parallel()
 
 	for relative, contract := range coordinateWorkflows() {
@@ -268,7 +268,7 @@ func assertCoordinatesJob(t *testing.T, relative string, contract coordinateCont
 	}
 
 	// HELPERS_REPOSITORY_INPUT is held by
-	// TestHelperRepositoryIsTheCallersInputOrVariable.
+	// TestHelperRepository_IsTheCallersInputOrVariable.
 	wiring := map[string]string{
 		"SERVER_URL":         "${{ forgejo.server_url }}",
 		"SIGNER_IMAGE_INPUT": "${{ inputs['signer-image'] }}",
@@ -477,7 +477,7 @@ func assertSnapshotProducerImageLookup(t *testing.T, expression string) {
 
 // Every helper checkout fetches the validated full repository URL, and falls
 // back to advertised branches and tags without assuming a default branch.
-func TestHelperCheckoutsFetchTheValidatedRepository(t *testing.T) {
+func TestHelperCheckouts_FetchTheValidatedRepository(t *testing.T) {
 	t.Parallel()
 
 	for relative, contract := range coordinateWorkflows() {
@@ -581,7 +581,7 @@ func preflightScript(t *testing.T, relative string) string {
 
 // Each preflight accepts a full repository URL and an owner/repository on the
 // instance, and emits the URL the helper checkout will fetch.
-func TestCoordinatePreflightResolvesTheHelperRepository(t *testing.T) {
+func TestCoordinatePreflight_ResolvesTheHelperRepository(t *testing.T) {
 	t.Parallel()
 
 	accepted := map[string]string{
@@ -631,7 +631,7 @@ func TestCoordinatePreflightResolvesTheHelperRepository(t *testing.T) {
 	}
 }
 
-func TestReleaseAuthorPreflightRunsBeforeConsumerCheckout(t *testing.T) {
+func TestReleaseAuthorPreflight_RunsBeforeConsumerCheckout(t *testing.T) {
 	t.Parallel()
 
 	w := loadWorkflow(t, ".forgejo/workflows/prepare-release.yml")
@@ -658,7 +658,7 @@ func TestReleaseAuthorPreflightRunsBeforeConsumerCheckout(t *testing.T) {
 	t.Fatal("version plan must check out the consumer")
 }
 
-func TestTrailingSlashServerURLResolvesTheHelperRepository(t *testing.T) {
+func TestTrailingSlashServerURL_ResolvesTheHelperRepository(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"prepare-release.yml", "runtime-images.yml", "sign-and-publish-release.yml"} {
@@ -676,7 +676,7 @@ func TestTrailingSlashServerURLResolvesTheHelperRepository(t *testing.T) {
 
 // Each preflight rejects credential-bearing, ambiguous, or mutable coordinates
 // and a missing signer image, without emitting anything.
-func TestCoordinatePreflightRejectsUnsafeCoordinates(t *testing.T) {
+func TestCoordinatePreflight_RejectsUnsafeCoordinates(t *testing.T) {
 	t.Parallel()
 
 	repositories := []string{
@@ -748,7 +748,7 @@ func TestCoordinatePreflightRejectsUnsafeCoordinates(t *testing.T) {
 
 // The layer and its examples pin no signer image: the engine publishes none,
 // so a digest here could only be some organization's.
-func TestLayerPinsNoSignerImage(t *testing.T) {
+func TestLayer_PinsNoSignerImage(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

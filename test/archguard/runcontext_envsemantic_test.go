@@ -27,7 +27,7 @@ func (i envSemanticImporter) Import(path string) (*types.Package, error) {
 	return i.Importer.Import(path)
 }
 
-func TestRunContextEnvSemanticFixtures(t *testing.T) {
+func TestArchitecture_RunContextEnvSemanticFixtures(t *testing.T) {
 	t.Parallel()
 	_, imp, fset := envGuardPackages(t, "os", "./internal/runcontext")
 	// A real type-checked imported package, with a package name unlike its path.
@@ -138,7 +138,7 @@ var Getenv = func(string) string { return "" }
 	})
 }
 
-func TestRunContextEnvGuardLayers(t *testing.T) {
+func TestArchitecture_RunContextEnvGuardLayers(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

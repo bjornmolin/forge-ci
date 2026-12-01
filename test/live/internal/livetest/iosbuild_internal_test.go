@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestIOSConsumerUsesReusableNativeBuildWithoutSimulator(t *testing.T) {
+func TestIOSConsumer_UsesReusableNativeBuildWithoutSimulator(t *testing.T) {
 	t.Parallel()
 	require.True(t, slices.ContainsFunc(GitHubCells, func(cell GitHubCell) bool {
 		return cell.Demo == "hello-ios" && cell.Event == TrialDevRelease && cell.Set == SetMedium &&

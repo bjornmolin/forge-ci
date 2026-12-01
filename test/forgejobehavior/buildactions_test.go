@@ -42,7 +42,7 @@ func (b buildAction) variable(input string) string {
 // values the engine parses, and a build without a version or a commit is
 // refused before the engine starts. In a release the runner's ref and commit
 // are the request's, so neither may fall back to them.
-func TestBuildActionsForwardEveryInput(t *testing.T) {
+func TestBuildActions_ForwardEveryInput(t *testing.T) {
 	t.Parallel()
 
 	for _, build := range buildActions() {
@@ -130,7 +130,7 @@ func TestBuildActionsForwardEveryInput(t *testing.T) {
 
 // The Go build's date stamp comes from SOURCE_DATE_EPOCH. The input sets it,
 // and an empty input leaves the job's own value alone instead of clearing it.
-func TestBuildGoSourceDateEpoch(t *testing.T) {
+func TestBuild_GoSourceDateEpoch(t *testing.T) {
 	t.Parallel()
 
 	build := buildActions()[0]
@@ -246,7 +246,7 @@ func goBuildSandbox(t *testing.T) (*sandbox, []string) {
 // The Go build step against the CLI of this tree, with a stand-in toolchain:
 // the modules, the tests, the Build SBOM, and one binary per platform stamped
 // with the release's version and commit and not the runner's.
-func TestBuildGoThroughTheEngine(t *testing.T) {
+func TestBuild_GoThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	const commit = "0123456789abcdef0123456789abcdef01234567"
@@ -282,7 +282,7 @@ func TestBuildGoThroughTheEngine(t *testing.T) {
 // The Cargo build step against the CLI of this tree: the locked tests, the
 // Build SBOM, and one binary per platform under the name and layout the Go
 // build uses, so the same declaration hands either off.
-func TestBuildCargoThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_BuildCargoThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	build := buildActions()[1]

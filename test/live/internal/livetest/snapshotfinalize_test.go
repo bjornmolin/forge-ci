@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
-func TestForgejoSnapshotFinalizeAcknowledged(t *testing.T) {
+func TestLiveTest_ForgejoSnapshotFinalizeAcknowledged(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	var ack struct {

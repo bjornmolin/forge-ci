@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestPreseededProvenanceFixtureUsesOnlyThePrivateConsumerIndex(t *testing.T) {
+func TestPreseededProvenanceFixture_UsesOnlyThePrivateConsumerIndex(t *testing.T) {
 	t.Parallel()
 
 	root, git := stageTestRepo(t, "sha1")
@@ -75,7 +75,7 @@ func TestPreseededProvenanceFixtureUsesOnlyThePrivateConsumerIndex(t *testing.T)
 	}
 }
 
-func TestGitLabConsumerReleaseScenarioAdmissionIsExactAndBounded(t *testing.T) {
+func TestGitLabConsumerReleaseScenarioAdmission_IsExactAndBounded(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"", "TestGitLabRelease_ConsumerTrial", "TestGitLabRelease_RejectsPreseededProvenance", "TestGitLabRelease_ConsumerInterruptedRecovery"} {

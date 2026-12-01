@@ -17,7 +17,7 @@ import (
 	appbaseimages "github.com/diggsweden/forge-ci/internal/app/baseimages"
 )
 
-func TestPromoteExpectedInputsRefusedBeforeLogin(t *testing.T) {
+func TestPromoteExpectedInputs_RefusedBeforeLogin(t *testing.T) {
 	for _, mode := range []string{"malformed", "null", "empty", "duplicate", "conflict", "bad parent", "environment"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()

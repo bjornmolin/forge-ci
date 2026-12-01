@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 )
 
-func TestContainerfileShortImageNames(t *testing.T) {
+func TestContainerfileShortImage_Names(t *testing.T) {
 	t.Parallel()
 
 	type names = []container.ShortImageName
@@ -83,7 +83,7 @@ func TestContainerfileShortImageNames(t *testing.T) {
 	}
 }
 
-func TestShortImageNameDockerHubName(t *testing.T) {
+func TestShortImageName_DockerHubName(t *testing.T) {
 	t.Parallel()
 
 	for image, want := range map[string]string{

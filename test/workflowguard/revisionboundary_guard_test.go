@@ -19,7 +19,7 @@ import (
 // of the run or run the engine baked into an admitted image, and macOS jobs
 // build it from the engine checkout. Nothing a consumer reads, copies or
 // runs may name the deleted path again.
-func TestNothingNamesTheRetiredHostInstaller(t *testing.T) {
+func TestNothing_NamesTheRetiredHostInstaller(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -50,7 +50,7 @@ func TestNothingNamesTheRetiredHostInstaller(t *testing.T) {
 	}
 }
 
-func TestPublicWorkflowsDoNotDefaultBranchesToMain(t *testing.T) {
+func TestPublicWorkflows_DoNotDefaultBranchesToMain(t *testing.T) {
 	t.Parallel()
 
 	workflowsDir := filepath.Join(reporoot.Path(t), ".github", "workflows")
@@ -88,7 +88,7 @@ func TestPublicWorkflowsDoNotDefaultBranchesToMain(t *testing.T) {
 // block, so no rule over the workflow files can find them.
 //
 // What CAN be discovered is the repository/registry half, and
-// TestMutationAuthorityDiscoversNewWorkflows below does that and cross-checks
+// TestMutationAuthority_DiscoversNewWorkflows below does that and cross-checks
 // its result against this list. A new workflow that writes contents or packages
 // therefore cannot slip past by not being named here; only the
 // external-publisher case still needs a human to add a row, and the comment
@@ -113,7 +113,7 @@ func declaredMutationWorkflows() map[string]string {
 	}
 }
 
-func TestMutationWorkflowsRequireExplicitRef(t *testing.T) {
+func TestMutationWorkflows_RequireExplicitRef(t *testing.T) {
 	t.Parallel()
 
 	for workflow, input := range declaredMutationWorkflows() {
@@ -138,7 +138,7 @@ func TestMutationWorkflowsRequireExplicitRef(t *testing.T) {
 	}
 }
 
-// TestMutationAuthorityDiscoversNewWorkflows is the half that does not depend
+// TestMutationAuthority_DiscoversNewWorkflows is the half that does not depend
 // on anyone remembering to add a row.
 //
 // A reusable workflow that writes repository or package state and checks out
@@ -150,7 +150,7 @@ func TestMutationWorkflowsRequireExplicitRef(t *testing.T) {
 // The checkout of `diggsweden/forge-ci` for the bootstrap scripts is a
 // different thing — it names its own repository and its own ref input — and is
 // excluded on that basis, not by filename.
-func TestMutationAuthorityDiscoversNewWorkflows(t *testing.T) {
+func TestMutationAuthority_DiscoversNewWorkflows(t *testing.T) {
 	t.Parallel()
 
 	declared := declaredMutationWorkflows()

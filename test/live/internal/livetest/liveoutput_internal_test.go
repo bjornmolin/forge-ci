@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-func TestClassifyLiveRunRequiresAPassingLeaf(t *testing.T) {
+func TestClassifyLiveRun_RequiresAPassingLeaf(t *testing.T) {
 	for _, tc := range []struct {
 		name, log, verdict string
 		status, want       int
@@ -76,7 +76,7 @@ func TestClassifyLiveRunRequiresAPassingLeaf(t *testing.T) {
 // A focused run's caller selected each scenario, so one that skipped itself
 // or every subtest leaves the run not covered though another passed. A full
 // run, where a scenario may skip for what the lab lacks, still passes.
-func TestReadLiveFocusedRunRequiresAPassingLeafOfEachScenario(t *testing.T) {
+func TestReadLiveFocusedRun_RequiresAPassingLeafOfEachScenario(t *testing.T) {
 	t.Parallel()
 
 	const passing = "=== RUN   TestTrial\nFORGE_CI_LIVE_SCENARIO TestTrial\n=== RUN   TestTrial/private\n    --- PASS: TestTrial/private (1s)\n--- PASS: TestTrial (1s)\n"
@@ -107,7 +107,7 @@ func TestReadLiveFocusedRunRequiresAPassingLeafOfEachScenario(t *testing.T) {
 // its case alone, the pattern or the visibility having left the case no
 // leaf, is not covered, and neither is a row that ran no scenario. Without
 // the mark the same records pass.
-func TestReadLiveFocusedRunRequiresALeafBelowARowsCase(t *testing.T) {
+func TestReadLiveFocusedRun_RequiresALeafBelowARowsCase(t *testing.T) {
 	t.Parallel()
 
 	const (

@@ -54,7 +54,7 @@ func declaredWritingContainerJobs() map[string]string {
 	}
 }
 
-func TestCallerSelectedContainersWithWriteAuthorityAreDeclared(t *testing.T) {
+func TestCallerSelectedContainersWithWriteAuthority_AreDeclared(t *testing.T) {
 	t.Parallel()
 
 	workflows := loadLineageWorkflows(t)

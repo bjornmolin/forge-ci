@@ -32,7 +32,7 @@ var preparedImages = map[string]string{
 // kaniko takes no kaniko job image here, the run pushing it for its own
 // account, but needs its archive. An image that was not prepared is refused
 // by its key.
-func TestForgejoSettingsOfACase(t *testing.T) {
+func TestLiveTest_ForgejoSettingsOfACase(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -100,7 +100,7 @@ func TestForgejoSettingsOfACase(t *testing.T) {
 // Every case's settings are ones its trial takes, so a case the trial would
 // refuse costs no run to learn: a job image by digest, kaniko with its job
 // image, and on GitLab a release's and a lifecycle's version and job user.
-func TestPreparedCasesHaveSettingsTheirTrialTakes(t *testing.T) {
+func TestPreparedCases_HaveSettingsTheirTrialTakes(t *testing.T) {
 	t.Parallel()
 
 	for _, c := range ForgejoPreparedCases {
@@ -159,7 +159,7 @@ var gitLabPrepared = map[string]string{
 
 // A lifecycle without its signer or lint archive is refused by name, and no
 // archive is taken from anywhere but the prepared directory.
-func TestGitLabEnvironmentNamesTheMissingArchive(t *testing.T) {
+func TestGitLabEnvironment_NamesTheMissingArchive(t *testing.T) {
 	t.Parallel()
 
 	lifecycle := gitLabCaseOf(t, TrialLifecycle)
@@ -189,7 +189,7 @@ func TestGitLabEnvironmentNamesTheMissingArchive(t *testing.T) {
 // A snapshot takes the runtime archive of its flavor as its job image, and
 // builds in the saved job image of its own builder: without that archive the
 // case is refused by name, whatever the other builder's is.
-func TestGitLabEnvironmentOfASnapshot(t *testing.T) {
+func TestGitLabEnvironment_OfASnapshot(t *testing.T) {
 	t.Parallel()
 
 	both := maps.Clone(gitLabPrepared)
@@ -229,7 +229,7 @@ func gitLabCaseOf(t *testing.T, event string) PreparedCase {
 // the release's job archive empty, and its flavor's lint archive; a release
 // builds in its job image and signs. An Android gate runs in the android
 // runtime image and lints in the java flavor's.
-func TestGitLabEnvironmentOfAMergeRequestAndARelease(t *testing.T) {
+func TestGitLabEnvironment_OfAMergeRequestAndARelease(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -296,7 +296,7 @@ func TestGitLabEnvironmentOfAMergeRequestAndARelease(t *testing.T) {
 
 // A private lane's cases cannot be run public, and on GitLab they keep the
 // reproducible-build check the lane always ran with.
-func TestPrivateLaneFixesItsVisibilityAndReproducibleBuilds(t *testing.T) {
+func TestPrivateLaneFixesItsVisibilityAndReproducible_Builds(t *testing.T) {
 	t.Parallel()
 
 	private := PreparedCase{Lane: LanePrivate}
@@ -327,7 +327,7 @@ func TestPrivateLaneFixesItsVisibilityAndReproducibleBuilds(t *testing.T) {
 // archive of each further runtime image its demo runs in; the monorepo's
 // snapshot without its Node producer's archive is refused by name rather
 // than left to report itself not covered.
-func TestGitLabCaseRequiresItsFurtherArchives(t *testing.T) {
+func TestGitLabCase_RequiresItsFurtherArchives(t *testing.T) {
 	t.Parallel()
 
 	repo := reporoot.Path(t)
@@ -352,7 +352,7 @@ func TestGitLabCaseRequiresItsFurtherArchives(t *testing.T) {
 // A Forgejo trial takes the signer and the builders' saved job images from
 // the prepared directory alone: one that was not prepared is set empty, so
 // a value left in the caller's environment is never taken for it.
-func TestPreparedForgejoEnvironmentClearsWhatWasNotPrepared(t *testing.T) {
+func TestPreparedForgejoEnvironment_ClearsWhatWasNotPrepared(t *testing.T) {
 	t.Parallel()
 
 	buildah := GitLabSnapshotBuilderArchiveEnv(ImageBuilderBuildah)
@@ -365,7 +365,7 @@ func TestPreparedForgejoEnvironmentClearsWhatWasNotPrepared(t *testing.T) {
 
 // A case's name is its subtest and its evidence key, so no two cases of a
 // forge share one.
-func TestPreparedCaseNamesAreUnique(t *testing.T) {
+func TestPreparedCaseNames_AreUnique(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{forgeForgejo, forgeGitLab} {

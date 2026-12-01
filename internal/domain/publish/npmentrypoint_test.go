@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/publish"
 )
 
-func TestNPMPackedEntrypoint(t *testing.T) {
+func TestPublish_NPMPackedEntrypoint(t *testing.T) {
 	for _, tc := range []struct{ metadata, want string }{
 		{`{}`, "dist/cli.js"},
 		{`{"bin":{"cli":"another.js"},"main":"src/index.js","exports":42}`, "dist/cli.js"},
@@ -32,7 +32,7 @@ func TestNPMPackedEntrypoint(t *testing.T) {
 	}
 }
 
-func TestNPMPackedEntrypointRejectsUnsupportedMetadata(t *testing.T) {
+func TestNPMPackedEntrypoint_RejectsUnsupportedMetadata(t *testing.T) {
 	for _, body := range []string{
 		``, `{`, `[]`, `{"main":42}`,
 		`{"main":"src/index.js","exports":{}}`,
@@ -49,7 +49,7 @@ func TestNPMPackedEntrypointRejectsUnsupportedMetadata(t *testing.T) {
 	}
 }
 
-func TestNPMPackedEntrypointRejectsNoncanonicalExports(t *testing.T) {
+func TestNPMPackedEntrypoint_RejectsNoncanonicalExports(t *testing.T) {
 	for _, target := range []string{
 		"src/index.js", "../index.js", "/index.js", "./", "./src/", "./src//index.js",
 		"./src/./index.js", "./src/../index.js", "./node_modules/index.js", "./src/Node_Modules/index.js",

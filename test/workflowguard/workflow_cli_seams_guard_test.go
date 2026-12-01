@@ -39,7 +39,7 @@ func TestDirectPublisherUsesOnlySharedNativeLifecycle(t *testing.T) {
 // an image without its registry, are each warned about by one engine command.
 // Each forge runs both where the checkout is: in the lint job of a pull
 // request and in the plan of a release.
-func TestContainerfileWarningsRunOnEveryForge(t *testing.T) {
+func TestContainerfileWarnings_RunOnEveryForge(t *testing.T) {
 	t.Parallel()
 
 	for file, call := range map[string]string{
@@ -63,7 +63,7 @@ func TestContainerfileWarningsRunOnEveryForge(t *testing.T) {
 // The engine adds --baseline-ref origin/<target branch> to nanolinter verify
 // on a pull request. The lint job's checkout must hold that ref, and the
 // forge file must leave the flag to the engine.
-func TestLintCheckoutHoldsThePullRequestBaseline(t *testing.T) {
+func TestLintCheckout_HoldsThePullRequestBaseline(t *testing.T) {
 	t.Parallel()
 
 	read := func(file string) string {

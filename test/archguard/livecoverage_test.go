@@ -22,11 +22,11 @@ type liveDisposition struct {
 	gap      string
 }
 
-// TestEveryCommandGroupHasALiveDisposition fails when a command group has no
+// TestEveryCommandGroup_HasALiveDisposition fails when a command group has no
 // entry, an entry names a group that is gone, or a named scenario no longer
 // exists or no longer holds its group's name as a string literal. The literal
 // is a source check, not proof the scenario runs the command.
-func TestEveryCommandGroupHasALiveDisposition(t *testing.T) {
+func TestEveryCommandGroup_HasALiveDisposition(t *testing.T) {
 	t.Parallel()
 
 	// liveCoverage maps every internal/cli/commands group to its live disposition.

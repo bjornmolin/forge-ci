@@ -13,7 +13,7 @@ import (
 
 // The token comes from a file only its owner reads, with a named user; a
 // token in a readable file or without a user stops the trial.
-func TestReadExternalRegistry(t *testing.T) {
+func TestRead_ExternalRegistry(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -87,7 +87,7 @@ func TestParseTrialSettings_Image(t *testing.T) {
 // The cold GHCR release passed the tagged reference it was given and the
 // login step refused it as a repository name; the host is the same for a
 // repository, a tag and a digest.
-func TestExternalImageHostAcceptsAnyReference(t *testing.T) {
+func TestExternalImageHost_AcceptsAnyReference(t *testing.T) {
 	t.Parallel()
 
 	for image, want := range map[string]string{

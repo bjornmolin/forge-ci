@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestVerifyReleaseTagExplicitNoBumpStillBindsRequest(t *testing.T) {
+func TestVerifyReleaseTagExplicitNoBumpStill_BindsRequest(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid", "exact publication retry", "moved request", "replaced annotation", "missing request", "missing source", "child is not no-bump", "profile is not no-bump"} {

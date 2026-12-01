@@ -36,7 +36,7 @@ func consumerReleaseTemplates() []string {
 // job or an output, and the kit's release workflow passes the release rules
 // the engine derives from its calls. In particular, a joined image/file
 // hand-off is followed from the sign job, not from an earlier build job.
-func TestConsumerPRIsolationInputsMatchReleaseHandoff(t *testing.T) {
+func TestForgejoBehavior_ConsumerPRIsolationInputsMatchReleaseHandoff(t *testing.T) {
 	t.Parallel()
 
 	for _, release := range consumerReleaseTemplates() {
@@ -95,7 +95,7 @@ func consumerTemplates() []string {
 	return templates
 }
 
-func TestGoReleaserCallerSharesTheGoCLIIsolationContract(t *testing.T) {
+func TestGoReleaserCaller_SharesTheGoCLIIsolationContract(t *testing.T) {
 	t.Parallel()
 
 	body := strings.NewReplacer("PIN_FORGE_CI_SHA", strings.Repeat("a", 40),
@@ -112,8 +112,8 @@ func TestGoReleaserCallerSharesTheGoCLIIsolationContract(t *testing.T) {
 // Every action and reusable workflow of the layer the consumer kit references
 // exists in this checkout, and the kit's signer job calls the sign-and-publish
 // workflow, so a consumer copying the kit gets calls that resolve. The prepare
-// job's target is covered by TestPrepareReleaseInputWiring.
-func TestConsumerTemplateReferencesResolve(t *testing.T) {
+// job's target is covered by TestForgejoBehavior_PrepareReleaseInputWiring.
+func TestConsumerTemplateReferences_Resolve(t *testing.T) {
 	t.Parallel()
 	root := reporoot.Path(t)
 	reference := regexp.MustCompile(`(?m)^\s*(?:- )?uses: (?:https://FORGE_HOST/)?OWNER/forge-ci/(\.forgejo/(?:actions/[a-z0-9-]+|workflows/[a-z0-9-]+\.yml))@PIN_FORGE_CI_SHA$`)

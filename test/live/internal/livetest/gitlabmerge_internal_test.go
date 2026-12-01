@@ -50,7 +50,7 @@ func gitlabMergeRequestJSON(sha, status, state, mergeCommit string) string {
 	return fmt.Sprintf(`{"iid":7,"sha":%q,"detailed_merge_status":%q,"state":%q,"merge_commit_sha":%q}`, sha, status, state, mergeCommit)
 }
 
-func TestMergeGitLabMergeRequestWaitsForMergeableAndReadsTheMergeBack(t *testing.T) {
+func TestMergeGitLabMergeRequest_WaitsForMergeableAndReadsTheMergeBack(t *testing.T) {
 	t.Parallel()
 
 	server := &gitlabMergeServer{
@@ -76,7 +76,7 @@ func TestMergeGitLabMergeRequestWaitsForMergeableAndReadsTheMergeBack(t *testing
 	}
 }
 
-func TestMergeGitLabMergeRequestDoesNotMergeWhatGitLabRefuses(t *testing.T) {
+func TestMergeGitLabMergeRequest_DoesNotMergeWhatGitLabRefuses(t *testing.T) {
 	t.Parallel()
 
 	for name, read := range map[string]string{
@@ -99,7 +99,7 @@ func TestMergeGitLabMergeRequestDoesNotMergeWhatGitLabRefuses(t *testing.T) {
 	}
 }
 
-func TestMergeGitLabMergeRequestNeverReplaysTheMerge(t *testing.T) {
+func TestMergeGitLabMergeRequest_NeverReplaysTheMerge(t *testing.T) {
 	t.Parallel()
 
 	server := &gitlabMergeServer{reads: []string{gitlabMergeRequestJSON(gitlabMergeHead, "mergeable", "opened", "")}, merge: func(response http.ResponseWriter) {

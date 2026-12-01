@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDirectoryContainmentUsesSafeCanonicalRoots(t *testing.T) {
+func TestDirectoryContainment_UsesSafeCanonicalRoots(t *testing.T) {
 	fsys := testfs.NewReal(t)
 	first := fsys.MkdirAll("source")
 	child := fsys.MkdirAll("source", "child")
@@ -44,7 +44,7 @@ func TestDirectoryContainmentUsesSafeCanonicalRoots(t *testing.T) {
 	require.False(t, disjoint, "an alias must never conceal an overlap")
 }
 
-func TestDirectoryContainmentResolvesPermittedSystemAliases(t *testing.T) {
+func TestDirectoryContainment_ResolvesPermittedSystemAliases(t *testing.T) {
 	info, err := os.Lstat("/var/run")
 	if err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Skip("host has no /var/run system-layout alias")

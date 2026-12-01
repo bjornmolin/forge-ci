@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGitHubRuntimeNamespaceRendering(t *testing.T) {
+func TestGitHub_RuntimeNamespaceRendering(t *testing.T) {
 	t.Parallel()
 
 	engine := GitHubEngine{Owner: "Example-Org", Repository: "scratch-engine", Commit: strings.Repeat("a", 40), Digests: publishedDigests()}

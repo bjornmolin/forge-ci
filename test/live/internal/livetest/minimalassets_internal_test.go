@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestMinimalSourceCarriesCompilerDeclaredPolicyAsset(t *testing.T) {
+func TestMinimalSource_CarriesCompilerDeclaredPolicyAsset(t *testing.T) {
 	paths, err := minimalEmbeddedAssets(t.Context(), reporoot.Path(t))
 	if err != nil {
 		t.Fatal(err)

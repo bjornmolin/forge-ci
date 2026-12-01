@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestConfigProblemsReportsCyclesAndInvalidParentsWithoutRecursingForever(t *testing.T) {
+func TestConfigProblems_ReportsCyclesAndInvalidParentsWithoutRecursingForever(t *testing.T) {
 	t.Parallel()
 
 	for name, body := range map[string]map[string]any{
@@ -31,7 +31,7 @@ func TestConfigProblemsReportsCyclesAndInvalidParentsWithoutRecursingForever(t *
 	}
 }
 
-func TestInterpolationPreservesBooleanAndArrayTypesAndRefusesMissingInputs(t *testing.T) {
+func TestInterpolation_PreservesBooleanAndArrayTypesAndRefusesMissingInputs(t *testing.T) {
 	t.Parallel()
 
 	values := map[string]any{"inputs.enabled": false, "inputs.commands": []any{"check", "test"}}
@@ -47,7 +47,7 @@ func TestInterpolationPreservesBooleanAndArrayTypesAndRefusesMissingInputs(t *te
 	}
 }
 
-func TestCallerValidationExpandsTheComponentJobs(t *testing.T) {
+func TestCallerValidation_ExpandsTheComponentJobs(t *testing.T) {
 	t.Parallel()
 
 	body := "include:\n  - component: gitlab.example/team/engine/check@" + strings.Repeat("a", 40) + "\n    inputs:\n      forge-ci-repository: team/engine\n      server-url: https://gitlab.example\n      job-image: ''\n      commands: [make check]\n"
@@ -58,7 +58,7 @@ func TestCallerValidationExpandsTheComponentJobs(t *testing.T) {
 	}
 }
 
-func TestCallerValidationDoesNotFillMissingRequiredInputs(t *testing.T) {
+func TestCallerValidation_DoesNotFillMissingRequiredInputs(t *testing.T) {
 	t.Parallel()
 
 	body := "include:\n  - component: gitlab.example/team/engine/check@" + strings.Repeat("a", 40) + "\n    inputs:\n      forge-ci-repository: team/engine\n      server-url: https://gitlab.example\n      job-image: registry.invalid/tools@sha256:" + strings.Repeat("b", 64) + "\n"
@@ -69,7 +69,7 @@ func TestCallerValidationDoesNotFillMissingRequiredInputs(t *testing.T) {
 	}
 }
 
-func TestComponentValidationRefusesUndeclaredGivenInputs(t *testing.T) {
+func TestComponentValidation_RefusesUndeclaredGivenInputs(t *testing.T) {
 	t.Parallel()
 
 	problems := Problems(t, "templates/check.yml", map[string]any{"unknown-input": true})
@@ -78,7 +78,7 @@ func TestComponentValidationRefusesUndeclaredGivenInputs(t *testing.T) {
 	}
 }
 
-func TestLiteralRulesUseTheFirstMatchingRule(t *testing.T) {
+func TestLiteralRules_UseTheFirstMatchingRule(t *testing.T) {
 	t.Parallel()
 
 	falseRule := map[string]any{"if": `"true" == "false"`}

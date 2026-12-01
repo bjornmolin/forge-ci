@@ -47,7 +47,7 @@ func setupItem(t *testing.T, report doctor.RequirementsReport, name string) doct
 	return doctor.SetupItem{}
 }
 
-func TestSetupAllThreeDeliveryLayers(t *testing.T) {
+func TestDoctor_SetupAllThreeDeliveryLayers(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{"github", "gitlab", "forgejo"} {
@@ -97,7 +97,7 @@ func TestSetupAllThreeDeliveryLayers(t *testing.T) {
 
 // The GitLab release needs its registry token only where the registry
 // access check runs: with release-images or a base-stages graph.
-func TestSetupGitLabRegistryTokenFollowsImagePublication(t *testing.T) {
+func TestSetupGitLabRegistryToken_FollowsImagePublication(t *testing.T) {
 	t.Parallel()
 
 	for inputs, want := range map[string]release.SetupState{
@@ -129,7 +129,7 @@ func TestSetupGitLabRegistryTokenFollowsImagePublication(t *testing.T) {
 // One without a method, whose effective method is gpg, signs them with the
 // Cosign key and needs no GPG secret. The signing call names the declaration
 // by the prepare job's output, which is that job's input.
-func TestSetupForgejoGPGReleaseFileSigning(t *testing.T) {
+func TestDoctor_SetupForgejoGPGReleaseFileSigning(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -183,7 +183,7 @@ func TestSetupForgejoGPGReleaseFileSigning(t *testing.T) {
 // with the GPG key for a declaration that says sign.method gpg or
 // sign.files-method gpg, also without distro packages, and with the Cosign
 // key for any other. The component's artifacts-config names the declaration.
-func TestSetupGitLabGPGReleaseFileSigning(t *testing.T) {
+func TestDoctor_SetupGitLabGPGReleaseFileSigning(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -226,7 +226,7 @@ func TestSetupGitLabGPGReleaseFileSigning(t *testing.T) {
 	}
 }
 
-func TestSetupLabelsUnknownRevisionAndRejectsExpression(t *testing.T) {
+func TestDoctor_SetupLabelsUnknownRevisionAndRejectsExpression(t *testing.T) {
 	t.Parallel()
 
 	for _, ref := range []string{"main", "v0.93.0", strings.Repeat("a", 40), "${{ vars.ENGINE_REF }}"} {
@@ -251,7 +251,7 @@ func TestSetupLabelsUnknownRevisionAndRejectsExpression(t *testing.T) {
 	}
 }
 
-func TestSetupConditionalInputsAndRuntimeLedger(t *testing.T) {
+func TestDoctor_SetupConditionalInputsAndRuntimeLedger(t *testing.T) {
 	t.Parallel()
 
 	for _, workflow := range []string{"prepare-release.yml", "sign-and-publish-release.yml"} {
@@ -274,7 +274,7 @@ func TestSetupConditionalInputsAndRuntimeLedger(t *testing.T) {
 	}
 }
 
-func TestSetupNeverReportsCredentialValues(t *testing.T) {
+func TestSetup_NeverReportsCredentialValues(t *testing.T) {
 	t.Parallel()
 
 	canary := "PRIVATE-CREDENTIAL-CANARY"
@@ -306,7 +306,7 @@ func TestSetupNeverReportsCredentialValues(t *testing.T) {
 	}
 }
 
-func TestSetupGitHubGPGAndCosignChoices(t *testing.T) {
+func TestDoctor_SetupGitHubGPGAndCosignChoices(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -337,7 +337,7 @@ func TestSetupGitHubGPGAndCosignChoices(t *testing.T) {
 	}
 }
 
-func TestSetupEngineBinaryWithoutCommitStillGivesLabelledGuidance(t *testing.T) {
+func TestSetupEngineBinaryWithoutCommitStill_GivesLabelledGuidance(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	setupFile(t, root, ".forgejo/workflows/release.yml", "jobs:\n  prepare:\n    uses: owner/engine/.forgejo/workflows/prepare-release.yml@"+setupCommit+"\n")
@@ -355,7 +355,7 @@ func TestSetupEngineBinaryWithoutCommitStillGivesLabelledGuidance(t *testing.T) 
 	}
 }
 
-func TestSetupRejectsMultipleDocumentsAndSymlinkEscape(t *testing.T) {
+func TestSetup_RejectsMultipleDocumentsAndSymlinkEscape(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	setupFile(t, root, ".gitlab-ci.yml", "include: []\n---\ninclude: []\n")
@@ -381,7 +381,7 @@ func TestSetupRejectsMultipleDocumentsAndSymlinkEscape(t *testing.T) {
 	}
 }
 
-func TestSetupRequiredCosignTakesPrecedenceOverContainerUncertainty(t *testing.T) {
+func TestSetupRequiredCosign_TakesPrecedenceOverContainerUncertainty(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	setupFile(t, root, ".github/workflows/release.yml", "jobs:\n  release:\n    uses: owner/engine/.github/workflows/release-orchestrator.yml@"+setupCommit+"\n")
@@ -395,7 +395,7 @@ func TestSetupRequiredCosignTakesPrecedenceOverContainerUncertainty(t *testing.T
 	}
 }
 
-func TestSetupSkipsUnrelatedCallsButReportsUnknownReleasePaths(t *testing.T) {
+func TestSetup_SkipsUnrelatedCallsButReportsUnknownReleasePaths(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{"github", "forgejo", "gitlab"} {
@@ -421,7 +421,7 @@ func TestSetupSkipsUnrelatedCallsButReportsUnknownReleasePaths(t *testing.T) {
 	}
 }
 
-func TestSetupGitHubRuntimeOverrideInvalidatesMatchedContract(t *testing.T) {
+func TestSetupGitHubRuntimeOverride_InvalidatesMatchedContract(t *testing.T) {
 	t.Parallel()
 
 	for _, override := range []string{setupCommit, "v0.93.0", "${{ vars.ENGINE }}", ""} {
@@ -444,7 +444,7 @@ func TestSetupGitHubRuntimeOverrideInvalidatesMatchedContract(t *testing.T) {
 	}
 }
 
-func TestSetupGitHubContainerBuildSecretEnvelope(t *testing.T) {
+func TestDoctor_SetupGitHubContainerBuildSecretEnvelope(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -476,7 +476,7 @@ func TestSetupGitHubContainerBuildSecretEnvelope(t *testing.T) {
 	}
 }
 
-func TestSetupPreparationPublicSettings(t *testing.T) {
+func TestDoctor_SetupPreparationPublicSettings(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []string{"forgejo", "gitlab"} {
@@ -518,7 +518,7 @@ func TestSetupPreparationPublicSettings(t *testing.T) {
 	}
 }
 
-func TestSetupForgejoHelperRevisionInvalidatesMatchedContract(t *testing.T) {
+func TestSetupForgejoHelperRevision_InvalidatesMatchedContract(t *testing.T) {
 	t.Parallel()
 
 	for _, workflow := range []string{"prepare-release.yml", "sign-and-publish-release.yml"} {

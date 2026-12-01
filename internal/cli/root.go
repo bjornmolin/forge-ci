@@ -246,7 +246,7 @@ func applyParentGuard(cmd *cli.Command) {
 // which is why an earlier version of this function dropped the skip as
 // unreachable; urfave/cli appends it to every group when Run sets the command
 // graph up, so by the time this Action runs the child is there and would be
-// offered as something to type. TestBareGroupsRefuseThroughRootRun checks the
+// offered as something to type. TestBareGroups_RefuseThroughRootRun checks the
 // message through Run, where it is reachable.
 func subcommandNames(group *cli.Command) []string {
 	names := make([]string, 0, len(group.Commands))
@@ -504,7 +504,7 @@ func rootAction(_ context.Context, cmd *cli.Command, version string) error {
 // to the commands the shared CI/CD workflows invoke internally (the full set
 // is in docs/cli-reference.md). The first two are the start of an adoption and
 // head the bare-invocation card; the rest follow on the card and in
-// `forge-ci --help`. TestPorcelainCommandsResolve asserts every path still
+// `forge-ci --help`. TestPorcelainCommands_Resolve asserts every path still
 // resolves to a real command, so the list cannot silently drift from the tree.
 type porcelainCommand struct {
 	path string // space-separated command path, e.g. "config validate"

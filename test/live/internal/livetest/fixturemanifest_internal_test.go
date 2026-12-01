@@ -31,7 +31,7 @@ func checkoutFixtureOf(body string, target Target) (CheckoutFixture, error) {
 	return checkoutFixtureFrom(manifest, target)
 }
 
-func TestCheckoutFixtureUsesPublishedRefIdentities(t *testing.T) {
+func TestCheckoutFixture_UsesPublishedRefIdentities(t *testing.T) {
 	t.Parallel()
 
 	target := Target{Owner: "owner", fixtureCatalogVersion: 2, fixtureForge: labcontract.Forgejo}
@@ -97,10 +97,10 @@ func TestPublishedCheckoutFixture_ReadsTheEndpointManifest(t *testing.T) {
 	require.False(t, recorder.failed)
 }
 
-// TestContractProjectsFixtureFacts carries the fixture catalog and the
+// TestContract_ProjectsFixtureFacts carries the fixture catalog and the
 // endpoint's manifest path onto the target, and refuses a catalog declaration
 // that is absent, non-positive, mistyped or under an unknown key.
-func TestContractProjectsFixtureFacts(t *testing.T) {
+func TestContract_ProjectsFixtureFacts(t *testing.T) {
 	t.Parallel()
 
 	var wire map[string]any
@@ -148,7 +148,7 @@ func TestContractProjectsFixtureFacts(t *testing.T) {
 // The durable fixture belongs to the lab's fixture owner, not to the account
 // this suite's credential was minted for; the binding names that owner so the
 // scenario reads the fixture where it lives, and Reading addresses it.
-func TestCheckoutFixtureNamesTheManifestOwnerNotTheSuiteAccount(t *testing.T) {
+func TestCheckoutFixture_NamesTheManifestOwnerNotTheSuiteAccount(t *testing.T) {
 	t.Parallel()
 
 	target := Target{Owner: "forgeci", fixtureCatalogVersion: 2, fixtureForge: labcontract.Forgejo}

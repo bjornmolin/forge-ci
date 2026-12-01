@@ -23,7 +23,7 @@ import (
 
 // The real orchestration must reject misplaced credentials before it invokes
 // even the trusted CLI. These cases never start a network tool or a signer.
-func TestReleaseJobRejectsCredentialsOutsideItsRole(t *testing.T) {
+func TestReleaseJob_RejectsCredentialsOutsideItsRole(t *testing.T) {
 	t.Parallel()
 
 	for _, pair := range [][2]string{
@@ -71,7 +71,7 @@ func TestReleaseJobRejectsCredentialsOutsideItsRole(t *testing.T) {
 	}
 }
 
-func TestReleaseHandoffNeverSourcesItsDigestAsShell(t *testing.T) {
+func TestReleaseHandoff_NeverSourcesItsDigestAsShell(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -84,7 +84,7 @@ func TestReleaseHandoffNeverSourcesItsDigestAsShell(t *testing.T) {
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
 
 	const invocation = `set -eu; source "$1"; engine_status=$3; rc_engine() {
-if [ "$engine_status" = owner ]; then OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestOwnerCLI$' -- "$@"; return; fi
+if [ "$engine_status" = owner ]; then OWNER_CLI_HELPER=1 "$OWNER_CLI_BINARY" -test.run='^TestGitLabBehavior_OwnerCLI$' -- "$@"; return; fi
 echo engine-called; if [ "$engine_status" != 0 ]; then return "$engine_status"; fi; mkdir dist
 }; if rc_read_handoff "$2"; then exit 0; else exit $?; fi`
 
@@ -141,7 +141,7 @@ echo engine-called; if [ "$engine_status" != 0 ]; then return "$engine_status"; 
 	}
 }
 
-func TestPublicationRegistryBelongsToTheSeparateProject(t *testing.T) {
+func TestPublicationRegistry_BelongsToTheSeparateProject(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -179,7 +179,7 @@ func TestPublicationRegistryBelongsToTheSeparateProject(t *testing.T) {
 // could move where the release commit was pushed while the check stayed on
 // main. Every branch-reading call now gets the one value rc_release_context
 // set: the release-branch input, else the project's default branch.
-func TestReleaseBranchIsNotTakenFromTheEnvironment(t *testing.T) {
+func TestReleaseBranch_IsNotTakenFromTheEnvironment(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -223,7 +223,7 @@ func TestReleaseBranchIsNotTakenFromTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestReleaseBranchInputMustBeABranchName(t *testing.T) {
+func TestReleaseBranchInput_MustBeABranchName(t *testing.T) {
 	t.Parallel()
 
 	ctx := commandContext(t)
@@ -287,7 +287,7 @@ func runReleasePrepareIn(t *testing.T, dir, script, input string, extraEnv ...st
 
 // An empty release-git-url leaves --git-url out, so the engine pushes to this
 // project on the GitLab web host; a given one is passed as written.
-func TestReleasePreparePassesTheGitURLOnlyWhenGiven(t *testing.T) {
+func TestReleasePrepare_PassesTheGitURLOnlyWhenGiven(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -310,7 +310,7 @@ func TestReleasePreparePassesTheGitURLOnlyWhenGiven(t *testing.T) {
 // whatever else the checkout holds, such as commit-msg.txt. Without a version
 // job it hands an empty patch, so the engine runs no native tool either, and
 // a patch that differs from its digest stops the release.
-func TestReleasePrepareAppliesOnlyAVerifiedVersionBump(t *testing.T) {
+func TestReleasePrepare_AppliesOnlyAVerifiedVersionBump(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -399,7 +399,7 @@ func TestReleasePrepareAppliesOnlyAVerifiedVersionBump(t *testing.T) {
 // A path guard of the trusted release script stops the job. The bare
 // `test -f x && test ! -L x` it replaces stopped nothing under set -e when its
 // first test failed: a preseeded dist or publication ledger went through.
-func TestReleasePathGuardsStopTheJob(t *testing.T) {
+func TestReleasePathGuards_StopTheJob(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -454,7 +454,7 @@ var releaseSecretHolders = map[string]string{
 // no other job holds the package token: a job that runs the project's code,
 // or signs, could otherwise publish a package, and the job that hands
 // packages to npm could sign.
-func TestPackageCredentialBelongsToThePackageJobAlone(t *testing.T) {
+func TestPackageCredential_BelongsToThePackageJobAlone(t *testing.T) {
 	t.Parallel()
 
 	script := filepath.Join(reporoot.Path(t), ".gitlab", "bin", "release.sh")
@@ -520,7 +520,7 @@ func TestPackageCredentialBelongsToThePackageJobAlone(t *testing.T) {
 
 // Every job keeps the secrets its role needs: the policy is written in roles,
 // and each job's start gives it its role.
-func TestReleaseJobKeepsTheCredentialsOfItsRole(t *testing.T) {
+func TestReleaseJob_KeepsTheCredentialsOfItsRole(t *testing.T) {
 	t.Parallel()
 
 	for _, pair := range [][2]string{
@@ -562,7 +562,7 @@ func TestReleaseJobKeepsTheCredentialsOfItsRole(t *testing.T) {
 // family, and hands on the diff of the version files its own bump names, its
 // file-pattern without the changelog copies, so two families' patches never
 // both carry one file.
-func TestReleaseVersionJobDiffsOnlyItsFamilyFiles(t *testing.T) {
+func TestReleaseVersionJob_DiffsOnlyItsFamilyFiles(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -601,7 +601,7 @@ git() { printf 'git %s\n' "$*"; }; rc_bump_version java`,
 // release commit refuses a patch that leaves out the lockfile npm wrote. The
 // node family's job, with real Git and the engine's npm file pattern, hands
 // on a patch with the shrinkwrap file that the release verification accepts.
-func TestReleaseNodeVersionJobCarriesTheShrinkwrapFile(t *testing.T) {
+func TestReleaseNodeVersionJob_CarriesTheShrinkwrapFile(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()

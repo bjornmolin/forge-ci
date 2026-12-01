@@ -51,7 +51,7 @@ jobs:
           ` + indent(commands, 10) + "\n"
 }
 
-func TestExportedPublicationProbeContainsExecutableScript(t *testing.T) {
+func TestExportedPublicationProbe_ContainsExecutableScript(t *testing.T) {
 	t.Parallel()
 
 	for _, forge := range []provider.ForgeAPI{provider.ForgeGitLab, provider.ForgeForgejo} {

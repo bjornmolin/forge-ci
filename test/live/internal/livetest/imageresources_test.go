@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestImageBuildResources(t *testing.T) {
+func TestImage_BuildResources(t *testing.T) {
 	for _, tc := range []struct {
 		cpu, memory, jobs string
 		valid             bool
@@ -72,7 +72,7 @@ func TestImageBuildResources(t *testing.T) {
 	}
 }
 
-func TestImageBuildResourceRenderingRejectsInvalidState(t *testing.T) {
+func TestImageBuildResourceRendering_RejectsInvalidState(t *testing.T) {
 	for _, r := range []ImageBuildResources{
 		{}, {cpus: 2, memoryMiB: 4096}, {cpus: -1, memoryMiB: 4096, compilerJobs: 1},
 		{cpus: 2, memoryMiB: 3, compilerJobs: 1}, {cpus: 1, memoryMiB: 4096, compilerJobs: 2},
@@ -85,7 +85,7 @@ func TestImageBuildResourceRenderingRejectsInvalidState(t *testing.T) {
 	}
 }
 
-func TestImageBuildInvocationPreservesInheritedRequirements(t *testing.T) {
+func TestImageBuildInvocation_PreservesInheritedRequirements(t *testing.T) {
 	for _, tc := range []struct {
 		env                                 map[string]string
 		mode, cpu, memory, jobs, diagnostic string
@@ -101,7 +101,7 @@ func TestImageBuildInvocationPreservesInheritedRequirements(t *testing.T) {
 	}
 }
 
-func TestImageBuildSettings(t *testing.T) {
+func TestImage_BuildSettings(t *testing.T) {
 	for _, tc := range []struct {
 		options []string
 		env     map[string]string

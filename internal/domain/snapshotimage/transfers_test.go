@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotTransfersRejectDefaultProducerMissingRequiredArchitecture(t *testing.T) {
+func TestSnapshotTransfersRejectDefaultProducer_MissingRequiredArchitecture(t *testing.T) {
 	plan := fixture(t)
 	cfg := &config.Config{Artifacts: []config.Artifact{{Name: "server", ProjectType: projecttype.Go, SBOMs: "none"}}}
 	require.NoError(t, config.Validate(cfg))
@@ -31,7 +31,7 @@ func TestSnapshotTransfersRejectDefaultProducerMissingRequiredArchitecture(t *te
 	require.ErrorContains(t, err, "snapshot producer server does not build required linux/arm64")
 }
 
-func TestSnapshotTransfersDeduplicateArchitecturesAndSupportMultipleDestinations(t *testing.T) {
+func TestSnapshotTransfers_DeduplicateArchitecturesAndSupportMultipleDestinations(t *testing.T) {
 	plan := fixture(t)
 	cfg := &config.Config{Artifacts: []config.Artifact{{Name: "server", ProjectType: projecttype.Go, SBOMs: "none", Go: &config.GoConfig{Platforms: "linux/amd64,linux/arm64"}}}}
 	require.NoError(t, config.Validate(cfg))

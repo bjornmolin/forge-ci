@@ -626,7 +626,7 @@ func TestParse_RejectsRepeatedMembers(t *testing.T) {
 // A release image's SBOMs carry the bundle's layer naming: the flavor or else
 // the role, the version without its v, and the release commit's first seven
 // characters. Any missing or malformed naming input names nothing.
-func TestReleaseImageSBOMPath(t *testing.T) {
+func TestImageLedger_ReleaseImageSBOMPath(t *testing.T) {
 	t.Parallel()
 
 	sha := "abcdef0123456789abcdef0123456789abcdef01"

@@ -18,7 +18,7 @@ import (
 // the list does not name. The list names every action of the directory, so
 // a new action is classified before it ships. An action it allows calls no
 // other action: a nested action would run code the list did not judge.
-func TestIsolationClassifiesEveryLayerAction(t *testing.T) {
+func TestIsolation_ClassifiesEveryLayerAction(t *testing.T) {
 	t.Parallel()
 
 	classified := validate.LayerActions()

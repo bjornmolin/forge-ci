@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestSetupGitHubNamesAndSigningConditionsMatchWorkflow(t *testing.T) {
+func TestSetupGitHub_NamesAndSigningConditionsMatchWorkflow(t *testing.T) {
 	t.Parallel()
 	root := reporoot.Path(t)
 
@@ -59,7 +59,7 @@ func TestSetupGitHubNamesAndSigningConditionsMatchWorkflow(t *testing.T) {
 	}
 }
 
-func TestSetupGitLabEnvironmentScopesAndRegistryPreflight(t *testing.T) {
+func TestSetupGitLabEnvironment_ScopesAndRegistryPreflight(t *testing.T) {
 	t.Parallel()
 	root := reporoot.Path(t)
 

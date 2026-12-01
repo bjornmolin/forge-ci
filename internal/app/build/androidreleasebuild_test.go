@@ -133,7 +133,7 @@ func TestAndroidReleaseBuild_SigningWithoutKeystoreFails(t *testing.T) {
 	}
 }
 
-func TestAndroidLibraryBuildUsesAARContract(t *testing.T) {
+func TestAndroidLibraryBuild_UsesAARContract(t *testing.T) {
 	t.Parallel()
 
 	ops := &recordingGradle{}
@@ -163,7 +163,7 @@ func TestAndroidLibraryBuildUsesAARContract(t *testing.T) {
 	}
 }
 
-func TestAndroidArtifactTaskOverrideStillInvokesModuleTests(t *testing.T) {
+func TestAndroidArtifactTaskOverrideStill_InvokesModuleTests(t *testing.T) {
 	ops := &recordingGradle{}
 
 	err := appbuild.AndroidReleaseBuild(t.Context(), fakeoutputsink.New(t), &recordingSummarySink{}, ops, output.Annotator{}, io.Discard, io.Discard, appbuild.AndroidReleaseBuildInput{

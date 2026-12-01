@@ -44,7 +44,7 @@ var forwarderWorkflows = map[string]bool{
 	"release-snapshot-publish-stage.yml": true,
 }
 
-// TestPrivilegedWorkflowsHaveEventContextGuard is the static guard
+// TestPrivilegedWorkflows_HaveEventContextGuard is the static guard
 // against a future maintainer dropping the event-context check from a
 // workflow that handles signing/package/API secrets. For every
 // `workflow_call:` workflow that declares any privilegedSecretNames
@@ -59,7 +59,7 @@ var forwarderWorkflows = map[string]bool{
 // Parsed steps and successful guard dependencies, rather than textual presence,
 // must protect each direct privileged use. Read-only automatic tokens and the
 // explicitly documented benign secrets do not trigger publishing policy.
-func TestPrivilegedWorkflowsHaveEventContextGuard(t *testing.T) {
+func TestPrivilegedWorkflows_HaveEventContextGuard(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -137,7 +137,7 @@ func hasEventContextGuard(body []byte) bool {
 	return false
 }
 
-func TestSLSAAttestorGuardsBeforeSecrets(t *testing.T) {
+func TestSLSAAttestorGuards_BeforeSecrets(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "slsa-attestor.yml"))

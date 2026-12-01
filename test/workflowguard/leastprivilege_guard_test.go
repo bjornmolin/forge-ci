@@ -20,7 +20,7 @@ import (
 // of comparing against it — the deliberate way to grant a new permission.
 const regeneratePolicyEnv = "REGENERATE_PRIVILEGE_POLICY"
 
-// TestJobPrivilegePolicy pins every job that holds more than read access.
+// TestJobPrivilegePolicy_AllowedPermissions pins every job that holds more than read access.
 //
 // Rejecting write-all and reading job-over-workflow inheritance already stopped
 // the blunt mistakes, but neither says which jobs may write what. Permissions
@@ -38,8 +38,8 @@ const regeneratePolicyEnv = "REGENERATE_PRIVILEGE_POLICY"
 //
 // To grant a permission deliberately, regenerate and commit both sides:
 //
-//	REGENERATE_PRIVILEGE_POLICY=1 go test ./test/workflowguard -run TestJobPrivilegePolicy
-func TestJobPrivilegePolicy(t *testing.T) {
+//	REGENERATE_PRIVILEGE_POLICY=1 go test ./test/workflowguard -run TestJobPrivilegePolicy_AllowedPermissions
+func TestJobPrivilegePolicy_AllowedPermissions(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -73,12 +73,12 @@ func TestJobPrivilegePolicy(t *testing.T) {
 
 	want, err := os.ReadFile(snapshot)
 	require.NoErrorf(t, err, "privilege snapshot missing; generate it deliberately with "+
-		regeneratePolicyEnv+"=1 go test ./test/workflowguard -run TestJobPrivilegePolicy")
+		regeneratePolicyEnv+"=1 go test ./test/workflowguard -run TestJobPrivilegePolicy_AllowedPermissions")
 
 	require.Equalf(t, string(want), got,
 		"a job's effective permissions changed. Permissions inherit from the workflow, so this can happen "+
 			"without touching the job at all. If the grant is deliberate and least-privilege, regenerate the "+
-			"snapshot and commit it: "+regeneratePolicyEnv+"=1 go test ./test/workflowguard -run TestJobPrivilegePolicy")
+			"snapshot and commit it: "+regeneratePolicyEnv+"=1 go test ./test/workflowguard -run TestJobPrivilegePolicy_AllowedPermissions")
 }
 
 // privilegedJobs returns each job's effective non-read permission scopes.
@@ -150,10 +150,10 @@ func privilegedScopes(node *yaml.Node) []string {
 	return scopes
 }
 
-// TestJobPrivilegePolicyReadsInheritance proves the snapshot records the grant
+// TestJobPrivilegePolicy_ReadsInheritance proves the snapshot records the grant
 // the runner actually applies: inherited when the job is silent, replaced when
 // the job declares its own, and absent when everything is read-only.
-func TestJobPrivilegePolicyReadsInheritance(t *testing.T) {
+func TestJobPrivilegePolicy_ReadsInheritance(t *testing.T) {
 	t.Parallel()
 
 	got := privilegedJobs(t, []byte(strings.Join([]string{

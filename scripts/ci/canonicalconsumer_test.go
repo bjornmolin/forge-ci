@@ -18,7 +18,7 @@ import (
 	"testing"
 )
 
-func TestCanonicalConsumerRealHelpers(t *testing.T) {
+func TestCI_CanonicalConsumerRealHelpers(t *testing.T) {
 	if runtime.GOARCH != "amd64" {
 		t.Skip("canonical bootstrap currently supports native amd64")
 	}
@@ -234,7 +234,7 @@ func TestCanonicalConsumerRealHelpers(t *testing.T) {
 // The image source runs the CLI a pinned runtime image carries, and only when
 // it is the build the pinned engine commit records. It needs no producer
 // context: nothing was built in the run.
-func TestCanonicalConsumerImageSource(t *testing.T) {
+func TestCI_CanonicalConsumerImageSource(t *testing.T) {
 	if runtime.GOARCH != "amd64" {
 		t.Skip("canonical bootstrap currently supports native amd64")
 	}

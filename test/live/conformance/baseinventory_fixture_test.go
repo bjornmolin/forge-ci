@@ -101,7 +101,7 @@ func baseInventoryImages(inventory []byte, declared []string, repository string)
 	return listing, problems
 }
 
-func TestBaseInventoryListsExactlyTheDeclaredImages(t *testing.T) {
+func TestBaseInventory_ListsExactlyTheDeclaredImages(t *testing.T) {
 	t.Parallel()
 
 	const repository = "registry.example/owner/app-base"

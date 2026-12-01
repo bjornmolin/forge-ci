@@ -15,7 +15,7 @@ import (
 // A release job sets ARTIFACT_NAME (and ARTIFACT_DIR) as project settings for
 // other commands. A download by pattern in the same job must not pick the name
 // up and then refuse "--name or --pattern", nor move its --dir.
-func TestDownloadIgnoresAmbientProjectSettings(t *testing.T) {
+func TestDownload_IgnoresAmbientProjectSettings(t *testing.T) {
 	t.Setenv("ARTIFACT_NAME", "hello-cargo-container")
 	t.Setenv("ARTIFACT_DIR", "artifacts")
 	t.Setenv("ARTIFACT_PATTERN", "ambient-*")
@@ -48,7 +48,7 @@ func TestDownloadIgnoresAmbientProjectSettings(t *testing.T) {
 // The transfer verbs mirror upload-artifact/download-artifact inputs, which a
 // step states explicitly. Only the run, the repository and the runner's temp
 // directory, which describe the run, may come from the environment.
-func TestTransferFlagsReadNoEnvironment(t *testing.T) {
+func TestTransferFlags_ReadNoEnvironment(t *testing.T) {
 	t.Parallel()
 
 	runContext := map[string]bool{"download --run-id": true, "download --repository": true, "upload --temp-dir": true}

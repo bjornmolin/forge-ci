@@ -217,7 +217,7 @@ func TestFetchStatusError_SeparatesServerFailureFromAbsenceAndRefusal(t *testing
 }
 
 // A job counts as never started only when the forge reports task 0.
-func TestRunJobStarted(t *testing.T) {
+func TestRunJob_Started(t *testing.T) {
 	t.Parallel()
 
 	none, task := int64(0), int64(7)
@@ -239,7 +239,7 @@ func TestRunJobStarted(t *testing.T) {
 // A run is given up only when nothing is left that can move it and it has
 // stood still for the settle time: jobs that are blocked beside jobs that
 // are over. A job that waits for a runner, however long, is not that.
-func TestRunDeadlockIsOnlyARunNothingCanMove(t *testing.T) {
+func TestRunDeadlock_IsOnlyARunNothingCanMove(t *testing.T) {
 	t.Parallel()
 
 	job := func(id int64, name, status string) RunJob { return RunJob{ID: id, Name: name, Status: status} }

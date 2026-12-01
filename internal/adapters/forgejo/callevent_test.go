@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/validate"
 )
 
-func TestWorkflowCallOriginalEventBoundToAuthenticatedRun(t *testing.T) {
+func TestForgejo_WorkflowCallOriginalEventBoundToAuthenticatedRun(t *testing.T) {
 	for _, tc := range []struct {
 		name, event, trigger string
 		mutate               string
@@ -158,7 +158,7 @@ func TestWorkflowCallOriginalEventBoundToAuthenticatedRun(t *testing.T) {
 	}
 }
 
-func TestWorkflowCallManualPilotResponseWithoutWebhookEvent(t *testing.T) {
+func TestWorkflowCallManualPilotResponse_WithoutWebhookEvent(t *testing.T) {
 	const sha = "41b8e20eecfbaadcde110e580f6f0a5af42888ba"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

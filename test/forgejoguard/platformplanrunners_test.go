@@ -17,7 +17,7 @@ import (
 // before any job is scheduled; no workflow guards that by hand. Where the
 // legs choose their runner from repository variables, the plan is given the
 // same expressions the legs' runs-on reads.
-func TestForgejoPlatformPlansAdmitTheirBuildRunners(t *testing.T) {
+func TestForgejoPlatformPlans_AdmitTheirBuildRunners(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

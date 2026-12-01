@@ -86,7 +86,7 @@ func TestClassifyRunRetainsAdminPolicyProvenance(t *testing.T) {
 
 // Run the real process entry point, including its argument-count dispatch and
 // exits, without starting a compiler, engine or provider inside the fixture.
-func TestPreflightCLIProcess(_ *testing.T) {
+func TestPreflight_PreflightCLIProcess(_ *testing.T) {
 	if os.Getenv("FORGE_CI_TEST_PREFLIGHT_PROCESS") != "1" {
 		return
 	}
@@ -117,7 +117,7 @@ func preflightCLIEnvironment(t *testing.T) []string {
 	return append(env, "FORGE_CI_TEST_PREFLIGHT_PROCESS=1")
 }
 
-func TestPreflightCLIZeroResourceOptions(t *testing.T) {
+func TestPreflight_PreflightCLIZeroResourceOptions(t *testing.T) {
 	for _, required := range []bool{false, true} {
 		name, want := "default", "default\n\n\n\n"
 		env := preflightCLIEnvironment(t)
@@ -135,7 +135,7 @@ func TestPreflightCLIZeroResourceOptions(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestPreflightCLIProcess$", "--", "image-build-settings-options")
+			cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestPreflight_PreflightCLIProcess$", "--", "image-build-settings-options")
 			cmd.Env = env
 
 			output, err := cmd.CombinedOutput()
@@ -146,7 +146,7 @@ func TestPreflightCLIZeroResourceOptions(t *testing.T) {
 	}
 }
 
-func TestPreflightCLIPrepareLiveWithoutResourceWords(t *testing.T) {
+func TestPreflightCLIPrepareLive_WithoutResourceWords(t *testing.T) {
 	for _, mode := range []string{"default", "inherited-required", "invalid-inherited", "conflicting-explicit"} {
 		t.Run(mode, func(t *testing.T) {
 			root, bin := t.TempDir(), t.TempDir()
@@ -172,7 +172,7 @@ func TestPreflightCLIPrepareLiveWithoutResourceWords(t *testing.T) {
 			}
 			// The Go executable is only transport to the real CLI entry point above;
 			// no settings, numeric policy or refusal is synthesized by this shim.
-			mockbinary.WriteExecutable(t, filepath.Join(bin, "go"), []byte("#!/usr/bin/env bash\n[[ $1 == run && $2 == ./test/live/internal/livetest/preflight ]] || exit 99\nshift 2\nexec \"$PREFLIGHT_TEST_BINARY\" '-test.run=^TestPreflightCLIProcess$' -- \"$@\"\n"))
+			mockbinary.WriteExecutable(t, filepath.Join(bin, "go"), []byte("#!/usr/bin/env bash\n[[ $1 == run && $2 == ./test/live/internal/livetest/preflight ]] || exit 99\nshift 2\nexec \"$PREFLIGHT_TEST_BINARY\" '-test.run=^TestPreflight_PreflightCLIProcess$' -- \"$@\"\n"))
 			mockbinary.WriteExecutable(t, filepath.Join(bin, "git"), []byte("#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n"))
 			write(filepath.Join(root, "scripts/ci/engine-binary.sh"), `#!/usr/bin/env bash
 printf '%s\0' "$@" >"$RECEIPT.argv"

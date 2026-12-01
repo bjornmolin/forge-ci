@@ -38,7 +38,7 @@ func forgejoDemoRelease(t *testing.T, demo string) (string, map[string]any) {
 
 // The preseeded file must be in the artifact the signer downloads, written
 // after the consumer's own steps, and nothing else of the workflow may change.
-func TestForgejoPreseededProvenanceIsTheLastStepBeforeTheHandoffUpload(t *testing.T) {
+func TestForgejoPreseededProvenance_IsTheLastStepBeforeTheHandoffUpload(t *testing.T) {
 	for _, demo := range forgejoFixtureDemos {
 		t.Run(demo, func(t *testing.T) {
 			body, original := forgejoDemoRelease(t, demo)
@@ -91,7 +91,7 @@ func TestForgejoPreseededProvenanceIsTheLastStepBeforeTheHandoffUpload(t *testin
 
 // Signing must need the hold, the hold the reached job, and the reached job
 // everything signing needed, so the checkpoint is after the whole hand-off.
-func TestForgejoRecoveryCheckpointSitsBetweenHandoffAndSigning(t *testing.T) {
+func TestForgejoRecoveryCheckpoint_SitsBetweenHandoffAndSigning(t *testing.T) {
 	for _, demo := range forgejoFixtureDemos {
 		t.Run(demo, func(t *testing.T) {
 			body, original := forgejoDemoRelease(t, demo)
@@ -156,7 +156,7 @@ func TestForgejoRecoveryCheckpointSitsBetweenHandoffAndSigning(t *testing.T) {
 	}
 }
 
-func TestForgejoHeldCondition(t *testing.T) {
+func TestLiveTest_ForgejoHeldCondition(t *testing.T) {
 	const held = " && needs.fixture-recovery-hold.result == 'success' }}"
 
 	for name, test := range map[string]struct {
@@ -177,7 +177,7 @@ func TestForgejoHeldCondition(t *testing.T) {
 	}
 }
 
-func TestForgejoReleaseFixturesRefuseAWorkflowTheyDoNotFit(t *testing.T) {
+func TestForgejoReleaseFixtures_RefuseAWorkflowTheyDoNotFit(t *testing.T) {
 	const (
 		signer = "  sign:\n    needs: [build]\n    uses: owner/layer/.forgejo/workflows/sign-and-publish-release.yml@0123\n"
 		upload = "      - uses: https://forge.example/owner/layer/.forgejo/actions/upload-dist@0123\n"
@@ -220,7 +220,7 @@ func TestForgejoReleaseFixturesRefuseAWorkflowTheyDoNotFit(t *testing.T) {
 
 // An interrupted Forgejo release is recovered with the next patch version,
 // and only a plain release version has one.
-func TestNextPatchVersion(t *testing.T) {
+func TestLiveTest_NextPatchVersion(t *testing.T) {
 	t.Parallel()
 
 	for version, want := range map[string]string{"0.0.1": "0.0.2", "1.2.9": "1.2.10", "3.0.0": "3.0.1"} {
@@ -238,7 +238,7 @@ func TestNextPatchVersion(t *testing.T) {
 
 // A rerun of the hold runs every job that needs it, directly or through
 // another job, and no other.
-func TestDependantJobs(t *testing.T) {
+func TestLiveTest_DependantJobs(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		needs map[string][]string
@@ -258,7 +258,7 @@ func TestDependantJobs(t *testing.T) {
 }
 
 // The dependants are named as the run lists them: by name:, or by key.
-func TestForgejoRecoveryHoldDependants(t *testing.T) {
+func TestLiveTest_ForgejoRecoveryHoldDependants(t *testing.T) {
 	body := `jobs:
   ` + forgejoRecoveryHoldJob + `:
     name: hold
@@ -292,7 +292,7 @@ func TestForgejoRecoveryHoldDependants(t *testing.T) {
 //     leaves dotfiles out unless asked.
 //   - Forgejo reads release-<version> as a version and refuses it as an npm
 //     dist-tag ("The tag name is invalid"), so its tag is release.{version}.
-func TestForgejoReleasesPassWhatForgejoAccepts(t *testing.T) {
+func TestForgejoReleases_PassWhatForgejoAccepts(t *testing.T) {
 	t.Parallel()
 
 	rules := []struct{ line, want string }{

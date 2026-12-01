@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestV1RoundTrip(t *testing.T) {
+func TestV1_RoundTrip(t *testing.T) {
 	var (
 		stored []byte
 		mutex  sync.Mutex
@@ -93,7 +93,7 @@ func TestV1RoundTrip(t *testing.T) {
 	require.NotContains(t, diagnostics.String(), server.URL)
 }
 
-func TestChunkFailureDoesNotCommitAndConflictDoesNotUpload(t *testing.T) {
+func TestChunkFailure_DoesNotCommitAndConflictDoesNotUpload(t *testing.T) {
 	for _, conflict := range []bool{false, true} {
 		t.Run(strconv.FormatBool(conflict), func(t *testing.T) {
 			var (
@@ -153,7 +153,7 @@ func TestChunkFailureDoesNotCommitAndConflictDoesNotUpload(t *testing.T) {
 	}
 }
 
-func TestMissPrefixErrorAndRedirect(t *testing.T) {
+func TestMissPrefix_ErrorAndRedirect(t *testing.T) {
 	for _, status := range []int{204, 200, 500, 302} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +180,7 @@ func TestMissPrefixErrorAndRedirect(t *testing.T) {
 	}
 }
 
-func TestDownloadDoesNotSendTokenToOtherOrigin(t *testing.T) {
+func TestDownload_DoesNotSendTokenToOtherOrigin(t *testing.T) {
 	archive := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Empty(t, r.Header.Get("Authorization"))
 

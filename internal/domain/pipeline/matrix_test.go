@@ -13,7 +13,7 @@ import (
 
 // One row reads one build: a plan that builds an image and architecture
 // twice has no row-keyed form, nor does one whose keys differ only by case.
-func TestReleaseImagesPlanByNameRefusesARowKeyTwice(t *testing.T) {
+func TestReleaseImages_PlanByNameRefusesARowKeyTwice(t *testing.T) {
 	t.Parallel()
 
 	build := pipeline.ReleaseImageBuild{Name: "app", Arch: "amd64"}

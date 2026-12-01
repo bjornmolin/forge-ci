@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
 
-func TestSwapPolicyIsExplicitlyUndeterminedOutsideLinux(t *testing.T) {
+func TestSwapPolicy_IsExplicitlyUndeterminedOutsideLinux(t *testing.T) {
 	t.Parallel()
 
 	enabled, err := safeexec.SwapEnabled()

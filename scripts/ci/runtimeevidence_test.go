@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-func TestRuntimeEvidenceDelegatesVerifiedUploadAndExit(t *testing.T) {
+func TestRuntimeEvidence_DelegatesVerifiedUploadAndExit(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{0, 69} {

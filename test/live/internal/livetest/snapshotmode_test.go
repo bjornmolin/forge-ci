@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestSnapshotPublicationModes(t *testing.T) {
+func TestSnapshot_PublicationModes(t *testing.T) {
 	files := map[string]filePayload{
 		"tool":       {Body: "#!/bin/sh\nexit 0\n", Mode: 0755},
 		"library.sh": {Body: "value=fixture\n", Mode: 0644},
@@ -59,7 +59,7 @@ func TestSnapshotPublicationModes(t *testing.T) {
 	}
 }
 
-func TestSnapshotCandidateSourceFidelity(t *testing.T) {
+func TestSnapshot_CandidateSourceFidelity(t *testing.T) {
 	root := reporoot.Path(t)
 
 	files := snapshotCandidateFiles(t)

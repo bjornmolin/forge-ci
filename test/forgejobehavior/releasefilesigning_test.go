@@ -22,7 +22,7 @@ import (
 // engine built from this tree: gpg only for a declaration that says
 // sign.method gpg, cosign for one without a sign block, for a Cosign key and
 // without a declaration.
-func TestReleaseFileSigningMethodThroughTheEngine(t *testing.T) {
+func TestReleaseFileSigning_MethodThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	engine := forgeCIEngine(t)
@@ -78,7 +78,7 @@ func TestReleaseFileSigningMethodThroughTheEngine(t *testing.T) {
 // missing it stops before the engine runs, and with a key that is not the
 // pinned one the engine refuses it; neither signs anything. The throwaway keys set the test's
 // environment, so it runs serially.
-func TestGPGReleaseFileSigningThroughTheEngine(t *testing.T) {
+func TestGPGReleaseFileSigning_ThroughTheEngine(t *testing.T) {
 	engine := forgeCIEngine(t)
 	lib := string(reporoot.ReadFile(t, ".engine/bin/lib-forge-ci.sh"))
 	selected := workflowStep(t, "sign-and-publish-release.yml", "sign", "GPG-sign checksums and release files")
@@ -223,7 +223,7 @@ func TestGPGReleaseFileSigningThroughTheEngine(t *testing.T) {
 
 // The sign job's read step stops on any answer but gpg or cosign, and on
 // none, so neither signing step is skipped without a word.
-func TestReleaseFileSigningReadStepRefusesAnotherAnswer(t *testing.T) {
+func TestReleaseFileSigningReadStep_RefusesAnotherAnswer(t *testing.T) {
 	t.Parallel()
 
 	run := workflowStep(t, "sign-and-publish-release.yml", "sign", "Read the release file signing method").Run

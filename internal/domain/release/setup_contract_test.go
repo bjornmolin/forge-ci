@@ -19,7 +19,7 @@ import (
 // Exercise the actual pre-checkout shell with presence booleans, not keys. This
 // catches changes to conditional groups and defaults without moving preflight
 // behind an engine checkout or duplicating its shell in a test fixture.
-func TestSetupMatchesForgejoPresencePreflight(t *testing.T) {
+func TestSetup_MatchesForgejoPresencePreflight(t *testing.T) {
 	t.Parallel()
 
 	bash, err := exec.LookPath("bash")
@@ -119,7 +119,7 @@ func TestSetupMatchesForgejoPresencePreflight(t *testing.T) {
 // The prepare job's GPG check runs as the setup model says: a release whose
 // declaration signs its files with GPG stops on each missing GPG secret, one
 // signed with the Cosign key on none, and a plan that said neither stops.
-func TestSetupMatchesForgejoGPGReleaseFilePreflight(t *testing.T) {
+func TestSetup_MatchesForgejoGPGReleaseFilePreflight(t *testing.T) {
 	t.Parallel()
 
 	bash, err := exec.LookPath("bash")

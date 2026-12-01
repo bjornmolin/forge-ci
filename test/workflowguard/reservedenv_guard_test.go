@@ -24,7 +24,7 @@ var notRunnerVariables = map[string]bool{"GITHUB_TOKEN": true, "GITHUB_REPO": tr
 // planner read release-request/vX.Y.Z instead, and every GitHub release was a
 // draft that was not marked latest. A value meant for the engine goes under a
 // name the runner does not own (TAG_NAME, REF_NAME).
-func TestWorkflowsSetNoRunnerOwnedVariable(t *testing.T) {
+func TestWorkflows_SetNoRunnerOwnedVariable(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")

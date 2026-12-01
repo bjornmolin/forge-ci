@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestProcessTimeout(t *testing.T) {
+func TestProcess_Timeout(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

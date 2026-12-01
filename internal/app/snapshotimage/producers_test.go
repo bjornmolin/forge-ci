@@ -86,7 +86,7 @@ func npmProducerPlan(t *testing.T) snapshotimage.Plan {
 	return plan
 }
 
-func TestNPMProducerSafePreparationAndGather(t *testing.T) {
+func TestSnapshotImage_NPMProducerSafePreparationAndGather(t *testing.T) {
 	plan := npmProducerPlan(t)
 	require.Len(t, plan.Artifacts, 1)
 	require.Equal(t, "web/.forge-ci/snapshot-inputs/web", plan.Builds[0].RequiredArtifacts[0].Destination)
@@ -133,7 +133,7 @@ func TestNPMProducerSafePreparationAndGather(t *testing.T) {
 	require.FileExists(t, filepath.Join(packageDir, "package.json"), "the verified inputs stay where the inventory records them")
 }
 
-func TestNPMLayoutRefusesSymlinkedTargetsBeforeTheBuilder(t *testing.T) {
+func TestNPMLayout_RefusesSymlinkedTargetsBeforeTheBuilder(t *testing.T) {
 	plan := npmProducerPlan(t)
 	require.NoError(t, os.Mkdir("raw", 0o700))
 
@@ -188,7 +188,7 @@ func npmBesideGoFixture(t *testing.T, carried string) snapshotimage.Plan {
 	return plan
 }
 
-func TestNPMLayoutRefusesReplacingBuildInputsBeforeTheBuilder(t *testing.T) {
+func TestNPMLayout_RefusesReplacingBuildInputsBeforeTheBuilder(t *testing.T) {
 	inputs := []string{"Containerfile", "dist/linux-amd64/server-linux-amd64", ".forge-ci/snapshot-inputs/web/package.json"}
 	for _, carried := range inputs {
 		t.Run(carried, func(t *testing.T) {
@@ -219,7 +219,7 @@ func TestNPMLayoutRefusesReplacingBuildInputsBeforeTheBuilder(t *testing.T) {
 	}
 }
 
-func TestPlanRefusesTwoNPMPackagesInOneImage(t *testing.T) {
+func TestPlan_RefusesTwoNPMPackagesInOneImage(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	for _, dir := range []string{"web", "api"} {
@@ -239,7 +239,7 @@ func TestPlanRefusesTwoNPMPackagesInOneImage(t *testing.T) {
 	require.ErrorContains(t, plan.Validate(), "one npm package")
 }
 
-func TestNPMProducerRejectsMissingAmbiguousForeignAndUnsafeTarballs(t *testing.T) {
+func TestNPMProducer_RejectsMissingAmbiguousForeignAndUnsafeTarballs(t *testing.T) {
 	for _, defect := range []string{"missing", "two tarballs", "foreign package", "traversal", "alternate root", "symlink"} {
 		t.Run(defect, func(t *testing.T) {
 			plan := npmProducerPlan(t)
@@ -284,7 +284,7 @@ func TestNPMProducerRejectsMissingAmbiguousForeignAndUnsafeTarballs(t *testing.T
 	}
 }
 
-func TestGatherRejectsMissingForeignAndSubstitutedProducersBeforeCheckoutWrites(t *testing.T) {
+func TestGather_RejectsMissingForeignAndSubstitutedProducersBeforeCheckoutWrites(t *testing.T) {
 	for _, defect := range []string{"missing producer", "extra producer", "foreign source", "wrong artifact", "wrong platform", "wrong plan", "substitution", "extra file", "destination symlink"} {
 		t.Run(defect, func(t *testing.T) {
 			plan := npmProducerPlan(t)
@@ -339,7 +339,7 @@ func TestGatherRejectsMissingForeignAndSubstitutedProducersBeforeCheckoutWrites(
 	}
 }
 
-func TestFrozenBuildOptionsAndCredentialIsolation(t *testing.T) {
+func TestSnapshotImage_FrozenBuildOptionsAndCredentialIsolation(t *testing.T) {
 	for _, kind := range []string{"go", "cargo", "maven", "gradle", "npm"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -398,7 +398,7 @@ func TestFrozenBuildOptionsAndCredentialIsolation(t *testing.T) {
 	}
 }
 
-func TestAutomaticNPMProducerWithRealExistingBuild(t *testing.T) {
+func TestAutomaticNPMProducer_WithRealExistingBuild(t *testing.T) {
 	npmBin, err := exec.LookPath("npm")
 	if err != nil {
 		t.Skip("real npm fixture requires npm")
@@ -434,7 +434,7 @@ func TestAutomaticNPMProducerWithRealExistingBuild(t *testing.T) {
 	require.Contains(t, sink.Single("artifacts"), `"project_type":"npm"`)
 }
 
-func TestGatherEmptyProducerSetBuildsNoSource(t *testing.T) {
+func TestGatherEmptyProducerSet_BuildsNoSource(t *testing.T) {
 	t.Chdir(t.TempDir())
 	in := input(t, "containers:\n  - name: image\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
@@ -446,7 +446,7 @@ func TestGatherEmptyProducerSetBuildsNoSource(t *testing.T) {
 	require.FileExists(t, snapshotimage.DefaultDependenciesFile)
 }
 
-func TestAutomaticGoAndMavenMatrixAndCompleteProducerBarrier(t *testing.T) {
+func TestAutomatic_GoAndMavenMatrixAndCompleteProducerBarrier(t *testing.T) {
 	t.Chdir(t.TempDir())
 	require.NoError(t, os.Mkdir("go", 0o700))
 	require.NoError(t, os.Mkdir("java", 0o700))
@@ -500,7 +500,7 @@ func TestAutomaticGoAndMavenMatrixAndCompleteProducerBarrier(t *testing.T) {
 // The hosted Maven build uploads its POM beside target/, as build-maven.yml
 // lists them. The import takes the jar from there to where the Containerfile
 // copies it from, and leaves the POM out of the image inputs.
-func TestPrepareInputsReadsAMavenDownloadAsTheBuildUploadsIt(t *testing.T) {
+func TestPrepareInputs_ReadsAMavenDownloadAsTheBuildUploadsIt(t *testing.T) {
 	t.Chdir(t.TempDir())
 	require.NoError(t, os.Mkdir("java", 0o700))
 	in := input(t, "artifacts:\n  - name: java\n    project-type: maven\n    working-directory: java\n    sboms: none\ncontainers:\n  - name: java\n    context: java\n    from: [java]\n")
@@ -527,7 +527,7 @@ func TestPrepareInputsReadsAMavenDownloadAsTheBuildUploadsIt(t *testing.T) {
 // subproject, as build-gradle-app.yml lists them, so the download keeps that
 // directory. The import takes the project's jar from there to where the
 // Containerfile copies it from.
-func TestPrepareInputsReadsAGradleDownloadAsTheBuildUploadsIt(t *testing.T) {
+func TestPrepareInputs_ReadsAGradleDownloadAsTheBuildUploadsIt(t *testing.T) {
 	t.Chdir(t.TempDir())
 	in := input(t, "artifacts:\n  - name: java\n    project-type: gradle\n    sboms: none\ncontainers:\n  - name: java\n    from: [java]\n")
 	plan, err := appsnapshot.Plan(t.Context(), &git{head: in.SourceSHA}, in)
@@ -547,7 +547,7 @@ func TestPrepareInputsReadsAGradleDownloadAsTheBuildUploadsIt(t *testing.T) {
 	require.Equal(t, "built JAR", string(body))
 }
 
-func TestProducerDataCannotOmitOrRebindDependencies(t *testing.T) {
+func TestSnapshotImage_ProducerDataCannotOmitOrRebindDependencies(t *testing.T) {
 	for _, defect := range []string{"missing matrix", "duplicate producer", "wrong upload", "foreign config", "missing platform", "bad epoch", "wrong destination", "extra producer", "inconsistent SBOM policy"} {
 		t.Run(defect, func(t *testing.T) {
 			plan, _ := dependencyFixture(t)
@@ -584,7 +584,7 @@ func TestProducerDataCannotOmitOrRebindDependencies(t *testing.T) {
 	}
 }
 
-func TestProducerPreservesDeclaredBuildSBOMPolicy(t *testing.T) {
+func TestProducer_PreservesDeclaredBuildSBOMPolicy(t *testing.T) {
 	for _, policy := range []string{"default", "none"} {
 		t.Run(policy, func(t *testing.T) {
 			t.Chdir(t.TempDir())

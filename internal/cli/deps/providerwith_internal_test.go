@@ -191,7 +191,7 @@ func TestProviderTokenEnv_NamesTheDetectedForgeOnly(t *testing.T) {
 
 // Outside CI the error for a forge-only capability says how to reach a forge,
 // with the variables the adapters really read.
-func TestLocalUnsupportedErrorSaysHowToReachAForge(t *testing.T) {
+func TestLocalUnsupportedError_SaysHowToReachAForge(t *testing.T) {
 	t.Parallel()
 
 	err := unsupportedRoleError(provider.ForgeLocal, "release asset retention")

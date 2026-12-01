@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCentralStreamsBundleAndObservesExactDeployment(t *testing.T) {
+func TestCentral_CentralStreamsBundleAndObservesExactDeployment(t *testing.T) {
 	t.Parallel()
 
 	var uploads, observations atomic.Int64
@@ -79,7 +79,7 @@ func TestCentralStreamsBundleAndObservesExactDeployment(t *testing.T) {
 	require.EqualValues(t, 1, observations.Load())
 }
 
-func TestCentralRefusesRedirectsAndNeverPrintsResponseCredentials(t *testing.T) {
+func TestCentral_RefusesRedirectsAndNeverPrintsResponseCredentials(t *testing.T) {
 	t.Parallel()
 
 	var leaked atomic.Int64
@@ -109,7 +109,7 @@ func TestCentralRefusesRedirectsAndNeverPrintsResponseCredentials(t *testing.T) 
 	require.Zero(t, leaked.Load())
 }
 
-func TestCentralBoundsStatusResponse(t *testing.T) {
+func TestCentral_BoundsStatusResponse(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, strings.Repeat("x", (1<<20)+1)) }))
@@ -119,7 +119,7 @@ func TestCentralBoundsStatusResponse(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrMalformedInput)
 }
 
-func TestCentralRejectsUnsafeOriginsBeforeSendingCredentials(t *testing.T) {
+func TestCentral_RejectsUnsafeOriginsBeforeSendingCredentials(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{

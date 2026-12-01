@@ -56,7 +56,7 @@ func sourceImageBatchRetention(phase, acknowledgement string) (bool, error) {
 	return true, nil
 }
 
-func TestSourceImageFlavorAdmission(t *testing.T) {
+func TestLiveTest_SourceImageFlavorAdmission(t *testing.T) {
 	for input, want := range map[string]string{"": "rust", "rust": "rust", "go": "go", "java": "java", "javascript-typescript": "javascript-typescript"} {
 		if got, err := sourceImageFlavor(input); err != nil || got != want {
 			t.Fatalf("flavor %q: got %q, %v; want %q", input, got, err, want)
@@ -70,7 +70,7 @@ func TestSourceImageFlavorAdmission(t *testing.T) {
 	}
 }
 
-func TestSourceImageBatchRetentionRequiresResumeAcknowledgement(t *testing.T) {
+func TestSourceImageBatchRetention_RequiresResumeAcknowledgement(t *testing.T) {
 	const ack = "retain-exact-restored-package-until-batch-end"
 
 	for _, phase := range []string{"run", "publish-retain", "resume", "cleanup"} {
@@ -104,7 +104,7 @@ func sourceImageSettingsURL(organization, packageName, provided string) (string,
 	return strings.TrimSuffix(provided, "/") + "/settings", nil
 }
 
-func TestSourceImagePhaseRequiresRetentionAcknowledgement(t *testing.T) {
+func TestSourceImagePhase_RequiresRetentionAcknowledgement(t *testing.T) {
 	for _, phase := range []string{"publish-retain", "resume", "cleanup"} {
 		if _, err := sourceImagePhase(phase, ""); err == nil {
 			t.Fatal("implicit retention accepted")
@@ -124,7 +124,7 @@ func TestSourceImagePhaseRequiresRetentionAcknowledgement(t *testing.T) {
 	}
 }
 
-func TestSourceImageSettingsURLUsesExactNestedCoordinate(t *testing.T) {
+func TestSourceImageSettingsURL_UsesExactNestedCoordinate(t *testing.T) {
 	if got, err := sourceImageSettingsURL("fixture-org", "fixture-engine/tool", "https://github.com/orgs/fixture-org/packages/container/package/fixture-engine%2Ftool"); err != nil || !strings.Contains(got, "/container/package/") {
 		t.Fatal("actual package UI route refused")
 	}

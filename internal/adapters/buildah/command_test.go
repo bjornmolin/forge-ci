@@ -60,7 +60,7 @@ func buildahCommandOutput(cmd *exec.Cmd) (string, string, error) {
 	return stdout.String(), diagnostic, err
 }
 
-func TestBuildahCommandOutputSeparatesWarningsFromParsedResults(t *testing.T) {
+func TestBuildahCommandOutput_SeparatesWarningsFromParsedResults(t *testing.T) {
 	t.Parallel()
 
 	for _, stdout := range []string{"", "2023-11-14T22:13:20Z 1", "scratch-container"} {
@@ -78,7 +78,7 @@ func TestBuildahCommandOutputSeparatesWarningsFromParsedResults(t *testing.T) {
 	}
 }
 
-func TestBuildahCommandOutputFailureRetainsBothStreams(t *testing.T) {
+func TestBuildahCommandOutputFailure_RetainsBothStreams(t *testing.T) {
 	t.Parallel()
 	bins := mockbinary.New(t)
 	bins.Add("buildah", `printf 'partial stdout\n'; printf 'WARN: no subuid ranges\nError: storage refused\n' >&2; exit 23`)
@@ -100,7 +100,7 @@ func TestBuildahCommandOutputFailureRetainsBothStreams(t *testing.T) {
 	}
 }
 
-func TestRunBuildahReturnsOnlyStdout(t *testing.T) {
+func TestRunBuildah_ReturnsOnlyStdout(t *testing.T) {
 	bins := mockbinary.New(t)
 	bins.Add("buildah", `if [ "$1" = inspect ]; then printf '2023-11-14T22:13:20Z 1\n'; fi
 printf 'WARN: no subuid ranges\nWARN: no subgid ranges\n' >&2`)

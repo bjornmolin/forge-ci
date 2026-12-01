@@ -19,7 +19,7 @@ import (
 // secret: a new signer workflow left off it would have its callers refused,
 // and a workflow kept on it after it stopped taking keys would let any caller
 // hand it one.
-func TestIsolationSignerWorkflowsAreTheOnesThatTakeSigningSecrets(t *testing.T) {
+func TestIsolationSignerWorkflows_AreTheOnesThatTakeSigningSecrets(t *testing.T) {
 	t.Parallel()
 
 	signing := validate.DefaultSigningSecrets()

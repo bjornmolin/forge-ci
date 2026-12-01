@@ -651,19 +651,19 @@ gen-release-images-schema:
     @printf "Regenerated docs/schemas/release-images.schema.json\n"
 
 # Verify docs/cli-reference.md is in sync with the CLI surface.
-# Thin wrapper around the TestDocsCLIReferenceInSync go-test that
+# Thin wrapper around the TestDocsCLI_ReferenceInSync go-test that
 # already gates PR merges via the standard test infrastructure.
 [doc('Check docs/cli-reference.md is in sync')]
 [group('documentation')]
 check-cli-reference:
-    @go test ./test/syncguard -run '^TestDocsCLIReferenceInSync$' -count=1
+    @go test ./test/syncguard -run '^TestDocsCLI_ReferenceInSync$' -count=1
 
 # Verify .forge-ci/artifacts.schema.json is in sync with the Go schema.
-# Thin wrapper around the TestArtifactsSchemaInSync go-test.
+# Thin wrapper around the TestSyncGuard_ArtifactsSchemaInSync go-test.
 [doc('Check the artifacts schema is in sync')]
 [group('documentation')]
 check-artifacts-schema:
-    @go test ./test/syncguard -run '^TestArtifactsSchemaInSync$' -count=1
+    @go test ./test/syncguard -run '^TestSyncGuard_ArtifactsSchemaInSync$' -count=1
 
 # ==================================================================================== #
 # RELEASE - Pre-tag validation
@@ -1436,7 +1436,7 @@ test-live-github-minimal org token_file:
     GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$state/forge-ci" ./cmd/forge-ci
     FORGE_CI_LIVE_GITHUB_ORG_ID="$1" FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE="$2" FORGE_CI_LIVE_BIN="$state/forge-ci" \
         GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -tags=live -count=1 -buildvcs=false -timeout=75m -v \
-        -run='^TestGitHubMinimalPreparation$' ./test/live/internal/livetest/
+        -run='^TestGitHub_MinimalPreparation$' ./test/live/internal/livetest/
 
 # API-only prerelease admission/retry checks; no engine image build or runner jobs.
 [arg('org', help='Numeric GitHub organization ID explicitly authorized by the Forge Lab session')]
@@ -1455,7 +1455,7 @@ test-live-github-parent-pull org:
     GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$state/forge-ci" ./cmd/forge-ci
     FORGE_CI_LIVE_GITHUB_ORG_ID="$1" FORGE_CI_LIVE_BIN="$state/forge-ci" \
         GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test -tags=live -count=1 -buildvcs=false -timeout=25m -v \
-        -run='^TestGitHubPublicParentPull$' ./test/live/internal/livetest/
+        -run='^TestGitHub_PublicParentPull$' ./test/live/internal/livetest/
 
 # Real scheduling semantics plus the actual CLI binary-publication workflow.
 # Uses separate disposable repositories; no engine image build is needed.

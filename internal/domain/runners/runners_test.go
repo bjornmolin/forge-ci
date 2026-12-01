@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/runners"
 )
 
-func TestInputNamesFollowTheRolePattern(t *testing.T) {
+func TestInputNames_FollowTheRolePattern(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -56,7 +56,7 @@ func TestInputNamesFollowTheRolePattern(t *testing.T) {
 	}
 }
 
-func TestParseInputsRefusesWhatNoLayerPasses(t *testing.T) {
+func TestParseInputs_RefusesWhatNoLayerPasses(t *testing.T) {
 	t.Parallel()
 
 	for _, pairs := range [][]string{
@@ -85,7 +85,7 @@ func TestParseInputsRefusesWhatNoLayerPasses(t *testing.T) {
 
 // Names is every name Input makes for a forge, and only those: what a guard
 // holds each layer's runner inputs to.
-func TestNames(t *testing.T) {
+func TestRunners_Names(t *testing.T) {
 	t.Parallel()
 
 	gitlab, err := runners.Names(provider.ForgeGitLab)
@@ -123,7 +123,7 @@ var (
 	signerJobs  = runners.Need{Role: runners.Signer, Jobs: "signing jobs"}
 )
 
-func TestAdmit(t *testing.T) {
+func TestRunners_Admit(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -193,7 +193,7 @@ func TestAdmit(t *testing.T) {
 }
 
 // A layer that passes no runner inputs yet is not checked.
-func TestAdmitWithoutInputsChecksNothing(t *testing.T) {
+func TestAdmitWithoutInputs_ChecksNothing(t *testing.T) {
 	t.Parallel()
 
 	inputs, err := runners.ParseInputs(provider.ForgeForgejo, nil)
@@ -206,7 +206,7 @@ func TestAdmitWithoutInputsChecksNothing(t *testing.T) {
 	}
 }
 
-func TestAdmitSignerRunner(t *testing.T) {
+func TestAdmit_SignerRunner(t *testing.T) {
 	t.Parallel()
 
 	const input = "runs-on-darwin-arm64"

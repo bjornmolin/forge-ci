@@ -218,7 +218,7 @@ func (f *fetchFixture) fetch(env ...string) (result, string) {
 // the recorded bytes, and from the forge otherwise. The first job to download
 // offers it to the cache. Nothing the cache does fails a job or changes which
 // bytes it runs.
-func TestFetchForgeCIUsesTheRunnerCache(t *testing.T) {
+func TestFetchForgeCI_UsesTheRunnerCache(t *testing.T) {
 	t.Parallel()
 
 	t.Run("the first job downloads and saves, the next downloads nothing", func(t *testing.T) {

@@ -161,7 +161,7 @@ func TestWorkflowEnablesOpenIDConnect_ReadsKeysNotProse(t *testing.T) {
 // The examples this repository ships to adopters must satisfy the check that
 // tells adopters they got it right. If they did not, the check and the
 // documentation would be giving opposite advice.
-func TestShippedKeylessExampleGrantsIDToken(t *testing.T) {
+func TestShippedKeylessExample_GrantsIDToken(t *testing.T) {
 	t.Parallel()
 
 	found, err := anyWorkflowSatisfies("../../../examples/signing/sigstore-keyless", workflowGrantsIDToken)

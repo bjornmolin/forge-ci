@@ -18,7 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestGeneratedInputsMatchCatalogueComponentContracts(t *testing.T) {
+func TestGeneratedInputs_MatchCatalogueComponentContracts(t *testing.T) {
 	t.Parallel()
 
 	includeAAB := false

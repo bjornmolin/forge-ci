@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 )
 
-func TestIsolatedNPMVersionSemanticsPreserveScriptsAndDependencies(t *testing.T) {
+func TestIsolatedNPMVersionSemantics_PreserveScriptsAndDependencies(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"package.json", "package-lock.json"} {
@@ -50,7 +50,7 @@ func TestIsolatedNPMVersionSemanticsPreserveScriptsAndDependencies(t *testing.T)
 	}
 }
 
-func TestIsolatedCargoLockOnlyMovesDeclaredWorkspacePackages(t *testing.T) {
+func TestIsolatedCargoLock_OnlyMovesDeclaredWorkspacePackages(t *testing.T) {
 	t.Parallel()
 
 	const body = `version = 4
@@ -96,7 +96,7 @@ checksum = "unchanged"
 	}
 }
 
-func TestIsolatedCargoNamesUsesExplicitInheritedWorkspaceMembers(t *testing.T) {
+func TestIsolatedCargoNames_UsesExplicitInheritedWorkspaceMembers(t *testing.T) {
 	t.Parallel()
 
 	directory := t.TempDir()

@@ -97,7 +97,7 @@ func runnerTagsProblems(path, text string) []string {
 // array input of its own, which defaults to untagged; a tag written as a
 // variable, as a signer job's would be to follow a project's choice, is
 // refused.
-func TestGitLabJobsTakeRunnerTagsOnlyFromInputs(t *testing.T) {
+func TestGitLabJobs_TakeRunnerTagsOnlyFromInputs(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), "templates")
@@ -139,7 +139,7 @@ func TestGitLabJobsTakeRunnerTagsOnlyFromInputs(t *testing.T) {
 
 // Each component runs its jobs untagged by default and on exactly the runner
 // tags given: its one job, and for the lint component the comment job too.
-func TestGitLabComponentJobsRunOnTheirRunnerTags(t *testing.T) {
+func TestGitLabComponentJobs_RunOnTheirRunnerTags(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{
@@ -174,7 +174,7 @@ func TestGitLabComponentJobsRunOnTheirRunnerTags(t *testing.T) {
 
 // The executable root planner must explicitly override project default tags,
 // even when its ordinary selector is []. The trigger schedules no runner.
-func TestGitLabReleasePlannerUsesOrdinaryTagsInsteadOfProjectDefaults(t *testing.T) {
+func TestGitLabReleasePlanner_UsesOrdinaryTagsInsteadOfProjectDefaults(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range [][]any{{}, {"ordinary-amd64", "ordinary-pool"}} {
@@ -245,7 +245,7 @@ func TestGitLabReleasePlannerUsesOrdinaryTagsInsteadOfProjectDefaults(t *testing
 // publication credentials, run on the policy's signer-runner-tags and no
 // other job does; every other job keeps its own role's tags. By default
 // every job but those on the required build tags is untagged.
-func TestGitLabReleaseSignerJobsRunOnlyOnSignerRunnerTags(t *testing.T) {
+func TestGitLabReleaseSignerJobs_RunOnlyOnSignerRunnerTags(t *testing.T) {
 	t.Parallel()
 
 	signerImage, _ := gitlabrender.FixtureValue("signer-image")

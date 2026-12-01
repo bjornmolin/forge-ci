@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
-func TestForkPolicyNamesALowercaseWord(t *testing.T) {
+func TestForkPolicy_NamesALowercaseWord(t *testing.T) {
 	t.Parallel()
 
 	for policy, want := range map[string]bool{
@@ -30,7 +30,7 @@ func TestForkPolicyNamesALowercaseWord(t *testing.T) {
 	}
 }
 
-func TestForkPolicyAdmitsOnlyItsBuilds(t *testing.T) {
+func TestForkPolicy_AdmitsOnlyItsBuilds(t *testing.T) {
 	t.Parallel()
 
 	for tag, want := range map[string]bool{
@@ -57,7 +57,7 @@ func TestForkPolicyAdmitsOnlyItsBuilds(t *testing.T) {
 
 // The fork's build is stable under its own policy only; plain SemVer orders
 // its builds, .2 before .10, with no rule of Forge CI's own.
-func TestForkBuildIsStableAndOrderedUnderItsPolicy(t *testing.T) {
+func TestForkBuild_IsStableAndOrderedUnderItsPolicy(t *testing.T) {
 	t.Parallel()
 
 	parsed, ok := version.ParseSemverTag("v0.94.4-itiquette.1")
@@ -83,7 +83,7 @@ func TestForkBuildIsStableAndOrderedUnderItsPolicy(t *testing.T) {
 
 // The changelog's history pattern and the same-commit check agree: under
 // fork:WORD upstream's tags and the fork's builds bound history, nothing else.
-func TestReleaseHistoryPatternMatchesIsReleaseHistoryTag(t *testing.T) {
+func TestReleaseHistoryPattern_MatchesIsReleaseHistoryTag(t *testing.T) {
 	t.Parallel()
 
 	for _, policy := range []string{"", "stable", "stable-prerelease", "fork:itiquette"} {

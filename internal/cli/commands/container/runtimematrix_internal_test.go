@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRuntimeMatrixCommandWritesSelectedNativeMatricesWithoutPublicationAuthority(t *testing.T) {
+func TestRuntimeMatrixCommand_WritesSelectedNativeMatricesWithoutPublicationAuthority(t *testing.T) {
 	root := t.TempDir()
 	roster, output := filepath.Join(root, "images.json"), filepath.Join(root, "output")
 	require.NoError(t, os.WriteFile(roster, []byte(`[{"target":"go","name":"runtime-go","archs":["amd64","arm64"]},{"target":"android","name":"runtime-android","archs":["amd64"]}]`), 0600))

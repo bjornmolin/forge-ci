@@ -20,7 +20,7 @@ import (
 
 // This is transport/action acceptance, not authentication of a producer's
 // release evidence. The projection is a trusted fixture pinned to a public image.
-func TestGitHubPublicParentPull(t *testing.T) {
+func TestGitHub_PublicParentPull(t *testing.T) {
 	RegisterLiveScenario(t)
 
 	if os.Getenv(GitHubContextEnv) == "" || os.Getenv("FORGE_CI_LIVE_BIN") == "" {

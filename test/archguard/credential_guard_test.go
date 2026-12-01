@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-// TestOnlyCompositionRootMintsOperatorCredentials fails when a package
+// TestOnlyCompositionRoot_MintsOperatorCredentials fails when a package
 // outside the CLI turns a bare string into an unrestricted credential.
 //
 // # What the compiler already covers
@@ -42,7 +42,7 @@ import (
 // allowed because the composition root is exempt from the run-context rules
 // generally (see runcontext_guard_test.go) and drawing a finer line here
 // would be a rule about one package rather than about layers.
-func TestOnlyCompositionRootMintsOperatorCredentials(t *testing.T) {
+func TestOnlyCompositionRoot_MintsOperatorCredentials(t *testing.T) {
 	t.Parallel()
 
 	root := filepath.Join(reporoot.Path(t), "internal")

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestNPMBuildSelectsConfiguredNodeAndRecordsTheExecutedVersion(t *testing.T) {
+func TestNPMBuild_SelectsConfiguredNodeAndRecordsTheExecutedVersion(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

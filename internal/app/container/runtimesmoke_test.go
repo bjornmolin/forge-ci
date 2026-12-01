@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestRuntimeSmokeEvidenceIsStrictAndBounded(t *testing.T) {
+func TestRuntimeSmokeEvidence_IsStrictAndBounded(t *testing.T) {
 	t.Parallel()
 
 	expected := domaincontainer.RuntimeSmokeReceipt{Source: strings.Repeat("a", 40), Target: "go", Arch: "amd64", Ref: "registry.example/owner/runtime@sha256:" + strings.Repeat("b", 64)}

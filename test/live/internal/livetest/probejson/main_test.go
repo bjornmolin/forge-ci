@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-func TestRunExtractsBoundedProbeFields(t *testing.T) {
+func TestRun_ExtractsBoundedProbeFields(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -44,7 +44,7 @@ func TestRunExtractsBoundedProbeFields(t *testing.T) {
 	}
 }
 
-func TestRunRejectsMalformedOrAmbiguousProbeJSON(t *testing.T) {
+func TestRun_RejectsMalformedOrAmbiguousProbeJSON(t *testing.T) {
 	t.Parallel()
 
 	for _, body := range []string{"", `{}`, `{"value":"token"} {}`} {
@@ -54,7 +54,7 @@ func TestRunRejectsMalformedOrAmbiguousProbeJSON(t *testing.T) {
 	}
 }
 
-func TestRunInputByteLimit(t *testing.T) {
+func TestRun_InputByteLimit(t *testing.T) {
 	t.Parallel()
 
 	const limit = 1024 * 1024
@@ -108,7 +108,7 @@ func (r *countingReader) Read(body []byte) (int, error) {
 
 // The registry credential is found under the bare registry authority or a
 // scheme-prefixed key, as clients spell it; an auth file without one fails.
-func TestRunReadsTheStoredRegistryCredential(t *testing.T) {
+func TestRun_ReadsTheStoredRegistryCredential(t *testing.T) {
 	t.Parallel()
 
 	for key, body := range map[string]string{
@@ -182,7 +182,7 @@ func authFile(registry, credential string) string {
 
 // The stored credential authenticates through the OCI client against either
 // challenge, and a wrong or malformed one fails without printing it.
-func TestRunLogsInWithTheStoredRegistryCredential(t *testing.T) {
+func TestRun_LogsInWithTheStoredRegistryCredential(t *testing.T) {
 	t.Parallel()
 
 	for _, bearer := range []bool{true, false} {

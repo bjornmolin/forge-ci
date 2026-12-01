@@ -27,7 +27,7 @@ import (
 // exists in the engine, and its help declares every long option the call passes.
 // The engine is the interface oracle, so a renamed verb or option fails here
 // instead of inside a release or signing job.
-func TestForgeCICLIContract(t *testing.T) {
+func TestForgejoBehavior_ForgeCICLIContract(t *testing.T) {
 	t.Parallel()
 	engine := forgeCIEngine(t)
 	helps := map[string]string{}
@@ -91,7 +91,7 @@ func TestForgeCICLIContract(t *testing.T) {
 // kit's forge-ci-sha inputs are the pin the action names to the engine.
 // The kit is served here from a repository that is not called forge-ci,
 // as a renamed fork or a lab snapshot is.
-func TestConsumerTemplatesPassReleaseIsolation(t *testing.T) {
+func TestConsumerTemplatesPass_ReleaseIsolation(t *testing.T) {
 	t.Parallel()
 	action := loadAction(t, "check-l3-isolation")
 	box := newSandbox(t, "check-l3-isolation")
@@ -186,7 +186,7 @@ func TestConsumerTemplatesPassReleaseIsolation(t *testing.T) {
 // signing key must still derive that key. The helper checkout holds no key,
 // so half a pair and no pair at all are refused, not replaced. A stub cosign
 // derives the fixture public key from any signing key.
-func TestCallerCosignTrustRootThroughTheEngine(t *testing.T) {
+func TestForgejoBehavior_CallerCosignTrustRootThroughTheEngine(t *testing.T) {
 	t.Parallel()
 
 	// A P-256 public key generated for this test; its private half was never

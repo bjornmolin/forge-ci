@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReleaseImageContextAdmission(t *testing.T) {
+func TestPipeline_ReleaseImageContextAdmission(t *testing.T) {
 	t.Parallel()
 
 	digest := strings.Repeat("ab", 32)
@@ -43,7 +43,7 @@ func TestReleaseImageContextAdmission(t *testing.T) {
 	}
 }
 
-func TestFetchMatrixIncludesOnlyRegistryPreparation(t *testing.T) {
+func TestFetchMatrix_IncludesOnlyRegistryPreparation(t *testing.T) {
 	t.Parallel()
 
 	checkout := pipeline.ReleaseImageBuild{Name: "checkout", Arch: "amd64"}

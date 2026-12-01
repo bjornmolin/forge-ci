@@ -20,7 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestRuntimePublicationBarriersAndSigningBoundary(t *testing.T) {
+func TestRuntimePublicationBarriersAndSigning_Boundary(t *testing.T) {
 	t.Parallel()
 
 	runtimeWorkflow := loadWorkflow(t, ".forgejo/workflows/runtime-images.yml")
@@ -87,7 +87,7 @@ func TestRuntimePublicationBarriersAndSigningBoundary(t *testing.T) {
 	require.Equal(t, "${{ secrets.RELEASE_REGISTRY_TOKEN }}", scalarString(mappingValue(credentials, "password")))
 }
 
-func TestRuntimePublicationChecksToolchainBeforeExposingTheEngine(t *testing.T) {
+func TestRuntimePublication_ChecksToolchainBeforeExposingTheEngine(t *testing.T) {
 	t.Parallel()
 
 	workflow := loadWorkflow(t, ".forgejo/workflows/runtime-images.yml")
@@ -116,7 +116,7 @@ func TestRuntimePublicationChecksToolchainBeforeExposingTheEngine(t *testing.T) 
 	}
 }
 
-func TestRuntimePublicationPreflightAdmitsOnlyPinnedBuildImages(t *testing.T) {
+func TestRuntimePublicationPreflight_AdmitsOnlyPinnedBuildImages(t *testing.T) {
 	t.Parallel()
 
 	script := preflightScript(t, ".forgejo/workflows/runtime-images.yml")
@@ -148,7 +148,7 @@ func TestRuntimePublicationPreflightAdmitsOnlyPinnedBuildImages(t *testing.T) {
 	}
 }
 
-func TestRuntimePublicationPreflightExplainsBranchRefusals(t *testing.T) {
+func TestRuntimePublicationPreflight_ExplainsBranchRefusals(t *testing.T) {
 	t.Parallel()
 
 	script := preflightScript(t, ".forgejo/workflows/runtime-images.yml")
@@ -179,7 +179,7 @@ func TestRuntimePublicationPreflightExplainsBranchRefusals(t *testing.T) {
 	}
 }
 
-func TestRuntimePublicationPromotionDelegatesCoordinatesAndStatus(t *testing.T) {
+func TestRuntimePublicationPromotion_DelegatesCoordinatesAndStatus(t *testing.T) {
 	t.Parallel()
 
 	w := loadWorkflow(t, ".forgejo/workflows/runtime-images.yml")
@@ -225,7 +225,7 @@ func TestRuntimePublicationPromotionDelegatesCoordinatesAndStatus(t *testing.T) 
 	}
 }
 
-func TestRuntimeSmokeReceiptIsWrittenOnlyAfterSuccessfulChecks(t *testing.T) {
+func TestRuntimeSmokeReceipt_IsWrittenOnlyAfterSuccessfulChecks(t *testing.T) {
 	t.Parallel()
 
 	w := loadWorkflow(t, ".forgejo/workflows/runtime-images.yml")
@@ -256,7 +256,7 @@ func TestRuntimeSmokeReceiptIsWrittenOnlyAfterSuccessfulChecks(t *testing.T) {
 	require.True(t, recorded)
 }
 
-func TestRuntimeSmokeRunnerRequestsOnlyMissingNativeARMCapacity(t *testing.T) {
+func TestRuntimeSmokeRunner_RequestsOnlyMissingNativeARMCapacity(t *testing.T) {
 	t.Parallel()
 
 	w := loadWorkflow(t, ".forgejo/workflows/runtime-images.yml")
@@ -320,7 +320,7 @@ printf '%s\n' "$*" >> "$CALL_LOG"
 	}
 }
 
-func TestRuntimeFlavoursMatchTheGitHubPublisherAndContainerfile(t *testing.T) {
+func TestRuntimeFlavours_MatchTheGitHubPublisherAndContainerfile(t *testing.T) {
 	t.Parallel()
 
 	var roster []struct {
@@ -357,7 +357,7 @@ func TestRuntimeFlavoursMatchTheGitHubPublisherAndContainerfile(t *testing.T) {
 	}
 }
 
-func TestRuntimeExampleRequiresExplicitPublicationPolicy(t *testing.T) {
+func TestRuntimeExample_RequiresExplicitPublicationPolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, file := range []string{"self-runtime-images.yml"} {

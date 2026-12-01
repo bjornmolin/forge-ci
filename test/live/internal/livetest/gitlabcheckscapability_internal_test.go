@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestGitLabChecksCapabilityUsesOnlyAdmittedGoFixtureMarker(t *testing.T) {
+func TestGitLab_ChecksCapabilityUsesOnlyAdmittedGoFixtureMarker(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

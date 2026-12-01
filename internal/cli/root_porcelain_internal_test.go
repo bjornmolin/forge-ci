@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-// TestPorcelainCommandsResolve guards the curated direct-use list (the start
+// TestPorcelainCommands_Resolve guards the curated direct-use list (the start
 // card and the root help's "run directly" block) against drift: every path
 // advertised to humans must still resolve to a real command in the tree, and
 // the first two must stay init then doctor, which the card's START HERE block
 // spells out by hand. A rename that misses this list fails here.
-func TestPorcelainCommandsResolve(t *testing.T) {
+func TestPorcelainCommands_Resolve(t *testing.T) {
 	t.Parallel()
 
 	root := New(BuildInfo{})

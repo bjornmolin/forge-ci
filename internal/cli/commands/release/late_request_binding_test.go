@@ -18,7 +18,7 @@ import (
 
 // Real command wiring and native Git, but only unsigned fixture tags and a
 // local file remote. Signature authorization is a separate workflow command.
-func TestValidateTagLateRequestCLI(t *testing.T) {
+func TestRelease_ValidateTagLateRequestCLI(t *testing.T) {
 	isolatedenv.Isolate(t)
 
 	git, err := exec.LookPath("git")

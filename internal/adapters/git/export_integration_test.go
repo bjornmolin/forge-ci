@@ -20,7 +20,7 @@ import (
 // A tag or a commit SHA names a commit, a branch does not; the export writes
 // exactly the requested paths that commit has, reports the ones it lacks,
 // and leaves the checkout's index, HEAD and uncommitted work alone.
-func TestExportCommitReadsOnlyCommittedObjects(t *testing.T) {
+func TestExportCommit_ReadsOnlyCommittedObjects(t *testing.T) {
 	t.Parallel()
 
 	repo := isolatedgit.NewRepo(t)
@@ -72,7 +72,7 @@ func TestExportCommitReadsOnlyCommittedObjects(t *testing.T) {
 // A partial clone lacks the files of commits it did not check out. The
 // export fails on them rather than fetching from the clone's origin, which
 // stays reachable here, so a fetch would have succeeded.
-func TestExportCommitNeverFetchesForAPartialClone(t *testing.T) {
+func TestExportCommit_NeverFetchesForAPartialClone(t *testing.T) {
 	t.Parallel()
 
 	source := isolatedgit.NewRepo(t)

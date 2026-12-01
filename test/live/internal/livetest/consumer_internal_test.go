@@ -649,7 +649,7 @@ const (
 	consumerSHA256 = "sha256"
 )
 
-func TestGenericGoConsumerPreservesApplicationAndOriginalSource(t *testing.T) {
+func TestGeneric_GoConsumerPreservesApplicationAndOriginalSource(t *testing.T) {
 	t.Parallel()
 
 	git, root := newConsumerCheckout(t, consumerSHA1)
@@ -1162,7 +1162,7 @@ func TestConsumer_TheNPMScopeIsRenderedWhereverAPackageIsNamed(t *testing.T) {
 
 // A trial refuses at once a workflow that does not start on its event,
 // whichever form the on: key takes.
-func TestWorkflowRunsOn(t *testing.T) {
+func TestWorkflow_RunsOn(t *testing.T) {
 	snapshot := "on:\n  workflow_dispatch: {}\n  push:\n    branches-ignore: [main]\njobs: {}\n"
 
 	for name, test := range map[string]struct {
@@ -1195,7 +1195,7 @@ func TestWorkflowRunsOn(t *testing.T) {
 
 // A trial starts the judged workflow the way it starts: a pull request, or a
 // dispatch on the trial branch for a snapshot workflow, and a release's push.
-func TestTrialStartEvent(t *testing.T) {
+func TestLiveTest_TrialStartEvent(t *testing.T) {
 	const (
 		pullRequest = "on:\n  pull_request:\njobs: {}\n"
 		snapshot    = "on:\n  workflow_dispatch: {}\n  push:\n    branches-ignore: [main]\njobs: {}\n"

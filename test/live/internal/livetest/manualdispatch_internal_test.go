@@ -5,7 +5,7 @@ package livetest
 
 import "testing"
 
-func TestManualDispatchRequiresAuthoritativeTrigger(t *testing.T) {
+func TestManualDispatch_RequiresAuthoritativeTrigger(t *testing.T) {
 	for _, tc := range []struct {
 		event, trigger, want string
 		match                bool

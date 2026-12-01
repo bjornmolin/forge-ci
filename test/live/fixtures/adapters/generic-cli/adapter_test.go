@@ -24,7 +24,7 @@ func fixtureTool(t *testing.T, name string) string {
 	return path
 }
 
-func TestAdapterShellFormat(t *testing.T) {
+func TestGenericCLI_AdapterShellFormat(t *testing.T) {
 	tool := fixtureTool(t, "shfmt")
 	for _, file := range []string{"prepare.sh", "check-release.sh", "build-release.sh", "verify-rust-job.sh"} {
 		if output, err := exec.CommandContext(t.Context(), tool, "-i", "2", "-d", file).CombinedOutput(); err != nil {
@@ -34,7 +34,7 @@ func TestAdapterShellFormat(t *testing.T) {
 }
 
 // Syntax-check only: never execute a preparer, compiler, product or live suite.
-func TestAdapterShellSyntax(t *testing.T) {
+func TestGenericCLI_AdapterShellSyntax(t *testing.T) {
 	for _, file := range []string{"prepare.sh", "check-release.sh", "build-release.sh", "verify-rust-job.sh"} {
 		t.Run(file, func(t *testing.T) {
 			if output, err := exec.CommandContext(t.Context(), "bash", "-n", file).CombinedOutput(); err != nil {

@@ -19,8 +19,8 @@ import (
 // checksum line, and in strict signer mode holds an override to the same pin.
 // A non-strict override is the development seam and skips the pin. A verified
 // binary runs once per call with the caller's argv and status, with no probe
-// of its own. The tracked-binary mismatch case is covered by TestSetupForgeCI.
-func TestForgeCIResolver(t *testing.T) {
+// of its own. The tracked-binary mismatch case is covered by TestForgejoBehavior_SetupForgeCI.
+func TestForgejoBehavior_ForgeCIResolver(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -106,7 +106,7 @@ run_forge_ci fail
 // The resolver runs the binary of the host's architecture, as uname -m names
 // it on Linux and the BSDs, and refuses a host the layer has no binary for
 // rather than run one under emulation.
-func TestForgeCIResolverSelectsTheHostArchitecture(t *testing.T) {
+func TestForgeCIResolver_SelectsTheHostArchitecture(t *testing.T) {
 	t.Parallel()
 
 	const body = `printf 'ran %s\n' "$*"`

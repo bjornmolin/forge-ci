@@ -9,7 +9,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/adapters/github"
 )
 
-func TestRepositoryAPIBaseBindsToTheSelectedServer(t *testing.T) {
+func TestRepositoryAPIBase_BindsToTheSelectedServer(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ server, runnerServer, runnerAPI, want string }{

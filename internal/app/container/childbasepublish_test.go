@@ -54,7 +54,7 @@ func publishChildBase(t *testing.T, f *rootBaseFixture, parent appbaseimages.Bas
 		appbaseimages.PublishChildBaseInput{PublishRootBaseInput: f.in, ParentBase: parent})
 }
 
-func TestChildBasePublicationBindsCanonicalSignedLineage(t *testing.T) {
+func TestChildBasePublication_BindsCanonicalSignedLineage(t *testing.T) {
 	for _, scenario := range []string{"valid", "wrong expected parent ref", "wrong expected parent id", "tampered SBOM", "tampered lineage transport"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture, parent := childBaseFixture(t)
@@ -136,7 +136,7 @@ func TestChildBasePublicationBindsCanonicalSignedLineage(t *testing.T) {
 // on its own, every layout is gated before the first upload, and a sibling
 // that names another parent, in its lineage or as the registry input its
 // build argument carries alone, stops the stage before anything is written.
-func TestChildBaseStagePublishesSiblingsOfOneParent(t *testing.T) {
+func TestChildBaseStage_PublishesSiblingsOfOneParent(t *testing.T) {
 	const elsewhere = "other.example/shared/elsewhere@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 
 	for _, tc := range []struct {
@@ -191,7 +191,7 @@ func TestChildBaseStagePublishesSiblingsOfOneParent(t *testing.T) {
 	}
 }
 
-func TestChildBasePublicationRefusesInvalidInputsBeforeUpload(t *testing.T) {
+func TestChildBasePublication_RefusesInvalidInputsBeforeUpload(t *testing.T) {
 	for _, defect := range []string{"missing parent", "mutable parent", "malformed parent id", "self id", "missing lineage", "wrong lineage", "extra lineage field", "missing registry input", "wrong registry input", "extra registry input", "conflicting argument", "duplicate argument", "different platform argument", "missing build", "unsafe name", "mixed images", "missing layout", "last scan fails", "valid postgate replacement"} {
 		t.Run(defect, func(t *testing.T) {
 			fixture, parent := childBaseFixture(t)

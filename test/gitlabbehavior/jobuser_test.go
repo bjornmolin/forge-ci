@@ -22,7 +22,7 @@ type jobUserCase struct {
 // A project variable outranks the job's RC_JOB_USER, so each job holds the
 // variable to the literal job-user input, and its own user to that, and
 // says which user it runs as.
-func TestCheckJobHoldsItsUserToJobUser(t *testing.T) {
+func TestCheckJob_HoldsItsUserToJobUser(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]jobUserCase{
@@ -42,7 +42,7 @@ func TestCheckJobHoldsItsUserToJobUser(t *testing.T) {
 	}
 }
 
-func TestReleaseJobsHoldTheirUserToTheirImage(t *testing.T) {
+func TestReleaseJobs_HoldTheirUserToTheirImage(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]jobUserCase{
@@ -68,7 +68,7 @@ func TestReleaseJobsHoldTheirUserToTheirImage(t *testing.T) {
 // Every release job's start holds RC_JOB_USER to the value its own YAML gives
 // it, job-user for the job-image jobs and empty for the others, and refuses
 // any other.
-func TestEveryReleaseJobHoldsItsUserToItsOwnVariable(t *testing.T) {
+func TestEveryReleaseJob_HoldsItsUserToItsOwnVariable(t *testing.T) {
 	t.Parallel()
 
 	for _, builder := range []string{"buildah", "kaniko"} {

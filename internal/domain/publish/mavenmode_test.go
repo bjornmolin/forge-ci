@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMavenReactorPublicationPolicy(t *testing.T) {
+func TestPublish_MavenReactorPublicationPolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
@@ -43,7 +43,7 @@ func TestMavenReactorPublicationPolicy(t *testing.T) {
 	}
 }
 
-func TestSnapshotCanExplicitlyRequireCentralMetadata(t *testing.T) {
+func TestSnapshot_CanExplicitlyRequireCentralMetadata(t *testing.T) {
 	t.Parallel()
 
 	body := []byte(`<project><groupId>org.example</groupId><artifactId>fixture</artifactId><version>1.2.3-SNAPSHOT</version><packaging>pom</packaging></project>`)
@@ -55,7 +55,7 @@ func TestSnapshotCanExplicitlyRequireCentralMetadata(t *testing.T) {
 
 // Every project of the reactor is named by its own coordinates, the parent's
 // in a single project's POM never.
-func TestMavenReactorCoordinates(t *testing.T) {
+func TestPublish_MavenReactorCoordinates(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {

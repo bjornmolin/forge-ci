@@ -82,10 +82,10 @@ func TestPanicBoundary_OwnedRootChild(t *testing.T) {
 	}
 }
 
-// TestDiagnosticBoundaryChild is not a stand-alone CLI binary: the test
+// TestDiagnostic_BoundaryChild is not a stand-alone CLI binary: the test
 // executable installs one inert leaf on the real root and then calls main.
 // Only this child runs process hardening; no production action/deps run.
-func TestDiagnosticBoundaryChild(t *testing.T) {
+func TestDiagnostic_BoundaryChild(t *testing.T) {
 	mode := os.Getenv("RC_DIAGNOSTIC_CHILD")
 	if mode == "" {
 		return
@@ -151,7 +151,7 @@ func runDiagnosticChild(t *testing.T, mode string, sig os.Signal, wantCode int) 
 	binary, err := os.Executable()
 	require.NoError(t, err)
 
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestDiagnosticBoundaryChild$")
+	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestDiagnostic_BoundaryChild$")
 	root := t.TempDir()
 	cmd.Dir = root
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + root, "TMPDIR=" + root, "RC_DIAGNOSTIC_CHILD=" + mode, "CI_TOKEN=fixture-env-token", "GPG_PRIVATE_KEY=fixture-env-key"}

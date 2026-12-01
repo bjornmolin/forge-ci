@@ -23,7 +23,7 @@ const domainEnforcement = "github.com/diggsweden/forge-ci/internal/domain/enforc
 // environment has been refused. Resolve is the one place that does both, so a
 // gate that read enforcement.Current itself would ignore the flags and the
 // refusal, silently. Only Resolve's file may call it.
-func TestOnlyResolveReadsTheEmbeddedDefault(t *testing.T) {
+func TestOnlyResolve_ReadsTheEmbeddedDefault(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -96,7 +96,7 @@ func embeddedDefaultReaders(root string) ([]string, int, error) {
 	return offenders, checked, err
 }
 
-func TestEmbeddedDefaultGuardChecksSourceInNestedOutputNamedDirectories(t *testing.T) {
+func TestEmbeddedDefaultGuard_ChecksSourceInNestedOutputNamedDirectories(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()

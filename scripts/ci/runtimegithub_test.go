@@ -36,7 +36,7 @@ func TestRuntimeGitHubPlanningWithRealCLIPlatformEnvironment(t *testing.T) {
 set -eu
 if [ "$1 $2 $3" = 'container release-images build' ]; then exit 77; fi
 if [ "${EXPLICIT_CONFLICT:-}" = 1 ]; then set -- "$@" --release-platforms linux/amd64; fi
-RELEASE_OWNER_HELPER=1 exec "$REAL_CLI_TEST_BINARY" -test.run='^TestReleaseOwnerCLI$' -- "$@"
+RELEASE_OWNER_HELPER=1 exec "$REAL_CLI_TEST_BINARY" -test.run='^TestCI_ReleaseOwnerCLI$' -- "$@"
 `), 0o700))
 
 			binary, err := os.Executable()

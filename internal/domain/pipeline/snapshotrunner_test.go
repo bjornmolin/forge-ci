@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/runners"
 )
 
-func TestSnapshotRunnerAdmissionUsesDeclaredPlatforms(t *testing.T) {
+func TestSnapshotRunnerAdmission_UsesDeclaredPlatforms(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {

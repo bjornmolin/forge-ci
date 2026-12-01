@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestRegistryPreflightUsesOnlyProtectedPublicationInputs(t *testing.T) {
+func TestRegistryPreflight_UsesOnlyProtectedPublicationInputs(t *testing.T) {
 	t.Parallel()
 	_, jobs := releaseRouting(t, "templates/release-jobs.yml")
 

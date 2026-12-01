@@ -27,7 +27,7 @@ const (
 // in the signer image, the only place Cosign runs, takes the validated value
 // as job environment. A step cannot then sign or verify with another value
 // than the rest of its workflow, and a job added later cannot forget it.
-func TestTransparencyLogIsOffUnlessTheCallerAsksForThePublicLog(t *testing.T) {
+func TestTransparencyLog_IsOffUnlessTheCallerAsksForThePublicLog(t *testing.T) {
 	t.Parallel()
 
 	for relative := range signerWorkflows() {
@@ -65,7 +65,7 @@ func TestTransparencyLogIsOffUnlessTheCallerAsksForThePublicLog(t *testing.T) {
 
 // Each preflight hands on `none` and `public` unchanged and stops on anything
 // else, naming the input, before a signer container starts.
-func TestTransparencyLogPreflightAcceptsTwoValues(t *testing.T) {
+func TestTransparencyLogPreflight_AcceptsTwoValues(t *testing.T) {
 	t.Parallel()
 
 	for relative := range signerWorkflows() {

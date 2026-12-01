@@ -140,7 +140,7 @@ func TestReleaseImagesPlanOutput_RefusesAnArchitectureWithoutABuildRunner(t *tes
 	require.NoError(t, releaseImagesPlanCmd().Run(t.Context(), releaseJobsPlanArgs(amd64Only...)))
 }
 
-func TestReleaseImagesResolvedNativePlansPreserveIdentityAndBasePolicy(t *testing.T) {
+func TestReleaseImagesResolvedNativePlans_PreserveIdentityAndBasePolicy(t *testing.T) {
 	writeReleaseJobsArtifacts(t)
 	executable := filepath.Join(t.TempDir(), "executor")
 	require.NoError(t, os.WriteFile(executable, []byte("#!/bin/sh\nexit 99\n"), 0o700))

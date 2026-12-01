@@ -24,7 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestRuntimeArchitectureAndManifestPublicationShareBranchPolicy(t *testing.T) {
+func TestWorkflowGuard_RuntimeArchitectureAndManifestPublicationShareBranchPolicy(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {
@@ -45,7 +45,7 @@ func TestRuntimeArchitectureAndManifestPublicationShareBranchPolicy(t *testing.T
 // Most guards in this package sweep `.github/workflows` for `.yml` only. A
 // `.yaml` workflow, which GitHub accepts equally, would pass all of them
 // unread, so the extension is part of the contract.
-func TestWorkflowFilesUseYMLExtension(t *testing.T) {
+func TestWorkflowFiles_UseYMLExtension(t *testing.T) {
 	t.Parallel()
 
 	var yml, unswept []string
@@ -64,7 +64,7 @@ func TestWorkflowFilesUseYMLExtension(t *testing.T) {
 	require.Empty(t, unswept, "workflow files must use the repository's .yml convention; rename them")
 }
 
-// TestWorkflowInputContract proves that every `with:` key passed from
+// TestWorkflowGuard_WorkflowInputContract proves that every `with:` key passed from
 // one repo-internal workflow to another exists in the called workflow's
 // `inputs:` declaration. This is the static-analysis-style guard that
 // would have caught (for example) `release-publish-stage.yml` passing
@@ -76,7 +76,7 @@ func TestWorkflowFilesUseYMLExtension(t *testing.T) {
 // External `uses:` (third-party actions, slsa-* refs) are out of
 // scope because the test can't reach their input declarations
 // without network — and `actionlint` already handles many of them.
-func TestWorkflowInputContract(t *testing.T) {
+func TestWorkflowGuard_WorkflowInputContract(t *testing.T) {
 	t.Parallel()
 
 	documents := map[string][]byte{}
@@ -93,7 +93,7 @@ func TestWorkflowInputContract(t *testing.T) {
 	require.Empty(t, failures)
 }
 
-func TestMegaLinterImageFailsClosedUnlessDigestPinned(t *testing.T) {
+func TestMegaLinterImage_FailsClosedUnlessDigestPinned(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -251,7 +251,7 @@ func TestMegaLinterImageFailsClosedUnlessDigestPinned(t *testing.T) {
 // until a served digest is reviewed, and the orchestrator hands plan pr its
 // input, which refuses a tag in the plan job. A component cannot tell which
 // registry serves it, as with runtime-image.
-func TestNanolinterImageIsRequiredAndDigestPinned(t *testing.T) {
+func TestNanolinterImage_IsRequiredAndDigestPinned(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -293,7 +293,7 @@ func TestNanolinterImageIsRequiredAndDigestPinned(t *testing.T) {
 	}
 }
 
-func TestPinnedSuiteUsesStrictBlackboxContract(t *testing.T) {
+func TestPinnedSuite_UsesStrictBlackboxContract(t *testing.T) {
 	t.Parallel()
 
 	const validatorInvocation = "run: ./scripts/validate-strict-profile-contract.sh"
@@ -388,7 +388,7 @@ func suiteCheckoutPin(body []byte) (string, error) {
 	return pin, nil
 }
 
-func TestSuiteCheckoutPinRejectsInvalidCheckouts(t *testing.T) {
+func TestSuiteCheckoutPin_RejectsInvalidCheckouts(t *testing.T) {
 	t.Parallel()
 
 	pin := strings.Repeat("a", 40)
@@ -426,7 +426,7 @@ func TestSuiteCheckoutPinRejectsInvalidCheckouts(t *testing.T) {
 	}
 }
 
-// TestReleaseGatePreservesTheStrictIntegrationTier pins the asymmetry between the
+// TestReleaseGate_PreservesTheStrictIntegrationTier pins the asymmetry between the
 // two self-gates, because it is a deliberate one that reads like an oversight.
 //
 // The integration tier skips what the machine cannot prove: no buildah, no
@@ -439,7 +439,7 @@ func TestSuiteCheckoutPinRejectsInvalidCheckouts(t *testing.T) {
 //
 // Both strict test jobs stay intact during the temporary release waivers.
 // All remaining release gates must still succeed unconditionally.
-func TestReleaseGatePreservesTheStrictIntegrationTier(t *testing.T) {
+func TestReleaseGate_PreservesTheStrictIntegrationTier(t *testing.T) {
 	t.Parallel()
 
 	const strictRecipe = "just test-integration-strict"
@@ -594,7 +594,7 @@ func jobNeeds(job eventJob) []string {
 	}
 }
 
-func TestPromoteWorkflowResolvesDryRunAsBoolean(t *testing.T) {
+func TestPromoteWorkflow_ResolvesDryRunAsBoolean(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".github", "workflows", "promote-stage.yml"))
@@ -682,7 +682,7 @@ func githubReleaseCallers(t *testing.T, root string) []string {
 	return examples
 }
 
-func TestProductionReleaseCeremonyUsesRequestThenFinalTag(t *testing.T) {
+func TestProductionReleaseCeremony_UsesRequestThenFinalTag(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -781,7 +781,7 @@ func TestProductionReleaseCeremonyUsesRequestThenFinalTag(t *testing.T) {
 	}
 }
 
-func TestReleasePreparationSerializesBumpsAndTagsOnce(t *testing.T) {
+func TestReleasePreparationSerializes_BumpsAndTagsOnce(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -819,7 +819,7 @@ func TestReleasePreparationSerializesBumpsAndTagsOnce(t *testing.T) {
 	}
 }
 
-func TestReleaseRecoveryAndIdentityContracts(t *testing.T) {
+func TestWorkflowGuard_ReleaseRecoveryAndIdentityContracts(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -884,7 +884,7 @@ func TestReleaseRecoveryAndIdentityContracts(t *testing.T) {
 	}
 }
 
-func TestRuntimeContainerfileExternalFromImagesAreDigestPinned(t *testing.T) {
+func TestRuntimeContainerfileExternalFromImages_AreDigestPinned(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), "containers", "runtime", "Containerfile"))
@@ -901,7 +901,7 @@ func TestRuntimeContainerfileExternalFromImagesAreDigestPinned(t *testing.T) {
 // need, and carry the ordinary user nonroot (65532) a GitLab job may select.
 // A toolchain cache pinned to a root-owned directory would fail that user, so
 // none is set: each tool keeps its cache in the home of the job's user.
-func TestRuntimeContainerfileKeepsRootAndAWorkingNonrootUser(t *testing.T) {
+func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, "containers/runtime/Containerfile"))
@@ -934,7 +934,7 @@ func TestRuntimeContainerfileKeepsRootAndAWorkingNonrootUser(t *testing.T) {
 // The Buildah job image is built from a digest-pinned distribution base, not
 // a rotating Buildah image, and carries every package setup-buildah would
 // otherwise install, so the release's image jobs install nothing at run time.
-func TestBuildahJobImageIsPinnedAndCarriesBuildahsHelpers(t *testing.T) {
+func TestBuildahJobImage_IsPinnedAndCarriesBuildahsHelpers(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, "containers/buildah-job/Containerfile"))
@@ -1026,14 +1026,14 @@ func megalinterImagePattern(t *testing.T, script string) *regexp.Regexp {
 	return pattern
 }
 
-// TestSelfGatesProveTheForgejoLayerBinary holds the one check that ties the
+// TestSelfGates_ProveTheForgejoLayerBinary holds the one check that ties the
 // checksum of the Forgejo layer's binary to the sources to a pull-request job
 // that runs it unconditionally.
 //
 // `engine-binary.sh check` fails under another Go release than go.mod names,
 // so the job takes that release and nothing newer. The build names no commit,
 // so the job needs no history.
-func TestSelfGatesProveTheForgejoLayerBinary(t *testing.T) {
+func TestSelfGates_ProveTheForgejoLayerBinary(t *testing.T) {
 	t.Parallel()
 
 	const proof = "bash scripts/ci/engine-binary.sh check"
@@ -1080,12 +1080,12 @@ func TestSelfGatesProveTheForgejoLayerBinary(t *testing.T) {
 	}
 }
 
-// TestPullRequestGateRunsDeadcode holds the deadcode check to the pull-request
+// TestPullRequestGate_RunsDeadcode holds the deadcode check to the pull-request
 // gate. It is not part of `just lint`, so without a CI step nothing runs it
 // and an unreachable function lands unseen. The job must install the pinned
 // tools with mise (deadcode is pinned there, built with the pinned Go) and run
 // the recipe unconditionally.
-func TestPullRequestGateRunsDeadcode(t *testing.T) {
+func TestPullRequestGate_RunsDeadcode(t *testing.T) {
 	t.Parallel()
 
 	const recipe = "just lint-go-deadcode"
@@ -1121,7 +1121,7 @@ func TestPullRequestGateRunsDeadcode(t *testing.T) {
 // A skipped security check fails the lint gate, and disable-checks is how a
 // caller leaves out one its job cannot run. The input reaches nanolinter from
 // the pull request orchestrator down, as required-lints does.
-func TestDisableChecksReachesNanolinterFromThePullRequestOrchestrator(t *testing.T) {
+func TestDisableChecks_ReachesNanolinterFromThePullRequestOrchestrator(t *testing.T) {
 	t.Parallel()
 
 	const forwarded = "disable-checks: ${{ inputs['disable-checks'] }}"

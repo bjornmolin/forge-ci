@@ -25,7 +25,7 @@ import (
 // whole pipeline when one fails: a regex that refuses the value its own
 // documentation names stops every adopter who copies it. The artifacts-config
 // regex once refused .forge-ci/artifacts.yml, the path its description names.
-// The defaults render through TestComponentsRenderAValidConfigurationWithTheirDefaults;
+// The defaults render through TestComponents_RenderAValidConfigurationWithTheirDefaults;
 // this holds every other value the repository shows an adopter to the same
 // check: the includes of the examples, the demos, the documentation and the
 // components' own Consume headers, the example values the input descriptions
@@ -56,7 +56,7 @@ type documentedInclude struct {
 	demo        bool
 }
 
-func TestDocumentedIncludesPassValuesTheComponentAccepts(t *testing.T) {
+func TestDocumentedIncludes_PassValuesTheComponentAccepts(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)
@@ -115,7 +115,7 @@ func TestDocumentedIncludesPassValuesTheComponentAccepts(t *testing.T) {
 
 // The check itself refuses what GitLab refuses and leaves placeholders and,
 // for a shortened documentation include, the required inputs alone.
-func TestDocumentedIncludeProblemsFindsWhatGitLabRefuses(t *testing.T) {
+func TestDocumentedIncludeProblems_FindsWhatGitLabRefuses(t *testing.T) {
 	t.Parallel()
 
 	spec := map[string]map[string]any{
@@ -362,7 +362,7 @@ var describedValue = regexp.MustCompile(`(?:for example|e\.g\.|[Ee]mpty reads) (
 
 // Every value an input's description names as an example, or as what an
 // empty value reads, is one the input accepts.
-func TestInputDescriptionsNameValuesTheInputAccepts(t *testing.T) {
+func TestInputDescriptions_NameValuesTheInputAccepts(t *testing.T) {
 	t.Parallel()
 
 	entries, err := os.ReadDir(filepath.Join(reporoot.Path(t), "templates"))
@@ -421,7 +421,7 @@ var tableValue = regexp.MustCompile("(?:[Dd]efault|for example) `([^`]+)`|`([^`]
 
 // Every default and example the inputs table of docs/gitlab.md names is a
 // value one of the inputs its row names accepts.
-func TestInputsTableNamesValuesTheInputsAccept(t *testing.T) {
+func TestInputsTable_NamesValuesTheInputsAccept(t *testing.T) {
 	t.Parallel()
 
 	text := string(reporoot.ReadFile(t, "docs/gitlab.md"))

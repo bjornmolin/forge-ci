@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCompactMergeRequestSummaryDoesNotClaimABuildResult(t *testing.T) {
+func TestCompactMergeRequestSummary_DoesNotClaimABuildResult(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -44,7 +44,7 @@ func TestCompactMergeRequestSummaryDoesNotClaimABuildResult(t *testing.T) {
 	require.NotContains(t, body, "not-the-author")
 }
 
-func TestCompactPRSummaryLinksTheFailedCheckAndShowsBothRevisions(t *testing.T) {
+func TestCompactPRSummary_LinksTheFailedCheckAndShowsBothRevisions(t *testing.T) {
 	t.Parallel()
 
 	sink := &fakeSummarySink{}
@@ -71,7 +71,7 @@ func TestCompactPRSummaryLinksTheFailedCheckAndShowsBothRevisions(t *testing.T) 
 	require.NotContains(t, body, "rerun-actor")
 }
 
-func TestCompactPRSummaryMissingResultsAreNotAFinding(t *testing.T) {
+func TestCompactPRSummaryMissingResults_AreNotAFinding(t *testing.T) {
 	t.Parallel()
 
 	sink := &fakeSummarySink{}
@@ -94,7 +94,7 @@ func TestCompactPRSummaryMissingResultsAreNotAFinding(t *testing.T) {
 // The commits of the change fold out under the context: the closed header
 // answers whether everything is signed and signed off, and the author's own
 // text inside is literal.
-func TestCompactPRSummaryListsTheCommitsOfTheChange(t *testing.T) {
+func TestCompactPRSummary_ListsTheCommitsOfTheChange(t *testing.T) {
 	t.Parallel()
 
 	commits := []domaingit.Commit{
@@ -149,7 +149,7 @@ func TestCompactPRSummaryListsTheCommitsOfTheChange(t *testing.T) {
 	require.NotContains(t, sink.buf.String(), "Commits:")
 }
 
-func TestCompactPRSummaryShortensALongCommitList(t *testing.T) {
+func TestCompactPRSummary_ShortensALongCommitList(t *testing.T) {
 	t.Parallel()
 
 	commits := make([]domaingit.Commit, 23)

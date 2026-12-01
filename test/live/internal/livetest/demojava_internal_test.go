@@ -16,7 +16,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestGradleExamplePRMatchesJavaToolchain(t *testing.T) {
+func TestGradleExamplePR_MatchesJavaToolchain(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

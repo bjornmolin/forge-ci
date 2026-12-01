@@ -62,7 +62,7 @@ func TestLockGuard_RejectsAliasesWithoutCallbacks(t *testing.T) {
 	}
 }
 
-func TestLockGuardChild(t *testing.T) {
+func TestLockGuard_Child(t *testing.T) {
 	if os.Getenv("RC_LOCK_CHILD") != "1" {
 		return
 	}
@@ -82,7 +82,7 @@ func TestLockGuard_SerializesOwnedChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	child := exec.CommandContext(ctx, binary, "-test.run=^TestLockGuardChild$")
+	child := exec.CommandContext(ctx, binary, "-test.run=^TestLockGuard_Child$")
 	child.Env = []string{"HOME=" + root, "TMPDIR=" + root, "RC_LOCK_CHILD=1", "RC_LOCK_PATH=" + path, "RC_LOCK_ENTERED=" + entered}
 	stdout, err := child.StdoutPipe()
 	require.NoError(t, err)

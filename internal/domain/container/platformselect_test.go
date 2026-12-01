@@ -13,7 +13,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestSelectPlatforms(t *testing.T) {
+func TestContainer_SelectPlatforms(t *testing.T) {
 	t.Parallel()
 
 	declared := []string{"linux/amd64", "linux/arm64"}

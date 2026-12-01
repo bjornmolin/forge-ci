@@ -11,7 +11,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/validate"
 )
 
-func TestWorkflowTriggersReadsEveryForm(t *testing.T) {
+func TestWorkflowTriggers_ReadsEveryForm(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
@@ -33,7 +33,7 @@ func TestWorkflowTriggersReadsEveryForm(t *testing.T) {
 	}
 }
 
-func TestOwnPipelineMismatch(t *testing.T) {
+func TestOwnPipeline_Mismatch(t *testing.T) {
 	t.Parallel()
 
 	const (

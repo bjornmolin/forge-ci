@@ -34,12 +34,12 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
-// TestArtifactsReferenceDocumentsEverySchemaEnum guards
+// TestArtifacts_ReferenceDocumentsEverySchemaEnum guards
 // docs/artifacts-reference.md against silent drift from the config schema.
 //
 // Unlike docs/cli-reference.md and .forge-ci/artifacts.schema.json — both
-// generated from Go and byte-checked by TestDocsCLIReferenceInSync /
-// TestArtifactsSchemaInSync — the artifacts reference is hand-written prose,
+// generated from Go and byte-checked by TestDocsCLI_ReferenceInSync /
+// TestSyncGuard_ArtifactsSchemaInSync — the artifacts reference is hand-written prose,
 // so it has no generator to keep it honest. This is its drift gate: every
 // closed enum value the schema recognises must appear, backtick-quoted, in the
 // reference. Adding a project type, publish target, SBOM layer, build type or
@@ -48,7 +48,7 @@ import (
 // Scope is the closed enums (the high-churn part of the schema). On failure,
 // document the new value in docs/artifacts-reference.md by hand — there is no
 // generator to run.
-func TestArtifactsReferenceDocumentsEverySchemaEnum(t *testing.T) {
+func TestArtifacts_ReferenceDocumentsEverySchemaEnum(t *testing.T) {
 	t.Parallel()
 
 	doc := string(reporoot.ReadFile(t, "docs/artifacts-reference.md"))

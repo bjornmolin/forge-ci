@@ -21,7 +21,7 @@ func TestRustDevelopmentUsesSharedNativePlan(t *testing.T) {
 	source := filepath.Join(reporoot.Path(t), "test/live/fixtures/development/rust-development/consumer")
 	binary, err := os.Executable()
 	require.NoError(t, err)
-	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestReleaseOwnerCLI$", "--", "container", "release-images", "plan", "--file", filepath.Join(source, ".forge-ci/development-images.yml"), "--image-repository", "registry.example/acme/dev", "--registry-username", "acme", "--release-tag", "v0.1.0-dev.aaaaaaaaaaaa", "--output", filepath.Join(root, "plan.json"))
+	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestCI_ReleaseOwnerCLI$", "--", "container", "release-images", "plan", "--file", filepath.Join(source, ".forge-ci/development-images.yml"), "--image-repository", "registry.example/acme/dev", "--registry-username", "acme", "--release-tag", "v0.1.0-dev.aaaaaaaaaaaa", "--output", filepath.Join(root, "plan.json"))
 	cmd.Dir = source
 
 	cmd.Env = append(os.Environ(), "RELEASE_OWNER_HELPER=1", "RELEASE_PLATFORMS=", "FORGEJO_SERVER=https://forge.example", "FORGEJO_REPO=acme/dev")

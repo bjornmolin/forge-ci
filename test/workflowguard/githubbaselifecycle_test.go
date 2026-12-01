@@ -17,7 +17,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-func TestGitHubBaseLifecycleKeepsAuthoritiesAndAuthenticatedOutputs(t *testing.T) {
+func TestGitHubBaseLifecycle_KeepsAuthoritiesAndAuthenticatedOutputs(t *testing.T) {
 	t.Parallel()
 
 	workflow := readCanonicalConsumerWorkflow(t, "base-image-lifecycle.yml")
@@ -73,7 +73,7 @@ func TestGitHubBaseLifecycleKeepsAuthoritiesAndAuthenticatedOutputs(t *testing.T
 	}
 }
 
-func TestGitHubBaseAuthenticationFailsWithoutEvidence(t *testing.T) {
+func TestGitHubBaseAuthentication_FailsWithoutEvidence(t *testing.T) {
 	t.Parallel()
 	workflow := readCanonicalConsumerWorkflow(t, "base-image-lifecycle.yml")
 
@@ -150,7 +150,7 @@ func TestGitHubBaseAuthenticationFailsWithoutEvidence(t *testing.T) {
 	}
 }
 
-func TestGitHubBasePlanSelectsOneStageAndNativeBuilder(t *testing.T) {
+func TestGitHubBasePlan_SelectsOneStageAndNativeBuilder(t *testing.T) {
 	t.Parallel()
 	workflow := readCanonicalConsumerWorkflow(t, "base-image-lifecycle.yml")
 

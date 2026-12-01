@@ -31,10 +31,10 @@ import (
 // input admits is releaseSigning's own tests' (signing_test.go).
 // Subprocesses let the real runTrial and native SDK terminate via testing.Fatal
 // without weakening production error handling or introducing a trial interface.
-func TestRunTrialSigningAdmission(t *testing.T) {
+func TestGitHubConsumer_RunTrialSigningAdmission(t *testing.T) {
 	check := func(name string, creates int, failure string) {
 		t.Run(name, func(t *testing.T) {
-			command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRunTrialSigningBoundaryChild$", "-test.v")
+			command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRunTrialSigning_BoundaryChild$", "-test.v")
 
 			command.Env = append(os.Environ(), "FORGE_CI_SIGNING_BOUNDARY_CASE="+name)
 			body, err := command.CombinedOutput()
@@ -52,7 +52,7 @@ func TestRunTrialSigningAdmission(t *testing.T) {
 	check("pull-request", 1, "livetest: create")
 }
 
-func TestRunTrialSigningBoundaryChild(t *testing.T) {
+func TestRunTrialSigning_BoundaryChild(t *testing.T) {
 	name := os.Getenv("FORGE_CI_SIGNING_BOUNDARY_CASE")
 	if name == "" {
 		t.Skip("inert subprocess only")

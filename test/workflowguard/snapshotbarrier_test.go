@@ -50,7 +50,7 @@ func snapshotBarrierViolations(jobs *yaml.Node) []string {
 	return failures
 }
 
-func TestSnapshotProducerBarriersRejectFailureBypasses(t *testing.T) {
+func TestSnapshotProducerBarriers_RejectFailureBypasses(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, ".github/workflows/snapshot-images.yml"))

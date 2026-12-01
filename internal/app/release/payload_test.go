@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCanonicalPayloadBindsBothRootsAndProducerLedgers(t *testing.T) {
+func TestCanonicalPayload_BindsBothRootsAndProducerLedgers(t *testing.T) {
 	t.Parallel()
 
 	for _, mutate := range []string{"none", "dist/base-images.json", "dist/release-images.json", "premade-sboms/base.cdx.json", "dist/image.cdx.json", "unexpected-root", "reserved", "link", "control", "root-link", "collision"} {
@@ -75,7 +75,7 @@ func TestCanonicalPayloadBindsBothRootsAndProducerLedgers(t *testing.T) {
 // Filesystem hard links are regular files, not path redirects. The handoff copy
 // deliberately breaks their identity; its digest binds the privately copied
 // bytes. No link-count policy or same-user race model is introduced here.
-func TestCanonicalPayloadCopyBreaksProducerHardLinkIdentity(t *testing.T) {
+func TestCanonicalPayloadCopy_BreaksProducerHardLinkIdentity(t *testing.T) {
 	t.Parallel()
 	source := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(source, "dist"), 0o700))

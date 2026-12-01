@@ -28,7 +28,7 @@ var bashOnly = regexp.MustCompile(`\w\+?=\(|\[\[ |\$\{\w+\[@\]\}|<<<|\$'\\`)
 // newline `${KEY%$'\n'}` was meant to strip, so the Cosign public key no
 // longer matched its pinned digest. Steps on the runner itself default to bash
 // and are not checked.
-func TestContainerJobStepsArePOSIXShell(t *testing.T) {
+func TestContainerJobSteps_ArePOSIXShell(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")
@@ -92,7 +92,7 @@ func TestContainerJobStepsArePOSIXShell(t *testing.T) {
 
 // The pattern names each construct by a line that has broken a container
 // step, and leaves the POSIX forms that replace them alone.
-func TestBashOnlyPatternMatchesWhatDashMisreads(t *testing.T) {
+func TestBashOnlyPattern_MatchesWhatDashMisreads(t *testing.T) {
 	t.Parallel()
 
 	for line, bashOnlyWant := range map[string]bool{

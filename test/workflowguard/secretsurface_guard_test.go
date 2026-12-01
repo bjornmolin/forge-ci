@@ -153,7 +153,7 @@ func declaredJobSecretReferences() map[string]map[string][]string {
 
 var secretReferencePattern = regexp.MustCompile(`secrets\.[A-Za-z0-9_-]+|secrets\[['"][A-Za-z0-9_-]+['"]\]|github\.token`)
 
-func TestJobSecretReferencesAreDeclared(t *testing.T) {
+func TestJobSecretReferences_AreDeclared(t *testing.T) {
 	t.Parallel()
 
 	for file, declared := range declaredJobSecretReferences() {

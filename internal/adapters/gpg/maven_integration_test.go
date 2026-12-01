@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-func TestMavenArmoredSignatureVerifiesWithPublicKey(t *testing.T) {
+func TestMavenArmoredSignature_VerifiesWithPublicKey(t *testing.T) {
 	key := gpgkey.New(t)
 	file := filepath.Join(t.TempDir(), "artifact.jar")
 	body := []byte("synthetic publication bytes")

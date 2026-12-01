@@ -24,7 +24,7 @@ var comparedWithFalse = regexp.MustCompile(`[!=]= *(false|null)\b`)
 // to true was turned off. include-aab read that way and a release of an
 // Android application built no AAB; enable-code-signing read that way too.
 // A default-true setting compares its text: format('{0}', value) != 'false'.
-func TestWorkflowsDoNotCompareAnOptionalValueWithFalse(t *testing.T) {
+func TestWorkflows_DoNotCompareAnOptionalValueWithFalse(t *testing.T) {
 	t.Parallel()
 
 	dir := filepath.Join(reporoot.Path(t), ".github", "workflows")

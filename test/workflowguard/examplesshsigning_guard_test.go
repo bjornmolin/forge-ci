@@ -22,7 +22,7 @@ import (
 // examples passed RELEASE_SSH_SIGNING_KEY without it, and a release copied
 // from them could not make its release commit. Examples of both forges pass a
 // placeholder starting with FIXME, which a copied workflow shows as unfinished.
-func TestExampleSSHSigningReleasesNameTheirPrincipal(t *testing.T) {
+func TestExampleSSHSigningReleases_NameTheirPrincipal(t *testing.T) {
 	t.Parallel()
 
 	found := 0

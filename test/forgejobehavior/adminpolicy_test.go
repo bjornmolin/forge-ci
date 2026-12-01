@@ -16,7 +16,7 @@ import (
 
 // A consumer must not select a different embedded policy by replacing the
 // executable through the old development seam or setting SIGNER_STRICT=0.
-func TestAdminPolicyActionsRejectConsumerEngineReplacement(t *testing.T) {
+func TestAdminPolicyActions_RejectConsumerEngineReplacement(t *testing.T) {
 	cases := []struct {
 		action, step string
 		env          []string

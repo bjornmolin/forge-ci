@@ -18,7 +18,7 @@ import (
 // file of the lint job only, and the token through an environment scope no
 // other job of the component names. The lint job reads the change and
 // refuses the token outright.
-func TestPRCommentJobHoldsItsTokenAwayFromTheChange(t *testing.T) {
+func TestPRCommentJob_HoldsItsTokenAwayFromTheChange(t *testing.T) {
 	t.Parallel()
 
 	// On by default, as on Forgejo.

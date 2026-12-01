@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestValidateUploadAggregateBoundsCountAndUncompressedBytes(t *testing.T) {
+func TestValidateUploadAggregateBounds_CountAndUncompressedBytes(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {

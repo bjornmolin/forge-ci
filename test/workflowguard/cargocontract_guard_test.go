@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-func TestSelectedCargoContractsReceiveOnlyTheVerifiedEnginePath(t *testing.T) {
+func TestSelectedCargoContracts_ReceiveOnlyTheVerifiedEnginePath(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {

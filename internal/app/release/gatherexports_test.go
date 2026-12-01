@@ -15,7 +15,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestGatherExportsPreflightsAllTreesAndPreservesHiddenExecutableFiles(t *testing.T) {
+func TestGatherExports_PreflightsAllTreesAndPreservesHiddenExecutableFiles(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{"valid", "duplicate", "link", "missing", "cancelled"} {
@@ -63,7 +63,7 @@ func TestGatherExportsPreflightsAllTreesAndPreservesHiddenExecutableFiles(t *tes
 	}
 }
 
-func TestGatherExportsNamesAMissingSource(t *testing.T) {
+func TestGatherExports_NamesAMissingSource(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "dist")
 	err := apprelease.GatherExports(t.Context(), apprelease.GatherExportsInput{Sources: []string{missing}, Destination: t.TempDir(), Enabled: true})
 	require.ErrorIs(t, err, errs.ErrValidation)

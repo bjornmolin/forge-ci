@@ -19,7 +19,7 @@ import (
 
 // Earlier executables cannot supply execution evidence for an ignored-only
 // contract executable, even when Cargo itself exits successfully.
-func TestCargoIgnoredContractCannotBorrowEarlierPolicyReports(t *testing.T) {
+func TestCargoIgnoredContract_CannotBorrowEarlierPolicyReports(t *testing.T) {
 	const selection = `{"runs":[
  {"kind":"package-test","package":"nanolinter-ci","name":"basegraph_provenance","gate":"policy"},
  {"kind":"package-test","package":"nanolinter-ci","name":"go_parity","gate":"policy"},
@@ -61,7 +61,7 @@ func TestCargoIgnoredContractCannotBorrowEarlierPolicyReports(t *testing.T) {
 	}
 }
 
-func TestCargoExplicitIgnoredPolicyRequiresExecutedContracts(t *testing.T) {
+func TestCargoExplicitIgnoredPolicy_RequiresExecutedContracts(t *testing.T) {
 	const selection = `{"runs":[{"kind":"package-test","package":"nanolinter-ci","name":"imageplan_contract","gate":"policy","ignored":true}]}`
 
 	for _, result := range []string{"pass", "ignored", "empty", "failure", "truncated", "malformed"} {

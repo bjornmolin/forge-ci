@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNormalizeCargoManifestExplicitVersionOwnsBump(t *testing.T) {
+func TestNormalizeCargoManifestExplicitVersion_OwnsBump(t *testing.T) {
 	t.Parallel()
 
 	shared := map[string]any{"version": "9.0.0"}

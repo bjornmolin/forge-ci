@@ -20,7 +20,7 @@ import (
 // origin/<target branch> to the nanolinter command it wraps, which is how
 // GitHub's lint-nanolinter.yml and GitLab's nanolinter component call it. A
 // push reports everything, whatever base variable its environment carries.
-func TestNanolinterJudgesAPullRequestAgainstItsTargetBranch(t *testing.T) {
+func TestNanolinter_JudgesAPullRequestAgainstItsTargetBranch(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		setup func(t *testing.T) func(key, value string)
@@ -85,7 +85,7 @@ func gitlabEnv(t *testing.T) func(key, value string) {
 	return glabenv.Setup(t).Setenv
 }
 
-func TestNanolinterTypedModeRefusesAmbiguousOrMalformedInputs(t *testing.T) {
+func TestNanolinterTypedMode_RefusesAmbiguousOrMalformedInputs(t *testing.T) {
 	t.Parallel()
 
 	for _, args := range [][]string{

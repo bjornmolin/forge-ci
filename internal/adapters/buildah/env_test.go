@@ -10,7 +10,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
 
-func TestEveryCommandRestrictsTheInheritedEnvironment(t *testing.T) {
+func TestEveryCommand_RestrictsTheInheritedEnvironment(t *testing.T) {
 	t.Setenv("SIGSTORE_ROOT_FILE", "untrusted")
 	t.Setenv("TUF_ROOT", "untrusted")
 	t.Setenv("COSIGN_REPOSITORY", "untrusted")

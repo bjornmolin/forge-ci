@@ -22,7 +22,7 @@ func protectedSigningTestDir(t *testing.T) string {
 	return dir
 }
 
-func TestReusedSigningInputsRefuseEveryMissingOrEmptyInputWithoutCreatingFiles(t *testing.T) {
+func TestReusedSigningInputs_RefuseEveryMissingOrEmptyInputWithoutCreatingFiles(t *testing.T) {
 	for _, name := range []string{"lab-cosign.key", "lab-cosign.pub", "lab-cosign.passphrase"} {
 		for _, empty := range []bool{false, true} {
 			dir := protectedSigningTestDir(t)
@@ -55,7 +55,7 @@ func TestReusedSigningInputsRefuseEveryMissingOrEmptyInputWithoutCreatingFiles(t
 	}
 }
 
-func TestSigningInputRefusalPrecedesContractLoading(t *testing.T) {
+func TestSigningInputRefusal_PrecedesContractLoading(t *testing.T) {
 	t.Setenv("FORGE_CI_LIVE_SIGNING_KEY_DIR", protectedSigningTestDir(t))
 	t.Setenv("LAB_TARGETS_FILE", filepath.Join(t.TempDir(), "absent-contract.json"))
 
@@ -65,7 +65,7 @@ func TestSigningInputRefusalPrecedesContractLoading(t *testing.T) {
 	}
 }
 
-func TestReusedSigningInputsAcceptProtectedFilesButRejectExposedPrivateMaterial(t *testing.T) {
+func TestReusedSigningInputs_AcceptProtectedFilesButRejectExposedPrivateMaterial(t *testing.T) {
 	dir := protectedSigningTestDir(t)
 	for _, name := range []string{"lab-cosign.key", "lab-cosign.pub", "lab-cosign.passphrase"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("inert metadata-only fixture"), 0o600); err != nil {

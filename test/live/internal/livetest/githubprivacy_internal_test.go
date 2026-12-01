@@ -13,7 +13,7 @@ import (
 	"github.com/google/go-github/v91/github"
 )
 
-func TestPrivateImageProbeRequiresActualAccessDenial(t *testing.T) {
+func TestPrivateImageProbe_RequiresActualAccessDenial(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{200, 401, 403, 404, 500} {
@@ -57,7 +57,7 @@ func TestPrivateImageProbeRequiresActualAccessDenial(t *testing.T) {
 	}
 }
 
-func TestPrivateReleaseAssetsPairExactAuthenticatedAndAnonymousPaths(t *testing.T) {
+func TestLiveTest_PrivateReleaseAssetsPairExactAuthenticatedAndAnonymousPaths(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{200, 302, 401, 403, 404, 500} {

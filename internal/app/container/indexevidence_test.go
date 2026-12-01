@@ -62,7 +62,7 @@ func stagedIndexEvidenceFixture(t *testing.T, archs []string) (appcontainer.Sign
 	}, writes
 }
 
-func TestStagedIndexSBOMBindsEveryScannedPlatformWithoutRepulling(t *testing.T) {
+func TestStagedIndexSBOM_BindsEveryScannedPlatformWithoutRepulling(t *testing.T) {
 	for _, archs := range [][]string{{"amd64"}, {"amd64", "arm64"}} {
 		t.Run(strings.Join(archs, "+"), func(t *testing.T) {
 			in, _ := stagedIndexEvidenceFixture(t, archs)
@@ -104,7 +104,7 @@ func TestStagedIndexSBOMBindsEveryScannedPlatformWithoutRepulling(t *testing.T) 
 	}
 }
 
-func TestStagedIndexEvidenceRefusesBadDestinationsBeforeScanningOrUpload(t *testing.T) {
+func TestStagedIndexEvidence_RefusesBadDestinationsBeforeScanningOrUpload(t *testing.T) {
 	for _, defect := range []string{"missing inventories", "missing index", "colliding index", "colliding inventories", "inventory name collision", "auth overwrite", "metadata overwrite", "layout overwrite", "symlink collision"} {
 		t.Run(defect, func(t *testing.T) {
 			in, writes := stagedIndexEvidenceFixture(t, []string{"amd64", "arm64"})

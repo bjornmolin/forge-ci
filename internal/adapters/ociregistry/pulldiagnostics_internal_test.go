@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-func TestManifestPullDenialExplainsAccessMode(t *testing.T) {
+func TestManifestPullDenial_ExplainsAccessMode(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {

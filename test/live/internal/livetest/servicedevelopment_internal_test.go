@@ -24,7 +24,7 @@ import (
 
 const serviceTestJobImage = "registry.invalid/toolchain@sha256:" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func TestSnapshotEventDoesNotProbeSingleImageReadiness(t *testing.T) {
+func TestSnapshotEvent_DoesNotProbeSingleImageReadiness(t *testing.T) {
 	recipe, _, source, _ := stageTestDemo(t, "hello-cargo-container")
 
 	for _, snapshot := range []bool{false, true} {
@@ -66,7 +66,7 @@ func TestSnapshotEventDoesNotProbeSingleImageReadiness(t *testing.T) {
 
 // Exercise variations entirely with local Git objects: no toolchain, API or
 // container execution. The admitted objects and every non-CI blob must survive.
-func TestServiceDevelopmentPreservesSource(t *testing.T) {
+func TestServiceDevelopment_PreservesSource(t *testing.T) {
 	for _, format := range []string{"sha1", "sha256"} {
 		t.Run(format, func(t *testing.T) {
 			root, git := stageTestRepo(t, format)
@@ -288,7 +288,7 @@ func requireReadinessIsolatesTheCredential(t *testing.T, names []string, env map
 
 // A route whose pipeline the forge's policy owns takes the declaration alone:
 // no workflow, no fixture script, and the source otherwise as admitted.
-func TestServiceSnapshotDeclarationStagesOnlyTheDeclaration(t *testing.T) {
+func TestServiceSnapshotDeclaration_StagesOnlyTheDeclaration(t *testing.T) {
 	root, git := stageTestRepo(t, "sha1")
 	for path, body := range map[string]string{
 		".forge-ci/artifacts.yml": "containers:\n  - name: service\n    container-file: Containerfile\n    context: .\n    platforms: linux/amd64,linux/arm64\n",
@@ -339,7 +339,7 @@ func TestServiceSnapshotDeclarationStagesOnlyTheDeclaration(t *testing.T) {
 // producer and no variable. The demos' bytes and modes stay as they are.
 // The Maven service's variant declaration, which a snapshot trial selects,
 // keeps the producer and plans the image without an SBOM.
-func TestServiceDevelopmentPreservesDemoRoutes(t *testing.T) {
+func TestServiceDevelopment_PreservesDemoRoutes(t *testing.T) {
 	for _, demo := range []struct {
 		name, declaration, variant, producer, family string
 		sbom                                         bool
@@ -466,7 +466,7 @@ func stageTestDemo(t *testing.T, demo string) (string, string, Consumer, layerGi
 // amd64 under its own tag suffix in the one repository. The harness writes
 // the snapshot job alone because this is the snapshot event's scope, not a
 // service inference from the image count.
-func TestSnapshotEventSnapshotsEveryPlannedImage(t *testing.T) {
+func TestSnapshotEvent_SnapshotsEveryPlannedImage(t *testing.T) {
 	recipe, _, source, _ := stageTestDemo(t, "hello-cargo-workspace")
 
 	declaration, err := ServiceSnapshotSource(recipe)
@@ -528,7 +528,7 @@ func TestSnapshotEventSnapshotsEveryPlannedImage(t *testing.T) {
 // families: the node family builds in the image the trial names for it,
 // CI_JOB_IMAGE_NODE, and the java family, which has none of its own, in the
 // trial's job image.
-func TestSnapshotEventGivesEachProducerFamilyItsImage(t *testing.T) {
+func TestSnapshotEvent_GivesEachProducerFamilyItsImage(t *testing.T) {
 	recipe, _, source, _ := stageTestDemo(t, "hello-monorepo")
 
 	declaration, err := ServiceSnapshotSource(recipe)
@@ -559,7 +559,7 @@ func TestSnapshotEventGivesEachProducerFamilyItsImage(t *testing.T) {
 // for its files: the harness's workflow asks for them and passes no image
 // repository, registry user or secret, and the staged declaration is the
 // demo's own, planned for its one binary and no image.
-func TestSnapshotEventSnapshotsTheFilesOfADeclarationWithoutContainer(t *testing.T) {
+func TestSnapshotEvent_SnapshotsTheFilesOfADeclarationWithoutContainer(t *testing.T) {
 	recipe, _, source, _ := stageTestDemo(t, "hello-go-cli")
 
 	declaration, err := ServiceSnapshotSource(recipe)
@@ -604,7 +604,7 @@ func TestSnapshotEventSnapshotsTheFilesOfADeclarationWithoutContainer(t *testing
 // the default declaration; any other snapshot runs the harness's workflow on
 // main, which reads the staged declaration. The oracle reads what the
 // workflow reads.
-func TestForgejoSnapshotOfFilesRunsTheDemosOwnCaller(t *testing.T) {
+func TestForgejoSnapshotOfFiles_RunsTheDemosOwnCaller(t *testing.T) {
 	consumers := filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers")
 	cli := demoFiles(t, filepath.Join(consumers, "hello-go-cli/consumer", consumerWorkflows))
 	npm := demoFiles(t, filepath.Join(consumers, "hello-npm-package/consumer", consumerWorkflows))

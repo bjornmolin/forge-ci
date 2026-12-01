@@ -76,7 +76,7 @@ func replaceStagedPublicationLayout(t *testing.T, ctx context.Context, layouts s
 	return before.String(), after.String()
 }
 
-func TestReviewRootBaseCoherentReplacementAfterGate(t *testing.T) {
+func TestReviewRootBaseCoherentReplacement_AfterGate(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
 		t.Run(arch, func(t *testing.T) {
 			fixture := newRootBaseFixture(t)
@@ -111,7 +111,7 @@ func TestReviewRootBaseCoherentReplacementAfterGate(t *testing.T) {
 	}
 }
 
-func TestStagedPublicationPinsEveryPlatformBeforePolicyCallbacks(t *testing.T) {
+func TestStagedPublication_PinsEveryPlatformBeforePolicyCallbacks(t *testing.T) {
 	for _, target := range []string{"unchanged", "amd64", "arm64"} {
 		t.Run(target, func(t *testing.T) {
 			fixture := newRootBaseFixture(t)
@@ -147,7 +147,7 @@ func TestStagedPublicationPinsEveryPlatformBeforePolicyCallbacks(t *testing.T) {
 	}
 }
 
-func TestReleasePublicationRejectsCoherentReplacementAcrossCompletePlan(t *testing.T) {
+func TestReleasePublication_RejectsCoherentReplacementAcrossCompletePlan(t *testing.T) {
 	for _, target := range []string{"unchanged", "app/amd64", "app/arm64", "worker/amd64", "worker/arm64"} {
 		t.Run(target, func(t *testing.T) {
 			t.Chdir(t.TempDir())

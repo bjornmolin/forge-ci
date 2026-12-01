@@ -28,13 +28,13 @@ var processStateWriters = map[string]bool{"Setenv": true, "Unsetenv": true, "Cle
 // scrubs a whole process from TestMain.
 const isolatedEnvOwner = "internal/testutil/isolatedenv/"
 
-// TestTestCodeChangesProcessStateOnlyThroughTesting fails when a test, or a
+// TestTestCode_ChangesProcessStateOnlyThroughTesting fails when a test, or a
 // helper under internal/testutil, writes the process environment or working
 // directory without testing's restore. A helper is in scope because it holds
 // the test's T where the linters cannot see it: testfs once changed directory
 // with os.Chdir from a method, unguarded in a parallel test. TestMain may write
 // both, since it runs before any test.
-func TestTestCodeChangesProcessStateOnlyThroughTesting(t *testing.T) {
+func TestTestCode_ChangesProcessStateOnlyThroughTesting(t *testing.T) {
 	t.Parallel()
 
 	root := reporoot.Path(t)

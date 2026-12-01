@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-func TestMavenUploadPreservesLiteralFilenameAndRefusesRedirect(t *testing.T) {
+func TestMavenUpload_PreservesLiteralFilenameAndRefusesRedirect(t *testing.T) {
 	t.Parallel()
 
 	var redirected atomic.Int64
@@ -40,7 +40,7 @@ func TestMavenUploadPreservesLiteralFilenameAndRefusesRedirect(t *testing.T) {
 	require.Zero(t, redirected.Load())
 }
 
-func TestMavenUploadUsesResolvedAuthenticationAndExactBytes(t *testing.T) {
+func TestMavenUpload_UsesResolvedAuthenticationAndExactBytes(t *testing.T) {
 	t.Parallel()
 
 	for _, scheme := range []provider.MavenAuthScheme{provider.MavenAuthServerPassword, provider.MavenAuthJobTokenHeader, provider.MavenAuthPrivateTokenHeader, provider.MavenAuthTokenHeader} {

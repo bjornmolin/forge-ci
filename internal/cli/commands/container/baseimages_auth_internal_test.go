@@ -30,7 +30,7 @@ import (
 // cryptography. The controlled verifier checks its auth/argv protocol and emits
 // a synthetic verified envelope, as the app's fakeBaseImageVerifier does.
 // Repeated validation models warm verification, not a cold-to-warm release.
-func TestPrivateBaseValidationReuseAndRefusals(t *testing.T) {
+func TestPrivateBaseValidation_ReuseAndRefusals(t *testing.T) {
 	for _, mode := range []string{
 		"verified", "bad-credentials", "forbidden", "missing-auth",
 		"signature", "cyclonedx", "slsaprovenance1", "malformed",
@@ -259,7 +259,7 @@ func assertPrivateBaseCalls(t *testing.T, bins *mockbinary.Mock, mode, ref strin
 	}
 }
 
-func TestBaseValidationUsesExplicitAuthForRegistryAndCosign(t *testing.T) {
+func TestBaseValidation_UsesExplicitAuthForRegistryAndCosign(t *testing.T) {
 	testenv.New(t)
 	t.Chdir(t.TempDir())
 

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestVerifyReleaseChecksums(t *testing.T) {
+func TestLiveTest_VerifyReleaseChecksums(t *testing.T) {
 	t.Parallel()
 
 	const line = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  app.tar.gz\n"

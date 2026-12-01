@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotImageSummaryUsesIndependentJobResult(t *testing.T) {
+func TestSnapshotImageSummary_UsesIndependentJobResult(t *testing.T) {
 	t.Parallel()
 
 	sha := strings.Repeat("a", 40)
@@ -74,7 +74,7 @@ func TestSnapshotImageSummaryUsesIndependentJobResult(t *testing.T) {
 	}
 }
 
-func TestSnapshotImageSummaryRejectsMalformedOrMissingInventory(t *testing.T) {
+func TestSnapshotImageSummary_RejectsMalformedOrMissingInventory(t *testing.T) {
 	t.Parallel()
 
 	for _, inventory := range []string{"", "null", "{}", "[] []", `[{"unexpected":true}]`, "[null]"} {

@@ -75,7 +75,7 @@ func metaReleaseFindings(declaration string, jobs, changed []string, commitLog s
 	return findings
 }
 
-func TestMetaReleaseFindings(t *testing.T) {
+func TestConformance_MetaReleaseFindings(t *testing.T) {
 	t.Parallel()
 
 	jobs := []string{"Prepare: changelog", releaseVersionPlan, releaseVersionJob, releaseCommitJob, "Publish: release"}

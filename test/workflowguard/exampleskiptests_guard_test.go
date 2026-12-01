@@ -24,7 +24,7 @@ var skipTestsTrue = regexp.MustCompile(`(?i)^\s*-?\s*(skip-tests|SKIP_TESTS)\s*:
 // require tests, and a report-only policy still runs them. The GitLab go-cli
 // example passed it, so a merge request copied from it failed at build-go
 // before building anything.
-func TestExamplesNeverSkipTests(t *testing.T) {
+func TestWorkflowGuard_ExamplesNeverSkipTests(t *testing.T) {
 	t.Parallel()
 
 	checked := 0

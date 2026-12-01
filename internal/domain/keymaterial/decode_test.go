@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/keymaterial"
 )
 
-func TestStandardBase64PreservesBytesAndSupportedWrapping(t *testing.T) {
+func TestStandardBase64_PreservesBytesAndSupportedWrapping(t *testing.T) {
 	t.Parallel()
 
 	secret := []byte("binary\x00\xff signing material\n")
@@ -29,7 +29,7 @@ func TestStandardBase64PreservesBytesAndSupportedWrapping(t *testing.T) {
 	}
 }
 
-func TestCredentialDecodeRefusesEmptyMalformedAndOversizedInputWithoutPartialBytes(t *testing.T) {
+func TestCredentialDecode_RefusesEmptyMalformedAndOversizedInputWithoutPartialBytes(t *testing.T) {
 	t.Parallel()
 
 	for name, value := range map[string]string{
@@ -49,7 +49,7 @@ func TestCredentialDecodeRefusesEmptyMalformedAndOversizedInputWithoutPartialByt
 	}
 }
 
-func TestKeyEnvelopeLeavesArmoredMaterialUntouchedAndDecodesOnce(t *testing.T) {
+func TestKeyEnvelope_LeavesArmoredMaterialUntouchedAndDecodesOnce(t *testing.T) {
 	t.Parallel()
 
 	for _, label := range []string{"PGP PRIVATE KEY BLOCK", "OPENSSH PRIVATE KEY", "ENCRYPTED COSIGN PRIVATE KEY"} {

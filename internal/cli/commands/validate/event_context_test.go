@@ -14,7 +14,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
-func TestEventContextForgejoWorkflowCallUsesOriginalTrigger(t *testing.T) {
+func TestEventContextForgejoWorkflowCall_UsesOriginalTrigger(t *testing.T) {
 	for _, event := range []string{"push", "workflow_dispatch", "pull_request", "merge_request_event", "workflow_call", ""} {
 		t.Run(event, func(t *testing.T) {
 			testenv.New(t)
@@ -47,7 +47,7 @@ func TestEventContextForgejoWorkflowCallUsesOriginalTrigger(t *testing.T) {
 	}
 }
 
-func TestGitLabSnapshotEventPolicy(t *testing.T) {
+func TestValidate_GitLabSnapshotEventPolicy(t *testing.T) {
 	const allowed = "push,workflow_dispatch,api,schedule,parent_pipeline"
 
 	for _, source := range []string{"push", "web", "api", "schedule", "parent_pipeline", "trigger", "pipeline", "merge_request_event", "unknown", ""} {

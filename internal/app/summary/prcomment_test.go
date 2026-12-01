@@ -30,7 +30,7 @@ func (c *recordingCommenter) UpsertPRComment(_ context.Context, token string, co
 	return nil
 }
 
-func TestPRCommentPostsTheResultsUnderTheMarker(t *testing.T) {
+func TestPRComment_PostsTheResultsUnderTheMarker(t *testing.T) {
 	t.Parallel()
 
 	commenter := &recordingCommenter{}
@@ -50,7 +50,7 @@ func TestPRCommentPostsTheResultsUnderTheMarker(t *testing.T) {
 
 // A failed earlier job leaves no results: nothing is posted, and the old
 // comment is not replaced by an empty one.
-func TestPRCommentPostsNothingForEmptyResults(t *testing.T) {
+func TestPRComment_PostsNothingForEmptyResults(t *testing.T) {
 	t.Parallel()
 
 	commenter := &recordingCommenter{}
@@ -61,7 +61,7 @@ func TestPRCommentPostsNothingForEmptyResults(t *testing.T) {
 	}
 }
 
-func TestPRCommentShortensAtALineAndSaysSo(t *testing.T) {
+func TestPRComment_ShortensAtALineAndSaysSo(t *testing.T) {
 	t.Parallel()
 
 	commenter := &recordingCommenter{}
@@ -80,7 +80,7 @@ func TestPRCommentShortensAtALineAndSaysSo(t *testing.T) {
 }
 
 // A text without a line to cut at is still cut between characters.
-func TestPRCommentShortensBetweenCharacters(t *testing.T) {
+func TestPRComment_ShortensBetweenCharacters(t *testing.T) {
 	t.Parallel()
 
 	commenter := &recordingCommenter{}
@@ -98,7 +98,7 @@ func TestPRCommentShortensBetweenCharacters(t *testing.T) {
 // The change's author chose part of the text. It is shown, and it does
 // nothing. Each case is a form the lab's GitLab read as a mention or ran as
 // a quick action before it was made inert; an @ inside a word never was one.
-func TestPRCommentTakesMentionsAndQuickActionsOutOfTheText(t *testing.T) {
+func TestPRComment_TakesMentionsAndQuickActionsOutOfTheText(t *testing.T) {
 	t.Parallel()
 
 	const z = "\u200b"

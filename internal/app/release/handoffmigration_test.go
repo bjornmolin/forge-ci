@@ -43,7 +43,7 @@ func (d *migrationHandoffDownloader) DownloadRunArtifact(_ context.Context, in p
 
 // Exercise the actual Go owners used by build-goreleaser, upload-dist and
 // assemble-release-dist, not a second shell implementation or a live provider.
-func TestMigrationHandoffPreservesProducerManifestAndBindsImageEvidence(t *testing.T) {
+func TestMigrationHandoff_PreservesProducerManifestAndBindsImageEvidence(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	writeReleaseFilesTestFile(t, "dist/app.tar.gz", "release archive\n")

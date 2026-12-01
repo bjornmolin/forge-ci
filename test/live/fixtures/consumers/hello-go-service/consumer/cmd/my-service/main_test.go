@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestRoutes(t *testing.T) {
+func TestMyService_Routes(t *testing.T) {
 	for path, want := range map[string]string{"/": "Hello from my-service!\n", "/health": "ok\n"} {
 		recorder := httptest.NewRecorder()
 		routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))

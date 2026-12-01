@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCanonicalInventoryAdmissionPrecedesAnyCopy(t *testing.T) {
+func TestCanonicalInventoryAdmission_PrecedesAnyCopy(t *testing.T) {
 	t.Parallel()
 
 	for _, bad := range []string{"zz-unexpected/file", "dist/zz-control\n", "premade-sboms/release-images-publication.json"} {

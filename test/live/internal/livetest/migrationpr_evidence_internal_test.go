@@ -52,7 +52,7 @@ func migrationTestZIP(t *testing.T, name, content string, mode fs.FileMode) []by
 	return buffer.Bytes()
 }
 
-func TestMigrationJUnitReports(t *testing.T) {
+func TestMigrationJUnit_Reports(t *testing.T) {
 	for _, tc := range []struct {
 		name, path, content string
 		mode                fs.FileMode
@@ -107,7 +107,7 @@ func TestMigrationJUnitReports(t *testing.T) {
 	})
 }
 
-func TestMigrationJavaEvidenceRequiresExecutionAndRetainsReports(t *testing.T) {
+func TestMigrationJavaEvidence_RequiresExecutionAndRetainsReports(t *testing.T) {
 	for _, variant := range []string{"valid", "missing artifact", "skipped job", "failed reports", "failed job", "wrong job", "no runner"} {
 		t.Run(variant, func(t *testing.T) {
 			payload := migrationTestZIP(t, "reports/TEST-unit.xml", validMigrationJUnit, 0644)
@@ -217,7 +217,7 @@ func TestMigrationJavaEvidenceRequiresExecutionAndRetainsReports(t *testing.T) {
 	}
 }
 
-func TestSnapshotEvidenceConfinesWrites(t *testing.T) {
+func TestSnapshotEvidenceConfines_Writes(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
 
@@ -252,7 +252,7 @@ func TestSnapshotEvidenceConfinesWrites(t *testing.T) {
 	}
 }
 
-func TestMigrationEvidenceDestinationIsExternal(t *testing.T) {
+func TestMigrationEvidenceDestination_IsExternal(t *testing.T) {
 	repo := t.TempDir()
 	if err := migrationEvidenceDestination(filepath.Join(repo, "evidence"), repo); err == nil {
 		t.Fatal("repository-local evidence accepted")

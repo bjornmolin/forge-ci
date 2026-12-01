@@ -403,7 +403,7 @@ func TestReleasePlans_GPGFilesBesideCosignImages(t *testing.T) {
 // Cosign key, naming the key it signs with, and about a written
 // sign.transparency, which its own input decides. A declaration without a
 // sign block, and a release that signs by the declaration, have no warning.
-func TestReleaseSigningWarnings(t *testing.T) {
+func TestPipeline_ReleaseSigningWarnings(t *testing.T) {
 	t.Parallel()
 
 	const (

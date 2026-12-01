@@ -42,7 +42,7 @@ func setupForgeCISandbox(t *testing.T, body string) (*sandbox, string, string) {
 // The setup step verifies the layer's engine against its recorded checksum
 // and an optional caller pin, validates its inputs and version output before
 // exposing anything, and then publishes the path, digest and version.
-func TestSetupForgeCI(t *testing.T) {
+func TestForgejoBehavior_SetupForgeCI(t *testing.T) {
 	t.Parallel()
 	script := actionStep(t, "setup-forge-ci", "setup")
 

@@ -17,7 +17,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-func TestMavenFixtureREUSE(t *testing.T) {
+func TestLiveTest_MavenFixtureREUSE(t *testing.T) {
 	reuse, err := exec.LookPath("reuse")
 	if err != nil {
 		t.Skip("REUSE CLI is not installed")
@@ -49,7 +49,7 @@ func TestMavenFixtureREUSE(t *testing.T) {
 	}
 }
 
-func TestConsumerPRWorkflowREUSE(t *testing.T) {
+func TestConsumer_PRWorkflowREUSE(t *testing.T) {
 	reuse, err := exec.LookPath("reuse")
 	if err != nil {
 		t.Skip("REUSE CLI is not installed")
@@ -75,7 +75,7 @@ func TestConsumerPRWorkflowREUSE(t *testing.T) {
 	}
 }
 
-func TestMavenRecipeProvenanceMatchesSourceAnnotation(t *testing.T) {
+func TestMavenRecipeProvenance_MatchesSourceAnnotation(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), "REUSE.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestMavenRecipeProvenanceMatchesSourceAnnotation(t *testing.T) {
 	}
 }
 
-func TestMavenFixtureLicensesStayWithinOwnedOverlay(t *testing.T) {
+func TestMavenFixtureLicenses_StayWithinOwnedOverlay(t *testing.T) {
 	recipe := filepath.Join(reporoot.Path(t), "test/live/fixtures/consumers/hello-maven/consumer")
 
 	upstreamLicense, err := os.ReadFile(filepath.Join(reporoot.Path(t), "LICENSES/CC0-1.0.txt"))

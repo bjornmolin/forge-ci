@@ -12,7 +12,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 )
 
-func TestAdmitSignedXcodeRunner(t *testing.T) {
+func TestPipeline_AdmitSignedXcodeRunner(t *testing.T) {
 	t.Parallel()
 
 	const (

@@ -68,7 +68,7 @@ func jobRunsStep(target job, text string) bool {
 // the installation's own, never on the plain pool, and it waits for the job
 // that requested a lent runner. The request job itself runs on the pool: it
 // is what makes the lent runner exist.
-func TestContainerBuildingJobsRunOnContainerRunnersAfterRequestingOne(t *testing.T) {
+func TestContainerBuildingJobs_RunOnContainerRunnersAfterRequestingOne(t *testing.T) {
 	t.Parallel()
 
 	for _, relative := range forgejoExampleWorkflows(t) {
@@ -108,7 +108,7 @@ func TestContainerBuildingJobsRunOnContainerRunnersAfterRequestingOne(t *testing
 // The lender's token is the request job's only secret. It reaches the engine
 // over stdin and is cleared from the environment the engine inherits, so no
 // argv and no child process carries it.
-func TestRequestRunnerStepsPassTheLenderTokenOverStdinOnly(t *testing.T) {
+func TestRequestRunnerSteps_PassTheLenderTokenOverStdinOnly(t *testing.T) {
 	t.Parallel()
 
 	secret := regexp.MustCompile(`secrets\.[A-Za-z0-9_]+`)
@@ -157,7 +157,7 @@ func TestRequestRunnerStepsPassTheLenderTokenOverStdinOnly(t *testing.T) {
 // the pinned engine's lending script without credentials and runs it with the
 // registration token, the one secret. A request chooses an architecture and a
 // wait; the labels the runner registers with are this repository's own.
-func TestLenderExampleLendsWithoutGitHubAuthorityOrForeignActions(t *testing.T) {
+func TestLenderExampleLends_WithoutGitHubAuthorityOrForeignActions(t *testing.T) {
 	t.Parallel()
 
 	document := loadDocument(t, lenderExample)
@@ -233,7 +233,7 @@ func TestLenderExampleLendsWithoutGitHubAuthorityOrForeignActions(t *testing.T) 
 // The lending script registers an ephemeral runner as a dedicated unprivileged
 // user under a clean environment, so the job it hosts sees neither the
 // credentials of the process that started the machine nor root.
-func TestLendScriptRegistersEphemeralAsAnUnprivilegedUserWithACleanEnvironment(t *testing.T) {
+func TestLendScriptRegistersEphemeralAsAnUnprivilegedUser_WithACleanEnvironment(t *testing.T) {
 	t.Parallel()
 
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), lendScript))

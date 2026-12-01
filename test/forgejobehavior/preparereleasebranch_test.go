@@ -18,7 +18,7 @@ import (
 // reach it unreviewed), one on another line of history, and one the branch has
 // moved past. It runs after the tag guard and before the action that loads the
 // signing key. The branch is a validated input, not main by assumption.
-func TestPrepareReleaseRequiresTheRequestAtTheHeadOfTheReleaseBranch(t *testing.T) {
+func TestPrepareRelease_RequiresTheRequestAtTheHeadOfTheReleaseBranch(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -98,7 +98,7 @@ func TestPrepareReleaseRequiresTheRequestAtTheHeadOfTheReleaseBranch(t *testing.
 
 // The release branch is a caller input, so the coordinates job admits it as a
 // branch name before any job reads it.
-func TestPrepareReleaseValidatesTheReleaseBranch(t *testing.T) {
+func TestPrepareRelease_ValidatesTheReleaseBranch(t *testing.T) {
 	t.Parallel()
 
 	selected := workflowStep(t, "prepare-release.yml", "coordinates", "Validate release branch")

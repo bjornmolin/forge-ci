@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSnapshotReportReadsImageResultAndInventoryEnvironment(t *testing.T) {
+func TestSnapshotReport_ReadsImageResultAndInventoryEnvironment(t *testing.T) {
 	env := ghaenv.Setup(t)
 	env.Setenv("SNAPSHOT_IMAGE_RESULT", "failure")
 	env.Setenv("CONTAINER_IMAGES_JSON", "[]")

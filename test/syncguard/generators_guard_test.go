@@ -13,12 +13,12 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
-// TestEveryGeneratorHasARecipeNamedInASyncTest holds each cmd/gen-* generator
+// TestEveryGenerator_HasARecipeNamedInASyncTest holds each cmd/gen-* generator
 // to two things: a `just gen-*` recipe that runs it, and a sync test whose
 // refresh advice names that recipe. A generator without both produces a
 // committed file that can drift silently, and looks exactly like the covered
 // ones in review.
-func TestEveryGeneratorHasARecipeNamedInASyncTest(t *testing.T) {
+func TestEveryGenerator_HasARecipeNamedInASyncTest(t *testing.T) {
 	t.Parallel()
 
 	justfile := string(reporoot.ReadFile(t, "justfile"))
@@ -55,7 +55,7 @@ func TestEveryGeneratorHasARecipeNamedInASyncTest(t *testing.T) {
 	}
 }
 
-// TestGeneratedOutputsAreCheckedByTheOfflineSuite closes the other half of the
+// TestGeneratedOutputs_AreCheckedByTheOfflineSuite closes the other half of the
 // question: the guards must run where CI actually runs them.
 //
 // `just test` is what the pull-request workflow invokes, and these guards are
@@ -63,7 +63,7 @@ func TestEveryGeneratorHasARecipeNamedInASyncTest(t *testing.T) {
 // construction. What is worth asserting is the part that is NOT structural —
 // that the recipes which run one named guard (the convenience `check-*`
 // wrappers) still name tests that exist.
-func TestGeneratedOutputsAreCheckedByTheOfflineSuite(t *testing.T) {
+func TestGeneratedOutputs_AreCheckedByTheOfflineSuite(t *testing.T) {
 	t.Parallel()
 
 	justfile := string(reporoot.ReadFile(t, "justfile"))
