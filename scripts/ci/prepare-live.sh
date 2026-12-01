@@ -143,7 +143,7 @@ prepare() {
   # layer of its own account.
   value=$(just --justfile "$repo_root/justfile" kaniko-job-image-archive "$dir/images")
   entries+=("FORGE_CI_LIVE_KANIKO_JOB_IMAGE_ARCHIVE=$value")
-  value=$(bash "$repo_root/scripts/ci/publish-live-image.sh" signer "$forge_lab" "$signer_archive")
+  value=$(preflight publish-image signer "$forge_lab" "$signer_archive")
   entries+=("FORGE_CI_LIVE_SIGNER_IMAGE=$value" "FORGE_CI_LIVE_SIGNER_IMAGE_ARCHIVE=$signer_archive")
   value=$(just --justfile "$repo_root/justfile" buildah-job-image-archive "$dir/images")
   entries+=("FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE=$value")

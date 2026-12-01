@@ -12,9 +12,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -30,6 +32,10 @@ func main() {
 		printRunClass(os.Args[2], os.Args[3])
 
 		return
+	}
+
+	if len(os.Args) >= 4 && os.Args[1] == "publish-image" {
+		os.Exit(publishImage(os.Args[2:]))
 	}
 
 	if len(os.Args) == 3 && os.Args[1] == "rerun-rows" {
@@ -449,6 +455,32 @@ func testingDocument(mode string, args []string) (string, error) {
 	}
 }
 
+// publishImage builds a live job image of this checkout's HEAD, run from the
+// repository root, and publishes it: livetest.ResolveLiveImage names the
+// arguments. It exits with the failing tool's status, else 2.
+func publishImage(args []string) int {
+	repo, err := os.Getwd()
+	if err == nil {
+		var image livetest.LiveImage
+		if image, err = livetest.ResolveLiveImage(repo, args, os.Getenv); err == nil {
+			err = image.Publish(context.Background(), os.Stdout, os.Stderr)
+		}
+	}
+
+	if err == nil {
+		return 0
+	}
+
+	fmt.Fprintf(os.Stderr, "live: publish-image: %v\n", err)
+
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() > 0 {
+		return exit.ExitCode()
+	}
+
+	return 2
+}
+
 // preflightFact returns the single fact one preflight mode prints.
 func preflightFact(mode string) (string, error) {
 	switch mode {
@@ -511,6 +543,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight prepared-runtime-targets <repository> <forgejo|gitlab|lane>... [flavor=<flavor>...]")
 	fmt.Fprintln(os.Stderr, "       preflight public-job-image <image> [<repo digest>...] (the image's public digest reference, read without a credential; nothing for a localhost/ build)")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
+	fmt.Fprintln(os.Stderr, "       preflight publish-image <signer|kaniko-job|buildah-job> <forge-lab checkout> [<archive>] | publish-image kaniko-job github [<archive>] (prints the digest reference)")
 	fmt.Fprintln(os.Stderr, "       preflight evidence-dir (creates and prints the hosted GitHub trial's evidence directory)")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")
 	fmt.Fprintln(os.Stderr, "usage: preflight [signing-inputs | runner-arch | run-scope | forgejo-account | consumer-trial-layer | host-tools | full-release-headroom] (signing-inputs checks only FORGE_CI_LIVE_SIGNING_KEY_DIR; host-tools checks only this host; full-release-headroom asks forge-labctl host verify --full-release before a full round; other modes read the forgeci lab contract)")

@@ -3520,7 +3520,7 @@ in artifacts.yml, is refused: one release reads one declaration. The release's i
 run in the builder's job image of this commit, a saved archive: under Buildah,
 the default, the Buildah job image named by
 `FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE`
-(`bash scripts/ci/publish-live-image.sh buildah-job <forge-lab> <archive>`
+(`go run ./test/live/internal/livetest/preflight publish-image buildah-job <forge-lab> <archive>`
 builds and saves it); under kaniko the kaniko job image named by
 `FORGE_CI_LIVE_KANIKO_JOB_IMAGE_ARCHIVE`. The build archive stays the
 consumer's build tools. A `job-user=65532:65532` setting runs the release's

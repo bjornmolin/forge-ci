@@ -4,7 +4,6 @@
 package ci
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"os"
@@ -24,12 +23,12 @@ func TestCI_ImagePreparationShellCheckSourceContract(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	for _, name := range []string{".shellcheckrc", "scripts/ci/prepare-live.sh", "scripts/ci/publish-live-image.sh", "scripts/ci/image-build-settings.sh"} {
+	for _, name := range []string{".shellcheckrc", "scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh"} {
 		copyImageFixture(t, root, name)
 	}
 	// Match the maintained adapter's file/config inputs, including the helper as
 	// a directly linted .sh file. Its output-array contract must stand on its own.
-	cmd := exec.CommandContext(t.Context(), shellcheck, "--format=json", "--rcfile=.shellcheckrc", "scripts/ci/prepare-live.sh", "scripts/ci/publish-live-image.sh", "scripts/ci/image-build-settings.sh")
+	cmd := exec.CommandContext(t.Context(), shellcheck, "--format=json", "--rcfile=.shellcheckrc", "scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh")
 
 	cmd.Dir = root
 	if output, err := cmd.CombinedOutput(); err != nil {
@@ -42,13 +41,13 @@ func TestCI_ImagePreparationShellCheckSourceContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A deliberate fixture-only diagnostic proves the publisher's static source
+	// A deliberate fixture-only diagnostic proves the prepare's static source
 	// declaration resolves the real helper, without relying on the rc's SC1091.
 	if err := os.WriteFile(helper, append(body, []byte("\nprintf '%s\\n' $contract_sentinel\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	cmd = exec.CommandContext(t.Context(), shellcheck, "--norc", "--external-sources", "--check-sourced", "--format=json", "scripts/ci/publish-live-image.sh")
+	cmd = exec.CommandContext(t.Context(), shellcheck, "--norc", "--external-sources", "--check-sourced", "--format=json", "scripts/ci/prepare-live.sh")
 	cmd.Dir = root
 	output, err := cmd.Output()
 
@@ -71,7 +70,7 @@ func TestCI_ImagePreparationShellCheckSourceContract(t *testing.T) {
 		}
 	}
 
-	t.Fatalf("publisher did not resolve helper diagnostic: %s", output)
+	t.Fatalf("prepare did not resolve helper diagnostic: %s", output)
 }
 
 const fakeImageSettingsGo = `#!/usr/bin/env bash
@@ -81,6 +80,7 @@ case "$*" in
 *forgejo-account*) [[ ${FAKE_LAB_ACCOUNT:-} != refuse ]] || exit 2; echo "${FAKE_LAB_ACCOUNT:-forgeci}" ;;
 *consumer-trial-layer*) echo https://fixture.invalid/source ;;
 *prepared-runtime-targets* | *prepared-env-check* | *public-job-image*) ;;
+*publish-image*) printf '%s\0' "$@" >"$RECEIPT.publish"; echo lab.invalid/forgeci/forge-ci-live-signer@sha256:1 ;;
 *github-kaniko-job-target*) printf '%s\t%s\t%s\n' https://github.com/Example-Org/fci-forge-ci ghcr.io/example-org/forge-ci-live-kaniko-job amd64 ;;
 *) exit 89 ;;
 esac
@@ -141,11 +141,11 @@ func TestImagePreparationOwners_ApplyNativeLimits(t *testing.T) {
 		t.Skip("requires Just")
 	}
 
-	for _, owner := range []string{"runtime", "buildah", "signer", "kaniko-job", "buildah-job"} {
+	for _, owner := range []string{"runtime", "buildah"} {
 		for _, status := range []string{"17", "143"} {
 			t.Run(owner+"/"+status, func(t *testing.T) {
 				root, bin := t.TempDir(), t.TempDir()
-				for _, name := range []string{"justfile", "scripts/ci/image-build-settings.sh", "scripts/ci/publish-live-image.sh"} {
+				for _, name := range []string{"justfile", "scripts/ci/image-build-settings.sh"} {
 					copyImageFixture(t, root, name)
 				}
 
@@ -219,27 +219,17 @@ esac
 	}
 }
 
-// imageOwnerCommand runs one image preparation owner of the tree copied to
-// root: the justfile's archive recipes, or publish-live-image.sh for a kind.
+// imageOwnerCommand runs one of the justfile's archive recipes of the tree
+// copied to root. The live job images are publish-image's, tested in livetest.
 func imageOwnerCommand(t *testing.T, just, root, owner, archive string) *exec.Cmd {
 	t.Helper()
 
-	var cmd *exec.Cmd
-
-	switch owner {
-	case "runtime":
-		cmd = exec.CommandContext(t.Context(), just, "--justfile", filepath.Join(root, "justfile"), "runtime-image-archive", "go", archive, "required", "3", "2048", "1")
-	case "buildah":
-		cmd = exec.CommandContext(t.Context(), just, "--justfile", filepath.Join(root, "justfile"), "buildah-job-image-archive", archive, "required", "3", "2048", "1")
-	default:
-		lab := t.TempDir()
-		if err := os.WriteFile(filepath.Join(lab, "justfile"), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-
-		cmd = exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/publish-live-image.sh"), owner, lab, archive)
+	recipe := []string{"buildah-job-image-archive", archive}
+	if owner == "runtime" {
+		recipe = []string{"runtime-image-archive", "go", archive}
 	}
 
+	cmd := exec.CommandContext(t.Context(), just, append([]string{"--justfile", filepath.Join(root, "justfile")}, append(recipe, "required", "3", "2048", "1")...)...)
 	cmd.Dir = root
 
 	return cmd
@@ -258,17 +248,14 @@ func TestCI_ImagePreparationOwnersTagTheImageByCommit(t *testing.T) {
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 
 	repositories := map[string]string{
-		"runtime":     "localhost/forge-ci-runtime-go",
-		"buildah":     "localhost/forge-ci-buildah-job",
-		"signer":      "localhost/forge-ci-live-signer",
-		"kaniko-job":  "localhost/forge-ci-live-kaniko-job",
-		"buildah-job": "localhost/forge-ci-live-buildah-job",
+		"runtime": "localhost/forge-ci-runtime-go",
+		"buildah": "localhost/forge-ci-buildah-job",
 	}
 	for owner, repository := range repositories {
 		for _, tree := range []string{"clean", "dirty"} {
 			t.Run(owner+"/"+tree, func(t *testing.T) {
 				root, bin := t.TempDir(), t.TempDir()
-				for _, name := range []string{"justfile", "scripts/ci/image-build-settings.sh", "scripts/ci/publish-live-image.sh"} {
+				for _, name := range []string{"justfile", "scripts/ci/image-build-settings.sh"} {
 					copyImageFixture(t, root, name)
 				}
 
@@ -327,133 +314,6 @@ esac
 				}
 			})
 		}
-	}
-}
-
-// A lab image is published under the account of the contract the run reads,
-// as its Forgejo credential names it, so Forge Lab's own check that the
-// contract is that account's passes for any account; an account the contract
-// does not name stops the script before anything is built or published.
-func TestImagePreparation_PublishesUnderTheContractAccount(t *testing.T) {
-	for _, account := range []string{"", "demo", "refuse"} {
-		t.Run(cmp.Or(account, "default"), func(t *testing.T) {
-			root, bin := t.TempDir(), t.TempDir()
-			for _, name := range []string{"scripts/ci/image-build-settings.sh", "scripts/ci/publish-live-image.sh"} {
-				copyImageFixture(t, root, name)
-			}
-
-			lab := t.TempDir()
-			if err := os.WriteFile(filepath.Join(lab, "justfile"), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)
-			writeExecutable(t, filepath.Join(bin, "just"), "#!/usr/bin/env bash\nprintf '%s\\0' \"$@\" >\"$RECEIPT.just\"\necho lab.invalid/image@sha256:1\n")
-			writeExecutable(t, filepath.Join(bin, "git"), "#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *) echo fixture ;; esac\n")
-			writeExecutable(t, filepath.Join(bin, "podman"), `#!/usr/bin/env bash
-case "$*" in
-info*) echo amd64 ;;
-"image exists"*) exit 1 ;;
-build*) : >"$RECEIPT.build" ;;
-*) exit 88 ;;
-esac
-`)
-
-			cmd := exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/publish-live-image.sh"), "signer", lab)
-			cmd.Dir = root
-			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GO="+filepath.Join(bin, "go"), "RECEIPT="+filepath.Join(root, "receipt"), "FAKE_LAB_ACCOUNT="+account,
-				"LAB_ENDPOINTS=", "LAB_TARGETS_FILE=")
-			output, err := cmd.CombinedOutput()
-			argv, justErr := os.ReadFile(filepath.Join(root, "receipt.just"))
-
-			if account == "refuse" {
-				_, buildErr := os.Stat(filepath.Join(root, "receipt.build"))
-
-				var exit *exec.ExitError
-				if !errors.As(err, &exit) || exit.ExitCode() != 2 || !os.IsNotExist(justErr) || !os.IsNotExist(buildErr) {
-					t.Fatalf("refused account admitted: %v, just %q, build %v: %s", err, argv, buildErr, output)
-				}
-
-				return
-			}
-
-			want := cmp.Or(account, "forgeci")
-			if err != nil || justErr != nil || !strings.Contains(string(argv), "\x00publish-image\x00--account\x00"+want+"\x00forge-ci-live-signer\x00") {
-				t.Fatalf("published %q, want under %s: %v %v: %s", argv, want, err, justErr, output)
-			}
-		})
-	}
-}
-
-// With github as its target, the kaniko job image is labelled with the
-// hosted session's engine repository and pushed to the organization's GHCR
-// package, never to the lab: the token reaches podman on standard input
-// alone, and standard output is the one digest-pinned reference.
-func TestImagePreparation_PublishesTheKanikoJobImageToGitHub(t *testing.T) {
-	const (
-		commit = "0123456789abcdef0123456789abcdef01234567"
-		digest = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-		token  = "fixture-packages-token"
-	)
-
-	root, bin := t.TempDir(), t.TempDir()
-	for _, name := range []string{"scripts/ci/image-build-settings.sh", "scripts/ci/publish-live-image.sh"} {
-		copyImageFixture(t, root, name)
-	}
-
-	tokenFile := filepath.Join(root, "packages.token")
-	if err := os.WriteFile(tokenFile, []byte(token+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	writeExecutable(t, filepath.Join(bin, "go"), fakeImageSettingsGo)
-	writeExecutable(t, filepath.Join(bin, "just"), "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >>\"$RECEIPT.forbidden\"\nexit 88\n")
-	writeExecutable(t, filepath.Join(bin, "git"), "#!/usr/bin/env bash\ncase \"$*\" in *status*) exit 0 ;; *rev-parse*) echo \"$COMMIT\" ;; *) echo fixture ;; esac\n")
-	writeExecutable(t, filepath.Join(bin, "podman"), `#!/usr/bin/env bash
-case "$*" in
-info*) echo amd64 ;;
-"image exists"*) exit 1 ;;
-build*) printf '%s\0' "$@" >"$RECEIPT.build" ;;
-login*) printf '%s\0' "$@" >"$RECEIPT.login"; cat >"$RECEIPT.stdin" ;;
-push*) printf '%s\0' "$@" >"$RECEIPT.push"; while [[ $# -gt 0 ]]; do [[ $1 == --digestfile ]] && printf '%s' "$DIGEST" >"$2"; shift; done ;;
-*) printf '%s\n' "$*" >>"$RECEIPT.forbidden"; exit 88 ;;
-esac
-`)
-
-	cmd := exec.CommandContext(t.Context(), testBash(t), filepath.Join(root, "scripts/ci/publish-live-image.sh"), "kaniko-job", "github")
-	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "GO="+filepath.Join(bin, "go"), "RECEIPT="+filepath.Join(root, "receipt"),
-		"COMMIT="+commit, "DIGEST="+digest, "FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE="+tokenFile, "FORGE_CI_LIVE_EXTERNAL_REGISTRY_USER=fixture-user")
-
-	stdout, err := cmd.Output()
-	if want := "ghcr.io/example-org/forge-ci-live-kaniko-job@" + digest + "\n"; err != nil || string(stdout) != want {
-		t.Fatalf("published %q, want %q: %v", stdout, want, err)
-	}
-
-	read := func(name string) string {
-		body, err := os.ReadFile(filepath.Join(root, "receipt."+name))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return string(body)
-	}
-
-	if build := read("build"); !strings.Contains(build, "\x00org.opencontainers.image.source=https://github.com/Example-Org/fci-forge-ci\x00") ||
-		!strings.Contains(build, "\x00--platform\x00linux/amd64\x00") {
-		t.Errorf("built %q, want the session's engine repository as source, natively for amd64", build)
-	}
-
-	if login := read("login"); strings.Contains(login, token) || !strings.Contains(login, "\x00--password-stdin\x00ghcr.io\x00") || read("stdin") != token+"\n" {
-		t.Errorf("login %q, want the token on standard input alone", login)
-	}
-
-	if push := read("push"); !strings.Contains(push, "\x00localhost/forge-ci-live-kaniko-job:"+commit+"\x00docker://ghcr.io/example-org/forge-ci-live-kaniko-job:"+commit+"\x00") {
-		t.Errorf("pushed %q", push)
-	}
-
-	if _, err := os.Stat(filepath.Join(root, "receipt.forbidden")); !os.IsNotExist(err) {
-		t.Errorf("published to the lab too: %s", read("forbidden"))
 	}
 }
 

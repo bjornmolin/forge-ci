@@ -152,7 +152,7 @@ func OpenGitHubTrial(tb TB, organizationID int64) *GitHubTrial {
 // repository, <prefix>forge-ci, in the session's organization.
 func githubEngineRepository(prefix string) string { return prefix + "forge-ci" }
 
-// GitHubKanikoJobTarget is where `publish-live-image.sh kaniko-job github`
+// GitHubKanikoJobTarget is where `preflight publish-image kaniko-job github`
 // publishes the kaniko job image of the hosted GitHub cells, as
 // <source>\t<repository>\t<architecture>. The source is the URL of the
 // hosted session's engine repository, which publish-container.yml requires

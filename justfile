@@ -911,7 +911,7 @@ test-live-image kind forge_lab budget="" cpus="" memory_mib="" compiler_jobs="":
     source scripts/ci/image-build-settings.sh
     image_build_settings '' image-build-settings "$3" "$4" "$5" "$6" || exit 2
     case "$1" in
-    signer | kaniko-job) exec bash scripts/ci/publish-live-image.sh "$1" "$2" ;;
+    signer | kaniko-job) exec go run ./test/live/internal/livetest/preflight publish-image "$1" "$2" ;;
     *) printf 'kind must be signer or kaniko-job, got %q\n' "$1" >&2 && exit 2 ;;
     esac
 

@@ -123,7 +123,7 @@ func readLines(t *testing.T, path string) []string {
 }
 
 func TestImagePreparationResourceRefusal_PreservesDestinations(t *testing.T) {
-	for _, script := range []string{"prepare-live.sh", "publish-live-image.sh"} {
+	for _, script := range []string{"prepare-live.sh"} {
 		t.Run(script, func(t *testing.T) {
 			lane := newPrepareLane(t)
 
@@ -146,10 +146,6 @@ func TestImagePreparationResourceRefusal_PreservesDestinations(t *testing.T) {
 			env := append(slices.Clone(lane.env), "GO="+fake, "FORGE_CI_IMAGE_BUILD_BUDGET=required")
 
 			args := []string{lab, lane.dir, "forgejo", "build-budget=required", "build-cpus=2; literal"}
-			if script == "publish-live-image.sh" {
-				args = []string{"signer", lab, sentinel}
-			}
-
 			_, status := runScript(t, lane.workDir, env, script, args...)
 			if status != 2 {
 				t.Fatalf("status %d", status)
@@ -169,7 +165,7 @@ func TestImagePreparationResourceRefusal_PreservesDestinations(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if script == "prepare-live.sh" && !strings.Contains(string(argv), "build-cpus=2; literal\x00") {
+			if !strings.Contains(string(argv), "build-cpus=2; literal\x00") {
 				t.Fatalf("lost token boundary %q", argv)
 			}
 		})
@@ -311,7 +307,7 @@ func TestPrepareLive_PublishesUnderTheContractAccount(t *testing.T) {
 	for _, account := range []string{"", "demo", "refuse"} {
 		t.Run(cmp.Or(account, "default"), func(t *testing.T) {
 			root, bin := t.TempDir(), t.TempDir()
-			for _, name := range []string{"scripts/ci/prepare-live.sh", "scripts/ci/publish-live-image.sh", "scripts/ci/image-build-settings.sh"} {
+			for _, name := range []string{"scripts/ci/prepare-live.sh", "scripts/ci/image-build-settings.sh"} {
 				copyImageFixture(t, root, name)
 			}
 
@@ -371,16 +367,14 @@ esac
 				}
 			}
 
-			for _, image := range []string{"forge-ci-live-signer", "nanolinter-java"} {
-				if !slices.ContainsFunc(published, func(call string) bool {
-					return strings.Contains(call, "\x00publish-image\x00--account\x00"+account+"\x00"+image+"\x00")
-				}) {
-					t.Errorf("%s not published under %s: %q", image, account, published)
-				}
+			if len(published) != 1 || !strings.Contains(published[0], "\x00publish-image\x00--account\x00"+account+"\x00nanolinter-java\x00") {
+				t.Errorf("published %q, want the one job image under %s", published, account)
 			}
 
-			if len(published) != 2 {
-				t.Errorf("published %q, want the signer and the one job image", published)
+			// The signer image is publish-image's, which reads the same
+			// contract account (livetest.ResolveLiveImage).
+			if signer, err := os.ReadFile(filepath.Join(root, "receipt.publish")); err != nil || !strings.HasPrefix(string(signer), "run\x00./test/live/internal/livetest/preflight\x00publish-image\x00signer\x00") {
+				t.Errorf("signer publish %q: %v", signer, err)
 			}
 		})
 	}
