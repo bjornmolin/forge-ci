@@ -119,9 +119,10 @@ func runGitLabConsumerTrial(t *testing.T, root string, private bool) {
 		canary   = "inert-signer-scope-canary"
 	)
 
-	// A kept demo holds no key or token once the run is over.
+	// A kept demo holds no key once the run is over, and keeps the results
+	// comment token (installGitLabResultsCommentToken).
 	if demo != "" {
-		livetest.DeleteSecretsAfter(t, target, repo, []string{variable, gitlabResultsCommentVariable})
+		livetest.DeleteSecretsAfter(t, target, repo, []string{variable})
 	}
 
 	if _, _, writeErr := client.ProjectVariables.CreateVariable(project, &gitlabapi.CreateProjectVariableOptions{
@@ -287,30 +288,27 @@ func gitlabConsumerPostsResultsComment(t *testing.T, root string, consumer livet
 // installGitLabResultsCommentToken does what docs/gitlab.md asks of a project
 // that sets pr-comment: a project access token with the api scope and the
 // Reporter role, as a masked variable only the pr/comment environment reads.
-// The token is the scratch project's and ends with it, or after a week; a kept
-// demo's is revoked when the run ends.
+// The token is the scratch project's and ends with it, or after a week. A
+// kept demo keeps it and its variable, the one credential a demo keeps, for
+// 30 days, so a rerun or a new merge request while the demo is shown still
+// gets its comment: it can only comment on that one project, and
+// `demo-delete` removes it with the project.
 func installGitLabResultsCommentToken(t *testing.T, ctx context.Context, client *gitlabapi.Client, project string) string {
 	t.Helper()
+
+	days := 7
+	if livetest.DemoName() != "" {
+		days = 30
+	}
 
 	token, _, err := client.ProjectAccessTokens.CreateProjectAccessToken(project, &gitlabapi.CreateProjectAccessTokenOptions{
 		Name:        new("pr-check-results-comment"),
 		Scopes:      new([]string{"api"}),
 		AccessLevel: new(gitlabapi.ReporterPermissions),
-		ExpiresAt:   new(gitlabapi.ISOTime(time.Now().AddDate(0, 0, 7))),
+		ExpiresAt:   new(gitlabapi.ISOTime(time.Now().AddDate(0, 0, days))),
 	}, gitlabapi.WithContext(ctx))
 	if err != nil {
 		t.Fatalf("create the results comment token: %v", err)
-	}
-
-	if livetest.DemoName() != "" {
-		t.Cleanup(func() {
-			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			defer stop()
-
-			if _, revokeErr := client.ProjectAccessTokens.RevokeProjectAccessToken(project, token.ID, gitlabapi.WithContext(cleanup)); revokeErr != nil {
-				t.Errorf("revoke the results comment token: %v", revokeErr)
-			}
-		})
 	}
 
 	if _, _, err = client.ProjectVariables.CreateVariable(project, &gitlabapi.CreateProjectVariableOptions{

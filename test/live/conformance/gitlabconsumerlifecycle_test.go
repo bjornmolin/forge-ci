@@ -74,13 +74,22 @@ const gitlabMainPushRule = `$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_NAME
 // not a file of the consumer's, so nothing is staged for it. The credentials
 // are protected variables, which reach only the pipelines of protected refs,
 // main and the request tag, each scoped to the environment of the jobs that
-// use it: the merge request's pipeline gets none, the snapshot's publisher
+// use it: the merge request's pipeline gets none but the results comment
+// token, when the consumer's gate posts the comment, which only its
+// pr/comment job reads (installGitLabResultsCommentToken); the snapshot's publisher
 // the development registry credential alone, the release's jobs the
 // release's, given at the release phase and not before. The bot's deploy
 // key alone exists from the start, because main is protected to it before
 // its first write. The project's pipeline configuration is set after the
 // base and the change are pushed, as the Forgejo lifecycle turns Actions on
 // then: the merge's push is the first on main the policy sees.
+//
+// In demo mode (`just demo gitlab <name> event=lifecycle`) the same phases
+// run in the demo's kept projects, the consumer pushed with its history:
+// demo-<name>, its layer demo-<name>-forge-ci and its helpers
+// demo-<name>-release-<role>. Nothing is deleted; the credential variables
+// are when the run ends, but for the results comment token, and the log names the merge request, the snapshot
+// and the release to show.
 func TestGitLabLayer_ConsumerLifecycle(t *testing.T) {
 	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
@@ -88,10 +97,6 @@ func TestGitLabLayer_ConsumerLifecycle(t *testing.T) {
 
 	forEachConsumerCheckout(t, provider.ForgeGitLab, usage, func(t *testing.T, root string) {
 		t.Helper()
-
-		if livetest.DemoName() != "" {
-			t.Fatal("a lifecycle runs in disposable scratch projects, not in a kept demo")
-		}
 
 		runGitLabConsumerLifecycle(t, root)
 	}, livetest.TrialLifecycle)
@@ -191,7 +196,13 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	target := livetest.Accept(t, provider.ForgeGitLab)
 	gitlabBaseRoute(t, target, profile.baseStages != "")
 
+	demo := livetest.DemoName()
+
 	opened := livetest.OpenConsumer(t, target, root)
+	if demo != "" {
+		opened = opened.WithHistory()
+	}
+
 	if !opened.HasGitLabGate(t) {
 		t.Fatalf("the consumer has no %s, which a lifecycle's merge request is judged by", livetest.GitLabGateFile)
 	}
@@ -203,16 +214,22 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 		t.Fatal("the consumer's checks run Buildah themselves; a lifecycle's checks run on the ordinary runner, so run that fixture as a release trial")
 	}
 
-	layer := livetest.PushLayer(t, target, gitlabReleaseRepo(t, target, "lifecycle-engine", livetest.ReadLayerAnonymously))
+	layer := livetest.PushLayer(t, target, gitlabLifecycleRepo(t, target, "engine", livetest.ReadLayerAnonymously))
 	consumer := opened.WithDraftLayer(t, layer).WithServiceSnapshotDeclaration(t, snapshotSource)
 	families := livetest.ServiceSnapshotFamilies(livetest.Context(t), t, consumer)
 	images := row.images
 	images.kaniko = pushGitLabKanikoJobImage(t, target, row.archives, layer)
-	publication := gitlabReleaseRepo(t, target, "lifecycle-publication", "")
-	policyRepo := gitlabReleaseRepo(t, target, "lifecycle-policy", "")
+	publication := gitlabLifecycleRepo(t, target, "publication", "")
+	policyRepo := gitlabLifecycleRepo(t, target, "policy", "")
 	policyProject := livetest.RepoSlug(target, policyRepo)
 
-	repo := livetest.NewBareScratchRepo(t, target, livetest.ConsumerLifecycle, consumer.ObjectFormat, private)
+	var repo string
+	if demo != "" {
+		repo = livetest.NewDemoRepo(t, target, livetest.DemoRepo(demo), consumer.ObjectFormat, false)
+	} else {
+		repo = livetest.NewBareScratchRepo(t, target, livetest.ConsumerLifecycle, consumer.ObjectFormat, private)
+	}
+
 	project := livetest.RepoSlug(target, repo)
 
 	client, err := gitlabapi.NewClient(target.Token, gitlabapi.WithBaseURL(target.BaseURL()+"/api/v4/"),
@@ -225,7 +242,16 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	defer cancel()
 
 	keys := newReleaseKeys(t, target)
-	livetest.RetainGitLabJobLogsAfter(t, target, repo, releaseEvidenceSecrets(keys))
+	evidenceSecrets := releaseEvidenceSecrets(keys)
+
+	// The merge request shows the results comment, as the trial's does, when
+	// the consumer's gate posts it.
+	comment := gitlabConsumerPostsResultsComment(t, root, consumer)
+	if comment {
+		evidenceSecrets[gitlabResultsCommentVariable] = installGitLabResultsCommentToken(t, ctx, client, project)
+	}
+
+	livetest.RetainGitLabJobLogsAfter(t, target, repo, evidenceSecrets)
 	requestKeyDir := t.TempDir()
 	_, requestPublic := livetest.SSHKey(t, requestKeyDir)
 
@@ -242,6 +268,12 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	}
 
 	protectGitLabReleaseTags(ctx, t, client, project, deploy.ID)
+
+	// A kept demo holds no key or token once the run is over.
+	if demo != "" {
+		livetest.DeleteSecretsAfter(t, target, repo, append([]string{"SNAPSHOT_REGISTRY_PASSWORD"}, gitlabReleaseSecrets...))
+	}
+
 	// The development registry credential, for the snapshot's publisher alone.
 	createGitLabProtectedVariables(t, client, project, []gitlabProjectVariable{
 		{"SNAPSHOT_REGISTRY_USER", target.CredentialUsername, "snapshot/registry"},
@@ -292,7 +324,7 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	}
 
 	gateImages := livetest.GitLabGateImages{Job: images.job, Lint: images.lint, ExtraJobs: livetest.PushGitLabGateExtraJobImages(t, target, consumer, maps.Clone(row.pushed), func(name string) string {
-		return gitlabReleaseRepo(t, target, "lifecycle-job-image-"+strings.ToLower(name), livetest.ReadJobImageAnonymously)
+		return gitlabLifecycleRepo(t, target, "job-image-"+strings.ToLower(name), livetest.ReadJobImageAnonymously)
 	})}
 	gateCommit := gitlabPolicyCommit(t, ctx, client, policyProject, livetest.GitLabAdminGateFile, consumer.GitLabAdminPolicy(t, layer, gateImages), gitlabapi.FileCreate)
 
@@ -332,9 +364,16 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 		t.Fatal(err)
 	}
 
+	logDemoLink(t, "merge request", mr.WebURL)
+
 	review := waitGitLabMRPipeline(t, ctx, client, project, mr.IID, head, 0)
 	requireGitLabLifecyclePipeline(t, ctx, client, project, "1 merge request", review)
 	t.Log(strings.ReplaceAll(gitlabTrialTrace(t, ctx, client, project, review.ID, "Build and test", "Quality checks", "Check: build and test", "Check: lint"), target.Token, "[REDACTED]"))
+
+	if comment {
+		requireGitLabResultsComment(t, ctx, client, project, mr.IID)
+	}
+
 	requireGitLabPipelineIDs(t, ctx, client, project, review.ID)
 	requireGitLabNoReleases(t, ctx, client, project)
 	t.Logf("lifecycle phase 1 merge request: !%d, %s@%s into %s@%s, pipeline %d", mr.IID, lifecycleBranch, head, layerMain, base, review.ID)
@@ -359,6 +398,8 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	requireGitLabPipelineIDs(t, ctx, client, project, review.ID, development.ID)
 	requireGitLabNoReleases(t, ctx, client, project)
 	t.Logf("lifecycle phase 3 development: pipeline %d on %s@%s, child %d, snapshots %s@%s as %s; producers %d", development.ID, layerMain, request, snapshot, lifecycleBranch, head, receipt.Ref, len(expected.Artifacts))
+	logDemoLink(t, "snapshot pipeline", development.WebURL)
+	logDemoLink(t, "snapshot image", receipt.Ref)
 
 	// Phase 4: the signed release request at the merged main. The release's
 	// authority is given now and not before.
@@ -396,6 +437,7 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	requireGitLabPublishedImages(t, client, target, repo, publication, child, keys)
 	requireGitLabPackages(t, target, repo, profile.packages, profile.finalTag)
 	t.Logf("lifecycle phase 4 release: %s requested at %s, release commit %s, pipeline %d, child %d, %d verified bundles", profile.finalTag, request, released, run.ID, child, verified)
+	logDemoLink(t, "release", strings.TrimRight(target.BaseURL(), "/")+"/"+project+"/-/releases/"+url.PathEscape(profile.finalTag))
 
 	// Phase 5: the project holds the lifecycle and nothing else.
 	requireBranches(t, target, repo, map[string]string{layerMain: released, lifecycleBranch: head})
@@ -429,6 +471,23 @@ func runGitLabConsumerLifecycleVisibility(t *testing.T, row gitlabLifecycleRow, 
 	}
 
 	t.Logf("lifecycle complete: base %s, change %s, merge %s, release %s; pipelines %d, %d, %d", base, head, request, released, review.ID, development.ID, run.ID)
+}
+
+// gitlabLifecycleRepo makes one of a lifecycle's helper projects, as
+// gitlabReleaseRepo makes a release's: a scratch lifecycle-<role> project of
+// a trial, or in demo mode a kept one, the engine as the demo's layer
+// demo-<name>-forge-ci and any other as demo-<name>-release-<role>.
+func gitlabLifecycleRepo(t *testing.T, target livetest.Target, role, public string) string {
+	t.Helper()
+
+	switch demo := livetest.DemoName(); {
+	case demo == "":
+		return gitlabReleaseRepo(t, target, "lifecycle-"+role, public)
+	case role == "engine":
+		return livetest.NewDemoRepo(t, target, livetest.DemoLayerRepo(demo), "sha1", true)
+	default:
+		return livetest.NewDemoRepo(t, target, livetest.DemoHelperRepo(demo, role), "sha1", true)
+	}
 }
 
 // requireGitLabLifecyclePipeline ends the lifecycle at the phase whose

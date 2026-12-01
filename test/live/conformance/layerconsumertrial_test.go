@@ -795,6 +795,16 @@ func newConsumerRepo(t *testing.T, target livetest.Target, consumer livetest.Con
 	return repo
 }
 
+// logDemoLink names, in demo mode, one thing a lifecycle demo shows, as
+// `demo <what>: <link>`, beside the trials' `demo merge request: <url>`.
+func logDemoLink(t *testing.T, what, link string) {
+	t.Helper()
+
+	if livetest.DemoName() != "" {
+		t.Logf("demo %s: %s", what, link)
+	}
+}
+
 // requireDemoReady refuses a demo that could not show both halves.
 func requireDemoReady(t *testing.T, settings livetest.TrialSettings, workflows map[string]string) {
 	t.Helper()

@@ -8,6 +8,7 @@ package githubconsumer_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -52,18 +53,19 @@ const lifecycleBranch = "development"
 // The release's secrets are set only before the release phase, with
 // CODE_SCANNING_TOKEN from livetest.GitHubCodeScanningTokenFileEnv when it
 // names a file and the consumer is public; the development phase publishes with the workflow's own token, and the pull
-// request gets none. A lifecycle runs in a disposable repository, never in a
-// kept demo.
+// request gets none.
+//
+// In demo mode (`just demo github <name> event=lifecycle`) the same phases
+// run in the kept public repository <prefix>demo-<name>, on the consumer's
+// history. Nothing is deleted, not the repository nor the packages its
+// snapshot and release publish; the secrets the run set are when it ends,
+// and the log names the pull request, the snapshot and the release to show.
 func TestGitHubLayer_ConsumerLifecycle(t *testing.T) {
 	livetest.RegisterLiveScenario(t)
 
 	root, organizationID, settings, fixtures := openHostedConsumer(t, "lifecycle")
 	if settings.Event != livetest.TrialLifecycle {
 		t.Fatalf("the event is %s; a lifecycle starts with %s", settings.Event, livetest.TrialLifecycle)
-	}
-
-	if livetest.DemoName() != "" {
-		t.Fatal("a lifecycle runs in disposable repositories, not in a kept demo")
 	}
 
 	releaseToken := hostedReleaseToken(t, settings)
@@ -86,7 +88,18 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	t.Helper()
 
 	trial, signing := prepareSigning(t, trial, engine, root, fixtures, settings)
-	repo := trial.NewConsumerRepository(consumerRepositoryName(root, visibility.Name, settings.Event, settings.Workflow, ""), visibility.Private)
+	demo := livetest.DemoName()
+
+	var repo string
+
+	if demo != "" {
+		trial = trial.WithHistory()
+		repo = trial.NewDemoRepository(demo)
+	} else {
+		repo = trial.NewConsumerRepository(consumerRepositoryName(root, visibility.Name, settings.Event, settings.Workflow, ""), visibility.Private)
+	}
+
+	web := "https://github.com/" + engine.Owner + "/" + repo
 
 	pullRequest, err := livetest.ParseGitHubTrialSettings(livetest.TrialPullRequest, nil)
 	if err != nil {
@@ -108,6 +121,7 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	// Phase 1: the pull request.
 	head := trial.PushChange(repo, tree, lifecycleBranch)
 	number := trial.OpenPullRequest(repo, lifecycleBranch)
+	logDemoLink(t, "pull request", fmt.Sprintf("%s/pull/%d", web, number))
 	review := judge(t, trial, repo, pullRequest.Workflow, "pull_request", head)
 	requireInventory(t, trial, repo, livetest.GitHubInventory{Runs: 1})
 	t.Logf("lifecycle phase 1 pull request: #%d, %s@%s into main@%s, run %d", number, lifecycleBranch, head, base, review.GetID())
@@ -120,9 +134,10 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 
 	// Phase 3: the development snapshot on the merged main, of development.
 	// The package it publishes outlives the repository, so its removal is
-	// registered before the dispatch.
-	repositoryID := trial.RepositoryID(repo)
-	trial.RemoveSnapshotPackageAfter(repo, repositoryID)
+	// registered before the dispatch; a kept demo keeps it.
+	if demo == "" {
+		trial.RemoveSnapshotPackageAfter(repo, trial.RepositoryID(repo))
+	}
 
 	dispatched := trial.DispatchDevelopment(repo, livetest.GitHubDevelopmentWorkflow, map[string]any{"source-branch": lifecycleBranch})
 
@@ -135,14 +150,20 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	receipts := judgeSnapshot(t, trial, repo, visibility.Private, tree, development.GetID(), lifecycleBranch, head)
 	requireInventory(t, trial, repo, livetest.GitHubInventory{Runs: 2})
 	t.Logf("lifecycle phase 3 development: run %d dispatched on main@%s snapshots %s@%s as %s", development.GetID(), merge, lifecycleBranch, head, receiptRefs(receipts))
+	logDemoLink(t, "snapshot run", development.GetHTMLURL())
+	logDemoLink(t, "snapshot image", receiptRefs(receipts))
 
 	// Phase 4: the signed release request at the merged main. The release's
 	// authority is given now and not before.
 	key := trial.NewTrialGPGKey()
-	setReleaseSecrets(t, trial, repo, signing, key, releaseToken, false)
+	setReleaseSecrets(t, trial, repo, signing, key, releaseToken, demo != "")
 
 	scans := codeScanningScans(t, trial.ReleaseDeclaresImages(tree, settings.Workflow), visibility, codeScanningToken)
 	if scans {
+		if demo != "" {
+			trial.DeleteSecretsAfter(repo, []string{"CODE_SCANNING_TOKEN"})
+		}
+
 		trial.SetSecret(repo, "CODE_SCANNING_TOKEN", codeScanningToken)
 	}
 
@@ -151,7 +172,11 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 		t.Fatal(err)
 	}
 
-	trial.RemoveReleasedPackagesAfter(repo, tree, settings.Workflow)
+	// A kept demo keeps the packages its release publishes.
+	if demo == "" {
+		trial.RemoveReleasedPackagesAfter(repo, tree, settings.Workflow)
+	}
+
 	trial.PushReleaseRequest(repo, tree, key, request, settings.Version)
 	release := judge(t, trial, repo, settings.Workflow, "push", merge)
 
@@ -170,10 +195,21 @@ func runLifecycle(t *testing.T, trial *livetest.GitHubTrial, engine livetest.Git
 	}
 
 	t.Logf("lifecycle phase 4 release: %s requested at %s, run %d, %d assets", settings.Version, merge, release.GetID(), len(assets))
+	logDemoLink(t, "release", web+"/releases/tag/"+final)
 
 	// Phase 5: the repository holds the lifecycle and nothing else.
 	requireInventory(t, trial, repo, livetest.GitHubInventory{Runs: 3, Tags: 2, Releases: 1})
 	t.Logf("lifecycle complete: base %s, change %s, merge %s; runs %d, %d, %d", base, head, merge, review.GetID(), development.GetID(), release.GetID())
+}
+
+// logDemoLink names, in demo mode, one thing a lifecycle demo shows, as
+// `demo <what>: <link>`, beside the trials' `demo pull request: <url>`.
+func logDemoLink(t *testing.T, what, link string) {
+	t.Helper()
+
+	if livetest.DemoName() != "" {
+		t.Logf("demo %s: %s", what, link)
+	}
 }
 
 // hostedCodeScanningToken admits the optional Code Scanning credential named
