@@ -179,10 +179,58 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 	}
 
 	groups := &trialGroups{pids: map[int]bool{}}
-	interrupts := make(chan struct{}, 1)
 	finished := make(chan struct{})
 
 	defer close(finished)
+
+	interrupts := forwardSignals(signals, groups, finished)
+
+	head, err := toolOutput(ctx, nil, stderr, "git", "-C", r.Repo, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return 0, err
+	}
+
+	runDir, verdicts, err := r.startVerdicts(getenv)
+	if err != nil {
+		return 0, err
+	}
+
+	cells := r.cellsIn(runDir)
+
+	engine := cells[0]
+	engine.log = filepath.Join(runDir, "engine-prepare.log")
+
+	_, _ = fmt.Fprintf(stdout, "live: preparing the engine; log %s\n", engine.log)
+
+	if r.trial(groups, "prepare", engine) != 0 || groups.stopped() {
+		_, _ = fmt.Fprintln(stderr, "live: the engine was not prepared; no cell ran")
+
+		return 1, nil
+	}
+
+	outcome := r.runCells(ctx, groups, interrupts, cells, head, verdicts, stdout, stderr)
+
+	switch {
+	case groups.stopped():
+		_, _ = fmt.Fprintf(stderr, "live: interrupted after %d cell(s)\n", outcome.ran)
+
+		return 130, nil
+	case outcome.moved != "":
+		message := fmt.Sprintf("live: the checkout moved from %s to %s during the run, and the engine was prepared at the first; %d cell(s) did not start. Run from a checkout nothing commits to, such as a worktree at the commit.\n", head, outcome.moved, outcome.notStarted)
+		_, _ = io.WriteString(stderr, message)
+
+		return 1, appendFile(verdicts, message)
+	default:
+		_, _ = fmt.Fprintf(stdout, "Live cells: %s\n", verdicts)
+
+		return outcome.status, nil
+	}
+}
+
+// forwardSignals passes each signal to every running trial's process group
+// and wakes the scheduler, until finished is closed.
+func forwardSignals(signals <-chan os.Signal, groups *trialGroups, finished <-chan struct{}) <-chan struct{} {
+	interrupts := make(chan struct{}, 1)
 
 	go func() {
 		for {
@@ -200,14 +248,15 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 		}
 	}()
 
-	head, err := toolOutput(ctx, nil, stderr, "git", "-C", r.Repo, "rev-parse", "--verify", "HEAD")
-	if err != nil {
-		return 0, err
-	}
+	return interrupts
+}
 
+// startVerdicts makes the run directory and its cells.txt, headed by the run
+// set and, of a delta run, the set after.
+func (r GitHubCellsRun) startVerdicts(getenv func(string) string) (string, string, error) {
 	runDir, err := LiveRunDir(getenv, time.Now())
 	if err != nil {
-		return 0, err
+		return "", "", err
 	}
 
 	verdicts := filepath.Join(runDir, "cells.txt")
@@ -217,10 +266,11 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 		header += "forge_ci_live_after=" + r.After + "\n"
 	}
 
-	if err := os.WriteFile(verdicts, []byte(header), 0o600); err != nil {
-		return 0, err
-	}
+	return runDir, verdicts, os.WriteFile(verdicts, []byte(header), 0o600)
+}
 
+// cellsIn is the run's cells, each logging to a numbered file in runDir.
+func (r GitHubCellsRun) cellsIn(runDir string) []gitHubCell {
 	cells := make([]gitHubCell, len(r.Cells))
 	for i, line := range r.Cells {
 		fields := strings.SplitN(line+"\t\t\t", "\t", 5)
@@ -228,38 +278,43 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 			log: filepath.Join(runDir, fmt.Sprintf("%02d-%s-%s.log", i+1, fields[1], fields[2]))}
 	}
 
-	engine := cells[0]
-	engine.log = filepath.Join(runDir, "engine-prepare.log")
+	return cells
+}
 
-	_, _ = fmt.Fprintf(stdout, "live: preparing the engine; log %s\n", engine.log)
+// cellsOutcome is how the cells' scheduling ended: the run's status, how many
+// cells ran, the HEAD the checkout moved to, if it did, and how many cells
+// that left unstarted.
+type cellsOutcome struct {
+	status, ran, notStarted int
+	moved                   string
+}
 
-	if r.trial(groups, "prepare", engine) != 0 || groups.stopped() {
-		_, _ = fmt.Fprintln(stderr, "live: the engine was not prepared; no cell ran")
+// cellEnd is a finished cell's index and exit status.
+type cellEnd struct{ cell, status int }
 
-		return 1, nil
-	}
-
-	type ended struct{ cell, status int }
-
-	done := make(chan ended)
+// runCells runs the cells maxGitHubCells at once, never two of one demo, and
+// starts none once interrupted or once the checkout's HEAD has moved.
+func (r GitHubCellsRun) runCells(ctx context.Context, groups *trialGroups, interrupts <-chan struct{}, cells []gitHubCell, head, verdicts string, stdout, stderr io.Writer) cellsOutcome {
+	done := make(chan cellEnd)
 	pending, busy := make([]int, len(cells)), map[string]bool{}
 
 	for i := range pending {
 		pending[i] = i
 	}
 
-	status, ran, running, moved := 0, 0, 0, ""
+	var outcome cellsOutcome
+
+	running := 0
+
 	for {
-		if moved == "" {
-			if now, err := toolOutput(ctx, nil, stderr, "git", "-C", r.Repo, "rev-parse", "--verify", "HEAD"); err != nil || now != head {
-				moved = cmp.Or(now, "an unreadable HEAD")
-			}
+		if outcome.moved == "" {
+			outcome.moved = r.headMovedFrom(ctx, head, stderr)
 		}
 
 		var waiting []int
 
 		for _, i := range pending {
-			if groups.stopped() || moved != "" || running == maxGitHubCells || busy[cells[i].demo] {
+			if groups.stopped() || outcome.moved != "" || running == maxGitHubCells || busy[cells[i].demo] {
 				waiting = append(waiting, i)
 
 				continue
@@ -267,12 +322,7 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 
 			running, busy[cells[i].demo] = running+1, true
 
-			go func(i int) {
-				status := r.trial(groups, "reuse", cells[i])
-
-				_ = os.WriteFile(strings.TrimSuffix(cells[i].log, ".log")+".status", fmt.Appendf(nil, "%d\n", status), 0o600)
-				done <- ended{i, status}
-			}(i)
+			go r.reuse(groups, cells, i, done)
 		}
 
 		pending = waiting
@@ -283,32 +333,40 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 
 		select {
 		case end := <-done:
-			running, ran = running-1, ran+1
+			running, outcome.ran = running-1, outcome.ran+1
 
 			delete(busy, cells[end.cell].demo)
 
 			if !r.report(cells[end.cell], end.status, verdicts, stdout) {
-				status = 1
+				outcome.status = 1
 			}
 		case <-interrupts:
 		}
 	}
 
-	switch {
-	case groups.stopped():
-		_, _ = fmt.Fprintf(stderr, "live: interrupted after %d cell(s)\n", ran)
+	outcome.notStarted = len(pending)
 
-		return 130, nil
-	case moved != "":
-		message := fmt.Sprintf("live: the checkout moved from %s to %s during the run, and the engine was prepared at the first; %d cell(s) did not start. Run from a checkout nothing commits to, such as a worktree at the commit.\n", head, moved, len(pending))
-		_, _ = io.WriteString(stderr, message)
+	return outcome
+}
 
-		return 1, appendFile(verdicts, message)
-	default:
-		_, _ = fmt.Fprintf(stdout, "Live cells: %s\n", verdicts)
+// reuse runs cell i on the prepared engine, records its status beside its
+// log, and reports it on done.
+func (r GitHubCellsRun) reuse(groups *trialGroups, cells []gitHubCell, i int, done chan<- cellEnd) {
+	status := r.trial(groups, "reuse", cells[i])
 
-		return status, nil
+	_ = os.WriteFile(strings.TrimSuffix(cells[i].log, ".log")+".status", fmt.Appendf(nil, "%d\n", status), 0o600)
+	done <- cellEnd{i, status}
+}
+
+// headMovedFrom is the checkout's HEAD when it is no longer head, or an
+// unreadable HEAD said so; empty while it is still head.
+func (r GitHubCellsRun) headMovedFrom(ctx context.Context, head string, stderr io.Writer) string {
+	now, err := toolOutput(ctx, nil, stderr, "git", "-C", r.Repo, "rev-parse", "--verify", "HEAD")
+	if err != nil || now != head {
+		return cmp.Or(now, "an unreadable HEAD")
 	}
+
+	return ""
 }
 
 // trial runs one call of the consumer recipe into the cell's log and
