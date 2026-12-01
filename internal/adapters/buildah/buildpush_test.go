@@ -6,8 +6,12 @@ package buildah_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/buildah"
 	"github.com/diggsweden/forge-ci/internal/domain/container"
@@ -94,7 +98,7 @@ func TestNativeBuildClassifiesTheErrorBuildahEndsOn(t *testing.T) {
 	} {
 		bins := mockbinary.New(t)
 		bins.Add("buildah", `echo 'STEP 1/2: RUN ./fetch'; echo 'dial tcp: lookup mirror.example: i/o timeout' >&2; printf '%s\n' '`+said+`' >&2; exit 125`)
-		adapter := &buildah.Adapter{Bin: bins.Path("buildah")}
+		adapter := &buildah.Adapter{Bin: bins.Path("buildah"), RetryDelay: time.Millisecond}
 
 		var log strings.Builder
 
@@ -116,5 +120,63 @@ func TestNativeBuildClassifiesTheErrorBuildahEndsOn(t *testing.T) {
 		if !strings.Contains(log.String(), "STEP 1/2") || !strings.Contains(log.String(), said) {
 			t.Errorf("the build log lost output: %q", log.String())
 		}
+	}
+}
+
+// Buildah gives up on a FROM image at once when the name server answers
+// SERVFAIL: containers/common retries a DNS error only when it timed out. The
+// adapter builds again while the registry stays unreachable, and a build
+// that fails on its own is built once.
+func TestBuildRunsAgainWhileTheRegistryIsUnreachable(t *testing.T) {
+	t.Parallel()
+
+	const unreached = `Error: creating build container: initializing source docker://rust@sha256:9daf2b244ccc30523e55cafe32edf8465671ba567d0101620e5612ccb76ea1a7: pinging container registry registry-1.docker.io: Get "https://registry-1.docker.io/v2/": dial tcp: lookup registry-1.docker.io on 10.201.0.1:53: server misbehaving`
+
+	for _, tc := range []struct {
+		name     string
+		failures int // attempts that fail before one succeeds
+		said     string
+		want     error
+		attempts int
+	}{
+		{name: "an outage shorter than the budget", failures: 3, said: unreached, attempts: 4},
+		{name: "an outage longer than the budget", failures: 99, said: unreached, want: errs.ErrDependencyUnavailable, attempts: container.RegistryRetries + 1},
+		{name: "a step that fails", failures: 99, said: `Error: building at STEP "RUN make": while running runtime: exit status 2`, want: errs.ErrToolFailed, attempts: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			count := filepath.Join(t.TempDir(), "count")
+			bins := mockbinary.New(t)
+			bins.Add("buildah", `n=$(cat '`+count+`' 2>/dev/null || echo 0); n=$((n+1)); echo "$n" >'`+count+`'
+if [ "$n" -le `+strconv.Itoa(tc.failures)+` ]; then printf '%s\n' '`+tc.said+`' >&2; exit 125; fi`)
+
+			var log strings.Builder
+
+			for _, build := range []func(*buildah.Adapter) error{
+				func(a *buildah.Adapter) error {
+					return a.Build(t.Context(), container.BuildRequest{Mode: container.BuildModeLoad, ImageRef: "localhost/app:native", Containerfile: "Containerfile", Context: "."}, &log)
+				},
+				func(a *buildah.Adapter) error {
+					return a.BuildSignerImage(t.Context(), container.SignerImageBuildToolRequest{Platform: "linux/amd64", LocalImage: "localhost/app:amd64", Containerfile: "Containerfile", Context: "."}, &log)
+				},
+			} {
+				_ = os.Remove(count)
+
+				err := build(&buildah.Adapter{Bin: bins.Path("buildah"), RetryDelay: time.Millisecond})
+				if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
+					t.Errorf("err = %v, want %v", err, tc.want)
+				}
+
+				ran, readErr := os.ReadFile(count)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+
+				if got := strings.TrimSpace(string(ran)); got != strconv.Itoa(tc.attempts) {
+					t.Errorf("buildah ran %s time(s), want %d", got, tc.attempts)
+				}
+			}
+		})
 	}
 }

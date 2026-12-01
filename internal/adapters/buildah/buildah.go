@@ -34,6 +34,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/retry"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
 
@@ -46,6 +47,9 @@ const imageCleanupTimeout = 30 * time.Second
 type Adapter struct {
 	Bin    string   // empty → "buildah"
 	Global []string // global flags before the subcommand (e.g. --storage-driver vfs)
+	// RetryDelay is the wait before a build that could not reach a registry
+	// runs again; zero is container.RegistryRetryDelay. Tests shorten it.
+	RetryDelay time.Duration
 }
 
 // New returns an Adapter using the system buildah with default storage.
@@ -62,9 +66,9 @@ func (a *Adapter) Build(ctx context.Context, req container.BuildRequest, out io.
 
 	switch req.Mode {
 	case container.BuildModeLoad:
-		return a.runBuildWithEnv(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "-t", req.ImageRef)...)
+		return a.runBuild(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "-t", req.ImageRef)...)
 	case container.BuildModeLocal:
-		return a.runBuildWithEnv(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "--output", "type=local,dest="+req.OutputDir)...)
+		return a.runBuild(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "--output", "type=local,dest="+req.OutputDir)...)
 	default:
 		return fmt.Errorf("unknown build output mode %q: %w", req.Mode, errs.ErrUsage)
 	}
@@ -88,7 +92,7 @@ func (a *Adapter) BuildToLayout(ctx context.Context, req container.BuildRequest,
 
 	defer func() { _ = os.Remove(iidPath) }()
 
-	if err = a.runBuildWithEnv(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "--iidfile", iidPath)...); err != nil {
+	if err = a.runBuild(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "--iidfile", iidPath)...); err != nil {
 		return err
 	}
 
@@ -206,7 +210,7 @@ func hostNetwork() []string {
 // registryRetry returns the flags that retry a build's registry pulls and
 // pushes; see container.RegistryRetries.
 func registryRetry() []string {
-	return []string{"--retry", strconv.Itoa(container.RegistryRetries), "--retry-delay", container.RegistryRetryDelay}
+	return []string{"--retry", strconv.Itoa(container.RegistryRetries), "--retry-delay", container.RegistryRetryDelay.String()}
 }
 
 // buildArgs assembles `buildah build` argv from the request. modeArgs are the
@@ -293,6 +297,41 @@ func (a *Adapter) run(ctx context.Context, w io.Writer, args ...string) error {
 
 func (a *Adapter) runWithEnv(ctx context.Context, w io.Writer, env []string, args ...string) error {
 	return a.runWithCommandEnv(ctx, w, append(safeexec.ImageBuilderEnv(os.Environ()), env...), args...)
+}
+
+// runBuild runs a build, and runs it again while Buildah ends on a registry
+// or host it could not reach; see retryUnreached.
+func (a *Adapter) runBuild(ctx context.Context, out io.Writer, env []string, timestamp string, args ...string) error {
+	return a.retryUnreached(ctx, out, func() error {
+		return a.runBuildWithEnv(ctx, out, env, timestamp, args...)
+	})
+}
+
+// retryUnreached runs build until it succeeds, fails for another reason
+// than an unreachable dependency, or has had container.RegistryRetries more
+// attempts container.RegistryRetryDelay apart.
+//
+// Buildah's own --retry does not cover this. It asks containers/common's
+// retry.IsErrorRetryable, which retries a *net.DNSError only when it timed
+// out: a name server that answers SERVFAIL ("server misbehaving") or
+// NXDOMAIN ("no such host") ends the pull of a FROM image at once, however
+// short the outage. The engine already classes that failure from Buildah's
+// report (errs.BuildahReport), as it classes every tool's, so the build is
+// run again on the class instead. A RUN step that fails is the build's own
+// failure and is not run again.
+func (a *Adapter) retryUnreached(ctx context.Context, out io.Writer, build func() error) error {
+	return retry.Run(ctx, nil, container.RegistryRetries+1, retry.Delay(a.RetryDelay, container.RegistryRetryDelay), func() error {
+		err := build()
+		if err != nil && !errs.Retriable(err) {
+			return retry.Permanent(err)
+		}
+
+		return err
+	}, retry.WithBackoff(retry.Constant), retry.OnRetry(func(attempt, attempts int, wait time.Duration, _ error) {
+		if out != nil {
+			_, _ = fmt.Fprintf(out, "buildah could not reach a registry (attempt %d/%d); building again in %s...\n", attempt, attempts, wait)
+		}
+	}))
 }
 
 // runBuildWithEnv keeps --timestamp authoritative. Newer Buildah defaults

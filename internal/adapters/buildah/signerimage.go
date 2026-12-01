@@ -57,5 +57,5 @@ func (a *Adapter) BuildSignerImage(ctx context.Context, req container.SignerImag
 	args = append(args, ignoreFileArgs(req.Containerfile)...)
 	args = append(args, req.Context)
 
-	return a.run(ctx, out, args...)
+	return a.retryUnreached(ctx, out, func() error { return a.run(ctx, out, args...) })
 }
