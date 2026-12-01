@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -87,16 +88,9 @@ func ParsePrepareLive(repo string, args []string) (PrepareLive, error) {
 			continue
 		}
 
-		flavor, image, ok := strings.Cut(strings.TrimPrefix(argument, "job-image="), ":")
-		switch {
-		case !strings.HasPrefix(argument, "job-image=") || !ok:
-			return PrepareLive{}, fmt.Errorf("want forgejo, gitlab, a lane or job-image=<flavor>:<local image>, got %q: %w", argument, errs.ErrUsage)
-		case !jobImageFlavor.MatchString(flavor):
-			return PrepareLive{}, fmt.Errorf("a job image flavor is lowercase letters, digits and hyphens, got %q: %w", flavor, errs.ErrUsage)
-		case !localImageRef.MatchString(image):
-			return PrepareLive{}, fmt.Errorf("not a local image reference: %q: %w", image, errs.ErrUsage)
-		case prepare.JobImages[flavor] != "":
-			return PrepareLive{}, fmt.Errorf("job image flavor %s is named twice: %w", flavor, errs.ErrUsage)
+		flavor, image, err := parseJobImage(argument, prepare.JobImages)
+		if err != nil {
+			return PrepareLive{}, err
 		}
 
 		prepare.Flavors = append(prepare.Flavors, flavor)
@@ -108,6 +102,25 @@ func ParsePrepareLive(repo string, args []string) (PrepareLive, error) {
 	}
 
 	return prepare, nil
+}
+
+// parseJobImage reads a job-image=<flavor>:<local image> argument, refusing
+// a flavor already in named.
+func parseJobImage(argument string, named map[string]string) (string, string, error) {
+	flavor, image, ok := strings.Cut(strings.TrimPrefix(argument, "job-image="), ":")
+
+	switch {
+	case !strings.HasPrefix(argument, "job-image=") || !ok:
+		return "", "", fmt.Errorf("want forgejo, gitlab, a lane or job-image=<flavor>:<local image>, got %q: %w", argument, errs.ErrUsage)
+	case !jobImageFlavor.MatchString(flavor):
+		return "", "", fmt.Errorf("a job image flavor is lowercase letters, digits and hyphens, got %q: %w", flavor, errs.ErrUsage)
+	case !localImageRef.MatchString(image):
+		return "", "", fmt.Errorf("not a local image reference: %q: %w", image, errs.ErrUsage)
+	case named[flavor] != "":
+		return "", "", fmt.Errorf("job image flavor %s is named twice: %w", flavor, errs.ErrUsage)
+	}
+
+	return flavor, image, nil
 }
 
 // Run reads every fact the prepare needs, refusing before any effect, then
@@ -190,47 +203,15 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 		return err
 	}
 
-	// The directory is the prepare's alone: new, empty or an earlier prepared
-	// directory, whose prepared.env goes first.
-	present, err := os.ReadDir(p.Dir)
+	if err := p.resetDir(); err != nil {
+		return err
+	}
 
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return fmt.Errorf("%s is not a directory to prepare: %w", p.Dir, errors.Join(err, errs.ErrValidation))
-	case len(present) > 0 && !isDir(filepath.Join(p.Dir, "demos")):
-		return fmt.Errorf("%s is neither empty nor an earlier prepared directory: %w", p.Dir, errs.ErrValidation)
+	if err := p.checkOutDemos(ctx, facts.env, stderr); err != nil {
+		return err
 	}
 
 	images := filepath.Join(p.Dir, "images")
-	for _, path := range []string{"prepared.env", "demos", "images"} {
-		if err := os.RemoveAll(filepath.Join(p.Dir, path)); err != nil {
-			return err
-		}
-	}
-
-	for _, path := range []string{p.Dir, filepath.Join(p.Dir, "demos"), images} {
-		if err := os.MkdirAll(path, 0o700); err != nil {
-			return err
-		}
-	}
-
-	if err := os.Chmod(p.Dir, 0o700); err != nil { //nolint:gosec // 0o700: a directory needs the owner execute bit; it stays owner-only.
-		return err
-	}
-
-	consumers, err := filepath.Glob(filepath.Join(p.Repo, "test/live/fixtures/consumers/*/consumer"))
-	if err != nil {
-		return err
-	}
-
-	for _, consumer := range consumers {
-		name := filepath.Base(filepath.Dir(consumer))
-		if err := runTool(ctx, facts.env, nil, stderr, stderr, "bash", filepath.Join(p.Repo, "scripts/ci/demo-checkout.sh"), name, filepath.Join(p.Dir, "demos", name)); err != nil {
-			return err
-		}
-	}
-
 	recipe := func(args ...string) (string, error) {
 		return toolOutput(ctx, facts.env, stderr, "just", append([]string{"--justfile", filepath.Join(p.Repo, "justfile")}, args...)...)
 	}
@@ -268,16 +249,80 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 
 	entries = append(entries, "FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE="+value)
 
-	// Each as FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_<TARGET>; the scenarios' go
-	// image is also FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE. SDK builds and lint use
-	// different images, so an Android target's runtime image is published too.
+	runtimes, err := runtimeImageEntries(facts, images, recipe, publish)
+	if err != nil {
+		return err
+	}
+
+	jobImages, err := p.jobImageEntries(ctx, facts, images, publish, stderr)
+	if err != nil {
+		return err
+	}
+
+	return p.writePreparedEnv(slices.Concat(entries, runtimes, jobImages), facts.commit, stderr)
+}
+
+// resetDir makes the directory the prepare's alone: new, empty or an earlier
+// prepared directory, whose prepared.env goes first; it is left owner-only,
+// with empty demos and images.
+func (p PrepareLive) resetDir() error {
+	present, err := os.ReadDir(p.Dir)
+
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return fmt.Errorf("%s is not a directory to prepare: %w", p.Dir, errors.Join(err, errs.ErrValidation))
+	case len(present) > 0 && !isDir(filepath.Join(p.Dir, "demos")):
+		return fmt.Errorf("%s is neither empty nor an earlier prepared directory: %w", p.Dir, errs.ErrValidation)
+	}
+
+	for _, path := range []string{"prepared.env", "demos", "images"} {
+		if err := os.RemoveAll(filepath.Join(p.Dir, path)); err != nil {
+			return err
+		}
+	}
+
+	for _, path := range []string{p.Dir, filepath.Join(p.Dir, "demos"), filepath.Join(p.Dir, "images")} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			return err
+		}
+	}
+
+	return os.Chmod(p.Dir, 0o700) //nolint:gosec // 0o700: a directory needs the owner execute bit; it stays owner-only.
+}
+
+// checkOutDemos exports each consumer fixture's demo into demos.
+func (p PrepareLive) checkOutDemos(ctx context.Context, env []string, stderr io.Writer) error {
+	consumers, err := filepath.Glob(filepath.Join(p.Repo, "test/live/fixtures/consumers/*/consumer"))
+	if err != nil {
+		return err
+	}
+
+	for _, consumer := range consumers {
+		name := filepath.Base(filepath.Dir(consumer))
+		if err := runTool(ctx, env, nil, stderr, stderr, "bash", filepath.Join(p.Repo, "scripts/ci/demo-checkout.sh"), name, filepath.Join(p.Dir, "demos", name)); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// runtimeImageEntries saves each runtime target's image, as
+// FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_<TARGET>; the scenarios' go image is also
+// FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE. SDK builds and lint use different images,
+// so an Android target's runtime image is published too.
+func runtimeImageEntries(facts preparedFacts, images string, recipe func(...string) (string, error), publish func(string, string) (string, error)) ([]string, error) {
+	var entries []string
+
 	for _, target := range facts.targets {
 		if !runtimeTarget.MatchString(target) {
-			return fmt.Errorf("not a runtime target: %q: %w", target, errs.ErrValidation)
+			return nil, fmt.Errorf("not a runtime target: %q: %w", target, errs.ErrValidation)
 		}
 
-		if value, err = recipe("runtime-image-archive", target, images); err != nil {
-			return err
+		value, err := recipe("runtime-image-archive", target, images)
+		if err != nil {
+			return nil, err
 		}
 
 		entries = append(entries, "FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_"+strings.ToUpper(target)+"="+value)
@@ -288,25 +333,31 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 		if target == "android" {
 			published, err := publish("forge-ci-runtime-"+target, "localhost/forge-ci-runtime-"+target+":"+facts.commit)
 			if err != nil {
-				return err
+				return nil, err
 			}
 
 			entries = append(entries, preparedRuntimeImagePrefix+strings.ToUpper(target)+"="+published)
 		}
 	}
 
-	// Each nanolinter job image as JOB_IMAGE_<FLAVOR>, the reference a
-	// Forgejo case's CI_JOB_IMAGE takes, and LINT_IMAGE_ARCHIVE_<FLAVOR>, the
-	// archive a GitLab case's gate lints in.
+	return entries, nil
+}
+
+// jobImageEntries publishes each nanolinter job image as JOB_IMAGE_<FLAVOR>,
+// the reference a Forgejo case's CI_JOB_IMAGE takes, and saves it as
+// LINT_IMAGE_ARCHIVE_<FLAVOR>, the archive a GitLab case's gate lints in.
+func (p PrepareLive) jobImageEntries(ctx context.Context, facts preparedFacts, images string, publish func(string, string) (string, error), stderr io.Writer) ([]string, error) {
+	var entries []string
+
 	for _, flavor := range p.Flavors {
 		published, err := publish("nanolinter-"+flavor, p.JobImages[flavor])
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		archive := filepath.Join(images, "nanolinter-"+flavor+".tar")
 		if err := runTool(ctx, facts.env, nil, stderr, stderr, "podman", "save", "--quiet", "--format", "docker-archive", "--output", archive, p.JobImages[flavor]); err != nil {
-			return err
+			return nil, err
 		}
 
 		key := flavorEnvKey(flavor)
@@ -317,7 +368,7 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 		}
 	}
 
-	return p.writePreparedEnv(entries, facts.commit, stderr)
+	return entries, nil
 }
 
 // writePreparedEnv writes prepared.env beside its place, checks it as a run
