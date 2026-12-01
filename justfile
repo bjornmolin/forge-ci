@@ -1280,7 +1280,10 @@ demo forge name *settings:
     FORGE_CI_LIVE_CONSUMER_SETTINGS="$(printf '%s\n' "${settings[@]}")"
     export FORGE_CI_LIVE_CONSUMER_SETTINGS
     if [[ "$forge" != github ]]; then
-        bash scripts/ci/run-live-tests.sh focused "$scenario"
+        # A demo drives one endpoint, so it takes the lab lock shared and a
+        # demo on another forge can run beside it; LAB_ENDPOINTS may name
+        # another Forgejo endpoint, such as arbinel.
+        LAB_ENDPOINTS="${LAB_ENDPOINTS:-$forge}" bash scripts/ci/run-live-tests.sh focused "$scenario"
         exit
     fi
     if [[ -n "${FORGE_LAB_GITHUB_CONTEXT:-}" && "$FORGE_LAB_GITHUB_CONTEXT" != /* ]]; then

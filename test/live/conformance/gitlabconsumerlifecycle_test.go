@@ -87,9 +87,9 @@ const gitlabMainPushRule = `$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_NAME
 // In demo mode (`just demo gitlab <name> event=lifecycle`) the same phases
 // run in the demo's kept projects, the consumer pushed with its history:
 // demo-<name>, its layer demo-<name>-forge-ci and its helpers
-// demo-<name>-release-<role>. Nothing is deleted; the credential variables
-// are when the run ends, but for the results comment token, and the log names the merge request, the snapshot
-// and the release to show.
+// demo-<name>-release-<role>. Nothing is deleted. The credential variables
+// are deleted when the run ends, except the results comment token, and the
+// log names the merge request, the snapshot and the release to show.
 func TestGitLabLayer_ConsumerLifecycle(t *testing.T) {
 	livetest.RegisterLiveScenario(t, livetest.BuildsBases)
 
