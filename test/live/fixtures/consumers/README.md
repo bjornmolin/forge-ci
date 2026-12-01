@@ -36,8 +36,8 @@ image (`job-archive=`) and its frontend in the Node image (`job-archive-node=`).
 `hello-meta` and `hello-monorepo` are copies of an example: their source is
 their own, and their CI files are the example's, filled in by
 `test/live/internal/livetest/exampledemos_internal_test.go`, which fails when
-one drifts. The GitLab release scripts of `hello-go-cli`, `hello-gradle` and
-`hello-meta` are their own, since their examples ship none. After changing an example, rewrite them with
+one drifts. The GitLab release scripts of `hello-go-cli`, `hello-go-service`,
+`hello-gradle` and `hello-meta` are their own, since their examples ship none. After changing an example, rewrite them with
 `go test ./test/live/internal/livetest -run TestExampleDemos_AreTheirExamples -args -update-demos`.
 `test/live/internal/livetest/demos_internal_test.go` renders every demo for
 each forge it declares and parses its artifact configuration, so a malformed
@@ -64,7 +64,7 @@ reasons follow the table.
 | hello-android-library | PR/build, release | - | MR | Library module: unit tests, Android Lint, release AAR; the release publishes its Maven publication to the package registry |
 | hello-ios | PR/build, release | - | - | macOS ARM64 simulator tests, XcodeGen app, unsigned archive; the release archives unsigned with the Xcode version its workflow passes, and offers no file |
 | hello-go-cli | PR, release | PR, release | MR, release | The go-cli example as shipped; `cmd/my-cli` layout. `test/live/forgejo-packages` holds the example's GoReleaser release with distro packages, which a Forgejo release trial stages over the root with `fixtures=` |
-| hello-go-service | PR, release | PR, release | MR | The go-service example as shipped; binaries and runtime image |
+| hello-go-service | PR, release | PR, release | MR, release | The go-service example as shipped; binaries and runtime image |
 | hello-gradle | PR, release | PR, release | MR, release | The gradle-app example as shipped; reproducible Java library jars |
 | hello-monorepo | PR, release | PR, release | MR, release | The monorepo example as shipped; Maven and npm services checked together and released as one version: both files, the package and two images |
 | hello-base-images | - | release | MR, release | The base-images example as shipped; a base image built from nothing and two flavors built on its digest, released with a signed inventory of all three |
@@ -90,7 +90,9 @@ Why a flow is missing:
   `hello-meta` carry their own, `.gitlab/check-release.sh` and
   `.gitlab/build-release.sh`, which run in the plan's build job of their
   family and the release files job; `hello-meta` has no family, so its build
-  runs in the release files job alone. `hello-go-service` has none.
+  runs in the release files job alone. `hello-go-service` carries
+  `hello-cargo-container`'s three, `.gitlab/export-release.sh` among them:
+  container-first, its Containerfile is the build, run by the export jobs.
 - **`hello-base-images` pull requests and GitHub**: its example is a release
   of base images with a GitLab gate; it ships no Forgejo pull-request
   workflow and no GitHub workflows.

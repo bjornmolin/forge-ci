@@ -89,8 +89,6 @@ var runSetExceptions = []struct {
 		"the iOS build needs a macOS runner, which only hosted GitHub has"},
 	{"hello-ios", TrialDevRelease, []string{SetMedium, SetFull}, []string{forgeForgejo, forgeGitLab},
 		"the unsigned native archive needs a macOS runner, which only hosted GitHub has"},
-	{"hello-go-service", TrialRelease, []string{SetMedium, SetFull}, []string{forgeGitLab},
-		"the demo ships no GitLab release build (.gitlab/build-release.sh)"},
 	{"hello-android-library", TrialRelease, []string{SetMedium, SetFull}, []string{forgeForgejo, forgeGitLab},
 		"missing: native Forgejo/GitLab Android Maven publication acceptance; signed AAR-file evidence is a separate scope"},
 	{"hello-base-images", TrialRelease, []string{SetMedium, SetFull}, []string{matrixGitHub},

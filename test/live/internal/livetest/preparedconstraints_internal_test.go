@@ -113,17 +113,41 @@ func TestPreparedCases_RunWhatTheirDemoAdmits(t *testing.T) {
 
 // The admissions refuse a demo that cannot run the event, and say what it
 // lacks: a table that added such a case would fail the test above with this.
-// The Go service ships no GitLab release build, so no GitLab release or
-// lifecycle; the Go CLI no container, so no lifecycle, while its snapshot is
-// admitted for the files it keeps.
+// The Go service without its GitLab release build has no GitLab release or
+// lifecycle, though its Forgejo lifecycle stands; the Go CLI no container,
+// so no lifecycle, while its snapshot is admitted for the files it keeps.
 func TestAdmission_RefusesWhatADemoCannotRun(t *testing.T) {
 	t.Parallel()
 
-	service := demoConsumerDir(reporoot.Path(t), "hello-go-service")
+	shipped := demoConsumerDir(reporoot.Path(t), "hello-go-service")
 	cli := demoConsumerDir(reporoot.Path(t), "hello-go-cli")
+
+	// The service's development route alone: its Containerfile and
+	// declaration, without .gitlab/.
+	service := t.TempDir()
+
+	for _, file := range []string{"Containerfile", DefaultArtifactsConfig} {
+		body, err := os.ReadFile(filepath.Join(shipped, filepath.FromSlash(file)))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		target := filepath.Join(service, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(target, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	if err := matrixLifecycleAdmission(forgeForgejo, service); err != nil {
 		t.Fatalf("the Go service's Forgejo lifecycle: %v", err)
+	}
+
+	if err := matrixLifecycleAdmission(forgeGitLab, shipped); err != nil {
+		t.Fatalf("the shipped Go service's GitLab lifecycle: %v", err)
 	}
 
 	for _, forge := range []string{forgeForgejo, forgeGitLab} {

@@ -388,6 +388,10 @@ var GitLabPreparedCases = []PreparedCase{
 	{Lane: LaneLifecycle, Demo: "hello-cargo-container", Event: TrialLifecycle, JobImage: flavorRust, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium, Half: visibilityPrivate},
 	{Lane: LaneLifecycle, Demo: "hello-npm-service", Event: TrialLifecycle, JobImage: flavorJS, Builder: ImageBuilderBuildah, Version: "0.2.0", Set: SetMedium, Half: visibilityPrivate},
 	{Lane: LaneLifecycle, Demo: "hello-npm-service", Event: TrialLifecycle, JobImage: flavorJS, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetFull},
+	// The Go service's release builds as the Cargo container's does, in the
+	// export jobs; the medium set runs it with kaniko, the lab's builder.
+	{Lane: LaneLifecycle, Demo: "hello-go-service", Event: TrialLifecycle, JobImage: flavorGo, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium, Half: visibilityPrivate},
+	{Lane: LaneLifecycle, Demo: "hello-go-service", Event: TrialLifecycle, JobImage: flavorGo, Builder: ImageBuilderBuildah, Version: "0.2.0", Set: SetFull},
 
 	{Lane: LaneSnapshot, Demo: "hello-cargo-workspace", Event: TrialSnapshot, JobImage: flavorRust, Builder: ImageBuilderBuildah, Set: SetMedium},
 	{Lane: LaneSnapshot, Demo: "hello-cargo-workspace", Event: TrialSnapshot, JobImage: flavorRust, Builder: ImageBuilderKaniko, Set: SetMedium},
@@ -473,9 +477,8 @@ var GitLabPreparedCases = []PreparedCase{
 
 	// The Go CLI released from its declaration with sign.method gpg, which
 	// the demo keeps as fixtures, as on Forgejo, where the Go service is. The
-	// GitLab release needs a demo with a release build, which the Go service
-	// has not. The engine refuses to load the GPG key on a runner with swap
-	// on, so the lane runs where the signer runners have none.
+	// engine refuses to load the GPG key on a runner with swap on, so the
+	// lane runs where the signer runners have none.
 	{Lane: LaneGPGFiles, Demo: "hello-go-cli", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderBuildah, Version: "0.2.0", Fixtures: GitLabGPGFilesFixtures, Set: SetMedium, Half: visibilityPublic},
 }
 

@@ -143,9 +143,16 @@ func TestGitLabReleaseImages_PicksOneDeclaration(t *testing.T) {
 	}
 }
 
+// forgejoOwnReleaseImages are the demos whose Forgejo release reads a
+// declaration of its own, as their example ships it: the go-service
+// example's Forgejo release builds the binaries before its image jobs, from
+// .forge-ci/images.yml, where artifacts.yml builds container-first.
+var forgejoOwnReleaseImages = map[string]string{"hello-go-service": ".forge-ci/images.yml"}
+
 // Every GitLab release demo declares its release images once: in
 // artifacts.yml, or in release-images.yml only where artifacts.yml carries a
-// shape release images refuse. Its Forgejo release reads the same file.
+// shape release images refuse. Its Forgejo release reads the same file, but
+// where its example ships another (forgejoOwnReleaseImages).
 func TestGitLabReleaseDemos_DeclareTheirImagesOnce(t *testing.T) {
 	t.Parallel()
 
@@ -178,9 +185,14 @@ func TestGitLabReleaseDemos_DeclareTheirImagesOnce(t *testing.T) {
 			continue
 		}
 
-		if forgejoArtifactsConfig(t, forgejo, "release-images.yml") != config {
-			t.Errorf("%s: the GitLab release reads %q (empty is the default), its Forgejo release another declaration",
-				entry.Name(), config)
+		want, own := forgejoOwnReleaseImages[entry.Name()]
+		if !own {
+			want = config
+		}
+
+		if got := forgejoArtifactsConfig(t, forgejo, "release-images.yml"); got != want {
+			t.Errorf("%s: the GitLab release reads %q (empty is the default), its Forgejo release %q, want %q",
+				entry.Name(), config, got, want)
 		}
 	}
 

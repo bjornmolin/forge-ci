@@ -189,7 +189,7 @@ the planned artifacts; "container-first" builds from the declared container.
 | hello-cargo-container (rust · container-first · one image) | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-10, run 42848860564) | — | ✅ (lifecycle phase 3, 2026-11-10) / 📝 lifecycle / 📝 lifecycle | ✅ (2026-11-14) / ✅ (2026-11-14) / 📝 | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-10, release run 42919737094) |
 | hello-cargo-workspace (rust · container-first · 2 images) | ✅ (2026-11-13) / ✅ (2026-11-13) / ✅ (2026-11-10, run 42849993300) | — | ✅ (2026-11-13) / ✅ (2026-11-13) / ⛔ | ✅ (2026-11-14) / ✅ (2026-11-13) / ✅ (2026-11-10, run 42915679647, 4 Cosign bundles verified against the trial key) | ⛔ / ⛔ / ⛔ |
 | hello-go-cli (go · no container · no image) | ✅ (2026-11-13) / ✅ (2026-11-13) / ✅ (2026-11-12, runs 43148821568 and 43149415886) | — | — | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-10, run 42855974665, 6 Cosign bundles verified against the trial key; GPG variant, run 42853659291; on 2026-11-12 the variant with no SBOM bundle, runs 43163726687 and 43164848434, and the one with no changelog, runs 43166247915 and 43167368648) | ⛔ / ⛔ / ⛔ |
-| hello-go-service (go · container-first · one image) | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-10, run 42845340779) | — | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-12, runs 43159984233 and 43160847885) | ✅ (2026-11-14) / — / ✅ (2026-11-12, the variant with GPG-signed files, runs 43137312566 and 43138850750) | ✅ (2026-11-13) / — / ✅ (2026-11-10, release run 42912107999) |
+| hello-go-service (go · container-first · one image) | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-10, run 42845340779) | — | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-12, runs 43159984233 and 43160847885) | ✅ (2026-11-14) / ⬚ / ✅ (2026-11-12, the variant with GPG-signed files, runs 43137312566 and 43138850750) | ✅ (2026-11-13) / 📝 / ✅ (2026-11-10, release run 42912107999) |
 | hello-gradle (java · no container · no image) | ✅ (2026-11-13) / ✅ (2026-11-13) / ✅ (2026-11-12, runs 43144460883 and 43156917809; the private one failed once on a dependency its runner did not find (run 43145103157)) | — | — | ✅ (2026-11-13) / ✅ (2026-11-13) / ✅ (2026-11-10, run 42860266897, 5 Cosign bundles verified against the trial key) | ⛔ / ⛔ / ⛔ |
 | hello-gradle-service (java · artifact-first · one image) | ✅ (2026-11-13) / ✅ (2026-11-13) / ✅ (2026-11-11, runs 43085300596 and 43086150292) | 📝 lifecycle / 📝 lifecycle / 📝 lifecycle | — | ✅ (2026-11-13) / ✅ (2026-11-13) / 📝 | ✅ (2026-11-14) / ✅ (2026-11-14) / ✅ (2026-11-12, release run 43135845817) |
 | hello-ios (xcode-ios · no container · no image) | ⬚ / ⬚ / ✅ (2026-11-18, V 20261118T180112Z-ios-pr-lint-414868, run 44365178200, native-only consumer tree cf77a061; configured secrets/SAST and canonical PR gate passed; Swift lint, Xcode build, simulator and device tests not claimed) | — | — | — / — / ✅ (2026-11-18, run 44245796152, unsigned Xcode release v0.2.0; GPG-signed release commit/tag, no IPA or release file declared) | ⛔ / — / ⛔ |
@@ -218,7 +218,7 @@ Outside the live harness's scope, the trial's acceptance and not a product rule:
 
 | Axis | Variant | Forgejo | GitLab | GitHub |
 |---|---|---|---|---|
-| ecosystem | go | ✅ hello-go-service (2026-11-13) | ⛔ hello-go-cli | ✅ hello-go-service (2026-11-10, release run 42912107999) |
+| ecosystem | go | ✅ hello-go-service (2026-11-13) | 📝 hello-go-service | ✅ hello-go-service (2026-11-10, release run 42912107999) |
 |  | gradle-android | ⛔ hello-android-library | ⛔ hello-android-library | ⛔ hello-android-library |
 |  | java | ✅ hello-gradle-service (2026-11-14) | ✅ hello-gradle-service (2026-11-14) | ✅ hello-gradle-service (2026-11-12, release run 43135845817) |
 |  | meta | ⛔ hello-base-images | ⛔ hello-base-images | ⛔ hello-base-images |
@@ -235,7 +235,7 @@ Outside the live harness's scope, the trial's acceptance and not a product rule:
 | signing | GPG declaration | ⛔ hello-go-cli | ⛔ hello-go-cli | ⛔ hello-go-cli |
 |  | default | ✅ hello-cargo-container (2026-11-14) | ✅ hello-cargo-container (2026-11-14) | ✅ hello-cargo-container (2026-11-10, release run 42919737094) |
 |  | gpg | ⛔ hello-android-library | ⛔ hello-android-library | ⛔ hello-android-library |
-|  | sigstore | ✅ hello-gradle-service (2026-11-14) | ✅ hello-gradle-service (2026-11-14) | ✅ hello-gradle-service (2026-11-12, release run 43135845817) |
+|  | sigstore | ✅ hello-go-service (2026-11-13) | ✅ hello-gradle-service (2026-11-14) | ✅ hello-go-service (2026-11-10, release run 42912107999) |
 | image builder | buildah | ✅ lifecycle-forgejo (2026-11-14) | ✅ lifecycle-gitlab (2026-11-14) | 📝 hello-cargo-container |
 |  | kaniko | ✅ lifecycle-forgejo (2026-11-13) | ✅ lifecycle-gitlab (2026-11-13) | 📝 hello-cargo-container release |
 | visibility | public | ✅ lifecycle-forgejo (2026-11-14) | ✅ lifecycle-gitlab (2026-11-13) | ✅ hello-cargo-container (2026-11-10, release run 42919737094) |

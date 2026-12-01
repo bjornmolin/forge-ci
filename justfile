@@ -1146,8 +1146,8 @@ test-live-consumer forge repo event *settings:
 # repository secrets the run set are deleted when it ends. event=lifecycle
 # shows the lifecycle instead: a pull or merge request, its merge, the
 # development snapshot and the release, of a service demo such as
-# hello-maven-service or hello-go-service (Forgejo and GitHub; GitLab
-# hello-maven-service). event=pull-request shows the request alone.
+# hello-maven-service or hello-go-service. event=pull-request shows the
+# request alone.
 #
 # The consumer is the built-in demo test/live/fixtures/consumers/<name>, committed as one
 # commit, or any clean checkout named by checkout=/absolute/path. Settings

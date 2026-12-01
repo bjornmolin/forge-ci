@@ -905,7 +905,6 @@ sets differ between forges only where a forge cannot run a demo's event:
 | Demo and event | Not on | Why |
 |---|---|---|
 | `hello-ios` pull request, branch build and release | Forgejo, GitLab | Native Xcode builds need a macOS runner, which only hosted GitHub has; the branch build uses `dev-release workflow=build-workflow.yml`, without a simulator |
-| `hello-go-service` release | GitLab | The demo has no GitLab release build |
 | `hello-android-library` release | Forgejo, GitLab | The default declaration requests Maven publication, which these release routes do not support; the explicit `test/live/aar-files` fixture builds signed AAR release files only |
 | `hello-base-images` release | GitHub | Missing: a hosted release fixture |
 | `hello-cargo-workspace`, `hello-go-cli`, `hello-monorepo`, `hello-npm-package` development build | GitHub | Missing: the demos' hosted `release-snapshot-workflow.yml` fixtures |
@@ -1320,8 +1319,8 @@ provenance.
 The `lifecycle` lane of each table runs the linked flow of one consumer in one
 scratch repository, the `lifecycle` event, for each demo with a development
 route on the forge: `hello-maven-service`, `hello-gradle-service`,
-`hello-cargo-container`, `hello-npm-service` and, on Forgejo alone,
-`hello-go-service`, which ships no GitLab release build. A lifecycle can
+`hello-cargo-container`, `hello-npm-service` and `hello-go-service`. A
+lifecycle can
 also be a demo, kept in the demo account instead of a scratch repository:
 `just demo <forge> <name> event=lifecycle`
 ([Showing a consumer](#showing-a-consumer)).
@@ -1483,7 +1482,7 @@ behind it:
 | hello-cargo-container | lifecycle | lifecycle | container-first from `release-images.yml`, no producer |
 | hello-npm-service | lifecycle | lifecycle | artifact-first: `artifacts.yml` is a service snapshot's (one npm producer), with the snapshot-npm-layout merge's layout, and the demo ships its GitLab release build |
 | hello-cargo-workspace | — | — | two runtime images; the lifecycle judges one container (the snapshot event judges both, see [Snapshot](#snapshot)) |
-| hello-go-service | lifecycle | — | container-first from `artifacts.yml`, no producer; its `extract.binary` is the release's, which the snapshot does not run; no GitLab release build, as its example ships none (the snapshot event runs its development phase on GitLab, see [Snapshot](#snapshot)) |
+| hello-go-service | lifecycle | lifecycle | container-first from `artifacts.yml`, no producer; its `extract.binary` is the release's, which the snapshot does not run; the demo ships its own GitLab release build, as its example ships none |
 | hello-go-cli, hello-maven, hello-npm-package | — | — | no container, so no image snapshot and no lifecycle (the snapshot event judges the files of hello-go-cli and hello-npm-package, see [Snapshot](#snapshot)); hello-maven's library development route publishes a SNAPSHOT package, another shape |
 | hello-monorepo | — | — | two runtime images, neither of a root Containerfile; the lifecycle judges one container (the snapshot event judges both, see [Snapshot](#snapshot)) |
 | hello-gradle, hello-android, hello-android-library, hello-ios | — | — | no Forgejo flow or no container |
@@ -1506,8 +1505,8 @@ The `snapshot` lane of each table runs the `snapshot` event: the
 lifecycle's development phase alone, over every image the planner plans from
 the demo's declaration. It is the route of every development cell no
 lifecycle case runs: the multi-image demos' until their full lifecycle
-exists, and `hello-go-service`'s on GitLab, which has no GitLab release
-build. It releases nothing and does not couple to a release's image
+exists, and the small set's `hello-go-service` development build. It
+releases nothing and does not couple to a release's image
 fan-out. Forgejo runs `hello-cargo-workspace` and `hello-monorepo` with
 Buildah; GitLab runs `hello-cargo-workspace`, `hello-monorepo` and
 `hello-go-service`, each once a builder. Each forge also runs `hello-go-cli`
@@ -2716,8 +2715,8 @@ development snapshot and the signed release, in one kept repository. It runs
 `TestForgejoLayer_ConsumerLifecycle`, `TestGitLabLayer_ConsumerLifecycle` or
 `TestGitHubLayer_ConsumerLifecycle` with the settings that
 `test-live-consumer <forge> <checkout> lifecycle` takes, for the demos the
-lifecycle admits on that forge: `hello-maven-service` everywhere,
-`hello-go-service` on Forgejo and GitHub (it ships no GitLab release build).
+lifecycle admits on that forge, `hello-maven-service` and `hello-go-service`
+among them on every forge.
 GitLab takes the release's archives, `job-archive=`, `build-archive=` and
 `signer-archive=`, refused when missing, with `lint-archive=` and
 `buildah-archive=` (or the kaniko job image) as the release takes them:

@@ -125,7 +125,7 @@ func TestDemoContainers_PlanAsReleaseImages(t *testing.T) {
 func TestGitLabImageDemos_LeaveTheirImagesToTheReleaseImageJobs(t *testing.T) {
 	t.Parallel()
 
-	for demo, context := range map[string]bool{"hello-maven-service": true, "hello-cargo-container": false, "hello-npm-service": true} {
+	for demo, context := range map[string]bool{"hello-maven-service": true, "hello-cargo-container": false, "hello-go-service": false, "hello-npm-service": true} {
 		t.Run(demo, func(t *testing.T) {
 			t.Parallel()
 

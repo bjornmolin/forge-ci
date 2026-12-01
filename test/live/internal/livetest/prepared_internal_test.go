@@ -78,7 +78,7 @@ func TestPreparedRuntimeTargets_ComeFromTheLanesCasesAndTheirDemosGates(t *testi
 
 	for _, tc := range []struct{ names, flavors, want []string }{
 		{[]string{"k3s-private-gitlab"}, flavors, []string{"go", "java", "node", "rust"}},
-		{[]string{"lifecycle-gitlab"}, flavors, []string{"java", "node", "rust"}},
+		{[]string{"lifecycle-gitlab"}, flavors, []string{"go", "java", "node", "rust"}},
 		// A snapshot lints in nothing, and the monorepo's producers build in
 		// their families' images.
 		{[]string{"snapshot-gitlab"}, nil, []string{"go", "java", "node", "rust"}},
