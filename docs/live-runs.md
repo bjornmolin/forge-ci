@@ -1321,7 +1321,10 @@ The `lifecycle` lane of each table runs the linked flow of one consumer in one
 scratch repository, the `lifecycle` event, for each demo with a development
 route on the forge: `hello-maven-service`, `hello-gradle-service`,
 `hello-cargo-container`, `hello-npm-service` and, on Forgejo alone,
-`hello-go-service`, which ships no GitLab release build.
+`hello-go-service`, which ships no GitLab release build. A lifecycle can
+also be a demo, kept in the demo account instead of a scratch repository:
+`just demo <forge> <name> event=lifecycle`
+([Showing a consumer](#showing-a-consumer)).
 
 ```bash
 just test-live-prepared <dir> forgejo '^TestForgejoLayer_ConsumerLifecycle$/^lifecycle$'
@@ -2628,7 +2631,8 @@ disposable lab.
 ## Showing a consumer
 
 A trial answers a question and leaves nothing. A demo shows a consumer's
-release and pull request to people and keeps them, until a person deletes it.
+release and pull request, or its whole lifecycle, to people and keeps them,
+until a person deletes it.
 The demos ship in `test/live/fixtures/consumers/<name>`: a small consumer for each
 ecosystem or feature worth showing, rendered for all three forges by `just
 test-unit` so none drifts out of what the live tier accepts.
@@ -2706,13 +2710,49 @@ just demo gitlab myapp checkout=/absolute/myapp event=pull-request \
   job-archive=/absolute/images/forge-ci-runtime-java.tar lint-archive=/absolute/images/lint.tar
 ```
 
+`event=lifecycle` shows a service demo's [lifecycle](#lifecycle) instead of
+the release trial: the pull or merge request, its native merge, the
+development snapshot and the signed release, in one kept repository. It runs
+`TestForgejoLayer_ConsumerLifecycle`, `TestGitLabLayer_ConsumerLifecycle` or
+`TestGitHubLayer_ConsumerLifecycle` with the settings that
+`test-live-consumer <forge> <checkout> lifecycle` takes, for the demos the
+lifecycle admits on that forge: `hello-maven-service` everywhere,
+`hello-go-service` on Forgejo and GitHub (it ships no GitLab release build).
+GitLab takes the release's archives, `job-archive=`, `build-archive=` and
+`signer-archive=`, refused when missing, with `lint-archive=` and
+`buildah-archive=` (or the kaniko job image) as the release takes them:
+
+```text
+just demo forgejo hello-maven-service event=lifecycle version=0.2.0 \
+  CI_JOB_IMAGE=<java lint image reference> CI_IMAGE_BUILDER=buildah
+just demo gitlab hello-maven-service event=lifecycle version=0.2.0 job-user=65532:65532 \
+  job-archive=/absolute/images/forge-ci-runtime-java.tar build-archive=/absolute/images/forge-ci-runtime-java.tar \
+  signer-archive=/absolute/images/signer.tar lint-archive=/absolute/images/lint.tar \
+  buildah-archive=/absolute/images/forge-ci-buildah-job.tar
+```
+
+A lifecycle demo creates the consumer as `demo-<name>` and, on the lab, its
+layer as `demo-<name>-forge-ci`; GitLab's policy, publication and job-image
+projects are `demo-<name>-release-<role>`. It deletes nothing: the pull or
+merge request and its comments, the three runs, the tags, the release, the
+snapshot image, the packages and the bot's deploy key stay. The secrets and
+credential variables it set are deleted when the run ends, as the release
+demo's are, but GitLab's results-comment token: the lifecycle's merge request
+carries the gate's results comment, as the trial's does. The log prints
+`demo pull request: <url>` (GitLab `demo merge request: <url>`), `demo snapshot run: <url>` (GitLab `demo snapshot pipeline: <url>`),
+`demo snapshot image: <reference>` and `demo release: <url>`.
+
 The consumer is `demo/demo-<name>` with its full history, its layer
 `demo/demo-<name>-forge-ci`, and the admin policy and job images are kept in
 `demo/demo-<name>-release-*` so the pipelines stay readable and rerunnable. The
 log prints `demo merge request: <url>`. The merge request keeps both of the
 trial's pipelines: the first fails on purpose, refusing an inert misplaced
 signing variable, and the second passes. When the run ends the variables are
-deleted and a results-comment project access token is revoked.
+deleted, all but one: the results-comment project access token and its
+`PR_COMMENT_TOKEN` variable stay, so a rerun or a new merge request while the
+demo is shown still gets its comment. The token is the project's own,
+Reporter with the `api` scope, expires after 30 days, and goes with the
+project on `demo-delete`.
 
 On GitHub, `demo-list` and `demo-delete` run inside the same hosted session as
 `demo`, with `org=<id>`. Every demo repository is named `demo-<name>` on every
@@ -2720,14 +2760,15 @@ forge; trials never use the name.
 
 |  | Trial | Kept for diagnosis | Demo |
 |---|---|---|---|
-| Recipe | `test-live-consumer forgejo` | the same, with `FORGE_CI_LIVE_KEEP_SCRATCH=1` | `demo <forge>`; `demo-list`, `demo-delete` |
+| Recipe | `test-live-consumer forgejo` | the same, with `FORGE_CI_LIVE_KEEP_SCRATCH=1` | `demo <forge>`, `event=lifecycle` for a lifecycle; `demo-list`, `demo-delete` |
+| Shows | one event | as the trial | the release, then a pull or merge request; the pull or merge request alone; or the lifecycle |
 | Lab account | `forgeci` | `forgeci` | `demo` |
 | Repository | `fci-consumer-trial` | `fci-consumer-trial`, archived | Forgejo: `demo/demo-<name>` and its layer `demo/demo-<name>-forge-ci`; GitLab: `demo/demo-<name>`, its layer `demo/demo-<name>-forge-ci` and its helpers `demo/demo-<name>-release-*`; GitHub: `<prefix>demo-<name>` in the test organization |
 | Afterwards | deleted | kept until the next trial resets it | kept until `demo-delete` |
 | Same name again | reset | reset | refused |
 | History | one parentless commit | one parentless commit | the consumer's history, then one commit of rendered pins |
 | Visibility | public and private | as the trial | public |
-| Repository secrets | gone with the repository | left in place | deleted when the run ends |
+| Repository secrets | gone with the repository | left in place | deleted when the run ends, but GitLab's results-comment token (`PR_COMMENT_TOKEN`), kept for 30 days so the merge request still comments |
 
 The two accounts stay apart by construction: demo mode acts only as `demo`, and
 every other run of this tier refuses a `demo` contract, so no trial can reset a

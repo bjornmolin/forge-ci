@@ -126,6 +126,50 @@ func TestDemoRecipe_GitLabMergeRequest(t *testing.T) {
 	}
 }
 
+// A GitLab lifecycle demo runs the lifecycle, public, and refuses to start
+// without the archives the release phase needs.
+func TestDemoRecipe_GitLabLifecycle(t *testing.T) {
+	just, err := exec.LookPath("just")
+	if err != nil {
+		t.Skip("requires Just")
+	}
+
+	archives := []string{"event=lifecycle", "job-archive=/abs/job.tar", "build-archive=/abs/build.tar", "signer-archive=/abs/signer.tar"}
+
+	got, err := runDemoRecipe(t, just, []string{"FORGE_CI_LIVE_CONSUMER_VISIBILITY=private"}, append(archives, "lint-archive=/abs/lint.tar")...)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, got)
+	}
+
+	for _, want := range []string{
+		"args=focused ^TestGitLabLayer_ConsumerLifecycle$\n", "FORGE_CI_LIVE_DEMO=myapp\n", "FORGE_CI_LIVE_CONSUMER_EVENT=lifecycle\n",
+		"FORGE_CI_LIVE_CONSUMER_VISIBILITY=public\n", "FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE=/abs/job.tar\n",
+		"FORGE_CI_LIVE_BUILD_IMAGE_ARCHIVE=/abs/build.tar\n", "FORGE_CI_LIVE_LINT_IMAGE_ARCHIVE=/abs/lint.tar\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("receipt lacks %q:\n%s", want, got)
+		}
+	}
+
+	for _, missing := range archives[1:] {
+		name, _, _ := strings.Cut(missing, "=")
+		t.Run("refuses no "+name, func(t *testing.T) {
+			words := []string{}
+
+			for _, word := range archives {
+				if word != missing {
+					words = append(words, word)
+				}
+			}
+
+			got, err := runDemoRecipe(t, just, nil, words...)
+			if err == nil || !strings.Contains(got, "a GitLab lifecycle demo needs") {
+				t.Fatalf("not refused: %v\n%s", err, got)
+			}
+		})
+	}
+}
+
 // Each account is out of the other's reach: a demo never acts as the trial
 // account, whose repositories trials reset, and a trial never acts as the demo
 // account, whose repositories are kept.

@@ -1143,7 +1143,11 @@ test-live-consumer forge repo event *settings:
 # kept as demo-<name>: demo/demo-<name> on the lab (account `demo`), or
 # <prefix>demo-<name> in the GitHub test organization. Nothing is deleted, an
 # existing demo is refused, the consumer's history is pushed, and the
-# repository secrets the run set are deleted when it ends.
+# repository secrets the run set are deleted when it ends. event=lifecycle
+# shows the lifecycle instead: a pull or merge request, its merge, the
+# development snapshot and the release, of a service demo such as
+# hello-maven-service or hello-go-service (Forgejo and GitHub; GitLab
+# hello-maven-service). event=pull-request shows the request alone.
 #
 # The consumer is the built-in demo test/live/fixtures/consumers/<name>, committed as one
 # commit, or any clean checkout named by checkout=/absolute/path. Settings
@@ -1158,7 +1162,8 @@ test-live-consumer forge repo event *settings:
 #            version=<X.Y.Z>, version-bump=maven and KEY=value variables for
 #            the release build; with event=pull-request the merge request
 #            alone, which takes job-archive=, lint-archive= and
-#            job-archive-<name>= only
+#            job-archive-<name>= only; event=lifecycle takes the release's
+#            archives and settings
 #   github   org=<numeric organization ID>, run inside Forge Lab's
 #            `just github run ... -- just --justfile <this> demo github ...`
 #
@@ -1168,12 +1173,17 @@ test-live-consumer forge repo event *settings:
 #     job-archive=/abs/job.tar build-archive=/abs/build.tar signer-archive=/abs/signer.tar
 #   just demo gitlab myapp checkout=/abs/myapp event=pull-request \
 #     job-archive=/abs/job.tar lint-archive=/abs/lint.tar
+#   just demo forgejo hello-go-service event=lifecycle version=0.2.0 \
+#     CI_JOB_IMAGE=<reference> CI_IMAGE_BUILDER=buildah
+#   just demo gitlab hello-maven-service event=lifecycle version=0.2.0 job-user=65532:65532 \
+#     job-archive=/abs/java.tar build-archive=/abs/java.tar signer-archive=/abs/signer.tar \
+#     lint-archive=/abs/lint.tar buildah-archive=/abs/buildah.tar
 #   just targets-revoke ~/.local/state/forge-lab/targets/demo.json   # when over
 #
 # docs/live-runs.md, Showing a consumer, lists the images each forge needs.
 [arg('name', help='Demo name: a directory of test/live/fixtures/consumers, or the name for checkout=')]
 [arg('forge', help='forgejo, gitlab or github')]
-[arg('settings', help='checkout=/abs for another consumer; release-trial key=value settings; gitlab: job-archive=, build-archive=, signer-archive=, lint-archive=, job-archive-<name>=, buildah-archive=; github: org=<id>')]
+[arg('settings', help='checkout=/abs for another consumer; event=pull-request or event=lifecycle (default the release); release-trial key=value settings; gitlab: job-archive=, build-archive=, signer-archive=, lint-archive=, job-archive-<name>=, buildah-archive=; github: org=<id>')]
 [doc('Live; show a consumer and keep it')]
 [group('demo')]
 demo forge name *settings:
@@ -1196,6 +1206,7 @@ demo forge name *settings:
         case "$forge:$word" in
             *:checkout=*) checkout="${word#*=}" ;;
             *:event=pull-request) event=pull-request ;;
+            *:event=lifecycle) event=lifecycle ;;
         gitlab:job-archive=*) export FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE="${word#*=}" ;;
         gitlab:build-archive=*) export FORGE_CI_LIVE_BUILD_IMAGE_ARCHIVE="${word#*=}" ;;
         gitlab:signer-archive=*) export FORGE_CI_LIVE_SIGNER_IMAGE_ARCHIVE="${word#*=}" ;;
@@ -1245,6 +1256,24 @@ demo forge name *settings:
             export FORGE_CI_LIVE_CONSUMER_IMAGE_ARCHIVE="$job_archive"
             scenario='^TestGitLabLayer_ConsumerTrial$'
         fi
+        export FORGE_CI_LIVE_CONSUMER_VISIBILITY=public
+    fi
+    if [[ "$event" == lifecycle ]]; then
+        case "$forge" in
+        forgejo)
+            # As `just test-live-consumer forgejo <checkout> lifecycle`.
+            export FORGE_CI_LIVE_SERVICE_READINESS_URL=http://127.0.0.1:8080/health FORGE_CI_LIVE_SERVICE_FIXTURE=''
+            scenario='^TestForgejoLayer_ConsumerLifecycle$'
+            ;;
+        gitlab)
+            for archive in job build signer; do
+                variable="FORGE_CI_LIVE_${archive^^}_IMAGE_ARCHIVE"
+                [[ -n "${!variable:-}" ]] || { printf 'a GitLab lifecycle demo needs %s-archive=<path>\n' "$archive" >&2; exit 2; }
+            done
+            scenario='^TestGitLabLayer_ConsumerLifecycle$'
+            ;;
+        github) scenario='^TestGitHubLayer_ConsumerLifecycle$' ;;
+        esac
         export FORGE_CI_LIVE_CONSUMER_VISIBILITY=public
     fi
     export FORGE_CI_LIVE_DEMO="$name" FORGE_CI_LIVE_CONSUMER="$checkout" FORGE_CI_LIVE_CONSUMER_EVENT="$event"
