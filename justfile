@@ -1616,7 +1616,16 @@ test-live-affected base forge set="set=full":
 [doc('Live; run the hosted GitHub cells of a run set in the hosted session')]
 [group('live')]
 test-live-github-cells dir org set="set=full" *settings:
-    @JUST="{{ just_executable() }}" exec bash scripts/ci/run-github-cells.sh "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Built, not go run, which reports every failure as 1: the run exits 130
+    # once interrupted and 2 for a refusal.
+    tool=$(mktemp -d)
+    trap 'rm -rf -- "$tool"' EXIT
+    go build -o "$tool/preflight" ./test/live/internal/livetest/preflight
+    status=0
+    JUST="{{ just_executable() }}" "$tool/preflight" run-github-cells "$@" || status=$?
+    exit "$status"
 
 # ==================================================================================== #
 # INTERNAL

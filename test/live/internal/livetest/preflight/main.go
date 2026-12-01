@@ -40,6 +40,10 @@ func main() {
 		os.Exit(withEffects(os.Args[1], os.Args[2:]))
 	}
 
+	if len(os.Args) >= 2 && os.Args[1] == "run-github-cells" {
+		os.Exit(runGitHubCells(os.Args[2:]))
+	}
+
 	if len(os.Args) == 3 && os.Args[1] == "rerun-rows" {
 		if err := printRerunRows(os.Args[2]); err != nil {
 			fmt.Fprintf(os.Stderr, "rerun-rows: %v\n", err)
@@ -474,6 +478,34 @@ func withEffects(mode string, args []string) int {
 	return 2
 }
 
+// runGitHubCells runs the hosted GitHub cells of a run set
+// (livetest.GitHubCellsRun) from the repository root. Each signal that
+// would end it reaches the running cells instead and starts no other. A
+// refusal exits 2.
+func runGitHubCells(args []string) int {
+	signals := make(chan os.Signal, 4)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+
+	defer signal.Stop(signals)
+
+	syscall.Umask(0o077)
+
+	repo, err := os.Getwd()
+	if err == nil {
+		var run livetest.GitHubCellsRun
+		if run, err = livetest.ParseGitHubCellsRun(repo, args, os.Getenv); err == nil {
+			var status int
+			if status, err = run.Run(context.Background(), signals, os.Getenv, os.Stdout, os.Stderr); err == nil {
+				return status
+			}
+		}
+	}
+
+	fmt.Fprintf(os.Stderr, "live: run-github-cells: %v\n", err)
+
+	return 2
+}
+
 func runWithEffects(ctx context.Context, mode, repo string, args []string) error {
 	if mode == "prepare" {
 		prepare, err := livetest.ParsePrepareLive(repo, args)
@@ -552,6 +584,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight gitlab-consumer-scenario | gitlab-lifecycle-settings (validates FORGE_CI_LIVE_CONSUMER_SETTINGS)")
 	fmt.Fprintln(os.Stderr, "       preflight prepared-runtime-targets <repository> <forgejo|gitlab|lane>... [flavor=<flavor>...]")
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
+	fmt.Fprintln(os.Stderr, "       preflight run-github-cells <prepared dir> <org id> <set=small|medium|full> [after=small|medium] [setting ...] (inside Forge Lab's hosted session)")
 	fmt.Fprintln(os.Stderr, "       preflight prepare <forge-lab checkout> <dir> <forgejo|gitlab|lane>... [job-image=<flavor>:<local image>...] [build-budget=... build-cpus=... build-memory-mib=... compiler-jobs=...]")
 	fmt.Fprintln(os.Stderr, "       preflight publish-image <signer|kaniko-job|buildah-job> <forge-lab checkout> [<archive>] | publish-image kaniko-job github [<archive>] (prints the digest reference)")
 	fmt.Fprintln(os.Stderr, "       preflight evidence-dir (creates and prints the hosted GitHub trial's evidence directory)")

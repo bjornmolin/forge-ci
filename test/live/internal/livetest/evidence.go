@@ -39,29 +39,42 @@ func snapshotEvidenceRoot() string {
 	return os.Getenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE")
 }
 
+// LiveRunDir creates and returns a new run directory under the live runs'
+// root, FORGE_CI_LIVE_EVIDENCE_ROOT, by default
+// $XDG_STATE_HOME/forge-ci/live-runs. The live launcher prunes them after 5
+// days.
+func LiveRunDir(getenv func(string) string, now time.Time) (string, error) {
+	root := getenv("FORGE_CI_LIVE_EVIDENCE_ROOT")
+	if root == "" {
+		state := getenv("XDG_STATE_HOME")
+		if state == "" {
+			state = filepath.Join(getenv("HOME"), ".local", "state")
+		}
+
+		root = filepath.Join(state, "forge-ci", "live-runs")
+	}
+
+	if !filepath.IsAbs(root) {
+		return "", fmt.Errorf("FORGE_CI_LIVE_EVIDENCE_ROOT must be absolute, got %q", root)
+	}
+
+	dir := filepath.Join(root, fmt.Sprintf("%s-%d", now.UTC().Format("20060102T150405Z"), os.Getpid()))
+
+	return dir, os.MkdirAll(dir, 0o700)
+}
+
 // EvidenceDir creates and returns the directory a hosted GitHub trial keeps
 // its evidence in: FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR (or its old name), or
-// a new run directory's evidence/ under the live runs' root,
-// FORGE_CI_LIVE_EVIDENCE_ROOT, by default $XDG_STATE_HOME/forge-ci/live-runs.
-// The live launcher prunes those run directories after 5 days.
+// a new LiveRunDir's evidence/.
 func EvidenceDir(getenv func(string) string, now time.Time) (string, error) {
 	dir := cmp.Or(getenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE_DIR"), getenv("FORGE_CI_LIVE_SNAPSHOT_EVIDENCE"))
 	if dir == "" {
-		root := getenv("FORGE_CI_LIVE_EVIDENCE_ROOT")
-		if root == "" {
-			state := getenv("XDG_STATE_HOME")
-			if state == "" {
-				state = filepath.Join(getenv("HOME"), ".local", "state")
-			}
-
-			root = filepath.Join(state, "forge-ci", "live-runs")
+		run, err := LiveRunDir(getenv, now)
+		if err != nil {
+			return "", err
 		}
 
-		if !filepath.IsAbs(root) {
-			return "", fmt.Errorf("FORGE_CI_LIVE_EVIDENCE_ROOT must be absolute, got %q", root)
-		}
-
-		dir = filepath.Join(root, fmt.Sprintf("%s-%d", now.UTC().Format("20060102T150405Z"), os.Getpid()), "evidence")
+		dir = filepath.Join(run, "evidence")
 	}
 
 	// A named directory may exist already; it is made private all the same.
