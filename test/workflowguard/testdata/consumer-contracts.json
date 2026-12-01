@@ -1075,11 +1075,12 @@
         "type": "boolean",
         "default": true
       },
-      "engine-sha256": {
-        "required": true,
-        "type": "string"
+      "forge-ci-repository": {
+        "required": false,
+        "type": "string",
+        "default": ""
       },
-      "job-image": {
+      "forge-ci-sha": {
         "required": true,
         "type": "string"
       },
@@ -1113,6 +1114,10 @@
         "default": ""
       },
       "runs-on": {
+        "required": true,
+        "type": "string"
+      },
+      "signer-image": {
         "required": true,
         "type": "string"
       }

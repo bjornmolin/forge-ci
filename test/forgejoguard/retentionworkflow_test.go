@@ -19,7 +19,7 @@ func TestCallableRetention_DeletesOnlyWhenAsked(t *testing.T) {
 	body := string(reporoot.ReadFile(t, file))
 	w := loadWorkflow(t, file)
 	require.Empty(t, callableOnlyViolation([]byte(body)))
-	require.Len(t, w.jobs, 1)
+	require.Len(t, w.jobs, 2, "the coordinates job and one retention job")
 
 	root := loadDocument(t, file)
 	inputs := mappingValue(mappingValue(mappingValue(root, "on"), "workflow_call"), "inputs")
@@ -36,8 +36,12 @@ func TestCallableRetention_DeletesOnlyWhenAsked(t *testing.T) {
 	require.Contains(t, job, "--max-delete")
 	require.NotContains(t, job, "go build")
 	require.NotContains(t, job, "platform checkout")
-	require.Contains(t, job, "sha256sum --check --strict")
-	require.Contains(t, job, "inputs['engine-sha256']")
+	// The engine is the one the pinned layer commit records, fetched and
+	// checked by the signer bootstrap; the caller names no image engine.
+	require.Contains(t, job, "run_forge_ci container package-retention")
+	require.NotContains(t, job, "command -v forge-ci")
+	require.NotContains(t, body, "job-image")
+	require.NotContains(t, body, "engine-sha256")
 	require.Contains(t, job, "inputs['packages-json']")
 	require.NotContains(t, job, "matrix.digest")
 

@@ -37,6 +37,15 @@ func TestTransparencyLog_IsOffUnlessTheCallerAsksForThePublicLog(t *testing.T) {
 		}
 
 		input := workflowInput(root, "transparency-log")
+		if !signsInSignerImage(relative) {
+			// It signs nothing, so a setting would only mislead a caller.
+			if input != nil || len(keyValues(root, transparencyVariable)) != 0 {
+				t.Errorf("%s signs nothing and must not take or set the transparency log", relative)
+			}
+
+			continue
+		}
+
 		if scalarString(mappingValue(input, "required")) != "false" || scalarString(mappingValue(input, "default")) != "none" {
 			t.Errorf("%s: input transparency-log must be optional and default to none", relative)
 		}
@@ -69,6 +78,10 @@ func TestTransparencyLogPreflight_AcceptsTwoValues(t *testing.T) {
 	t.Parallel()
 
 	for relative := range signerWorkflows() {
+		if !signsInSignerImage(relative) {
+			continue
+		}
+
 		t.Run(filepath.Base(relative), func(t *testing.T) {
 			t.Parallel()
 

@@ -59,6 +59,7 @@ func coordinateWorkflows() map[string]coordinateContract {
 		baseImagesWorkflow:                                     {"forge-ci-sha", 3, true},
 		".forgejo/workflows/snapshot-images.yml":               {"forge-ci-sha", 7, true},
 		".forgejo/workflows/runtime-images.yml":                {"forge-ci-sha", 9, false},
+		".forgejo/workflows/package-retention.yml":             {"forge-ci-sha", 1, false},
 	}
 }
 
@@ -152,7 +153,7 @@ func TestForgejoGuard_CoordinateInputsAreSeparateFromTheExactSHA(t *testing.T) {
 			required = append(required, "signer-image")
 		}
 
-		if isSignerWorkflow(relative) {
+		if signsInSignerImage(relative) {
 			required = append(required, "cosign-public-key", "cosign-public-key-sha256")
 		}
 
@@ -284,7 +285,7 @@ func assertCoordinatesJob(t *testing.T, relative string, contract coordinateCont
 		outputs = []string{"helpers_repository", "builder", "builder_job_image"}
 	}
 
-	if isSignerWorkflow(relative) {
+	if signsInSignerImage(relative) {
 		wiring["TRANSPARENCY_LOG_INPUT"] = "${{ inputs['transparency-log'] }}"
 
 		outputs = append(outputs, "transparency_log")
@@ -612,7 +613,7 @@ func TestCoordinatePreflight_ResolvesTheHelperRepository(t *testing.T) {
 					wantOutput += "builder=buildah\nbuilder_job_image=\n"
 				}
 
-				if isSignerWorkflow(relative) {
+				if signsInSignerImage(relative) {
 					wantOutput += "transparency_log=none\n"
 				}
 

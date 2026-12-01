@@ -115,13 +115,6 @@ func TestHelperRepository_IsTheCallersInputOrVariable(t *testing.T) {
 	const want = "${{ inputs['forge-ci-repository'] || vars.FORGE_CI_REPOSITORY }}"
 
 	for _, path := range reusableWorkflows(t) {
-		// Retention executes an explicitly checksum-pinned job-image engine,
-		// not helper source. Its alternative bootstrap and preview default
-		// are checked by TestCallableRetention_DeletesOnlyWhenAsked.
-		if path == ".forgejo/workflows/package-retention.yml" {
-			continue
-		}
-
 		step, ok := loadWorkflow(t, path).jobs["coordinates"].stepByID("validate")
 		if !ok {
 			t.Errorf("%s: coordinates job has no validate step", path)

@@ -13,12 +13,19 @@ on:
         description: Runner labels as a JSON array.
         type: string
         required: true
-      job-image:
-        description: Reviewed digest-pinned image containing the engine and sha256sum.
+      forge-ci-repository:
+        description: >-
+          Repository that serves this workflow, as owner/repository on this instance or as a full HTTPS Git URL. The owner/repository of this workflow's uses: line. Empty takes the calling repository's or organization's FORGE_CI_REPOSITORY variable; with neither, the workflow stops. The exact revision remains forge-ci-sha.
+        type: string
+        required: false
+        default: ''
+      forge-ci-sha:
+        description: Exact forge-ci commit SHA to check the layer's helper files out at. Pass the same SHA used to pin this reusable workflow.
         type: string
         required: true
-      engine-sha256:
-        description: Literal checksum of the engine in job-image, from the reviewed engine revision.
+      signer-image:
+        description: >-
+          Immutable digest-pinned signer image coordinate, for example forge.example/owner/forge-ci-signer@sha256:<digest>. The calling organization builds it from containers/signer/Containerfile of the forge-ci repository; no image is published upstream.
         type: string
         required: true
       repository:
@@ -49,20 +56,152 @@ on:
         type: boolean
         default: true
 jobs:
-  retention:
+  coordinates:
+    name: Validate helper trust coordinates
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
-    container: ${{ inputs['job-image'] }}
+    timeout-minutes: 5
+    outputs:
+      helpers_repository: ${{ steps.validate.outputs.helpers_repository }}
+      signer_image: ${{ steps.validate.outputs.signer_image }}
+    steps:
+      - name: Validate trust coordinates
+        id: validate
+        env:
+          # The caller names the repository the layer's files are fetched from:
+          # the input, or a variable. In a called workflow `vars` reads the
+          # CALLING repository and its organization. There is no third source:
+          # a default could only name one organization's repository.
+          HELPERS_REPOSITORY_INPUT: ${{ inputs['forge-ci-repository'] || vars.FORGE_CI_REPOSITORY }}
+          SERVER_URL: ${{ forgejo.server_url }}
+          SIGNER_IMAGE_INPUT: ${{ inputs['signer-image'] }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          repository=${HELPERS_REPOSITORY_INPUT:-}
+          if [[ -z "${repository}" ]]; then
+            echo "ERROR: no repository is named to fetch the layer's files from. Pass the forge-ci-repository input (the owner/repository of this workflow's uses: line), or set the FORGE_CI_REPOSITORY variable on the calling repository or its organization." >&2
+            exit 1
+          fi
+          # owner/repository names a repository on this instance.
+          if [[ "${repository}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$ &&
+            "/${repository}/" != *'/./'* && "/${repository}/" != *'/../'* ]]; then
+            repository="${SERVER_URL:?}/${repository}.git"
+          fi
+          repository_rest=${repository#https://}
+          repository_authority=${repository_rest%%/*}
+          repository_path=${repository_rest#*/}
+          repository_slug=${repository_path%.git}
+          repository_port=
+          repository_port_invalid=false
+          if [[ "${repository_authority}" =~ :([0-9]{1,5})$ ]]; then
+            repository_port=${BASH_REMATCH[1]}
+            if ((10#${repository_port} < 1 || 10#${repository_port} > 65535)); then
+              repository_port_invalid=true
+            fi
+          fi
+          if [[ "${repository}" != https://* || "${repository}" == *'?'* || "${repository}" == *'#'* ||
+            ! "${repository_slug}" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$ ||
+            "/${repository_slug}/" == *'/./'* || "/${repository_slug}/" == *'/../'* ||
+            "${repository_path}" == *\\* || ! "${repository}" =~ ^[[:graph:]]+$ ||
+            "${repository_rest}" != */* || -z "${repository_path}" || "${repository_authority}" == *@* ||
+            ! "${repository_authority}" =~ ^([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$ ||
+            "${repository_port_invalid}" == true ]]; then
+            echo "ERROR: forge-ci-repository must be owner/repository or an HTTPS repository URL without credentials, query, or fragment: ${repository}" >&2
+            exit 1
+          fi
+          signer_image=${SIGNER_IMAGE_INPUT}
+          if [ -z "${signer_image}" ]; then
+            echo "ERROR: signer-image is required: build containers/signer/Containerfile of the forge-ci repository and pass the image by digest" >&2
+            exit 1
+          fi
+          if [[ ! "${signer_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: signer-image must be a complete OCI repository coordinate pinned by sha256 digest: <registry>/<repository>[:<tag>]@sha256:<64 hex>" >&2
+            exit 1
+          fi
+          {
+            printf 'helpers_repository=%s\n' "${repository}"
+            printf 'signer_image=%s\n' "${signer_image}"
+          } >>"${FORGEJO_OUTPUT}"
+
+  retention:
+    name: Apply the package retention policy
+    needs: coordinates
+    if: ${{ needs.coordinates.result == 'success' }}
+    runs-on: ${{ fromJSON(inputs['runs-on']) }}
+    container:
+      image: ${{ needs.coordinates.outputs.signer_image }}
+    env:
+      SIGNER_STRICT: '1'
+      FORGE_CI_REPOSITORY_URL: ${{ needs.coordinates.outputs.helpers_repository }}
     # One serial Go pass covers the complete inventory, not one package per job.
     timeout-minutes: 120
     steps:
-      - name: Verify the caller-pinned engine bytes
+      - name: Checkout layer helpers
         env:
-          EXPECTED_SHA256: ${{ inputs['engine-sha256'] }}
+          EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
         run: |
           set -euo pipefail
-          [[ "${EXPECTED_SHA256:?}" =~ ^[a-f0-9]{64}$ ]]
-          engine=$(command -v forge-ci)
-          printf '%s  %s\n' "$EXPECTED_SHA256" "$engine" | sha256sum --check --strict
+          if [[ ! "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]; then
+            echo "ERROR: forge-ci-sha must be a 40- or 64-character lowercase commit hex digest" >&2
+            exit 1
+          fi
+          signer_workspace=$(mktemp -d /tmp/forge-ci-signer.XXXXXX)
+          helpers_dir="${signer_workspace}/helpers"
+          {
+            echo "SIGNER_WORKSPACE=${signer_workspace}"
+            echo "HELPERS_DIR=${helpers_dir}"
+          } >>"${FORGEJO_ENV}"
+          git init --quiet "${helpers_dir}"
+          git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
+          # Direct unadvertised SHA fetches can be refused.
+          # Retry advertised branches/tags without assuming a default branch.
+          # Disable credential prompts, retain both failures for diagnostics,
+          # and verify the exact pin below with detach + rev-parse.
+          helpers_fetch_log=$(mktemp)
+          if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers_dir}" -c protocol.version=2 fetch --quiet --no-tags --depth=1 --no-recurse-submodules origin "${EXPECTED_HELPERS_SHA}" 2>"${helpers_fetch_log}"; then
+            if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers_dir}" -c protocol.version=2 fetch --quiet --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*' 2>>"${helpers_fetch_log}"; then
+              echo "ERROR: cannot fetch layer helpers ${EXPECTED_HELPERS_SHA} from $(git -C "${helpers_dir}" remote get-url origin)" >&2
+              echo "  (git may report 'could not read Username': this forge answers the same way for a repository that is absent and one this run cannot read, so it is not necessarily a missing credential)" >&2
+              cat -- "${helpers_fetch_log}" >&2
+              rm -f -- "${helpers_fetch_log}"
+              exit 1
+            fi
+          fi
+          rm -f -- "${helpers_fetch_log}"
+          git -C "${helpers_dir}" checkout --quiet --detach "${EXPECTED_HELPERS_SHA}"
+
+      - name: Verify trusted helper checkout
+        env:
+          EXPECTED_HELPERS_SHA: ${{ inputs['forge-ci-sha'] }}
+        run: |
+          set -euo pipefail
+          # Input hex-validation happens once at the checkout step (workflow
+          # inputs are immutable between steps); this step verifies the LIVE
+          # checkout matches the pinned SHA, which subsumes the format check.
+          actual_sha=$(git -C "${HELPERS_DIR:?}" rev-parse HEAD)
+          if [ "${actual_sha}" != "${EXPECTED_HELPERS_SHA}" ]; then
+            echo "ERROR: helper checkout resolved to unexpected commit" >&2
+            echo "  expected: ${EXPECTED_HELPERS_SHA}" >&2
+            echo "  actual:   ${actual_sha}" >&2
+            exit 1
+          fi
+
+      # The checkout holds the binary's checksum and not the binary. It is
+      # downloaded here, by that checksum and without credentials, so that no
+      # later step, each of which may hold a key, has to reach the network
+      # for it. The toolchain check below refuses a job that skipped this.
+      - name: Fetch engine binary
+        run: |
+          set -euo pipefail
+          # shellcheck source=.engine/bin/lib-forge-ci.sh
+          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
+          fetch_forge_ci
+
+      - name: Verify signer toolchain
+        run: |
+          set -euo pipefail
+          bash "${HELPERS_DIR:?}/.forgejo/scripts/verify-signer-toolchain.sh"
+
       - name: Apply the reviewed retention policy
         env:
           REPOSITORY: ${{ inputs['repository'] }}
@@ -83,6 +222,15 @@ jobs:
           [[ -z "${REPOSITORY:-}" ]] || args+=(--repository "${REPOSITORY}")
           [[ -z "${PACKAGES_JSON:-}" ]] || args+=(--packages-json "${PACKAGES_JSON}")
           [[ -z "${KEEP_TAGS:-}" ]] || args+=(--keep-tags "${KEEP_TAGS}")
-          forge-ci container package-retention "${args[@]}" \
+          # shellcheck source=.engine/bin/lib-forge-ci.sh
+          source "${HELPERS_DIR:?}/.engine/bin/lib-forge-ci.sh"
+          run_forge_ci container package-retention "${args[@]}" \
             --recent-count "${RECENT_COUNT:?}" --max-delete "${MAX_DELETE:?}" \
             --registry-username "${REGISTRY_USER:?}" --dry-run="${dry_run}"
+      - name: Cleanup signer workspace
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -n "${SIGNER_WORKSPACE:-}" ]; then
+            rm -rf "${SIGNER_WORKSPACE}"
+          fi

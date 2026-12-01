@@ -2127,9 +2127,9 @@ Forgejo runner prints a notice and exits 0.
 packages a retention rule would delete, and deletes them only when the caller
 passes `dry-run: false`; the default, `true`, previews.
 [`examples/forgejo/package-retention.yml`](../examples/forgejo/package-retention.yml)
-is a preview caller and owns the schedule. The workflow takes `runs-on`, a
-digest-pinned `job-image` holding the CLI, that CLI's `engine-sha256`,
-`registry-user`, the `RELEASE_REGISTRY_TOKEN` secret, and the packages: either
+is a preview caller and owns the schedule. The workflow takes `runs-on`,
+`forge-ci-sha` (the commit of its `uses:` line) with the optional
+`forge-ci-repository`, the digest-pinned `signer-image`, `registry-user`, the `RELEASE_REGISTRY_TOKEN` secret, and the packages: either
 `repository`, one `ghcr.io/owner/name`, or `packages-json` listing the
 consumer pins to protect, which the example reads from the
 `PACKAGE_RETENTION_MATRIX` variable:
@@ -2141,6 +2141,11 @@ manifests, as are the `recent-count` newest versions (default 10);
 `max-delete` (default 100) refuses a package that would lose more versions,
 in a preview and in a deletion alike. A listed digest that the package does
 not hold stops the pass.
+
+The job runs in the signer image, fetches the layer at `forge-ci-sha` and
+the engine binary that commit records, and checks the binary and the
+toolchain like every signer job before it calls the CLI. It signs nothing,
+so it takes no Cosign key and no `transparency-log`.
 
 Run the preview first and read its list. Deleting takes `dry-run: false` and
 a classic GitHub token holding `read:packages` and `delete:packages`. The job

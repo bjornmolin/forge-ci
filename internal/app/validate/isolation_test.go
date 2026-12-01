@@ -670,32 +670,41 @@ func TestIsolation_SinglePinInputIsTheCallersName(t *testing.T) {
 	}
 }
 
-// Retention checks nothing out at a helper commit, so its call needs none;
-// its uses: pin is still compared with the others.
-func TestIsolation_RetentionCallTakesNoHelperPin(t *testing.T) {
-	const retention = `on: push
+// Retention checks out the layer's helpers and runs their engine, so its
+// call passes the helper commit like every other call, and both pins must
+// match the others.
+func TestIsolation_RetentionCallPinsItsHelperCommit(t *testing.T) {
+	const (
+		same      = "1111111111111111111111111111111111111111"
+		other     = "3333333333333333333333333333333333333333"
+		retention = `on: push
 jobs:
   prune:
     uses: example/other-ci/.forgejo/workflows/package-retention.yml@%s
-`
+%s`
+	)
 
-	for pin, wantErr := range map[string]bool{
-		"1111111111111111111111111111111111111111": false,
-		"3333333333333333333333333333333333333333": true,
+	for _, testCase := range []struct {
+		name, pin, with string
+		wantErr         bool
+	}{
+		{"matching pins", same, "    with:\n      layer-sha: " + same + "\n", false},
+		{"no helper commit", same, "", true},
+		{"computed helper commit", same, "    with:\n      layer-sha: ${{ vars.ANY }}\n", true},
+		{"other helper commit", same, "    with:\n      layer-sha: " + other + "\n", true},
+		{"other uses pin", other, "    with:\n      layer-sha: " + other + "\n", true},
 	} {
-		mem := testfs.NewMemory(t)
-		mem.WriteFile(".forgejo/workflows/release.yml",
-			fmt.Appendf(nil, otherSubjectWorkflow, "      layer-sha: 1111111111111111111111111111111111111111\n"))
-		mem.WriteFile(".forgejo/workflows/retention.yml", fmt.Appendf(nil, retention, pin))
+		t.Run(testCase.name, func(t *testing.T) {
+			mem := testfs.NewMemory(t)
+			mem.WriteFile(".forgejo/workflows/release.yml",
+				fmt.Appendf(nil, otherSubjectWorkflow, "      layer-sha: "+same+"\n"))
+			mem.WriteFile(".forgejo/workflows/retention.yml", fmt.Appendf(nil, retention, testCase.pin, testCase.with))
 
-		out, err := runIsolationForSubject(t, mem, "example/other-ci", "layer-sha")
-		if wantErr != errors.Is(err, errs.ErrValidation) {
-			t.Fatalf("pin %s: err = %v, want a validation failure: %v\n%s", pin, err, wantErr, out)
-		}
-
-		if !wantErr && strings.Contains(out, "retention.yml") {
-			t.Errorf("pin %s: the retention call was flagged:\n%s", pin, out)
-		}
+			out, err := runIsolationForSubject(t, mem, "example/other-ci", "layer-sha")
+			if testCase.wantErr != errors.Is(err, errs.ErrValidation) {
+				t.Fatalf("err = %v, want a validation failure: %v\n%s", err, testCase.wantErr, out)
+			}
+		})
 	}
 }
 

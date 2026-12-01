@@ -49,7 +49,25 @@ func signerWorkflows() map[string]int {
 		".forgejo/workflows/promote-base-container-images.yml": 1,
 		".forgejo/workflows/verify-base-container-images.yml":  1,
 		".forgejo/workflows/runtime-images.yml":                7,
+		".forgejo/workflows/package-retention.yml":             1,
 	}
+}
+
+// nonSigningSignerWorkflows run in the signer image for its reviewed
+// toolchain and engine bootstrap but sign and verify nothing, so they take no
+// Cosign trust root and no transparency-log setting.
+func nonSigningSignerWorkflows() map[string]bool {
+	return map[string]bool{
+		".forgejo/workflows/package-retention.yml": true,
+	}
+}
+
+// signsInSignerImage reports whether a signer workflow also signs or
+// verifies, and so carries the Cosign and transparency-log contract.
+func signsInSignerImage(relative string) bool {
+	_, signer := signerWorkflows()[relative]
+
+	return signer && !nonSigningSignerWorkflows()[relative]
 }
 
 var secretReference = regexp.MustCompile(`\$\{\{\s*secrets\s*[.\[]`)

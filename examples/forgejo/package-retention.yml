@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
 
-# Replace the workflow, image and engine-checksum pins with a verified tuple.
+# Pin the workflow and forge-ci-sha to the same forge-ci commit; the job runs
+# the engine that commit records, in the signer image built from it.
 # PACKAGE_RETENTION_MATRIX is reviewed policy, shaped as:
 # {"include":[{"repository":"ghcr.io/owner/runtime","digest":"sha256:<protected consumer pin>"}]}.
 # Only this caller owns scheduling. The reusable workflow previews unless
@@ -20,8 +21,9 @@ jobs:
     uses: OWNER/forge-ci/.forgejo/workflows/package-retention.yml@PIN_FORGE_CI_SHA
     with:
       runs-on: ${{ vars.CI_RUNNER_LABEL }}
-      job-image: FORGE_HOST/OWNER/forge-ci-signer@sha256:PIN_SIGNER_IMAGE_DIGEST
-      engine-sha256: PIN_ENGINE_BINARY_SHA256
+      forge-ci-repository: OWNER/forge-ci
+      forge-ci-sha: PIN_FORGE_CI_SHA
+      signer-image: FORGE_HOST/OWNER/forge-ci-signer@sha256:PIN_SIGNER_IMAGE_DIGEST
       packages-json: ${{ vars.PACKAGE_RETENTION_MATRIX }}
       registry-user: ${{ vars.RELEASE_REGISTRY_USER }}
       recent-count: 10
