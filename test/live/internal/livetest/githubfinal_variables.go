@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	errFinalInheritedVariable = errors.New("final runtime inherits disabled variable")
+	errFinalInheritedVariable   = errors.New("final runtime inherits disabled variable")
 	errFinalVariablesIncomplete = errors.New("incomplete variable inventory")
-	errFinalVariablesInvalid = errors.New("invalid variable inventory")
+	errFinalVariablesInvalid    = errors.New("invalid variable inventory")
 )
 
 func finalDisabledVariable(name string) bool {

@@ -56,11 +56,11 @@ func TestPublicJobImagePinsTheTagLocalStorageHolds(t *testing.T) {
 		want  string
 		fails bool
 	}{
-		"a local build":                    {image: "localhost/nanolinter-go:dev", want: ""},
-		"a local build on a port":          {image: "localhost:5000/nanolinter-go:dev", want: ""},
-		"a digest reference":               {image: other, want: other},
-		"a tag local storage holds":        {image: tag, local: []string{other, pinned}, want: pinned},
-		"a tag naming another image now":   {image: tag, local: []string{other}, fails: true},
+		"a local build":                     {image: "localhost/nanolinter-go:dev", want: ""},
+		"a local build on a port":           {image: "localhost:5000/nanolinter-go:dev", want: ""},
+		"a digest reference":                {image: other, want: other},
+		"a tag local storage holds":         {image: tag, local: []string{other, pinned}, want: pinned},
+		"a tag naming another image now":    {image: tag, local: []string{other}, fails: true},
 		"a tag with nothing in local store": {image: tag, fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {

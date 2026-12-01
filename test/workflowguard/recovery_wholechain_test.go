@@ -21,10 +21,12 @@ import (
 func TestSharedReleaseWholeChainCanonicalAdmission(t *testing.T) {
 	for _, file := range []string{"release-orchestrator.yml", "release-prepare-stage.yml", "release-create-github.yml", "release-images-build.yml", "release-images-sign.yml", "release-images-promote.yml", "publish-container.yml"} {
 		var workflow struct {
-			Jobs map[string]struct{ Steps []struct{
-				Name string `yaml:"name"`
-				Run string `yaml:"run"`
-			} `yaml:"steps"` } `yaml:"jobs"`
+			Jobs map[string]struct {
+				Steps []struct {
+					Name string `yaml:"name"`
+					Run  string `yaml:"run"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
 		}
 		require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/"+file), &workflow))
 

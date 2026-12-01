@@ -109,14 +109,14 @@ func TestGitHubPrimitiveRecoveryFixture_CanonicalAndAuthorityBoundaries(t *testi
 
 		var workflow struct {
 			Jobs map[string]struct {
-				Needs       []string `yaml:"needs"`
+				Needs       []string          `yaml:"needs"`
 				Permissions map[string]string `yaml:"permissions"`
 				Steps       []struct {
-					Uses string `yaml:"uses"`
-					Run string `yaml:"run"`
-					If string `yaml:"if"`
-					With map[string]any `yaml:"with"`
-					Env map[string]string `yaml:"env"`
+					Uses string            `yaml:"uses"`
+					Run  string            `yaml:"run"`
+					If   string            `yaml:"if"`
+					With map[string]any    `yaml:"with"`
+					Env  map[string]string `yaml:"env"`
 				} `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
@@ -222,10 +222,12 @@ func TestGitHubPrimitiveRecoveryFault_PostCommandOnly(t *testing.T) {
 	require.NoError(t, err)
 
 	var workflow struct {
-		Jobs map[string]struct{ Steps []struct{
-			Name string `yaml:"name"`
-			Run string `yaml:"run"`
-		} `yaml:"steps"` } `yaml:"jobs"`
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
 	}
 	require.NoError(t, yaml.Unmarshal(body, &workflow))
 

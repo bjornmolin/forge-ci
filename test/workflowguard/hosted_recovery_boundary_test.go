@@ -24,10 +24,12 @@ func TestGitHubRecoveryCanonicalAttemptBoundary(t *testing.T) {
 	t.Parallel()
 
 	var workflow struct {
-		Jobs map[string]struct{ Steps []struct{
-			Name string `yaml:"name"`
-			Run string `yaml:"run"`
-		} `yaml:"steps"` } `yaml:"jobs"`
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
 	}
 	require.NoError(t, yaml.Unmarshal(reporoot.ReadFile(t, ".github/workflows/release-images-promote.yml"), &workflow))
 
@@ -105,9 +107,9 @@ func TestGitHubMismatchedCheckpointStopsBeforeAuthority(t *testing.T) {
 			var workflow struct {
 				Jobs map[string]struct {
 					Steps []struct {
-						Name string `yaml:"name"`
-						Run string `yaml:"run"`
-						Continue  any `yaml:"continue-on-error"`
+						Name     string `yaml:"name"`
+						Run      string `yaml:"run"`
+						Continue any    `yaml:"continue-on-error"`
 					} `yaml:"steps"`
 				} `yaml:"jobs"`
 			}
