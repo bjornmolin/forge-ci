@@ -27,7 +27,7 @@ import (
 // the runner. Everything between those two points is a refusal boundary, and
 // the ones that matter are the ones that fail QUIETLY if they stop working: an
 // oversized body read into memory, a corrupt archive that yields a truncated
-// binary, a retry loop that turns a permanent 404 into four of them.
+// binary, a retry loop that turns a permanent 404 into eight of them.
 //
 // These use an in-memory transport rather than a loopback server, which is what
 // makes the transport-error and oversized-ContentLength cases reachable at all:
@@ -93,28 +93,28 @@ func TestInstallMise_RefusesAndClassifiesEveryDownloadFailure(t *testing.T) {
 		},
 		{
 			name:         "a 408 is retried",
-			wantAttempts: 4,
+			wantAttempts: 8,
 			transport:    fixedTransport(http.StatusRequestTimeout, nil, 0, nil),
 			wantErr:      errs.ErrDependencyUnavailable,
 			why:          "the server gave up waiting, which the next request may not meet",
 		},
 		{
 			name:         "a 500 is retried to the attempt limit",
-			wantAttempts: 4,
+			wantAttempts: 8,
 			transport:    fixedTransport(http.StatusInternalServerError, nil, 0, nil),
 			wantErr:      errs.ErrDependencyUnavailable,
 			why:          "a server-side failure is exactly what retrying is for",
 		},
 		{
 			name:         "a 429 is retried",
-			wantAttempts: 4,
+			wantAttempts: 8,
 			transport:    fixedTransport(http.StatusTooManyRequests, nil, 0, nil),
 			wantErr:      errs.ErrRateLimited,
 			why:          "rate limiting is transient by definition",
 		},
 		{
 			name:         "a transport failure is retried",
-			wantAttempts: 4,
+			wantAttempts: 8,
 			transport:    fixedTransport(0, nil, 0, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}),
 			wantErr:      errs.ErrDependencyUnavailable,
 			why:          "a dropped connection is the case retries exist for",
@@ -156,8 +156,8 @@ func TestInstallMise_RefusesAndClassifiesEveryDownloadFailure(t *testing.T) {
 }
 
 // A cancelled context must stop the run rather than spend the retry budget on
-// a caller that has already given up — four attempts two seconds apart is six
-// seconds a cancelled release run should not wait.
+// a caller that has already given up — eight attempts are over a minute of
+// waits a cancelled release run should not spend.
 //
 // The transport honours the context itself, as a real one does: net/http hands
 // the request to the transport and relies on it to observe cancellation, so a

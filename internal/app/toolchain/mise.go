@@ -29,9 +29,16 @@ import (
 
 const defaultMiseBaseURL = "https://github.com/jdx/mise/releases/download"
 
+// releaseDownloadAttempts tries a release download eight times, waiting
+// 2, 4 and 8 seconds and then 15 seconds four times: 74 seconds in all,
+// which rides out a name server or a link that is gone for about a minute.
+const releaseDownloadAttempts = 8
+
+// releaseDownloadRetry is the first and the longest wait between two
+// attempts. A variable only so this package's tests can shorten them.
+var releaseDownloadRetry = struct{ delay, maxWait time.Duration }{2 * time.Second, 15 * time.Second}
+
 const (
-	releaseDownloadAttempts   = 4
-	releaseDownloadRetryDelay = 2 * time.Second
 	// The caps bound a download and its extraction; the archive's pinned
 	// SHA-256 has already been checked when the binary is extracted. They
 	// only stop a runaway response, so keep them far above any release:
@@ -221,20 +228,21 @@ func runnerArchPin(linuxX64, linuxARM64 string) (string, error) {
 }
 
 // downloadReleaseArchive fetches a pinned release archive whole, retrying a
-// failed transfer and a status the server may recover from.
+// failed transfer, a name that did not resolve included, and a status the
+// server may recover from.
 func downloadReleaseArchive(ctx context.Context, client *http.Client, url string) ([]byte, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 2 * time.Minute}
 	}
 
-	return retry.Do(ctx, nil, releaseDownloadAttempts, releaseDownloadRetryDelay, func() ([]byte, error) {
+	return retry.Do(ctx, nil, releaseDownloadAttempts, releaseDownloadRetry.delay, func() ([]byte, error) {
 		body, retryable, err := downloadReleaseArchiveOnce(ctx, client, url, maxReleaseArchiveBytes)
 		if err != nil && !retryable {
 			return nil, retry.Permanent(err)
 		}
 
 		return body, err
-	}, retry.WithBackoff(retry.Constant))
+	}, retry.WithBackoff(retry.Exponential), retry.WithMaxWait(releaseDownloadRetry.maxWait))
 }
 
 // downloadReleaseArchiveOnce makes one attempt, reading at most limit bytes,

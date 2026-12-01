@@ -4955,8 +4955,8 @@ scope (flag > plan > env > default).
 | `--locked` | whether mise install should use locked mode: true\|false | string | `"false"` | `$MISE_LOCKED_INSTALL` |
 | `--tools` | whitespace-separated mise tool selectors to install instead of the full config | string | `""` | `$TOOLSET_TOOLS` |
 | `--mise-bin` | mise binary path (default: $HOME/.local/bin/mise when present, else mise from PATH) | string | `""` | `$MISE_BIN` |
-| `--retry-attempts` | attempts for each mise install and rustup toolchain download | int | `3` | `$MISE_INSTALL_RETRY_ATTEMPTS` |
-| `--retry-delay-seconds` | seconds between mise install retry attempts | int | `10` | `$MISE_INSTALL_RETRY_DELAY_SECONDS` |
+| `--retry-attempts` | attempts for each mise install and rustup toolchain download | int | `4` | `$MISE_INSTALL_RETRY_ATTEMPTS` |
+| `--retry-delay-seconds` | seconds before the first mise install retry; each later wait doubles, up to 30 seconds or this delay | int | `10` | `$MISE_INSTALL_RETRY_DELAY_SECONDS` |
 | `--http-timeout-seconds` | seconds mise waits for a connection or between reads of a download (MISE_HTTP_TIMEOUT) | int | `120` | `$MISE_INSTALL_HTTP_TIMEOUT_SECONDS` |
 
 ### `forge-ci toolchain setup-go-env`

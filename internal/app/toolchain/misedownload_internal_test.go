@@ -5,6 +5,7 @@ package toolchain
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -44,3 +45,38 @@ func TestDownloadReleaseArchiveOnce_BoundsAnUnsizedBody(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrMalformedInput)
 	require.False(t, retryable)
 }
+
+// A name server that answers SERVFAIL for a while is the network failing, not
+// the download: every lookup error is asked again, and the archive the server
+// gives once the name resolves is the one returned.
+func TestDownloadReleaseArchive_OutlastsAFailingNameServer(t *testing.T) {
+	t.Parallel()
+
+	for _, lookup := range []*net.DNSError{
+		{Err: "server misbehaving", Name: "github.com", Server: "10.201.0.1:53", IsTemporary: true},
+		{Err: "no such host", Name: "github.com", Server: "10.201.0.1:53", IsNotFound: true},
+	} {
+		t.Run(lookup.Err, func(t *testing.T) {
+			t.Parallel()
+
+			calls := 0
+			client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+				calls++
+				if calls < releaseDownloadAttempts {
+					return nil, &net.OpError{Op: "dial", Net: "tcp", Err: lookup}
+				}
+
+				return bodyTransport("archive").RoundTrip(nil)
+			})}
+
+			body, err := downloadReleaseArchive(t.Context(), client, "https://releases.invalid/a")
+			require.NoError(t, err)
+			require.Equal(t, "archive", string(body))
+			require.Equal(t, releaseDownloadAttempts, calls)
+		})
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

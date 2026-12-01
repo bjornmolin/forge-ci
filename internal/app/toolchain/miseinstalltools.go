@@ -17,9 +17,14 @@ import (
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
+// A mise install that cannot reach a download host is tried four times,
+// 10, 20 and 30 seconds apart by default: the waits double from the
+// configured delay up to miseInstallMaxWait, a minute in all, which outlasts
+// a name server or a link that is gone for about that long.
 const (
-	defaultMiseInstallAttempts = 3
+	defaultMiseInstallAttempts = 4
 	defaultMiseInstallDelay    = 10 * time.Second
+	miseInstallMaxWait         = 30 * time.Second
 	// defaultMiseHTTPTimeout replaces mise's own 30 seconds for a connection
 	// or a pause between reads, which a slow or briefly stalled link to a
 	// tool's download host exceeds.
@@ -173,7 +178,8 @@ func runMise(ctx context.Context, runner MiseRunner, env []string, out io.Writer
 	return err
 }
 
-// miseRetrier runs one mise call up to attempts times, delay apart. Only a
+// miseRetrier runs one mise call up to attempts times, waiting delay and
+// then twice the last wait, up to miseInstallMaxWait, between them. Only a
 // call that states a transport failure is tried again, and it ends as the
 // dependency being unavailable; a refused checksum, a status and every other
 // failure of mise or rustup returns at once as the tool's own.
@@ -220,7 +226,7 @@ func (m miseRetrier) retry(ctx context.Context, args []string, call func() error
 
 		//nolint:errorlint // flattened: the tool's failure class must not outrank the retriable one.
 		return fmt.Errorf("%v: %w", err, class)
-	}, retry.WithBackoff(retry.Constant), retry.OnRetry(func(attempt, total int, _ time.Duration, _ error) {
+	}, retry.WithBackoff(retry.Exponential), retry.WithMaxWait(max(m.delay, miseInstallMaxWait)), retry.OnRetry(func(attempt, total int, _ time.Duration, _ error) {
 		if m.out != nil {
 			_, _ = fmt.Fprintf(m.out, "mise %s failed (attempt %d/%d); retrying...\n", strings.Join(args, " "), attempt, total)
 		}
