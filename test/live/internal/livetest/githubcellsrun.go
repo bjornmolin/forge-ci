@@ -268,12 +268,14 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 
 			go func(i int) {
 				status := r.trial(groups, "reuse", cells[i])
+
 				_ = os.WriteFile(strings.TrimSuffix(cells[i].log, ".log")+".status", fmt.Appendf(nil, "%d\n", status), 0o600)
 				done <- ended{i, status}
 			}(i)
 		}
 
 		pending = waiting
+
 		if running == 0 {
 			break
 		}
@@ -281,6 +283,7 @@ func (r GitHubCellsRun) Run(ctx context.Context, signals <-chan os.Signal, geten
 		select {
 		case end := <-done:
 			running, ran = running-1, ran+1
+
 			delete(busy, cells[end.cell].demo)
 
 			if !r.report(cells[end.cell], end.status, verdicts, stdout) {

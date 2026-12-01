@@ -232,6 +232,7 @@ func writeNativePatch(ctx context.Context, git bumpGitOps, sink ci.OutputSink, f
 	}
 
 	sum := sha256.Sum256([]byte(diff))
+
 	if sink == nil {
 		return nil
 	}

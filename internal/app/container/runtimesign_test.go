@@ -167,6 +167,7 @@ func TestRuntimeSigning_CancellationPrecedesReads(t *testing.T) {
 
 func TestRuntimeSigning_StopsAtFirstPublicationFailure(t *testing.T) {
 	operations := []string{"sign", "attest:cyclonedx", "attest:cyclonedx", "attest:cyclonedx", "attest:slsaprovenance1"}
+
 	for _, tc := range []struct {
 		name   string
 		failAt int

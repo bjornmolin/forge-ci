@@ -149,6 +149,7 @@ func TestCustomImagesHelperAdmitsOnlyBootstrapArchitectures(t *testing.T) {
 // its answer.
 func TestCustomImagesHelperInstallsJQWhereTheRunnerHasNone(t *testing.T) {
 	tools := t.TempDir()
+
 	for _, tool := range []string{"bash", "dirname", "uname", "mktemp", "mkdir", "rm", "chmod", "install", "sha256sum", "grep", "head", "tr"} {
 		path, err := exec.LookPath(tool)
 		if err != nil {

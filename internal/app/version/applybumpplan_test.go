@@ -57,6 +57,7 @@ func TestPreparedBumpPlan_UsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing
 			if failure == "unplanned" {
 				patch = strings.ReplaceAll(patch, "two/pom.xml", "outside/pom.xml")
 			}
+
 			writeFile(t, root, "native.patch", patch)
 			sum := sha256.Sum256([]byte(patch))
 			patches := []appversion.PreparedPatch{{Path: "native.patch", SHA256: hex.EncodeToString(sum[:])}}
@@ -72,6 +73,7 @@ func TestPreparedBumpPlan_UsesOnlyVerifiedPatchesAndEngineTextWriters(t *testing
 				secondSum := sha256.Sum256([]byte(second))
 				patches = append(patches, appversion.PreparedPatch{Path: "second.patch", SHA256: hex.EncodeToString(secondSum[:])})
 			}
+
 			plan := pipeline.ReleasePrepareStagePlan{Version: pipeline.ReleasePlanVersion, Stage: "prepare",
 				Targets: pipeline.ReleasePrepareTargets{VersionBump: pipeline.TargetPlan[pipeline.PlannedArtifact]{Runs: true, Items: []pipeline.PlannedArtifact{
 					{Name: "one", ProjectType: projecttype.Maven, WorkingDirectory: "one"},

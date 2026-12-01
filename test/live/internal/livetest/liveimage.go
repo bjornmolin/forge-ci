@@ -144,6 +144,7 @@ func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) er
 	}
 
 	inputs := liveImageInputs[image.Kind]
+
 	changed, err := output("git", append([]string{"-C", image.Repo, "status", "--short", "--untracked-files=all", "--"}, inputs[1:]...)...)
 	if err != nil {
 		return err
@@ -169,6 +170,7 @@ func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) er
 		}
 
 		build := append([]string{"build"}, image.BuildArgs...)
+
 		build = append(build, "--platform", "linux/"+image.Arch,
 			"--file", filepath.Join(image.Repo, "containers", image.Kind, "Containerfile"),
 			"--label", "org.opencontainers.image.revision="+commit)

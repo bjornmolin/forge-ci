@@ -92,6 +92,7 @@ func runCells(t *testing.T, run GitHubCellsRun, interruptAt int, env ...string) 
 	defer cancel()
 
 	signals := make(chan os.Signal, 1)
+
 	if interruptAt > 0 {
 		go func() {
 			for ctx.Err() == nil {

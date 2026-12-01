@@ -194,6 +194,7 @@ func TestCI_ImagePreparationInheritedRequiredOnly(t *testing.T) {
 			}
 
 			env := append(slices.Clone(lane.env), "GO="+fake, "FORGE_CI_IMAGE_BUILD_BUDGET=required")
+
 			args := []string{"--justfile", filepath.Join(reporoot.Path(t), "justfile"), route}
 			switch route {
 			case "test-live-image":

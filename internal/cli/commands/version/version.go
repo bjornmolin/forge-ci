@@ -97,6 +97,7 @@ func bumpPlanCmd() *cli.Command {
 				for index, file := range paths {
 					in.Patches = append(in.Patches, appversion.PreparedPatch{Path: file, SHA256: sums[index]})
 				}
+
 				for _, kind := range cmd.StringSlice("project-type") {
 					in.ProjectTypes = append(in.ProjectTypes, projecttype.Type(kind))
 				}

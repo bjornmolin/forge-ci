@@ -372,6 +372,7 @@ func runTool(ctx context.Context, env []string, stdin io.Reader, stdout, stderr 
 // toolOutput is runTool's stdout, trimmed.
 func toolOutput(ctx context.Context, env []string, stderr io.Writer, name string, args ...string) (string, error) {
 	var out bytes.Buffer
+
 	err := runTool(ctx, env, nil, &out, stderr, name, args...)
 
 	return strings.TrimSpace(out.String()), err
