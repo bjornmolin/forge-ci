@@ -53,6 +53,9 @@ type WorkflowRun struct {
 	// one the workflow declared. They agree for every run a scenario judges.
 	TriggerEvent string `json:"trigger_event"`
 	WorkflowID   string `json:"workflow_id"`
+	// HTMLURL is the run's web page. ID is the API's id, which the page's
+	// address does not use, so a person following a log needs this.
+	HTMLURL string `json:"html_url"`
 }
 
 // RunJob is one job of a run.
@@ -396,7 +399,12 @@ func (progress *runProgress) report(tb TB, run WorkflowRun, file string) {
 	if !progress.announced {
 		progress.announced = true
 
-		tb.Logf("livetest: waiting for run %d of %s", run.ID, file)
+		page := ""
+		if run.HTMLURL != "" {
+			page = " at " + run.HTMLURL
+		}
+
+		tb.Logf("livetest: waiting for run %d of %s%s", run.ID, file, page)
 	}
 
 	if time.Since(progress.reported) >= runProgressInterval {

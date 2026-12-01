@@ -8,6 +8,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -309,5 +310,42 @@ func TestRunDeadlock_IsOnlyARunNothingCanMove(t *testing.T) {
 		if !slices.Equal(got, test.want) {
 			t.Errorf("%s: blocked jobs %q, want %q", test.name, got, test.want)
 		}
+	}
+}
+
+// logRecorder keeps what a test logs, to judge the log a person reads.
+type logRecorder struct {
+	fatalRecorder
+
+	lines []string
+}
+
+func (l *logRecorder) Logf(format string, args ...any) {
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
+}
+
+func TestRunProgress_NamesTheRunPageWhenTheForgeGivesIt(t *testing.T) {
+	t.Parallel()
+
+	page := "https://forgejo.example/owner/repo/actions/runs/3"
+	for name, test := range map[string]struct {
+		run  WorkflowRun
+		want string
+	}{
+		"with the page":    {WorkflowRun{ID: 736, HTMLURL: page}, "livetest: waiting for run 736 of ci.yml at " + page},
+		"without the page": {WorkflowRun{ID: 736}, "livetest: waiting for run 736 of ci.yml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := &logRecorder{}
+			progress := &runProgress{started: time.Now(), reported: time.Now()}
+			progress.report(recorder, test.run, "ci.yml")
+			progress.report(recorder, test.run, "ci.yml")
+
+			if want := []string{test.want}; !slices.Equal(recorder.lines, want) {
+				t.Errorf("logged %q, want %q: announced once, naming the page only when known", recorder.lines, want)
+			}
+		})
 	}
 }
