@@ -5,128 +5,65 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.94.8] - 2026-12-01
 
 ### Changed
 
-- **Breaking:** release jobs on every forge follow one pattern, `Stage:
-  what (name, arch)`, with the stages Check, Prepare, Build, Images, Sign,
-  Publish, Promote and Summary, held by `test/lexiconguard`. Renamed:
-  - GitHub, the jobs inside the called workflows: `Build Go Project` and its
-    Maven, npm, Gradle, Cargo, Android and Xcode siblings: `Build: Go`,
-    `Build: Maven` and so on, the signed ones `Build: signed Android` and
-    `Build: signed Xcode`. `Go SBOM`, `Cargo SBOM`: `Build: Go SBOM`,
-    `Build: Cargo SBOM`. `Publish to Maven Central`, `to GitHub Packages
-    (<type>)`, `to App Store Connect`, `to Google Play`: `Publish: Maven
-    Central`, `Publish: GitHub Packages`, `Publish: App Store`, `Publish:
-    Google Play`. `Build & Publish Snapshot NPM Package`: `Publish: npm
-    snapshot`. `Generate`: `Prepare: changelog`. The jobs of
-    `snapshot-images.yml`, until now shown by their IDs: `Images: plan`,
-    `Build: artifact`, `Build: files`, `Images: build context`, `Images:
-    build`, `Images: publish` and `Summary: snapshot images`.
-  - GitHub, the calls of the pin check and of the engine build in release
-    and snapshot workflows are named `Check` and `Setup`, so they read
-    `Check / Check: Go build pins` instead of `resolve-bootstrap / ...`.
-    `generate-changelog.yml` takes `pin-check-name`, so each call names
-    its own pin check: `Check: changelog pins`, `Check: release notes
-    pins`.
-  - GitLab: `Images: build amd64`, `arm64`: `Images: build (amd64)`,
-    `(arm64)`. `Build: export amd64`, `arm64`: `Build: export (amd64)`,
-    `(arm64)`. `Prepare: version <family>`: `Prepare: version (<family>)`.
-    `SBOM: <family>`: `Build: <family> SBOM`. `Publish: images`: `Promote:
-    images`. The base stage jobs `Base: plan <stage>`, `Base: parent
-    <stage>`, `Base: build <arch> <stage>`, `Base: publish <stage>`, `Base:
-    sign and promote <stage>` and `Base: all promoted`: `Images: base plan
-    (<stage>)`, `Images: base parent (<stage>)`, `Images: base build
-    (<stage>, <arch>)`, `Images: base publish (<stage>)`, `Images: base sign
-    and promote (<stage>)` and `Images: bases promoted`.
-  - Forgejo and Arbinel: in `release-images.yml`, `Check: plan`, `Fetch:
-    registry inputs`, `Build: image` and `Publish: image candidates`:
-    `Images: plan`, `Images: fetch registry inputs`, `Images: build` and
-    `Images: publish`. In `sign-and-publish-release.yml`, `Publish: images`:
-    `Promote: images`. In `sign-container-images.yml`,
-    `promote-base-container-images.yml` and
-    `verify-base-container-images.yml`, `Validate helper trust
-    coordinates`: `Check: signing coordinates`; `Sign container images`:
-    `Sign: images`; `Promote base container images`: `Promote: base
-    images`; `Verify base container images`: `Check: verify base images`.
-    The examples' `Sign and publish: release` is `Publish: signed release`,
-    and the base images example's `Plan:`, `Base:` and `Flavors:` jobs are
-    `Images:`, `Sign:` and `Promote:` jobs.
-  - A build's refused `working-directory` says what it expected and where
-    to set it.
-
-  Migration: only display names changed; job IDs, `needs:` keys, artifact
-  names and the pull request jobs are unchanged. On GitLab, `needs:` and
-  retries name jobs, so a policy or script that names a renamed release job
-  (for example to retry `Publish: images`, now `Promote: images`) uses the
-  new name; the pinned template's own `needs:` follow. A copied Forgejo
-  release workflow may keep its old caller names, or take the examples'.
-  Update any ruleset, dashboard or script that matches a renamed job.
-- **Breaking:** the release summaries open with the verdict: the result,
-  the first job that failed, the next step and a link to its section of
-  [Failed release recovery](docs/failed-release-recovery.md). The jobs,
-  release details and links are folded under it, and a target the plan
-  does not run is no longer listed. On GitHub the release summary names
-  the plan, the release request and final tag checks too, and the failed
-  job is also an `::error` annotation; a stage call that ended before its
-  summary job reported is a failed row of its own, `Prepare`, `Build` or
-  `Publish`, so the verdict never reads success over a failed call. The
-  release request has one report:
-  `validate prerequisites --checks-file` hands its checks' outcomes to
-  `report status prerequisites --checks-file`, which lists them first,
-  instead of each writing a table of its own. GitLab adds `Summary: release
-  failed`, a `.post` job that runs `when: on_failure` and points at the
-  pipeline's first failed job. Its rows read the stage names: `Version
-  Bump` is `Prepare: version, release commit and tag`, `Containers` is
-  `Images: build and publish`, `Forge Release` is `Publish: release`,
-  `Sign Images` is `Sign: images`, `Promote Image → final`, `dev`,
-  `staging` and `release` are `Promote: release`, `dev`, `staging` and
-  `production`, the names of the promotion jobs.
-
-  Migration: a script that reads the summary text, such as the `# Release
-  Summary` heading, the `## Job Status` table or `# 📋 Release
-  Prerequisites Validation Report`, reads the new headings. `validate
-  prerequisites` without `--checks-file` writes its table as before, under
-  `## Release request checks`. A GitLab policy that lists the release jobs
-  adds `Summary: release failed`.
-- **Breaking, GitHub:** the release has fewer calls, so a Go service's run
-  lists 58 rows instead of 66. The four calls of
-  `release-images-promote.yml` are one, `Promote`: its new `ladder` input
-  runs `dev`, `staging` and `production` in turn after the first stage,
-  each its own job with its own environment, rollback and journal, after
-  one `Check: promotion event`. Its pin check is `Check: image promotion
-  pins`, its first stage `Promote: <stage>`. A rung that ended before its
-  steps, such as one whose environment approval was rejected, is named in
-  the release summary as the rung that failed. The changelog and the
-  release commit message come from one `Prepare: changelog` call:
-  `generate-changelog.yml` takes `commit-message-file` and writes both. The
-  summary jobs say whose they are: `Summary: release`, `Summary: prepare`,
-  `Summary: build`, `Summary: publish`, `Summary: snapshot`, `Summary:
-  snapshot build`, `Summary: snapshot publish`, and on Forgejo and Arbinel
-  `Summary: release` and `Summary: snapshot images`.
-
-  Migration: the orchestrator's inputs are unchanged. A ruleset or
-  dashboard that matched `Promote: immutable release / Promote: images to
-  release`, `Promote: dev` and the other rungs, `Prepare: commit message`
-  or a bare `Summary` matches the new names.
-  The journal artifacts keep their names. A copied Forgejo release workflow
-  may keep `Summary`, or take the examples' `Summary: release`. A direct
-  caller of `release-images-promote.yml` needs no change: without `ladder`
-  it promotes its one stage as before.
+- Dispatch preflight modes from one switch and a table
+- Record checksums for the lint fixes
+- Split the bump plan into its steps
+- Split preparing a live directory into its steps
+- Split resolving and publishing a live image
+- Split the GitHub cells run into its steps
+- Name repeated strings by what they mean
+- Separate statements as wsl requires
+- Gofmt the files the format gate refuses
+- Record checksums for the refactors on the new main
+- Run the hosted GitHub cells from Go
+- Prepare a live directory from Go
+- Publish the live job images from Go
+- Create the GitHub trial evidence directory in Go
+- Leave forge package type checks to the deploy command
+- Write and join the version patches in the engine
+- Refresh suite coverage and pin guidance
+- Use standard cloning and parsing helpers
+- Use the domain platform parser directly
+- Share Go and Cargo artifact discovery
+- Share operation defaults and name resource limits
+- Record checksums for the runtime layer order
+- Copy the templates and engine after the tools
+- Record checksums for the attempt and tool-failure fixes
+- Pin the black-box suite to its release-readability tests
+- Fold release promotion and changelog calls
+- Open release summaries with the verdict
+- Name release jobs by one stage vocabulary
 
 ### Fixed
 
-- The runtime image publication refused every layout an earlier attempt of
-  its run built, so re-running only a run's failed jobs always failed
-  publication. It now admits a layout of any attempt of the same run and
-  commit, under that attempt's own tag; another run or commit is refused.
-  A failed runtime image build no longer needs re-running whole.
-- A child tool that failed for a reason its own error does not name, such
-  as a `buildah build` whose download step failed, ended `validation
-  failed`. It now ends `tool failed`. The exit code stays 1; a status,
-  checksum or signature the tool's own error names is still a validation
-  failure.
+- Settle the remaining small golangci findings
+- Log the web address of each awaited Forgejo run
+- Let the live harness read the embedded default
+- Accept a server URL with a trailing slash in every preflight
+- Run package retention on the layer's verified engine
+- Drop the blob-stage tree check on an unreachable commit
+- Standardize test names by area and behavior
+- Name runtime signing failure cases
+- Simplify helpers and compare restored blob contents
+- Install jq where the bootstrap runner has none
+- Drop conflict leftovers from the 0.94.7 section
+- Class an unread tool failure as a tool failure
+- Publish layouts of any attempt of the run
+- Drop an unused gosec directive from the headroom test
+- Refuse a full round without disk headroom
+- Give the snapshot diagnostic its registry password
+- Refuse a lane run its credential cannot last
+- Ask GitLab again for a pipeline list it left unanswered
+- Read an unset admin setting from the embedded policy
+
+### Removed
+
+- Remove redundant export forwarding
+- Remove redundant image plan forwarding
 
 ## [0.94.7] - 2026-11-30
 
@@ -374,6 +311,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pin the squashed black-box main
 - Initial commit
 
+[0.94.8]: https://github.com/diggsweden/forge-ci/compare/v0.94.7..v0.94.8
 [0.94.7]: https://github.com/diggsweden/forge-ci/compare/v0.94.5..v0.94.7
 [0.94.5]: https://github.com/diggsweden/forge-ci/compare/v0.94.4..v0.94.5
 [0.94.4]: https://github.com/diggsweden/forge-ci/compare/v0.94.3..v0.94.4
