@@ -6,8 +6,11 @@
 package conformance_test
 
 import (
+	"cmp"
+	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,6 +40,10 @@ const lifecycleBranch = "development"
 //     nothing else.
 //
 // Each phase ends the lifecycle when it fails, and says which phase it was.
+// In demo mode (`just demo forgejo <name> event=lifecycle`) the same phases
+// run in the demo's kept repositories, on the consumer's history; nothing is
+// deleted, the secrets the run set are when it ends, and the log names the
+// pull request, the snapshot and the release to show.
 // The requester's public trust goes into the consumer's tree before the base
 // commit, so the merged main carries it; a release trial commits it remotely,
 // which a linked flow cannot. The release's secrets are set only before the
@@ -47,10 +54,6 @@ func TestForgejoLayer_ConsumerLifecycle(t *testing.T) {
 
 	forEachConsumerCheckout(t, provider.ForgeForgejo, "just test-live-consumer forgejo <checkout> lifecycle", func(t *testing.T, root string) {
 		t.Helper()
-
-		if livetest.DemoName() != "" {
-			t.Fatal("a lifecycle runs in disposable scratch repositories, not in a kept demo")
-		}
 
 		for _, visibility := range livetest.ConsumerVisibilities(t) {
 			t.Run(visibility.Name, func(t *testing.T) {
@@ -105,7 +108,13 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 
 	const name = livetest.ConsumerLifecycle
 
+	demo := livetest.DemoName()
+
 	repoName := livetest.ScratchRepo(name)
+	if demo != "" {
+		repoName = livetest.DemoRepo(demo)
+	}
+
 	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}, Variables: settings.Variables}
 	trialReleaseFacts(t, target, repoName, &facts)
 	requester := livetest.NewRequestSigner(t, t.TempDir())
@@ -115,7 +124,12 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 	route := newBaseRoute(t, facts.Inputs["base-repository"], "")
 
 	source := livetest.OpenConsumer(t, target, root)
+
 	consumer := livetest.NewServiceDevelopmentFixture(t, source, config).WithRequestTrust(t, trialRequestSigners, requester.AllowedSigners)
+	if demo != "" {
+		consumer = consumer.WithHistory()
+	}
+
 	workflows := consumer.Workflows(t)
 
 	for _, workflow := range []string{demoPullRequestWorkflow, developmentWorkflow, settings.Workflow} {
@@ -137,9 +151,15 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 	// job image is labelled for that repository, and a run admits it for no
 	// other (livetest.ConsumerTrialLayer).
 	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
-	scenario.layer = newConsumerLayer(t, target, livetest.ConsumerTrial)
-	scenario.repo = newConsumerRepo(t, target, consumer, name, private)
+	if demo != "" {
+		scenario.layer, scenario.repo = newConsumerRepos(t, target, consumer, name, private)
+	} else {
+		scenario.layer = newConsumerLayer(t, target, livetest.ConsumerTrial)
+		scenario.repo = newConsumerRepo(t, target, consumer, name, private)
+	}
+
 	repo := scenario.repo
+	web := strings.TrimRight(target.BaseURL(), "/") + "/" + livetest.RepoSlug(target, repo)
 
 	facts.Inputs["forge-ci-repository"] = scenario.layer.Repository
 
@@ -189,12 +209,22 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 		livetest.SetRepoVariable(t, target, repo, variable, value)
 	}
 
-	for secret, value := range callerSecrets(t, target, settings, plan.Secrets) {
+	caller := callerSecrets(t, target, settings, plan.Secrets)
+
+	// A kept demo holds no credential once the run is over: none of the
+	// caller's, the development phase's or the release's.
+	if demo != "" {
+		livetest.DeleteSecretsAfter(t, target, repo, slices.Concat(slices.Sorted(maps.Keys(caller)),
+			[]string{developmentRegistryToken}, slices.Sorted(maps.Keys(plan.Secrets))))
+	}
+
+	for secret, value := range caller {
 		livetest.SetRepoSecret(t, target, repo, secret, value)
 	}
 
 	pull := livetest.OpenPullRequest(t, target, repo, lifecycleBranch, layerMain, "test: consumer lifecycle")
 	requirePullRequest(t, pull, lifecycleBranch, head, base)
+	logDemoLink(t, "pull request", fmt.Sprintf("%s/pulls/%d", web, pull.Number))
 
 	review := livetest.WaitForConsumerRun(t, target, repo, demoPullRequestWorkflow, "pull_request", "")
 	scenario.logJobs(t, livetest.RunJobs(t, target, repo, review.ID), facts.Secrets, plan.Secrets)
@@ -220,7 +250,7 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 		}
 	}
 
-	livetest.SetRepoSecret(t, target, repo, "DEVELOPMENT_REGISTRY_TOKEN", target.Token)
+	livetest.SetRepoSecret(t, target, repo, developmentRegistryToken, target.Token)
 	livetest.DispatchConsumerDevelopment(t, target, repo)
 
 	development := livetest.WaitForConsumerRunAfter(t, target, repo, developmentWorkflow, "workflow_dispatch", review.ID)
@@ -232,6 +262,8 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 	// reviewed head.
 	scenario.requireBranches(t, map[string]string{layerMain: request, lifecycleBranch: head})
 	t.Logf("lifecycle phase 3 development: run %d dispatched on %s@%s snapshots %s@%s as %s; producers %d", development.ID, layerMain, request, lifecycleBranch, head, receipts[0].Ref, producers)
+	logDemoLink(t, "snapshot run", cmp.Or(development.HTMLURL, web+"/actions"))
+	logDemoLink(t, "snapshot image", receipts[0].Ref)
 
 	// Phase 4: the signed release request at the merged main. The release's
 	// authority is given now and not before.
@@ -243,6 +275,7 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 
 	release, released := requestRelease(t, scenario, requester, keys, settings, external, request, development.ID, facts.Secrets, plan.Secrets)
 	t.Logf("lifecycle phase 4 release: v%s requested at %s, release commit %s, run %d", settings.Version, request, released, release.ID)
+	logDemoLink(t, "release", web+"/releases/tag/v"+settings.Version)
 
 	// Phase 5: the repository holds the lifecycle and nothing else.
 	scenario.requireBranches(t, map[string]string{layerMain: released, lifecycleBranch: head})
@@ -262,6 +295,10 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 
 	t.Logf("lifecycle complete: base %s, change %s, merge %s, release %s; runs %d, %d, %d", base, head, request, released, review.ID, development.ID, release.ID)
 }
+
+// developmentRegistryToken is the secret the development phase publishes
+// the snapshot with.
+const developmentRegistryToken = "DEVELOPMENT_REGISTRY_TOKEN"
 
 // requireMerge checks what the native merge did: the forge's branches are at
 // the merge commit and the change, and a mirror shows the merge commit to be
