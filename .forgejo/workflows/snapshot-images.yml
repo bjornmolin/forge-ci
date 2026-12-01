@@ -124,7 +124,7 @@ jobs:
             exit 1
           fi
           if [[ "${repository}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
-            repository="${SERVER_URL:?}/${repository}.git"
+            repository="${SERVER_URL%/}/${repository}.git"
           fi
           rest=${repository#https://}
           authority=${rest%%/*}

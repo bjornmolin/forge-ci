@@ -662,10 +662,10 @@ func TestReleaseAuthorPreflight_RunsBeforeConsumerCheckout(t *testing.T) {
 func TestTrailingSlashServerURL_ResolvesTheHelperRepository(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range []string{"prepare-release.yml", "runtime-images.yml", "sign-and-publish-release.yml"} {
-		t.Run(file, func(t *testing.T) {
+	for relative := range coordinateWorkflows() {
+		t.Run(filepath.Base(relative), func(t *testing.T) {
 			t.Parallel()
-			script := preflightScript(t, ".forgejo/workflows/"+file)
+			script := preflightScript(t, relative)
 
 			ok, output, stderr := runPreflightWithStderr(t, script, "owner/delivery", exampleSigner, "SERVER_URL="+exampleServer+"/")
 			if !ok || !strings.Contains(output, "helpers_repository="+exampleRepository+"\n") {
