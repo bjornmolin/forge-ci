@@ -74,4 +74,18 @@ func TestRetryBoundary_SaturatesLinearOverflow(t *testing.T) {
 	if got := backoffWait(Constant, 2, time.Duration(1<<62)); got != time.Duration(1<<62) {
 		t.Fatalf("constant delay changed: %d", got)
 	}
+
+	for _, tc := range []struct {
+		attempt     int
+		delay, want time.Duration
+	}{
+		{1, time.Second, time.Second},
+		{4, time.Second, 8 * time.Second},
+		{2, time.Duration(1 << 62), time.Duration(math.MaxInt64)},
+		{64, time.Nanosecond, time.Duration(math.MaxInt64)},
+	} {
+		if got := backoffWait(Exponential, tc.attempt, tc.delay); got != tc.want {
+			t.Fatalf("exponential attempt=%d delay=%d got=%d want=%d", tc.attempt, tc.delay, got, tc.want)
+		}
+	}
 }

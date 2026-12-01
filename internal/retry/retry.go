@@ -31,6 +31,10 @@ const (
 	Linear Backoff = iota
 	// Constant waits a fixed delay between every attempt.
 	Constant
+	// Exponential doubles the wait after every attempt: delay, 2×delay,
+	// 4×delay. Pair it with WithMaxWait, so a long run of attempts waits
+	// a bounded time between its last ones.
+	Exponential
 )
 
 // config is the resolved Option set for one Do call. Its zero value is the
@@ -38,6 +42,7 @@ const (
 // progress line written to out before each wait.
 type config struct {
 	backoff Backoff
+	maxWait time.Duration
 	onRetry func(attempt, attempts int, wait time.Duration, err error)
 }
 
@@ -47,6 +52,12 @@ type Option func(*config)
 // WithBackoff selects the backoff growth (default Linear).
 func WithBackoff(b Backoff) Option {
 	return func(c *config) { c.backoff = b }
+}
+
+// WithMaxWait caps the wait between two attempts at limit, whatever the
+// backoff computes. A non-positive limit leaves the wait uncapped.
+func WithMaxWait(limit time.Duration) Option {
+	return func(c *config) { c.maxWait = limit }
 }
 
 // OnRetry replaces the default "Command failed (attempt n/m)…" progress line
@@ -134,7 +145,7 @@ func Do[T any](ctx context.Context, out io.Writer, attempts int, delay time.Dura
 			break
 		}
 
-		wait := backoffWait(cfg.backoff, attempt, delay)
+		wait := cfg.wait(attempt, delay)
 		if cfg.onRetry != nil {
 			cfg.onRetry(attempt, attempts, wait, runErr)
 		} else if out != nil {
@@ -162,11 +173,26 @@ func Do[T any](ctx context.Context, out io.Writer, attempts int, delay time.Dura
 	return zero, err
 }
 
+// wait is the backoff's wait after a failed attempt, capped by WithMaxWait.
+func (c config) wait(attempt int, delay time.Duration) time.Duration {
+	wait := backoffWait(c.backoff, attempt, delay)
+	if c.maxWait > 0 && wait > c.maxWait {
+		return c.maxWait
+	}
+
+	return wait
+}
+
 // backoffWait computes the wait before the retry that follows a failed attempt,
-// saturating positive linear overflow at the largest representable duration.
+// saturating positive linear and exponential overflow at the largest
+// representable duration.
 func backoffWait(b Backoff, attempt int, delay time.Duration) time.Duration {
-	if b == Constant {
+	switch b {
+	case Constant:
 		return delay
+	case Exponential:
+		return exponentialWait(attempt, delay)
+	case Linear:
 	}
 
 	if delay > 0 && attempt > 0 && int64(attempt) > math.MaxInt64/int64(delay) {
@@ -174,6 +200,20 @@ func backoffWait(b Backoff, attempt int, delay time.Duration) time.Duration {
 	}
 
 	return time.Duration(attempt) * delay
+}
+
+// exponentialWait is delay×2^(attempt-1), saturated at the largest duration.
+func exponentialWait(attempt int, delay time.Duration) time.Duration {
+	if delay <= 0 || attempt < 1 {
+		return delay
+	}
+
+	shift := attempt - 1
+	if shift >= 63 || delay > time.Duration(math.MaxInt64>>shift) {
+		return time.Duration(math.MaxInt64)
+	}
+
+	return delay << shift
 }
 
 // Run is Do for operations that yield no value.

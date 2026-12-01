@@ -145,6 +145,23 @@ func TestDo_ConstantBackoffKeepsWaitFixed(t *testing.T) {
 	}
 }
 
+func TestDo_ExponentialBackoffDoublesUpToTheCap(t *testing.T) {
+	t.Parallel()
+
+	var waits []time.Duration
+
+	_, _ = retry.Do(context.Background(), io.Discard, 6, 2*time.Nanosecond, func() (struct{}, error) {
+		return struct{}{}, errBoom
+	}, retry.WithBackoff(retry.Exponential), retry.WithMaxWait(10*time.Nanosecond), retry.OnRetry(func(_, _ int, wait time.Duration, _ error) {
+		waits = append(waits, wait)
+	}))
+
+	want := []time.Duration{2, 4, 8, 10, 10}
+	if !slices.Equal(waits, want) {
+		t.Fatalf("exponential waits = %v, want %v", waits, want)
+	}
+}
+
 func TestDo_PermanentStopsImmediatelyAndUnwraps(t *testing.T) {
 	t.Parallel()
 
