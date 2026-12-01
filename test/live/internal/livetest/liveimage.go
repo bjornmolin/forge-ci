@@ -76,18 +76,7 @@ func ResolveLiveImage(repo string, args []string, getenv func(string) string) (L
 	image.BuildArgs = settings[4:]
 
 	if image.Kind == imageKindKanikoJob && args[1] == provider.ForgeGitHub.String() {
-		// The source label publish-container.yml admits it by, the GHCR
-		// repository and the hosted runners' architecture, from the session.
-		target, err := GitHubKanikoJobTarget(getenv)
-		if err != nil {
-			return LiveImage{}, err
-		}
-
-		fields := strings.Split(target, "\t")
-		image.Source, image.GHCR, image.Arch = fields[0], fields[1], fields[2]
-		image.TokenFile, image.User = getenv(externalRegistryTokenFileEnv), getenv(externalRegistryUserEnv)
-
-		return image, nil
+		return image.forGitHub(getenv)
 	}
 
 	image.ForgeLab = args[1]
@@ -95,21 +84,7 @@ func ResolveLiveImage(repo string, args []string, getenv func(string) string) (L
 		return LiveImage{}, usage
 	}
 
-	if image.Kind == imageKindKanikoJob {
-		// A run admits it only when its source label names the repository
-		// the layer runs from: the account's consumer trial scratch layer.
-		if image.Source, err = ConsumerTrialLayerURL(); err != nil {
-			return LiveImage{}, err
-		}
-	}
-
-	if image.Arch, err = LabRunnerArch(); err != nil {
-		return LiveImage{}, err
-	}
-
-	image.Account, err = LabForgejoAccount()
-
-	return image, err
+	return image.forLab()
 }
 
 // Publish builds the image, unless a local build of the commit with the same
@@ -124,39 +99,16 @@ func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) er
 		return toolOutput(ctx, nil, stderr, name, args...)
 	}
 
-	// Every tool is there before anything is built.
-	tools := []string{"podman", "git"}
-	if image.GHCR == "" {
-		tools = append(tools, "just")
-	}
-
-	for _, tool := range tools {
-		if _, err := exec.LookPath(tool); err != nil {
-			return fmt.Errorf("%s is not on PATH: %w", tool, errs.ErrValidation)
-		}
-	}
-
-	// The build executes the image's own steps, so it must run natively: ask
-	// the engine that builds it (on macOS a VM, not this host).
-	engineArch, err := output("podman", "info", "--format", "{{.Host.Arch}}")
-	if err != nil {
-		return fmt.Errorf("cannot ask podman for its host architecture: %w", err)
-	}
-
-	if engineArch != image.Arch {
-		return fmt.Errorf("the target runners are linux/%s and the %s build runs the image; use a podman engine on a native %s host (this engine is %s): %w",
-			image.Arch, image.Kind, image.Arch, engineArch, errs.ErrValidation)
-	}
-
-	inputs := liveImageInputs[image.Kind]
-
-	changed, err := output("git", append([]string{"-C", image.Repo, "status", "--short", "--untracked-files=all", "--"}, inputs[1:]...)...)
-	if err != nil {
+	if err := image.requireTools(); err != nil {
 		return err
 	}
 
-	if changed != "" {
-		return fmt.Errorf("the %s image inputs have uncommitted changes; commit or stash them first:\n%s: %w", image.Kind, changed, errs.ErrValidation)
+	if err := image.requireNativeEngine(output); err != nil {
+		return err
+	}
+
+	if err := image.requireCommittedInputs(output); err != nil {
+		return err
 	}
 
 	commit, err := output("git", "-C", image.Repo, "rev-parse", "--verify", "HEAD")
@@ -164,28 +116,9 @@ func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) er
 		return err
 	}
 
-	// A local build is reused only when it names the same source, so a
-	// kaniko job image is never published for another lab.
 	local := "localhost/forge-ci-live-" + image.Kind + ":" + commit
-	if run(nil, io.Discard, "podman", "image", "exists", local) == nil && (image.Source == "" || sourceLabel(output, local) == image.Source) {
-		_, _ = fmt.Fprintf(stderr, "live: reusing the %s image built for %s\n", image.Kind, commit)
-	} else {
-		if len(image.BuildArgs) > 0 {
-			_, _ = fmt.Fprintln(stderr, "image build: native limits requested; enforcement unmeasured; reserve host/non-RUN/disk separately")
-		}
-
-		build := append([]string{"build"}, image.BuildArgs...)
-
-		build = append(build, "--platform", "linux/"+image.Arch,
-			"--file", filepath.Join(image.Repo, "containers", image.Kind, "Containerfile"),
-			"--label", "org.opencontainers.image.revision="+commit)
-		if image.Source != "" {
-			build = append(build, "--label", "org.opencontainers.image.source="+image.Source)
-		}
-
-		if err := run(nil, stderr, "podman", append(build, "--tag", local, filepath.Join(image.Repo, inputs[0]))...); err != nil {
-			return err
-		}
+	if err := image.buildOrReuse(run, output, local, commit, stderr); err != nil {
+		return err
 	}
 
 	if image.GHCR != "" {
@@ -212,6 +145,120 @@ func (image LiveImage) Publish(ctx context.Context, stdout, stderr io.Writer) er
 	}
 
 	return run(nil, stderr, "podman", "save", "--quiet", "--format", "docker-archive", "--output", image.Archive, local)
+}
+
+// forGitHub is image for the hosted cells: the source label
+// publish-container.yml admits it by, the GHCR repository and the hosted
+// runners' architecture, from the session.
+func (image LiveImage) forGitHub(getenv func(string) string) (LiveImage, error) {
+	target, err := GitHubKanikoJobTarget(getenv)
+	if err != nil {
+		return LiveImage{}, err
+	}
+
+	fields := strings.Split(target, "\t")
+	image.Source, image.GHCR, image.Arch = fields[0], fields[1], fields[2]
+	image.TokenFile, image.User = getenv(externalRegistryTokenFileEnv), getenv(externalRegistryUserEnv)
+
+	return image, nil
+}
+
+// forLab is image for the lab: its runners' architecture, the contract
+// account and, for the kaniko job image, the source label a run admits it by.
+func (image LiveImage) forLab() (LiveImage, error) {
+	var err error
+
+	if image.Kind == imageKindKanikoJob {
+		// A run admits it only when its source label names the repository
+		// the layer runs from: the account's consumer trial scratch layer.
+		if image.Source, err = ConsumerTrialLayerURL(); err != nil {
+			return LiveImage{}, err
+		}
+	}
+
+	if image.Arch, err = LabRunnerArch(); err != nil {
+		return LiveImage{}, err
+	}
+
+	image.Account, err = LabForgejoAccount()
+
+	return image, err
+}
+
+// requireTools says which tool a publish needs is not on PATH, before
+// anything is built.
+func (image LiveImage) requireTools() error {
+	tools := []string{"podman", "git"}
+	if image.GHCR == "" {
+		tools = append(tools, "just")
+	}
+
+	for _, tool := range tools {
+		if _, err := exec.LookPath(tool); err != nil {
+			return fmt.Errorf("%s is not on PATH: %w", tool, errs.ErrValidation)
+		}
+	}
+
+	return nil
+}
+
+// requireNativeEngine refuses a podman engine of another architecture than
+// the target runners': the build executes the image's own steps, so it must
+// run natively, and the engine that builds it is asked (on macOS a VM, not
+// this host).
+func (image LiveImage) requireNativeEngine(output func(string, ...string) (string, error)) error {
+	engineArch, err := output("podman", "info", "--format", "{{.Host.Arch}}")
+	if err != nil {
+		return fmt.Errorf("cannot ask podman for its host architecture: %w", err)
+	}
+
+	if engineArch != image.Arch {
+		return fmt.Errorf("the target runners are linux/%s and the %s build runs the image; use a podman engine on a native %s host (this engine is %s): %w",
+			image.Arch, image.Kind, image.Arch, engineArch, errs.ErrValidation)
+	}
+
+	return nil
+}
+
+// requireCommittedInputs refuses uncommitted changes to the paths the image
+// is keyed on, as the image is tagged with the commit.
+func (image LiveImage) requireCommittedInputs(output func(string, ...string) (string, error)) error {
+	changed, err := output("git", append([]string{"-C", image.Repo, "status", "--short", "--untracked-files=all", "--"}, liveImageInputs[image.Kind][1:]...)...)
+	if err != nil {
+		return err
+	}
+
+	if changed != "" {
+		return fmt.Errorf("the %s image inputs have uncommitted changes; commit or stash them first:\n%s: %w", image.Kind, changed, errs.ErrValidation)
+	}
+
+	return nil
+}
+
+// buildOrReuse builds the image as local, unless a local build of the commit
+// is there. A local build is reused only when it names the same source, so a
+// kaniko job image is never published for another lab.
+func (image LiveImage) buildOrReuse(run func(io.Reader, io.Writer, string, ...string) error, output func(string, ...string) (string, error), local, commit string, stderr io.Writer) error {
+	if run(nil, io.Discard, "podman", "image", "exists", local) == nil && (image.Source == "" || sourceLabel(output, local) == image.Source) {
+		_, _ = fmt.Fprintf(stderr, "live: reusing the %s image built for %s\n", image.Kind, commit)
+
+		return nil
+	}
+
+	if len(image.BuildArgs) > 0 {
+		_, _ = fmt.Fprintln(stderr, "image build: native limits requested; enforcement unmeasured; reserve host/non-RUN/disk separately")
+	}
+
+	build := append([]string{"build"}, image.BuildArgs...)
+
+	build = append(build, "--platform", "linux/"+image.Arch,
+		"--file", filepath.Join(image.Repo, "containers", image.Kind, "Containerfile"),
+		"--label", "org.opencontainers.image.revision="+commit)
+	if image.Source != "" {
+		build = append(build, "--label", "org.opencontainers.image.source="+image.Source)
+	}
+
+	return run(nil, stderr, "podman", append(build, "--tag", local, filepath.Join(image.Repo, liveImageInputs[image.Kind][0]))...)
 }
 
 // pushToGHCR pushes local to the organization's package. The token reaches
