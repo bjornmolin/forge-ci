@@ -398,3 +398,53 @@ func TestObservedWorkflowCancellation_DrainsAfterAnUnansweredCancel(t *testing.T
 		}
 	})
 }
+
+// The interruption waits out a job a runner is about to take: Forgejo loses a
+// cancel that lands during that dispatch, and the job's task runs on.
+func TestInterruptAt_WaitsForTheNextJobToRun(t *testing.T) {
+	var (
+		hold      atomic.Value
+		cancelled atomic.Bool
+	)
+
+	hold.Store(runWaiting)
+
+	server, ca := labTLSServer(t, http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Content-Type", "application/json")
+
+		switch request.Method + " " + request.URL.Path {
+		case "GET /api/v1/repos/fixture/fci-owned/actions/runs/42/jobs":
+			_, _ = io.WriteString(response, `[{"id":7,"run_id":42,"name":"Fixture: checkpoint reached","status":"success"},`+
+				`{"id":8,"run_id":42,"name":"Fixture: checkpoint hold","status":"`+hold.Load().(string)+`"}]`)
+		case "POST /api/v1/repos/fixture/fci-owned/actions/runs/42/cancel":
+			cancelled.Store(true)
+			response.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected workflow request: %s %s", request.Method, request.URL.Path)
+			response.WriteHeader(http.StatusNotFound)
+		}
+	}))
+
+	// As above: this serial test redirects every cloned transport to its
+	// inert TLS server.
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.DialContext = (&dialRecorder{to: server.Listener.Addr().String()}).dial
+
+	http.DefaultTransport = transport
+	defer func() { http.DefaultTransport = original }()
+	defer transport.CloseIdleConnections()
+
+	target := Target{Forge: provider.ForgeForgejo, Host: labHost, Owner: "fixture", CAFile: "captured", caPEM: ca, accepted: true}
+	run := WorkflowRun{ID: 42}
+
+	if interruptAt(t.Context(), t, target, "fci-owned", run, "Fixture: checkpoint reached") || cancelled.Load() {
+		t.Fatal("the run was cancelled while its next job waited for a runner")
+	}
+
+	hold.Store("running")
+
+	if !interruptAt(t.Context(), t, target, "fci-owned", run, "Fixture: checkpoint reached") || !cancelled.Load() {
+		t.Fatal("the run was not cancelled once its next job was running")
+	}
+}

@@ -239,9 +239,14 @@ func waitForRunOf(tb TB, target Target, repo, file, event string, timeout time.D
 }
 
 // interruptAt cancels run once a job whose name starts with prefix has
-// succeeded, and reports whether it did; an empty prefix interrupts nothing.
-// A failed read is "not yet", as in the wait; a refused cancel is a failure,
-// because the trial would otherwise judge a run it meant to interrupt.
+// succeeded and no job is waiting for a runner, and reports whether it did;
+// an empty prefix interrupts nothing. A failed read is "not yet", as in the
+// wait; a refused cancel is a failure, because the trial would otherwise
+// judge a run it meant to interrupt.
+//
+// Forgejo loses a cancel that lands while a runner is taking a waiting job:
+// the job's task is created beside the cancel and runs on, unaware of it.
+// So the cancel waits until that job is running, where it stops the task.
 func interruptAt(ctx context.Context, tb TB, target Target, repo string, run WorkflowRun, prefix string) bool {
 	tb.Helper()
 
@@ -252,6 +257,10 @@ func interruptAt(ctx context.Context, tb TB, target Target, repo string, run Wor
 	var jobs []RunJob
 
 	if _, err := decodeQuiet(ctx, target, actionsURL(target, repo, "/actions/runs/"+strconv.FormatInt(run.ID, 10)+"/jobs"), &jobs); err != nil {
+		return false
+	}
+
+	if slices.ContainsFunc(jobs, func(job RunJob) bool { return job.Status == runWaiting }) {
 		return false
 	}
 
@@ -464,6 +473,8 @@ const (
 	runFailure   = "failure"
 	runCancelled = "cancelled"
 	runSkipped   = "skipped"
+	// runWaiting is Forgejo's status of a job ready for a runner to take.
+	runWaiting = "waiting"
 	// runFailed is how GitLab spells a failed run or job; Forgejo says failure.
 	runFailed = "failed"
 )
