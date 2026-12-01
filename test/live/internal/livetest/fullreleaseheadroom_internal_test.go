@@ -58,7 +58,7 @@ compose road (port 8443):
 	script := "#!/bin/sh\n" +
 		`test "$*" = 'host verify --full-release compose' || exit 2` + "\n" +
 		`cat "$(dirname "$0")/report"; exit "${FAKE_STATUS:-1}"` + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "forge-labctl"), []byte(script), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable.
+	if err := os.WriteFile(filepath.Join(bin, "forge-labctl"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 
