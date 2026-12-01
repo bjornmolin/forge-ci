@@ -125,7 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A child tool that failed for a reason its own error does not name, such
   as a `buildah build` whose download step failed, ended `validation
   failed`. It now ends `tool failed`. The exit code stays 1; a status,
-  checksum or signature the tool refused is still a validation failure.
+  checksum or signature the tool's own error names is still a validation
+  failure.
 
 ## [0.94.7] - 2026-11-30
 
@@ -259,27 +260,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove a package version a killed run left before a release
 - Remove the unused architecture cache
 - Remove the commands the shared path replaced
-||||||| parent of ce5b077fe (fix(container): publish layouts of any attempt of the run)
-- On GitLab, `Images: publish` of more than one image or platform failed
-  its artifact upload: GitLab takes one `container_scanning` report a job.
-  The publication now writes every finding into one
-  `gl-container-scanning.json`, each naming its image.
-- On GitLab, a `container release-images plan` in the export commands
-  refused the project's own registry for want of a registry user. The
-  export jobs now set `REGISTRY_USER` to the job token's user, as
-  `Images: plan` does.
-- The npm Build SBOM tool installs without running its dependencies'
-  install scripts. One of them downloaded a prebuilt native module from
-  GitHub during the consumer's build.
-- `docs/flows.md` listed `:release` as the last image promotion rung. The
-  reserved `release` stage writes the final tags first; the named stages
-  `dev`, `staging` and `production` follow and move `stage-<stage>`
-  pointers.
-||||||| parent of 744e0b851 (fix(errs): class an unread tool failure as a tool failure)
-- The runtime image publication refused every layout an earlier attempt of
-  its run built, so re-running only a run's failed jobs always failed
-  publication. It now admits a layout of any attempt of the same run and
-  commit, under that attempt's own tag; another run or commit is refused.
 
 ## [0.94.5] - 2026-11-24
 

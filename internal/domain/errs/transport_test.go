@@ -137,6 +137,7 @@ func TestToolFailureLetsAnAnswerOutweighAnUnreachedHost(t *testing.T) {
 		"Error: no matching attestations: none verified\n":                errs.ErrValidation,
 		"Error: none of the attestations matched the predicate type: x\n": errs.ErrValidation,
 		"Error: no valid bundles exist in registry\n":                     errs.ErrValidation,
+		"Error: no valid bundles found in local layout\n":                 errs.ErrValidation,
 		"": errs.ErrToolFailed,
 	} {
 		if got := errs.ToolFailure(output); !errors.Is(got, want) {

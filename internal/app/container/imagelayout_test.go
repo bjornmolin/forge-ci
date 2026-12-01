@@ -182,7 +182,7 @@ func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
 				require.NoError(t, os.WriteFile("image-arch-"+arch+"/image-"+arch+".json", body, 0o600))
 			}
 
-			var gated []string
+			var gated, refs []string
 
 			input := appcontainer.SignerImageAssembleInput{
 				AuthFile: "auth.json", SourceSHA: strings.Repeat("b", 40), ServerURL: server.URL, Repository: "org/repo", TagName: "staging-v1.2.3", RetryAttempts: 1,
@@ -193,8 +193,10 @@ func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
 					TrivyOutputTemplate: "dist/trivy-{arch}.json",
 					SBOMOutputTemplate:  "dist/inventory-{arch}.json",
 					IndexSBOMOutput:     "dist/image-sbom.cyclonedx.json",
-					Gate: func(_ context.Context, _, platform, _ string) error {
+					Gate: func(_ context.Context, _, platform, imageRef string) error {
 						gated = append(gated, platform)
+						refs = append(refs, imageRef)
+
 						if platform == blocked {
 							return errs.ErrValidation
 						}
@@ -208,6 +210,7 @@ func TestStagedSignerAssemblyScansEveryArchitectureBeforeUpload(t *testing.T) {
 
 			if blocked != "sbom" {
 				require.Equal(t, []string{"linux/amd64", "linux/arm64"}, gated)
+				require.Equal(t, []string{repo + ":staging-v1.2.3-amd64", repo + ":staging-v1.2.3-arm64"}, refs, "the gate gets the tag each layout was built under")
 				require.FileExists(t, "dist/inventory-amd64.json")
 				require.FileExists(t, "dist/inventory-arm64.json")
 			}
