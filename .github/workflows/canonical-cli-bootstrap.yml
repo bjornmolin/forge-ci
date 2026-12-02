@@ -72,6 +72,7 @@ jobs:
     timeout-minutes: 20
     container:
       image: ${{ inputs.runtime-image }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       contents: read
     outputs:
@@ -125,6 +126,7 @@ jobs:
     timeout-minutes: 10
     container:
       image: ${{ inputs.receive-runtime-image || inputs.runtime-image }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       contents: read
       actions: read

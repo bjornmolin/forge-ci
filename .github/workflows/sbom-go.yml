@@ -62,6 +62,7 @@ jobs:
     timeout-minutes: 15
     container:
       image: ${{ inputs['runtime-image'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       contents: read
     steps:

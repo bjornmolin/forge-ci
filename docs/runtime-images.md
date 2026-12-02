@@ -132,6 +132,28 @@ GitHub workflows and GitLab components take every runtime image as an input
 pinned by digest (`image@sha256:<64 hex>`), with no default, and refuse a tag
 before the job starts.
 
+### GitHub container jobs
+
+A GitHub `container:` job gets the workspace, its temp and file-command
+directories and `HOME` (`/github/home`) as directories of the runner host,
+owned by the runner's user: UID 1001 on GitHub-hosted runners. A job that
+runs as another non-root user could not write them, so every container job
+of forge-ci's GitHub workflows runs as the runner's user in group 0:
+
+```yaml
+container:
+  image: ${{ inputs['runtime-image'] }}
+  options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
+```
+
+Group 0 keeps the image's own files, such as `/opt/job-tools`, writable for
+that UID. Give your own container jobs in the runtime images the same line.
+Set the repository or organization variable `CI_CONTAINER_USER` only on
+self-hosted runners whose user is not UID 1001, to that UID with group 0,
+for example `1000:0` (`id -u` on the runner); a runner whose user is root
+sets `0:0`. GitHub's rule that a container runs as root applies to Docker
+container actions, not to job containers.
+
 ### Running as an arbitrary UID
 
 A cluster that assigns the UID, such as OpenShift under its restricted SCCs or

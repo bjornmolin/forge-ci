@@ -154,6 +154,7 @@ jobs:
     # The admitted base image: forge-ci baked in, so the plan installs nothing.
     container:
       image: ${{ inputs['runtime-image'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       actions: read
       contents: read
@@ -291,6 +292,7 @@ jobs:
             matrix.artifact.project_type == 'cargo' && inputs['runtime-image-rust'] ||
             matrix.artifact.project_type == 'npm' && inputs['runtime-image-node'] ||
             inputs['runtime-image-java'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     defaults:
       run:
         shell: bash
@@ -344,6 +346,7 @@ jobs:
             matrix.file.project_type == 'cargo' && inputs['runtime-image-rust'] ||
             matrix.file.project_type == 'npm' && inputs['runtime-image-node'] ||
             inputs['runtime-image-java'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     defaults:
       run:
         shell: bash
@@ -388,6 +391,7 @@ jobs:
     timeout-minutes: 20
     container:
       image: ${{ inputs['runtime-image'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       actions: read
       contents: read
@@ -578,6 +582,7 @@ jobs:
     # for the configured SBOMs. forge-ci is baked in.
     container:
       image: ${{ inputs['runtime-image-full'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       contents: read
       packages: write
@@ -636,6 +641,7 @@ jobs:
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
     container:
       image: ${{ inputs['runtime-image'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     permissions:
       contents: read
     outputs:

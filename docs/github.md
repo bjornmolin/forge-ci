@@ -283,6 +283,7 @@ repository; each falls back to the default below.
 | `RELEASE_PLATFORMS` | what the configuration declares | narrows the platforms the release's images are built for; an undeclared, duplicated or malformed entry fails before anything is built |
 | `CI_IMAGE_BUILDER` | `buildah` | the Linux container and snapshot image builder, `buildah` or `kaniko`; the image leaves' `image-builder` input takes precedence |
 | `CI_IMAGE_BUILDER_JOB_IMAGE` | unset | the digest-pinned kaniko job image, required with kaniko; the `image-builder-job-image` input takes precedence |
+| `CI_CONTAINER_USER` | `1001:0` | the user every container job runs forge-ci's runtime images as: the runner's user, which owns the job's workspace and home, in group 0. Set it on self-hosted runners whose user is not UID 1001; see [GitHub container jobs](runtime-images.md#github-container-jobs) |
 
 A fork's own CI reads more; see [Forks](#forks).
 

@@ -88,10 +88,14 @@ run as root. forge-ci's runtime images run as root by default, so a
   own refusal as non-root does too. Without subordinate ID ranges (from
   `/etc/subuid` and `/etc/subgid`, or `getsubids`) it warns and lets
   Buildah try with the job's UID alone.
-- forge-ci's consumer-facing workflows force no `--user` on their job
-  containers, and route the jobs that need a nested engine or root to the
-  build pool. Its own pull-request CI on Forgejo is the exception: it runs
-  its root default image as `65532:65532`.
+- forge-ci's consumer-facing Forgejo workflows and GitLab components force
+  no user on their job containers, and route the jobs that need a nested
+  engine or root to the build pool; forge-ci's own pull-request CI on
+  Forgejo is the exception: it runs its root default image as
+  `65532:65532`. Its GitHub workflows run their job containers as the
+  runner's user, `CI_CONTAINER_USER` or `1001:0`, which owns the job's
+  workspace (see
+  [GitHub container jobs](runtime-images.md#github-container-jobs)).
 
 ### What operators set
 

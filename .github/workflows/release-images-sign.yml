@@ -173,6 +173,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ${{ inputs['runtime-image'] }}
+      options: --user ${{ vars.CI_CONTAINER_USER || '1001:0' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(inputs['image-matrix']) }}
