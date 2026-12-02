@@ -5,6 +5,7 @@ package build
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -33,13 +34,31 @@ test "$DEPENDENCY_USERNAME" = reader
 	}
 
 	dir := testfs.NewReal(t).Root
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "module"), 0o755))
+	t.Chdir(dir)
+
 	args := []string{"--batch-mode", "-Dmaven.repo.local=/fixture/fresh repo", "dependency:get", "-Dartifact=org.example:library:1-SNAPSHOT:jar", "-Dliteral=$(not-evaluated)"}
-	require.NoError(t, mavenCmd().Run(t.Context(), append([]string{"maven", "exec", "--private-dependencies", "--dependency-username", "reader", "--working-dir", dir, "--"}, args...)))
+	require.NoError(t, mavenCmd().Run(t.Context(), append([]string{"maven", "exec", "--private-dependencies", "--dependency-username", "reader", "--working-dir", "module", "--"}, args...)))
 
 	calls := mock.Invocations("mvn")
 	require.Len(t, calls, 1)
 	require.Equal(t, args, calls[0].Args)
-	require.Equal(t, dir, calls[0].Cwd)
+	require.Equal(t, filepath.Join(dir, "module"), calls[0].Cwd)
+}
+
+// The working directory is confined as `build maven run` confines it.
+func TestMavenExec_RefusesAWorkingDirOutsideTheWorkspace(t *testing.T) {
+	mock := mockbinary.New(t)
+	mock.OnPath()
+	mock.Add("mvn", "exit 99")
+	t.Setenv("DEPENDENCY_TOKEN", "read-only-token")
+
+	for _, directory := range []string{"../other", t.TempDir()} {
+		err := mavenCmd().Run(t.Context(), []string{"maven", "exec", "--private-dependencies", "--working-dir", directory, "--", "validate"})
+		require.ErrorIs(t, err, errs.ErrUsage, directory)
+	}
+
+	require.Empty(t, mock.Invocations("mvn"))
 }
 
 func TestBuild_MavenExecTrustAdmissionAndUsage(t *testing.T) {

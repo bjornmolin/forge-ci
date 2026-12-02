@@ -410,7 +410,7 @@ run Maven goals with job-local CA trust and scoped dependency credentials
 | `--private-dependencies` | explicitly allow dependency resolution to use the read-only dependency credential | bool | `false` | `$PRIVATE_DEPENDENCIES` |
 | `--dependency-token-file` | read-only package token file; defaults to $DEPENDENCY_TOKEN | string | `""` | n/a |
 | `--dependency-username` | username for the project's dependency repository settings | string | `""` | `$DEPENDENCY_USERNAME` |
-| `--working-dir` | directory in which Maven executes | string | `"."` | `$WORKING_DIRECTORY` |
+| `--working-dir` | workspace-relative directory in which Maven executes; parent-directory steps and linked directories are refused | string | `"."` | `$WORKING_DIRECTORY` |
 
 #### `forge-ci build maven metadata`
 
@@ -458,7 +458,7 @@ EXAMPLE:
 | `--settings-path` | consumer-owned Maven settings; required with private dependencies; reference DEPENDENCY_TOKEN and DEPENDENCY_USERNAME | string | `""` | `$MAVEN_SETTINGS_PATH` |
 | `--working-dir` | workspace-relative project directory for metadata, lifecycle and SBOM generation | string | `"."` | `$WORKING_DIRECTORY` |
 | `--build-type` | lifecycle: "app" (clean package) or "lib" (compile/test/package with optional --profile; POM owns attached artifacts) | string | `""` | `$BUILD_TYPE` |
-| `--maven-cli-opts` | extra args forwarded to mvn (whitespace-separated, e.g. "-B -ntp") | string | `""` | `$MAVEN_CLI_OPTS` |
+| `--maven-cli-opts` | extra args forwarded to mvn (whitespace-separated, e.g. "-B -ntp"); --working-dir chooses the POM, so -f/--file is refused | string | `""` | `$MAVEN_CLI_OPTS` |
 | `--profile` | Maven profile to activate for dependency resolution, metadata and the build lifecycle | string | `""` | `$MAVEN_PROFILE` |
 | `--skip-tests` | legacy opt-out; true is refused: admin policy controls enforcement, tests still run | bool | `false` | `$SKIP_TESTS` |
 | `--build-sbom` | generate the cyclonedx-maven-plugin Build SBOM (default true) | bool | `true` | `$ENABLE_BUILD_SBOM` |

@@ -89,7 +89,6 @@ func TestMavenLocalPreflight_RefusesBeforeEffects(t *testing.T) {
 				fsys := testfs.NewReal(t)
 				t.Chdir(fsys.MkdirAll("cwd"))
 				fsys.WriteFile("cwd/pom.xml", []byte(`<project><version>9.0.0</version><groupId>cwd.decoy</groupId><artifactId>decoy</artifactId></project>`))
-				fsys.WriteFile("cwd/native-selected.xml", []byte(`<project><modelVersion>4.0.0</modelVersion><version>${revision}</version><groupId>gov.native</groupId><artifactId>native-child</artifactId></project>`))
 				dir := fsys.MkdirAll("selected metadata")
 
 				switch tc.name {
@@ -111,7 +110,7 @@ func TestMavenLocalPreflight_RefusesBeforeEffects(t *testing.T) {
 				in := appbuild.MavenReleaseBuildInput{
 					Dir: dir, EnableBuildSBOM: true,
 					BuildType:       "app",
-					CLIOpts:         []string{"--batch-mode", "-f", "native-selected.xml", "-Drevision=4.5.6"},
+					CLIOpts:         []string{"--batch-mode", "-Drevision=4.5.6"},
 					SBOMToolVersion: "2.9.1",
 				}
 				beforeInput := in
@@ -197,14 +196,13 @@ func TestMavenReleaseBuild_LocalPreflightPreservesNativeOrder(t *testing.T) {
 			cwd := fsys.MkdirAll("cwd")
 			t.Chdir(cwd)
 			fsys.WriteFile("cwd/pom.xml", []byte(`<project><modelVersion>4.0.0</modelVersion><version>8.7.6-SNAPSHOT</version><groupId>gov.cwd</groupId><artifactId>cwd-child</artifactId></project>`))
-			fsys.WriteFile("cwd/native-selected.xml", []byte(`<project><modelVersion>4.0.0</modelVersion><version>${revision}</version><groupId>gov.native</groupId><artifactId>native-child</artifactId><profiles><profile><id>native-profile</id></profile></profiles></project>`))
 			fsys.WriteFile("metadata/pom.xml", []byte(tc.pom))
 			fsys.WriteFile("cwd/target/prior.jar", []byte("preserve native artifact"))
 			before := ownedTree(t, fsys.Root)
 			in := appbuild.MavenReleaseBuildInput{
 				Dir: "../metadata/.", SkipTests: false,
 				BuildType:   "app",
-				CLIOpts:     []string{"--batch-mode", "-f", "native-selected.xml", "-Drevision=4.5.6-SNAPSHOT", "-Pnative-profile"},
+				CLIOpts:     []string{"--batch-mode", "-Drevision=4.5.6-SNAPSHOT", "-Pnative-profile"},
 				JavaVersion: "25",
 			}
 			beforeInput := in
@@ -252,7 +250,7 @@ func TestMavenReleaseBuild_LocalPreflightPreservesNativeOrder(t *testing.T) {
 					events = append(events, "eval "+expr)
 
 					// EvalExpression receives no CLIOpts: these are the CWD POM's
-					// coordinates, not the -f/profile/property-selected build's.
+					// coordinates, not the profile/property-selected build's.
 					return map[string]string{"project.version": " 8.7.6-SNAPSHOT\n", "project.groupId": " gov.cwd\n", "project.artifactId": " cwd-child\n"}[expr], nil
 				},
 			}
@@ -283,8 +281,8 @@ func TestMavenReleaseBuild_LocalPreflightPreservesNativeOrder(t *testing.T) {
 			wantEvents = append(wantEvents, "run clean", "summary", "summary")
 
 			wantRuns := [][]string{
-				{"--batch-mode", "-f", "native-selected.xml", "-Drevision=4.5.6-SNAPSHOT", "-Pnative-profile", "install", "-DskipTests"},
-				{"--batch-mode", "-f", "native-selected.xml", "-Drevision=4.5.6-SNAPSHOT", "-Pnative-profile", "clean", "package"},
+				{"--batch-mode", "-Drevision=4.5.6-SNAPSHOT", "-Pnative-profile", "install", "-DskipTests"},
+				{"--batch-mode", "-Drevision=4.5.6-SNAPSHOT", "-Pnative-profile", "clean", "package"},
 			}
 			if !slices.Equal(events, wantEvents) || !slices.Equal(evals, tc.evals) || !reflect.DeepEqual(runs, wantRuns) {
 				t.Errorf("events=%v evals=%v runs=%v", events, evals, runs)
@@ -415,5 +413,27 @@ func TestMavenReleaseBuild_LocalPreflightDefersNativeFailures(t *testing.T) {
 				t.Error("native failure allowed later reporting or changed fake-only fixture")
 			}
 		})
+	}
+}
+
+// The working directory's pom.xml is the release identity, so a POM chosen in
+// the Maven options is refused before Maven runs: it would build and sign
+// another project than the one checked.
+func TestMavenReleaseBuild_RefusesAPOMChosenInTheOptions(t *testing.T) {
+	t.Parallel()
+
+	var runs [][]string
+
+	ops := mavenPreflightOps{run: func(_ context.Context, _, _ io.Writer, args []string) error {
+		runs = append(runs, args)
+
+		return nil
+	}}
+	err := appbuild.MavenReleaseBuild(t.Context(), nil, ops, io.Discard, io.Discard, appbuild.MavenReleaseBuildInput{
+		Dir: t.TempDir(), BuildType: "app", CLIOpts: []string{"-B", "-f", "release/pom.xml"},
+	})
+
+	if !errors.Is(err, errs.ErrUsage) || len(runs) != 0 {
+		t.Fatalf("err=%v runs=%v, want a usage refusal before Maven", err, runs)
 	}
 }

@@ -183,6 +183,10 @@ func validateMavenReleaseBuildInput(ctx context.Context, in MavenReleaseBuildInp
 		return err
 	}
 
+	if err := enforcement.MavenProjectArguments(in.CLIOpts); err != nil {
+		return err
+	}
+
 	if in.BuildType != mavenBuildTypeApp && in.BuildType != mavenBuildTypeLib {
 		return fmt.Errorf("build-type must be %q or %q, got %q: %w", mavenBuildTypeApp, mavenBuildTypeLib, in.BuildType, errs.ErrUsage)
 	}

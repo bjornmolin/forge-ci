@@ -36,10 +36,18 @@ func mavenExecCmd() *cli.Command {
 	return &cli.Command{
 		Name: "exec", Usage: "run Maven goals with job-local CA trust and scoped dependency credentials",
 		ArgsUsage: "-- <maven arguments...>",
-		Flags:     append(dependencyAccessFlags(), commonflags.WorkingDir("directory in which Maven executes")),
+		Flags:     append(dependencyAccessFlags(), commonflags.WorkingDir("workspace-relative directory in which Maven executes; parent-directory steps and linked directories are refused")),
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			if cmd.Args().Len() == 0 {
 				return fmt.Errorf("maven exec requires Maven arguments after --: %w", errs.ErrUsage)
+			}
+
+			// The directory is confined as `build maven run` confines it. The
+			// Maven arguments are the caller's and pass unchanged: the caller
+			// supplies the token, so they are no boundary for it.
+			directory, err := appbuild.MavenProjectDirectory(cmd.String(flagWorkingDir))
+			if err != nil {
+				return err
 			}
 
 			environment, err := resolveDependencyEnvironment(cmd)
@@ -50,7 +58,7 @@ func mavenExecCmd() *cli.Command {
 			return dependencyDiagnostics(environment.token, func(out, stderr io.Writer) error {
 				adapter := &maven.Adapter{Env: environment.authenticated}
 
-				return adapter.RunInheritIn(ctx, cmd.String(flagWorkingDir), out, stderr, cmd.Args().Slice()...)
+				return adapter.RunInheritIn(ctx, directory, out, stderr, cmd.Args().Slice()...)
 			})
 		},
 	}
@@ -78,7 +86,7 @@ EXAMPLE:
 			&cli.StringFlag{Name: "settings-path", Sources: cli.EnvVars("MAVEN_SETTINGS_PATH"), Usage: "consumer-owned Maven settings; required with private dependencies; reference DEPENDENCY_TOKEN and DEPENDENCY_USERNAME"},
 			&cli.StringFlag{Name: flagWorkingDir, Value: ".", Sources: cli.EnvVars("WORKING_DIRECTORY"), Usage: "workspace-relative project directory for metadata, lifecycle and SBOM generation"},
 			&cli.StringFlag{Name: "build-type", Sources: cli.EnvVars("BUILD_TYPE"), Usage: "lifecycle: \"app\" (clean package) or \"lib\" (compile/test/package with optional --profile; POM owns attached artifacts)"},
-			&cli.StringFlag{Name: flagMavenCLIOpts, Sources: cli.EnvVars("MAVEN_CLI_OPTS"), Usage: "extra args forwarded to mvn (whitespace-separated, e.g. \"-B -ntp\")"},
+			&cli.StringFlag{Name: flagMavenCLIOpts, Sources: cli.EnvVars("MAVEN_CLI_OPTS"), Usage: "extra args forwarded to mvn (whitespace-separated, e.g. \"-B -ntp\"); --working-dir chooses the POM, so -f/--file is refused"},
 			&cli.StringFlag{Name: "profile", Sources: cli.EnvVars("MAVEN_PROFILE"), Usage: "Maven profile to activate for dependency resolution, metadata and the build lifecycle"},
 			&cli.BoolFlag{Name: flagSkipTests, Sources: cli.EnvVars("SKIP_TESTS"), Usage: usageSkipTestTask},
 			&cli.BoolFlag{Name: flagBuildSBOM, Value: true, Sources: cli.EnvVars("ENABLE_BUILD_SBOM"), Usage: "generate the cyclonedx-maven-plugin Build SBOM (default true)"},
