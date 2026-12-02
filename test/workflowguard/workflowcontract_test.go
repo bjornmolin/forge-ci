@@ -898,15 +898,17 @@ func TestRuntimeContainerfileExternalFromImages_AreDigestPinned(t *testing.T) {
 	}
 }
 
-// The runtime images run as root, which GitHub container jobs and kaniko
-// need, and carry the ordinary user nonroot (65532) a GitLab job may select.
-// A toolchain cache pinned to a root-owned directory would fail that user, so
-// none is set: each tool keeps its cache in the home of the job's user. A UID
-// a cluster assigns has no /etc/passwd entry, so HOME is the one set, to
-// nonroot's home, which group 0 may write like its owner. It is the last
-// step of every published stage, so no build step, which runs as root, writes
-// to that home.
-func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
+// The runtime images run as nonroot in group 0, 65532:0: numeric, so a
+// cluster that refuses a root image (OpenShift's nonroot-v2) can tell, and
+// group 0, so a UID a cluster assigns shares nonroot's files. A toolchain
+// cache pinned to a root-owned directory would fail that user, so none is
+// set: each tool keeps its cache in the home of the job's user. A UID a
+// cluster assigns has no /etc/passwd entry, so HOME is the one set, to
+// nonroot's home, which group 0 may write like its owner. HOME and USER are
+// the last steps of every published stage, so no build step, which runs as
+// root, writes to that home, and no unpublished stage a published one builds
+// on changes the user its RUN steps have.
+func TestRuntimeContainerfile_RunsAsNonrootInGroupZero(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, "containers/runtime/Containerfile"))
@@ -928,10 +930,10 @@ func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	last, home := make(map[string]string), make(map[string]string)
+	// The last two instructions of each stage, continuation lines joined.
+	tail, home, users := make(map[string][2]string), make(map[string]string), make(map[string][]string)
 	stage := ""
 
-	// One instruction per entry, continuation lines joined.
 	for instruction := range strings.SplitSeq(strings.ReplaceAll(body, "\\\n", " "), "\n") {
 		fields := strings.Fields(instruction)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
@@ -942,16 +944,17 @@ func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
 			stage = fields[len(fields)-1]
 		}
 
-		last[stage] = strings.Join(fields, " ")
+		line := strings.Join(fields, " ")
+		tail[stage] = [2]string{tail[stage][1], line}
 
 		switch strings.ToUpper(fields[0]) {
 		case "USER":
-			t.Errorf("%q: the images run as root by default", instruction)
+			users[stage] = append(users[stage], line)
 		case "ENV":
 			for _, field := range fields[1:] {
 				name, _, _ := strings.Cut(field, "=")
 				if name == "HOME" {
-					home[stage] = last[stage]
+					home[stage] = line
 				}
 
 				if slices.Contains([]string{"CARGO_HOME", "GOPATH", "GOMODCACHE", "GOCACHE", "GRADLE_USER_HOME", "MAVEN_CONFIG", "npm_config_cache"}, name) {
@@ -961,15 +964,28 @@ func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
 		}
 	}
 
+	published := map[string]bool{}
+
 	for _, image := range roster {
-		if last[image.Target] != "ENV HOME=/home/nonroot" {
-			t.Errorf("stage %s ends with %q, not ENV HOME=/home/nonroot", image.Target, last[image.Target])
+		published[image.Target] = true
+		if want := [2]string{"ENV HOME=/home/nonroot", "USER 65532:0"}; tail[image.Target] != want {
+			t.Errorf("stage %s ends with %q, not %q", image.Target, tail[image.Target], want)
+		}
+
+		if !slices.Equal(users[image.Target], []string{"USER 65532:0"}) {
+			t.Errorf("stage %s sets its user %q; once, last, as USER 65532:0", image.Target, users[image.Target])
+		}
+	}
+
+	for name, lines := range users {
+		if !published[name] {
+			t.Errorf("unpublished stage %s sets its user %q: the stages built on it would run their RUN steps as that user", name, lines)
 		}
 	}
 
 	for name, instruction := range home {
-		if instruction != last[name] {
-			t.Errorf("stage %s sets HOME before its last step: %q", name, instruction)
+		if instruction != tail[name][0] {
+			t.Errorf("stage %s sets HOME before its last two steps: %q", name, instruction)
 		}
 	}
 }

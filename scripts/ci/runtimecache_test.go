@@ -109,7 +109,7 @@ func TestRuntimeWorkflowOptionalCacheExecution(t *testing.T) {
 			}
 			write("containers/runtime/images.json", `[{"target":"go","name":"runtime-go","archs":["amd64"]}]`)
 			write("containers/runtime/Containerfile", "ARG GOLANG_IMAGE=1.27.4-alpine\n")
-			write("scripts/ci/runtime-smoke.sh", ":\n")
+			write("scripts/ci/runtime-smoke-users.sh", ":\n")
 			write("scripts/ci/engine-binary.sh", "exit 0\n")
 			write("bin/podman", "#!/bin/sh\nexit 0\n")
 			write("bin/git", "#!/bin/sh\nif [ \"$1\" = show ]; then printf '2026-11-26T00:00:00Z\\n'; else printf '%s\\n' \"$GITHUB_SHA\"; fi\n")

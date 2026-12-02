@@ -170,7 +170,7 @@ images and pins, a validating regex. The inputs that are not obvious:
 | `check` | `forge-ci-repository` | The project serving the component and its engine package, including subgroups. |
 | | `server-url` | This instance's URL as `CI_SERVER_URL` reads, `https://host[:port]` without a path, for example `https://gitlab.example.com`; required. Each job refuses to start when `CI_SERVER_URL` differs, and derives `CI_API_V4_URL` from it. See [The instance as a literal](#the-instance-as-a-literal). |
 | | `job-image` | Digest-pinned image for the check job. |
-| | `job-user` | UID or `UID:GID` the job runs as, for example `65532:65532` for the runtime images' `nonroot`. Empty, the default, keeps the image's user. See [The job's user](#the-jobs-user). |
+| | `job-user` | UID or `UID:GID` the job runs as, for example `0:0` for a job that needs root. Empty, the default, keeps the image's user, `nonroot` (65532:0) in the runtime images. See [The job's user](#the-jobs-user). |
 | | `commands` | The consumer's check commands; a failure fails the job. `job-name` (default `check`) and `stage` (default `test`) name the job. |
 | | `enforce-lint`, `enforce-vulnerabilities`, `enforce-application-tests`, `enforce-reproducible-builds` | The administrator's [check enforcement](admin-policy.md) for the gates the commands run through `forge-ci`; default `false`. |
 | `release` | `forge-ci-repository`, `consumer-project` | The engine project, and the only project allowed to run this policy. |
@@ -178,7 +178,7 @@ images and pins, a validating regex. The inputs that are not obvious:
 | | `registry` | This instance's container registry as `CI_REGISTRY` reads, `host[:port]`, for example `registry.gitlab.example.com`, or empty when the project has none; required. GitLab configures it apart from the web host, so it is stated, not derived. Each job refuses to start when `CI_REGISTRY` differs; the project's image repository is derived from it. |
 | | `job-image`, `signer-image` | Digest-pinned images for the key-free jobs, `Build: release files` among them, and for the signing jobs. |
 | | `runtime-image-java`, `-node`, `-go`, `-rust`, `-android` | Digest-pinned runtime images of the toolchain families: the plan's version and build jobs of each family run in its image. Empty, the default, for a family the plan has none of; a planned family without one is refused at `Check: release plan`. See [Plan-driven release jobs](#plan-driven-release-jobs). |
-| | `job-user` | UID or `UID:GID` the `job-image` jobs run as, for example `65532:65532` with a runtime image. Empty, the default, keeps the image's user. |
+| | `job-user` | UID or `UID:GID` the `job-image` jobs run as. Empty, the default, keeps the image's user, `nonroot` (65532:0) in the runtime images. |
 | | `publication-project`, `publication-image-repository` | The separate project that owns final images, and the exact registry repository in it. |
 | | `cosign-public-key-sha256` | SHA-256 of your Cosign public key, written out. |
 | | `release-git-url`, `release-git-host-key-fingerprint` | The SSH write URL for the release commit and tag, and its independently supplied host key fingerprint, `SHA256:<base64>` alone. An empty URL is this project on the GitLab web host, port 22. |
@@ -315,10 +315,11 @@ conventions.
 
 ### The job's user
 
-The runtime images run as root and carry the ordinary user `nonroot`,
-65532:65532. `job-user` runs a job as another user than the image's, such as
-`job-user: "65532:65532"`, on a runner that lets the pipeline choose. Give
-the group too: on
+The runtime images run as the ordinary user `nonroot` in group 0, 65532:0,
+and GitLab's build directory is writable for it, so a job needs no
+`job-user`. `job-user` runs a job as another user than the image's, such as
+`job-user: "0:0"` for a job that truly needs root, on a runner that lets the
+pipeline choose. Give the group too: on
 Kubernetes a UID alone can run the job with GID 0. The runner must admit the
 user: on Docker, through its `user` or `allowed_users` settings when it sets
 them; on Kubernetes, any UID but 0 unless `allowed_users` narrows it, and
@@ -344,10 +345,9 @@ as coreutils and BusyBox provide.
 The policy selects separate digest-pinned `job-image`, `signer-image` and
 `runtime-image-<family>` inputs. Run checks, rendering and the release files
 job as an ordinary user; permission tests must run with ordinary-user
-filesystem semantics. A pool whose job profile picks a non-root UID does
-that. Elsewhere set `job-user: "65532:65532"` with a runtime image, which runs
-as root by default, as [The job's user](#the-jobs-user) describes; the jobs
-in the other images keep those images' users. The plan's version and build jobs of a
+filesystem semantics. The runtime images do that by themselves, as
+`nonroot` in group 0, and a pool whose job profile picks a non-root UID does
+too; the jobs in the other images keep those images' users. The plan's version and build jobs of a
 toolchain family run in that family's `runtime-image-<family>`, the
 consumer's build tools for it: `runtime-image-java` for Maven and Gradle,
 `-node` for npm, `-go`, `-rust` for Cargo and `-android`.

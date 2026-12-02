@@ -39,9 +39,9 @@ or a nested container engine belong on the build pool.
 
 OpenShift's `nonroot-v2` SCC assigns no UID: it runs the image's numeric
 non-root `USER`, or the pod's `runAsUser`, and refuses an image that would
-run as root. forge-ci's runtime images run as root by default, so a
-`nonroot-v2` pool that runs them sets a non-root `runAsUser`, such as
-`65532`, in its PodSpec; the images support that.
+run as root. forge-ci's runtime images run as `65532:0` by default, so a
+`nonroot-v2` pool runs them as they are; a `runAsUser` of its own still
+works.
 
 ### What a job gets
 
@@ -64,8 +64,9 @@ run as root. forge-ci's runtime images run as root by default, so a
 ### What forge-ci does
 
 - `setup-toolchain` installs `setup-go`'s Go under `RUNNER_TEMP` when the
-  runner's tool cache is unset or not writable, and says so in a notice: the
-  Forgejo runner's default, `/opt/hostedtoolcache`, belongs to root.
+  runner's tool cache is unset or not writable, and says so in a notice: in
+  images other than forge-ci's runtime images, the Forgejo runner's default,
+  `/opt/hostedtoolcache`, belongs to root.
 - Every command that keeps files in the home directory (mise, the Go and
   cargo caches, gpg-agent's configuration, the registry login) refuses a
   `HOME` that is unset, `/` or not writable, and says how to give the job

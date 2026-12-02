@@ -65,6 +65,7 @@ contract.
 | `scripts/ci/runtime-evidence.sh` | Uploads a runtime image's evidence directory under its artifact name and retention; called by `runtime-images.sh`. |
 | `scripts/ci/runtime-images.sh` | Runtime image publication orchestration for `.forgejo/workflows/runtime-images.yml`: binds the runtime roster to the source commit, registry namespace, run and artifact names. |
 | `scripts/ci/runtime-smoke.sh` | Smoke test run inside a candidate runtime image, without publication credentials; the caller passes the Go version from the source Containerfile. |
+| `scripts/ci/runtime-smoke-users.sh` | Runs `runtime-smoke.sh` in a local candidate image with Podman once for each user a job may have: the image's own, which must be 65532:0, 65532:65532, and UIDs 54321 and 1000 in group 0 without a passwd entry. |
 | `scripts/ci/sign-reproducible-release.sh` | Run by the GitHub release workflows after GoReleaser and before signing: compares the payload with the final-tag rebuild, validates the checksums, then runs the given `forge-ci release sign` command. |
 | `scripts/ci/test-clean-build.sh` | Regression for `just clean-build`'s refusal of overridden and linked output directories; included in `just test-unit`. |
 | `scripts/ci/trusted-bootstrap.sh` | Key-free trusted leaf exec glue, invoked from an administrator-pinned copy before consumer checkout or secrets; see [engine delivery](engine-delivery.md#bootstrap). |

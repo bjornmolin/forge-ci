@@ -88,27 +88,30 @@ build.
 
 ## Users and caches
 
-Every image runs as root by default: GitHub `container:` jobs and kaniko need
-it. Each image also has the ordinary user `nonroot`, UID and GID 65532, home
-`/home/nonroot`, for jobs whose tests need ordinary-user filesystem semantics;
-on GitLab the check component's `job-user` and the release policy's
-`job-user` select it. The toolchains under `/usr/local` and `/opt` are
-read-only for that user, and every cache lives in the home of the user a job
-runs as, at each tool's default: `~/.cargo` (no `CARGO_HOME` is set),
-`~/go` (no `GOPATH`), `~/.cache/go-build`, `~/.m2`, `~/.gradle` and `~/.npm`.
-The images set `HOME=/home/nonroot` for every user (see
-[Running as an arbitrary UID](#running-as-an-arbitrary-uid)), root included,
-whose jobs had `/root` before; GitHub's `container:` jobs override it with
-`/github/home`.
+Every image runs as the ordinary user `nonroot` in group 0, `USER 65532:0`;
+`nonroot` has UID and GID 65532 and home `/home/nonroot`. The user is numeric,
+so a cluster that refuses an image running as root, such as OpenShift's
+`nonroot-v2` SCC, can tell without a pod `runAsUser`, and in group 0, so the
+image's own user and a UID a cluster assigns share the files a job writes
+(see [Running as an arbitrary UID](#running-as-an-arbitrary-uid)). The
+toolchains under `/usr/local` and `/opt` are read-only for the job, and every
+cache lives in the home of the user a job runs as, at each tool's default:
+`~/.cargo` (no `CARGO_HOME` is set), `~/go` (no `GOPATH`),
+`~/.cache/go-build`, `~/.m2`, `~/.gradle` and `~/.npm`. The images set
+`HOME=/home/nonroot` for every user; GitHub's `container:` jobs override it
+with `/github/home`.
 
 What a job installs itself goes to `/opt/job-tools/bin`, on `PATH` ahead of
-`/usr/local/bin` and writable for root, `nonroot` and an arbitrary UID in
+`/usr/local/bin` and writable for `nonroot`, root and an arbitrary UID in
 group 0: `go install` through `GOBIN`, `cargo install` through
 `CARGO_INSTALL_ROOT` and `npm install -g` through `NPM_CONFIG_PREFIX`. A fixed
 directory rather than `~/go/bin` and `~/.cargo/bin` keeps the command found
 whatever `HOME` the job has. With `GOBIN` set, `go install` refuses to
-cross-compile; use `go build -o`. The smoke test of each image builds and
-installs with its toolchain as `nonroot` and as an arbitrary UID.
+cross-compile; use `go build -o`. `/opt/hostedtoolcache`, the tool cache
+the Forgejo runner gives a job that names none, is writable the same way, so
+`setup-go`, `setup-node` and `setup-java` install there. The smoke test of
+each image builds and installs with its toolchain as `nonroot` and as an
+arbitrary UID.
 
 Two toolchains install more of themselves on demand, so their homes belong to
 `nonroot` as well: rustup's `/usr/local/rustup` (`RUSTUP_HOME`) and the
@@ -131,6 +134,28 @@ fixed default.
 GitHub workflows and GitLab components take every runtime image as an input
 pinned by digest (`image@sha256:<64 hex>`), with no default, and refuse a tag
 before the job starts.
+
+### Moving from images that ran as root
+
+Until this release the images ran as root by default. A job that relied on
+that fails now where it writes outside `HOME`, the workspace, `/tmp`,
+`/opt/job-tools` and the toolchain homes above, or installs packages, which
+`apt-get` refuses. Root was the default only for convenience; a job pool
+that forces a non-root UID, as OpenShift's SCCs do, never had it.
+
+- **Packages and system paths.** Bake what the job needs into an image of
+  your own, built `FROM` the runtime image: say `USER 0` before its `RUN`
+  steps and end with `USER 65532:0`. Or run the job as root on a pool that
+  allows it: `job-user: "0:0"` on GitLab, `options: --user 0:0` on a
+  Forgejo job's `container`.
+- **GitHub `container:` jobs.** Run them as the runner's user in group 0,
+  as forge-ci's reusable workflows do; see
+  [GitHub container jobs](#github-container-jobs).
+- **Forgejo and GitLab.** Nothing to change. The Forgejo runner hands the
+  workspace to the image's user; GitLab's build directory is writable for
+  any user.
+- **A pod `runAsUser`.** Still honoured; with the image's own user it is
+  no longer needed, also under `nonroot-v2`.
 
 ### GitHub container jobs
 
@@ -171,12 +196,15 @@ stop without a passwd entry, so both images carry nss_wrapper
 (`libnss-wrapper`), which forge-ci preloads into those two programs alone with
 a private entry for the UID.
 
-The runtime smoke test enforces the stricter cases: run as root, it repeats
-the user checks as `nonroot` (65532:65532, as a pod's `runAsUser` would), and
-as UIDs 54321 (an arbitrary one, as OpenShift's restricted-v2 SCC assigns)
-and 1000 (as its restricted-v3 SCC assigns in a user namespace), both in
-group 0 with no `/etc/passwd` entry; it fails when either UID has one. The
-GitHub build runs the image once more as UID 54321, the way a cluster would:
+The runtime smoke test runs each image once for each user a job may have,
+each in a fresh container: the image's own user, which must be `65532:0`;
+`nonroot` in its own group (65532:65532, as a pod's `runAsUser` would); and
+UIDs 54321 (an arbitrary one, as OpenShift's restricted-v2 SCC assigns) and
+1000 (as its restricted-v3 SCC assigns in a user namespace), both in group 0
+with no `/etc/passwd` entry; it fails when either UID has one. The GitHub
+build runs them with
+[`scripts/ci/runtime-smoke-users.sh`](../scripts/ci/runtime-smoke-users.sh),
+the arbitrary UID the way a cluster would:
 
 ```shell
 podman run --rm -i --user 54321:0 --cap-drop=ALL \
@@ -184,14 +212,17 @@ podman run --rm -i --user 54321:0 --cap-drop=ALL \
   IMAGE bash -s -- TARGET GO_VERSION <scripts/ci/runtime-smoke.sh
 ```
 
+The Forgejo publisher's smoke job runs the image as its job container, as
+the runner gives it a user.
+
 Each run checks that `HOME` and `/opt/job-tools/bin` are writable, that `git
 config --global` works, that `ssh-keygen` signs, under nss_wrapper where the
 UID has no entry, and that the toolchain writes its caches and installs
-as that user. Run as root, it also refuses a world-writable directory without
-the sticky bit outside `/tmp`, and a group- or world-writable file under
-`/usr/local` or `/opt` outside `/opt/job-tools`, the rustup home and the
-Android SDK: a job process could otherwise swap a tool later steps run. The
-signer image build checks its home and these permissions the same way.
+as that user. It also refuses a world-writable directory without the sticky
+bit outside `/tmp`, and a group- or world-writable file under `/usr/local` or
+`/opt` outside `/opt/job-tools`, `/opt/hostedtoolcache`, the rustup home and
+the Android SDK: a job process could otherwise swap a tool later steps run.
+The signer image build checks its home and these permissions the same way.
 
 ## Workflow → image mapping
 

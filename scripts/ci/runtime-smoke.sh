@@ -13,14 +13,6 @@ if [[ "$target" == go ]]; then
     exit 1
   }
 fi
-# Run as root, the checks below may write to HOME, which the image sets to
-# nonroot's. Each ordinary user then starts from what the image ships, as in a
-# job of its own, not from what root or the previous user left there.
-if [[ "$(id -u)" -eq 0 ]]; then
-  shipped=$(mktemp -d)
-  trap 'rm -rf -- "$shipped"' EXIT
-  cp -a --parents /home/nonroot /opt/job-tools "$shipped"
-fi
 bash --version
 git --version
 gpg --version
@@ -83,17 +75,18 @@ esac
 # What a job did not install is no job process's to change: no world-writable
 # directory without the sticky bit outside /tmp, and no group- or
 # world-writable file in the toolchains under /usr/local and /opt but the
-# homes jobs write by design (HOME, /opt/job-tools, rustup's and the Android
-# SDK's). Run as root, which reads every directory.
+# homes jobs write by design (HOME, /opt/job-tools, the tool cache, rustup's
+# and the Android SDK's). A directory this user cannot list is pruned: its
+# contents are out of the job's reach too.
 permissions_smoke() {
   local open writable
-  open=$(find / -xdev -path /tmp -prune -o -type d -perm -0002 ! -perm -1000 -print)
+  open=$(find / -xdev \( -path /tmp -o -type d \( ! -readable -o ! -executable \) \) -prune -o -type d -perm -0002 ! -perm -1000 -print)
   if [[ -n "$open" ]]; then
     printf 'World-writable directories without the sticky bit:\n%s\n' "$open" >&2
     echo 'Any process of a job could replace or delete what another put there. Make them 0755, or, where jobs must write, give them to group 0 with chmod g=u; a shared scratch directory takes the sticky bit (1777).' >&2
     return 1
   fi
-  writable=$(find /usr/local /opt -xdev \( -path /opt/job-tools -o -path "${RUSTUP_HOME:-/usr/local/rustup}" -o -path "${ANDROID_HOME:-/opt/android-sdk}" \) -prune -o ! -type l -perm /022 -print)
+  writable=$(find /usr/local /opt -xdev \( -path /opt/job-tools -o -path /opt/hostedtoolcache -o -path "${RUSTUP_HOME:-/usr/local/rustup}" -o -path "${ANDROID_HOME:-/opt/android-sdk}" \) -prune -o ! -type l -perm /022 -print)
   if [[ -n "$writable" ]]; then
     printf 'Group- or world-writable toolchain files:\n%s\n' "$(head -n 20 <<<"$writable")" >&2
     echo 'A job process could swap a tool that later steps run. Build the image with umask 022 or chmod go-w them; a directory jobs must write belongs to group 0 with chmod g=u and is listed in docs/runtime-images.md.' >&2
@@ -101,22 +94,22 @@ permissions_smoke() {
   fi
 }
 
-# The same toolchain for an ordinary user: every cache in HOME, and nothing
+# The same toolchain for the job's user: every cache in HOME, and nothing
 # outside it written but what the job installs, which lands on PATH in
 # /opt/job-tools, and the rustup and Android SDK homes that install on demand.
-# Run as root, the default, the check drops to nonroot, as a GitLab job with an
-# image user or a pod's runAsUser runs it, HOME from /etc/passwd; then to UIDs
-# in group 0 with no /etc/passwd entry, HOME from the image, as a cluster that
-# assigns the UID runs it: an arbitrary one, as OpenShift's restricted-v2 SCC
-# does, and 1000, as its restricted-v3 SCC does in a user namespace. Run as
-# any other user, it checks that user.
+# The caller runs it as each user a job may have, each in a fresh container:
+# the image's own (65532:0), nonroot in its own group (65532:65532, a pod's
+# runAsUser), and UIDs in group 0 with no /etc/passwd entry, HOME from the
+# image, as a cluster that assigns the UID runs it: an arbitrary one, as
+# OpenShift's restricted-v2 SCC does, and 1000, as its restricted-v3 SCC does
+# in a user namespace.
 user_smoke() {
   local target=$1 work
   installed() {
     test "$(command -v -- "$1")" = "/opt/job-tools/bin/$1"
   }
   test "$HOME" = /home/nonroot
-  test -w "$HOME" && test -w /opt/job-tools/bin
+  test -w "$HOME" && test -w /opt/job-tools/bin && test -w /opt/hostedtoolcache
   git config --global user.name smoke
   work=$(mktemp -d "$HOME/smoke.XXXXXXXX")
   cd -- "$work"
@@ -180,24 +173,14 @@ user_smoke() {
   cd -- "$HOME"
   rm -rf -- "$work"
 }
-as_user() {
-  rm -rf /home/nonroot /opt/job-tools
-  cp -a "$shipped/home/nonroot" /home/
-  cp -a "$shipped/opt/job-tools" /opt/
-  setpriv --reuid="${1%:*}" --regid="${1#*:}" --clear-groups \
-    env -u USER -u LOGNAME HOME="$2" \
-    bash -c "set -euo pipefail; $(declare -f user_smoke); user_smoke \"\$1\"" user-smoke "$target"
-}
-if [[ "$(id -u)" -eq 0 ]]; then
-  permissions_smoke
-  as_user 65532:65532 "$(getent passwd 65532 | cut -d: -f6)"
-  for uid in 54321 1000; do
-    if getent passwd "$uid" >/dev/null; then
-      echo "UID $uid has an /etc/passwd entry in this image. A cluster that assigns the job's UID, such as OpenShift's restricted-v3 SCC with UID 1000, would run jobs as that account, with its home in place of the image's HOME. Give the account another UID, or remove it." >&2
-      exit 1
-    fi
-    as_user "$uid:0" /home/nonroot
-  done
-else
-  user_smoke "$target"
-fi
+# A cluster that assigns one of these UIDs would run the job as that account,
+# with its home in place of the image's HOME. The job's own UID may have an
+# entry the runtime added, as CRI-O does.
+for uid in 54321 1000; do
+  if [[ "$uid" != "$(id -u)" ]] && getent passwd "$uid" >/dev/null; then
+    echo "UID $uid has an /etc/passwd entry in this image. A cluster that assigns the job's UID, such as OpenShift's restricted-v3 SCC with UID 1000, would run jobs as that account, with its home in place of the image's HOME. Give the account another UID, or remove it." >&2
+    exit 1
+  fi
+done
+permissions_smoke
+user_smoke "$target"

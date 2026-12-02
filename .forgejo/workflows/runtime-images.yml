@@ -499,8 +499,9 @@ jobs:
     needs: [coordinates, collect, request-smoke-runner]
     if: ${{ needs.coordinates.result == 'success' && needs.collect.result == 'success' && needs.request-smoke-runner.result == 'success' }}
     runs-on: ${{ fromJSON(inputs[matrix.arch == 'arm64' && 'runs-on-linux-arm64' || 'runs-on']) }}
-    # Run the exact candidate digest as a native job container. No nested
-    # Podman/user namespaces are needed. Credentials are consumed
+    # Run the exact candidate digest as a native job container, as the user
+    # the runner gives a job: the image's own, or the one the pool assigns.
+    # No nested Podman/user namespaces are needed. Credentials are consumed
     # by the runner for the pull, not exported to the smoke-test process.
     container:
       image: ${{ fromJSON(needs.collect.outputs.smoke-legs)[matrix.target][matrix.arch].ref }}

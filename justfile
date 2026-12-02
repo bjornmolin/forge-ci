@@ -1310,6 +1310,8 @@ runtime-image-archive target directory budget="" cpus="" memory_mib="" compiler_
     bash scripts/ci/engine-binary.sh build-checked "$arch" "$context/cli-prebuilt/forge-ci" >&2
     cp -R -- scripts/bootstrap "$context/scripts/bootstrap"
     cp -R -- templates "$context/templates"
+    # A group-writable file from the caller's umask fails the smoke's permission check.
+    chmod -R go-w -- "$context"
     podman build "${image_build_args[@]}" --file containers/runtime/Containerfile --target "$target" --tag "$image" "$context" >&2
     mkdir -p -- "$directory"
     archive="$directory/forge-ci-runtime-$target.tar"
