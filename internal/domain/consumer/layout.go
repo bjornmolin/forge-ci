@@ -128,14 +128,22 @@ func ForgeDir(forge provider.ForgeAPI) string {
 	}
 }
 
-// runtimeImagePlaceholders are the GitLab examples' build images, which a
-// fork's runtime-images fill by toolchain family.
-var runtimeImagePlaceholders = []struct{ family, placeholder string }{
-	{"java", "ghcr.io/diggsweden/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST"},
-	{"node", "ghcr.io/diggsweden/forge-ci-runtime-node-24@sha256:PIN_NODE_IMAGE_DIGEST"},
-	{"go", "ghcr.io/diggsweden/forge-ci-runtime-go-1.27@sha256:PIN_GO_IMAGE_DIGEST"},
-	{"rust", "ghcr.io/diggsweden/forge-ci-runtime-rust-stable@sha256:PIN_RUST_IMAGE_DIGEST"},
-	{"android", "ghcr.io/diggsweden/forge-ci-runtime-android-35@sha256:PIN_ANDROID_IMAGE_DIGEST"},
+// runtimeImages are the examples' build images, which a fork's
+// runtime-images fill by toolchain family: on GitLab the published ones, on
+// Forgejo the ones the fork publishes beside its signer image.
+var runtimeImages = []struct{ family, name string }{
+	{"java", "forge-ci-runtime-java-25"},
+	{"node", "forge-ci-runtime-node-24"},
+	{"go", "forge-ci-runtime-go-1.27"},
+	{"rust", "forge-ci-runtime-rust-stable"},
+	{"android", "forge-ci-runtime-android-35"},
+}
+
+// addRuntimeImages fills each runtime image placeholder under namespace.
+func addRuntimeImages(add func(old, value string), namespace string, images map[string]string) {
+	for _, image := range runtimeImages {
+		add(namespace+"/"+image.name+"@sha256:PIN_"+strings.ToUpper(image.family)+"_IMAGE_DIGEST", images[image.family])
+	}
 }
 
 // Replacements returns the substitutions for a forge, longest placeholder
@@ -179,6 +187,8 @@ func Replacements(forge provider.ForgeAPI, example string, src Source, defaults 
 	case provider.ForgeForgejo:
 		add("FORGE_HOST/OWNER/forge-ci-signer@sha256:PIN_SIGNER_IMAGE_DIGEST", defaults.SignerImage)
 		add("PIN_COSIGN_PUBLIC_KEY_SHA256", defaults.CosignPublicKeySHA256)
+		addRuntimeImages(add, "FORGE_HOST/OWNER", defaults.RuntimeImages)
+
 		add("PIN_FORGE_CI_SHA", src.Commit)
 		add("OWNER/forge-ci", src.Repository)
 		add("FORGE_HOST", src.Host)
@@ -187,9 +197,7 @@ func Replacements(forge provider.ForgeAPI, example string, src Source, defaults 
 		add("ghcr.io/itiquette/nanolinter:"+flavour+"@sha256:PIN_DIGEST", defaults.NanolinterImages[flavour])
 		add("registry.example.com/team/check-tools@sha256:PIN_IMAGE_DIGEST", defaults.CheckImage)
 
-		for _, runtime := range runtimeImagePlaceholders {
-			add(runtime.placeholder, defaults.RuntimeImages[runtime.family])
-		}
+		addRuntimeImages(add, "ghcr.io/diggsweden", defaults.RuntimeImages)
 
 		add("server-url: https://gitlab.example.com", "server-url: https://"+src.Host)
 		add("gitlab.example.com/team/ci/forge-ci", src.Host+"/"+src.Repository)

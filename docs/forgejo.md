@@ -216,6 +216,8 @@ pins, never from the working tree, and refuses unknown keys:
 forge: forgejo                       # required outside github.com
 signer-image: <host>/<owner>/forge-ci-signer@sha256:<digest>
 cosign-public-key-sha256: <sha256 of the public key>
+runtime-images:                      # the release build jobs' images,
+  java: <host>/<owner>/forge-ci-runtime-java-25@sha256:<digest>  # by java, node, go, rust, android
 ```
 
 A key left out leaves its placeholder, and init lists it. Consumers then
