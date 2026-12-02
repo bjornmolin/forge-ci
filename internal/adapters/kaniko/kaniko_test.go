@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	v1 "github.com/google/go-containerregistry/pkg/v1"
@@ -36,6 +37,26 @@ func fakeExecutor(t *testing.T) *Adapter {
 	bins.Add("executor", `printf 'ARGV %s\n' "$*"; printf 'DOCKER_CONFIG=%s\n' "${DOCKER_CONFIG:-<unset>}"; if [ -n "${DOCKER_CONFIG:-}" ]; then printf 'CONFIG %s\n' "$(cat "$DOCKER_CONFIG/config.json")"; fi`)
 
 	return &Adapter{Executor: bins.Path("executor"), euid: func() int { return 0 }}
+}
+
+// Kaniko runs the RUN steps under its own umask. A job's 0000, as some
+// runners give, published world-writable tool directories; the executor
+// runs under 0022, as Docker and Buildah builds do.
+func TestExecutor_BuildsWithUmask022(t *testing.T) {
+	// No t.Parallel(): the umask is the process's.
+	previous := syscall.Umask(0)
+
+	t.Cleanup(func() { syscall.Umask(previous) })
+
+	bins := mockbinary.New(t)
+	bins.Add("executor", `[ "$(umask)" = 0022 ] || { echo "umask $(umask)" >&2; exit 34; }`)
+	adapter := &Adapter{Executor: bins.Path("executor"), euid: func() int { return 0 }}
+
+	if err := adapter.BuildToLayout(t.Context(), container.BuildRequest{
+		Context: t.TempDir(), Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.example/app",
+	}, t.TempDir(), io.Discard); err != nil {
+		t.Fatalf("the executor did not run under umask 0022: %v", err)
+	}
 }
 
 func TestExecutor_RestrictsTheInheritedEnvironment(t *testing.T) {

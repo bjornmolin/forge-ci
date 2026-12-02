@@ -78,6 +78,12 @@ const (
 // filesystem, so a later step could still read a mounted secret.
 var ErrSecrets = fmt.Errorf("build secrets are not supported with the kaniko builder: kaniko keeps a secret recoverable by later RUN steps of the build; select --image-builder buildah: %w", errs.ErrUsage)
 
+// buildUmask is the umask kaniko runs with, so the files a Containerfile's
+// RUN steps create get it, as under Docker and Buildah, which set 0022
+// whatever their caller's is. A job's own umask, 0000 on some runners, would
+// otherwise publish world-writable tool directories in the image.
+const buildUmask = 0o022
+
 // flagIgnorePath keeps a path through kaniko's replacement of the root
 // filesystem.
 const flagIgnorePath = "--ignore-path"
@@ -396,7 +402,7 @@ func (a *Adapter) run(ctx context.Context, spec build, layoutDir string, out io.
 	cmd.Env = append(safeexec.ImageBuilderEnv(os.Environ()), "USER=root")
 	cmd.Env = append(cmd.Env, env...)
 
-	err = cmd.Run()
+	err = safeexec.RunWithUmask(cmd, buildUmask)
 	if err == nil {
 		return nil
 	}
