@@ -54,7 +54,7 @@ func TestExecutor_RestrictsTheInheritedEnvironment(t *testing.T) {
 	adapter := &Adapter{Executor: bins.Path("executor"), euid: func() int { return 0 }}
 
 	if err := adapter.BuildToLayout(t.Context(), container.BuildRequest{
-		Context: t.TempDir(), Mode: container.BuildModePushByDigest, ImageRef: "registry.example/app",
+		Context: t.TempDir(), Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.example/app",
 	}, t.TempDir(), io.Discard); err != nil {
 		t.Fatalf("executor subprocess environment: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestExecutor_SuppliesRootIdentityForEveryBuild(t *testing.T) {
 
 			for build := range 2 {
 				if err := adapter.BuildToLayout(t.Context(), container.BuildRequest{
-					Context: t.TempDir(), Mode: container.BuildModePushByDigest, ImageRef: "registry.example/app",
+					Context: t.TempDir(), Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.example/app",
 				}, t.TempDir(), io.Discard); err != nil {
 					t.Fatalf("build %d: %v", build+1, err)
 				}
@@ -104,7 +104,7 @@ func TestBuildToLayout_ArgvShape(t *testing.T) {
 		AuthFile: authFile, Context: ".", Containerfile: "Containerfile", Target: "runtime", Platform: "linux/arm64",
 		BuildArgs: []string{"VERSION=1.2.3"}, Labels: []string{"org.opencontainers.image.revision=abc"},
 		SourceDateEpoch: "1700000000", CacheRepo: "ghcr.io/org/cache", CachePush: false,
-		Mode: container.BuildModePushByDigest, ImageRef: "ghcr.io/org/app",
+		Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "ghcr.io/org/app",
 	}, layout, &log)
 	if err != nil {
 		t.Fatal(err)

@@ -39,11 +39,10 @@ func TestCraneOptions_LeaveRetryOwnershipWithGoContainerRegistry(t *testing.T) {
 	}
 }
 
-// TestPushLayoutByDigest_PushesRetrievablyAndCreatesNoTag writes a random image to an OCI layout, pushes it
-// tagless by digest to an in-process registry, and asserts the manifest is
-// retrievable at that exact digest with NO tag created — the daemonless
-// push-by-digest the buildah build path relies on (no ephemeral tag to clean up).
-func TestPushLayoutByDigest_PushesRetrievablyAndCreatesNoTag(t *testing.T) {
+// TestPushLayout_ToItsDigestRefCreatesNoTag pushes a layout image to its own
+// digest ref and asserts the manifest is retrievable there with no tag
+// created, and that a different digest is refused before any write.
+func TestPushLayout_ToItsDigestRefCreatesNoTag(t *testing.T) {
 	t.Parallel()
 
 	srv := httptest.NewServer(registry.New())
@@ -72,9 +71,14 @@ func TestPushLayoutByDigest_PushesRetrievablyAndCreatesNoTag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := New().PushLayoutByDigest(t.Context(), layoutDir, repo)
+	other := "sha256:" + strings.Repeat("0", 64)
+	if _, err = New().PushLayout(t.Context(), layoutDir, repo+"@"+other); !errors.Is(err, errs.ErrValidation) {
+		t.Fatalf("PushLayout to another digest = %v, want ErrValidation", err)
+	}
+
+	got, err := New().PushLayout(t.Context(), layoutDir, repo+"@"+want.String())
 	if err != nil {
-		t.Fatalf("PushLayoutByDigest: %v", err)
+		t.Fatalf("PushLayout: %v", err)
 	}
 
 	if got != want.String() {
@@ -101,7 +105,7 @@ func TestPushLayoutByDigest_PushesRetrievablyAndCreatesNoTag(t *testing.T) {
 	}
 
 	if len(tags) != 0 {
-		t.Errorf("push-by-digest created tags %v; want none (tagless)", tags)
+		t.Errorf("a digest push created tags %v; want none", tags)
 	}
 }
 

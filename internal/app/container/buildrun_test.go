@@ -16,7 +16,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
 
 // fakeTrivy implements appsecurity.TrivyOps, recording invocations and writing a
@@ -48,135 +47,52 @@ func (f *fakeTrivy) RunInherit(_ context.Context, out, _ io.Writer, args ...stri
 	return 0, nil
 }
 
-func pushByDigestInput() appcontainer.BuildImageInput {
+// ociInput is an oci-mode build into a fresh layout directory.
+func ociInput(t *testing.T) appcontainer.BuildImageInput {
+	t.Helper()
+
 	return appcontainer.BuildImageInput{
 		Context:       ".",
 		Containerfile: "Containerfile",
 		Platform:      "linux/amd64",
 		HostArch:      "amd64",
-		Mode:          container.BuildModePushByDigest,
+		Mode:          container.BuildModeOCI,
 		ImageRef:      "ghcr.io/org/app",
+		OutputDir:     filepath.Join(t.TempDir(), "layout"),
 	}
 }
 
-func TestBuildAndScan_ScansTheLayoutBeforePublishingIt(t *testing.T) {
+// The scan reads the layout the build exported, at the leg's platform.
+func TestBuildAndScan_ScansTheExportedLayout(t *testing.T) {
 	t.Chdir(t.TempDir()) // isolate the scan's default output files
 
-	builder := &fakeBuilder{}
-	pusher := &fakePusher{digest: oneDigest}
-	scanner := &fakeTrivy{}
-	pusher.beforePush = func() {
-		if len(scanner.runs) != 1 {
-			t.Error("publication preceded the scan")
-		}
-	}
-	sink := fakeoutputsink.New(t)
+	builder, scanner := &fakeBuilder{}, &fakeTrivy{}
+	in := ociInput(t)
 
-	digest, err := appcontainer.BuildAndScan(context.Background(), builder, pusher, scanner, sink, io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{
-		Build:        pushByDigestInput(),
+	if err := appcontainer.BuildAndScan(context.Background(), builder, scanner, io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{
+		Build:        in,
 		ScanSeverity: "CRITICAL,HIGH",
-	})
-	if err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if digest != oneDigest {
-		t.Errorf("digest = %q", digest)
-	}
-
-	if sink.Single("digest") != oneDigest {
-		t.Errorf("digest not emitted on sink: %q", sink.Single("digest"))
-	}
-
-	// Scanning and publication consume the same export, before it is removed.
-	if len(scanner.runs) == 0 {
-		t.Fatal("trivy scan did not run")
-	}
-
-	if directory, ok := argValue(scanner.runs, "--input"); !ok || directory != builder.layout || directory != pusher.layout {
-		t.Errorf("scan/push used different content: %v", scanner.runs)
+	if directory, ok := argValue(scanner.runs, "--input"); len(scanner.runs) != 1 || !ok || directory != builder.layout || directory != in.OutputDir {
+		t.Errorf("scan did not read the exported layout: %v", scanner.runs)
 	}
 
 	// The leg's platform reaches the scan as a flag, not through TRIVY_PLATFORM.
 	if platform, ok := argValue(scanner.runs, "--platform"); !ok || platform != "linux/amd64" {
 		t.Errorf("scan platform = %q, want linux/amd64: %v", platform, scanner.runs)
 	}
-
-	assertPublicationLayoutRemoved(t, builder.layout)
 }
 
-func TestBuildAndScan_FailurePreventsImageAndCachePublication(t *testing.T) {
-	t.Chdir(t.TempDir())
-
-	builder, pusher := &fakeBuilder{}, &fakePusher{digest: oneDigest}
-	scanner := &fakeTrivy{failure: os.ErrPermission}
-	sink := fakeoutputsink.New(t)
-	in := pushByDigestInput()
-	in.CacheRepo, in.CachePush = "registry.example/cache", true
-
-	digest, err := appcontainer.BuildAndScan(t.Context(), builder, pusher, scanner, sink, io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{Build: in})
-	if !errors.Is(err, os.ErrPermission) || digest != "" || pusher.calls != 0 || builder.got.CachePush || builder.got.CacheRepo != "registry.example/cache" || len(sink.Keys()) != 0 {
-		t.Fatalf("failed scan published or lost cache reads: digest=%q err=%v", digest, err)
-	}
-
-	assertPublicationLayoutRemoved(t, builder.layout)
-}
-
-func TestBuildAndScan_ScansEveryPublishingBuild(t *testing.T) {
+// Load and local builds export no layout, so there is nothing to scan.
+func TestBuildAndScan_InPlaceModesAreNotScanned(t *testing.T) {
 	t.Parallel()
 
 	scanner := &fakeTrivy{}
 
-	_, err := appcontainer.BuildAndScan(context.Background(), &fakeBuilder{}, &fakePusher{digest: oneDigest}, scanner, fakeoutputsink.New(t), io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{
-		Build: pushByDigestInput(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if len(scanner.runs) != 1 {
-		t.Errorf("a push-by-digest build was not scanned: %v", scanner.runs)
-	}
-}
-
-// An oci-mode build may leave its exported layout to the layout scan job,
-// which runs where Trivy is baked in; the layout is exported all the same.
-func TestBuildAndScan_DefersTheScanOfAnExportedLayout(t *testing.T) {
-	t.Chdir(t.TempDir())
-
-	builder, scanner := &fakeBuilder{}, &fakeTrivy{}
-	in := pushByDigestInput()
-	in.Mode, in.OutputDir = container.BuildModeOCI, filepath.Join(t.TempDir(), "layout")
-
-	if _, err := appcontainer.BuildAndScan(t.Context(), builder, &fakePusher{}, scanner, fakeoutputsink.New(t), io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{Build: in, DeferScan: true}); err != nil {
-		t.Fatal(err)
-	}
-
-	if len(scanner.runs) != 0 || !builder.builtLayout {
-		t.Errorf("deferred scan: runs=%v layout=%v", scanner.runs, builder.builtLayout)
-	}
-}
-
-// Nothing stands between a push-by-digest scan and its push, so the scan
-// cannot be deferred there; the request is refused before any build.
-func TestBuildAndScan_RefusesToDeferThePushByDigestScan(t *testing.T) {
-	t.Parallel()
-
-	builder, pusher, scanner := &fakeBuilder{}, &fakePusher{digest: oneDigest}, &fakeTrivy{}
-
-	_, err := appcontainer.BuildAndScan(t.Context(), builder, pusher, scanner, fakeoutputsink.New(t), io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{Build: pushByDigestInput(), DeferScan: true})
-	if !errors.Is(err, errs.ErrUsage) || builder.calls != 0 || pusher.calls != 0 || len(scanner.runs) != 0 {
-		t.Fatalf("deferring a push-by-digest scan: err=%v builds=%d pushes=%d scans=%v", err, builder.calls, pusher.calls, scanner.runs)
-	}
-}
-
-func TestBuildAndScan_NoScanWhenNoDigest(t *testing.T) {
-	t.Parallel()
-
-	scanner := &fakeTrivy{}
-
-	// load mode emits no digest → nothing to scan.
-	_, err := appcontainer.BuildAndScan(context.Background(), &fakeBuilder{}, &fakePusher{}, scanner, fakeoutputsink.New(t), io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{
+	err := appcontainer.BuildAndScan(context.Background(), &fakeBuilder{}, scanner, io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{
 		Build: appcontainer.BuildImageInput{Context: ".", Containerfile: "Containerfile", Mode: container.BuildModeLoad, ImageRef: "app:test"},
 	})
 	if err != nil {
@@ -184,7 +100,7 @@ func TestBuildAndScan_NoScanWhenNoDigest(t *testing.T) {
 	}
 
 	if len(scanner.runs) != 0 {
-		t.Errorf("scan ran despite no digest (load mode): %v", scanner.runs)
+		t.Errorf("scan ran for a load-mode build: %v", scanner.runs)
 	}
 }
 
@@ -218,10 +134,10 @@ func TestBuildAndScan_ForwardsTheExactRequestedSeverity(t *testing.T) {
 
 			scanner := &fakeTrivy{}
 
-			if _, err := appcontainer.BuildAndScan(context.Background(),
-				&fakeBuilder{}, &fakePusher{digest: oneDigest}, scanner, fakeoutputsink.New(t),
+			if err := appcontainer.BuildAndScan(context.Background(),
+				&fakeBuilder{}, scanner,
 				io.Discard, io.Discard, output.Annotator{},
-				appcontainer.BuildAndScanInput{Build: pushByDigestInput(), ScanSeverity: tc.requested},
+				appcontainer.BuildAndScanInput{Build: ociInput(t), ScanSeverity: tc.requested},
 			); err != nil {
 				t.Fatal(err)
 			}
@@ -245,10 +161,10 @@ func TestBuildAndScan_RefusesAnUnsupportedSeverity(t *testing.T) {
 
 	scanner := &fakeTrivy{}
 
-	_, err := appcontainer.BuildAndScan(context.Background(),
-		&fakeBuilder{}, &fakePusher{digest: oneDigest}, scanner, fakeoutputsink.New(t),
+	err := appcontainer.BuildAndScan(context.Background(),
+		&fakeBuilder{}, scanner,
 		io.Discard, io.Discard, output.Annotator{},
-		appcontainer.BuildAndScanInput{Build: pushByDigestInput(), ScanSeverity: "CRITICAL,SEVERE"},
+		appcontainer.BuildAndScanInput{Build: ociInput(t), ScanSeverity: "CRITICAL,SEVERE"},
 	)
 	if err == nil {
 		t.Fatal("an unsupported severity reached the scan")
@@ -273,4 +189,24 @@ func argValue(runs [][]string, flag string) (string, bool) {
 	}
 
 	return "", false
+}
+
+// A scan without an image ref is refused before the build, which it would
+// otherwise fail only after.
+func TestBuildAndScan_RefusesBeforeBuilding(t *testing.T) {
+	t.Parallel()
+
+	noRef := ociInput(t)
+	noRef.ImageRef = ""
+
+	for name, in := range map[string]appcontainer.BuildAndScanInput{
+		"scan without ref": {Build: noRef},
+	} {
+		builder, scanner := &fakeBuilder{}, &fakeTrivy{}
+
+		err := appcontainer.BuildAndScan(t.Context(), builder, scanner, io.Discard, io.Discard, output.Annotator{}, in)
+		if !errors.Is(err, errs.ErrUsage) || builder.calls != 0 || len(scanner.runs) != 0 {
+			t.Errorf("%s: err=%v builds=%d scans=%v", name, err, builder.calls, scanner.runs)
+		}
+	}
 }

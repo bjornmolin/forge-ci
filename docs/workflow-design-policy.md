@@ -259,12 +259,14 @@ The image build has a CLI verb (`container build`). Other action uses should
 justify their own bootstrap, toolchain or platform role during review.
 
 Current CLI alternatives, subject to their provider and runtime contracts:
-- `docker/setup-buildx-action` + `docker/build-push-action` → `container build`
-  (buildah builds; the ggcr adapter pushes tagless by digest, daemonless, no
-  BuildKit and no GitHub-marketplace action; `container release-images publish`
-  assembles the multi-arch index). On a runner pool that denies user namespaces,
-  `--image-builder kaniko` builds the same layout with kaniko in the kaniko job
-  image; the push, scan and ledger do not change. See
+- `docker/setup-buildx-action` + `docker/build-push-action` →
+  `container release-images build` (buildah builds an OCI layout per platform,
+  daemonless, with no BuildKit and no GitHub-marketplace action;
+  `container release-images publish` pushes it with the ggcr adapter and
+  assembles the multi-arch index). `container build` builds without pushing,
+  for smoke tests, file exports and OCI layouts. On a runner pool that denies
+  user namespaces, `--image-builder kaniko` builds the same layout with kaniko
+  in the kaniko job image; the push, scan and ledger do not change. See
   [Runners and runner lending](runners.md#building-on-the-pool-with-kaniko).
 - `github/codeql-action/upload-sarif` → `security report upload-sarif` (stamps
   the category into each run's `automationDetails.id`, the field Code Scanning

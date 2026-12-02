@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -27,7 +26,6 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
-	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
@@ -262,30 +260,27 @@ func TestOCIStaging_NeverPublishesAndRemovesFailedScan(t *testing.T) {
 		t.Run(map[bool]string{false: "pass", true: "refuse"}[failedScan], func(t *testing.T) {
 			t.Chdir(t.TempDir())
 
-			builder, pusher, scanner := &fakeBuilder{}, &fakePusher{}, &fakeTrivy{}
+			builder, scanner := &fakeBuilder{}, &fakeTrivy{}
 			if failedScan {
 				scanner.failure = os.ErrPermission
 			}
 
-			in := pushByDigestInput()
-			in.Mode, in.OutputDir, in.CachePush = container.BuildModeOCI, filepath.Join(t.TempDir(), "layout"), true
-			sink := fakeoutputsink.New(t)
+			in := ociInput(t)
+			in.CacheRepo, in.CachePush = "registry.example/cache", true
 
-			digest, err := appcontainer.BuildAndScan(t.Context(), builder, pusher, scanner, sink, io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{Build: in})
+			err := appcontainer.BuildAndScan(t.Context(), builder, scanner, io.Discard, io.Discard, output.Annotator{}, appcontainer.BuildAndScanInput{Build: in})
 			if failedScan {
 				require.ErrorIs(t, err, os.ErrPermission)
 				require.NoDirExists(t, in.OutputDir)
 			} else {
 				require.NoError(t, err)
 				require.DirExists(t, in.OutputDir)
-				_, err = appcontainer.BuildImage(t.Context(), builder, pusher, sink, io.Discard, in)
+				err = appcontainer.BuildImage(t.Context(), builder, io.Discard, in)
 				require.ErrorIs(t, err, errs.ErrUsage, "an existing artifact must not be overwritten")
 			}
 
-			require.Empty(t, digest)
-			require.Empty(t, sink.Keys())
-			require.Zero(t, pusher.calls)
 			require.False(t, builder.got.CachePush)
+			require.Equal(t, "registry.example/cache", builder.got.CacheRepo, "cache reads stay enabled")
 			require.Len(t, scanner.runs, 1)
 		})
 	}
@@ -294,11 +289,9 @@ func TestOCIStaging_NeverPublishesAndRemovesFailedScan(t *testing.T) {
 func TestOCIStagingDisablesCache_WritesWithoutScanning(t *testing.T) {
 	t.Parallel()
 
-	builder, pusher := &fakeBuilder{}, &fakePusher{}
-	in := pushByDigestInput()
-	in.Mode, in.OutputDir, in.CachePush = container.BuildModeOCI, filepath.Join(t.TempDir(), "layout"), true
-	_, err := appcontainer.BuildImage(t.Context(), builder, pusher, nil, io.Discard, in)
-	require.NoError(t, err)
+	builder := &fakeBuilder{}
+	in := ociInput(t)
+	in.CachePush = true
+	require.NoError(t, appcontainer.BuildImage(t.Context(), builder, io.Discard, in))
 	require.False(t, builder.got.CachePush)
-	require.Zero(t, pusher.calls)
 }

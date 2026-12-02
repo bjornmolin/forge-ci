@@ -195,11 +195,10 @@ func TestBuild_ModeDispatch(t *testing.T) {
 			wantTail: []string{"--output", "type=local,dest=dist", "."},
 		},
 		{
-			// Refused deliberately: a push-by-digest build has to go
-			// through BuildToLayout so the digest comes from the layout
-			// rather than from a tag that could move.
-			name:    "push-by-digest is redirected",
-			req:     container.BuildRequest{Context: ".", Mode: container.BuildModePushByDigest, ImageRef: "registry.example/app"},
+			// Refused deliberately: an OCI layout is built through
+			// BuildToLayout, which exports it from an untagged image.
+			name:    "oci is redirected",
+			req:     container.BuildRequest{Context: ".", Mode: container.BuildModeOCI, OutputDir: "layout"},
 			wantErr: true,
 		},
 		{

@@ -62,12 +62,12 @@ func TestPlanWrite_CreatesAndMergesScopes(t *testing.T) {
 	require.NoError(t, runPlanWrite(t,
 		"--plan-file", path,
 		"--scope", "container build",
-		"--set", "mode=push-by-digest"))
+		"--set", "mode=oci"))
 
 	plan := readPlan(t, path)
 	require.Equal(t, ".", plan["container build"]["context"])
 	require.Equal(t, "linux/amd64", plan["container build"]["platform"])
-	require.Equal(t, "push-by-digest", plan["container build"]["mode"])
+	require.Equal(t, "oci", plan["container build"]["mode"])
 	require.Equal(t, "dist/", plan["release assemble-dist"]["path"])
 }
 

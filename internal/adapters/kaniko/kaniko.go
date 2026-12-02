@@ -10,8 +10,8 @@
 // That design is also its limits, and this adapter states them instead of
 // working around them:
 //
-//   - It has no local image store. Every build ends in an OCI layout, which the
-//     ggcr adapter pushes by digest as it does for Buildah; `--mode load` is
+//   - It has no local image store. Every build ends in an OCI layout, which
+//     is scanned and published as a Buildah layout is; `--mode load` is
 //     refused. `--mode local` builds the target to a layout in this process's
 //     own directory and extracts the image's flattened filesystem into
 //     --output-dir through internal/archive, which refuses what Buildah's
@@ -138,7 +138,7 @@ func (a *Adapter) Build(ctx context.Context, req container.BuildRequest, out io.
 	return a.exportFilesystem(ctx, req, out)
 }
 
-// BuildToLayout builds the image into layoutDir, ready for the ggcr digest push.
+// BuildToLayout builds the image into layoutDir, ready to scan or publish.
 func (a *Adapter) BuildToLayout(ctx context.Context, req container.BuildRequest, layoutDir string, out io.Writer) error {
 	if err := req.Validate(); err != nil {
 		return err

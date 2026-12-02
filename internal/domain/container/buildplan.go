@@ -17,11 +17,6 @@ type BuildOutputMode string
 
 // Supported build output modes.
 const (
-	// BuildModePushByDigest pushes the per-arch image and returns its digest,
-	// with no human tag of its own — the caller assembles the multi-arch index
-	// and applies the real tags. Mirrors build-push's
-	// outputs=type=image,push-by-digest=true.
-	BuildModePushByDigest BuildOutputMode = "push-by-digest"
 	// BuildModeLoad builds into local container storage under a tag, for
 	// smoke-testing (the self-runtime-container flow's load:true). No push.
 	BuildModeLoad BuildOutputMode = "load"
@@ -63,7 +58,7 @@ type BuildRequest struct {
 	CachePush bool
 
 	Mode      BuildOutputMode
-	ImageRef  string // push target (push-by-digest) or local tag (load)
+	ImageRef  string // local tag (load), or the image an oci-mode scan names
 	OutputDir string // destination directory (local or fresh oci layout)
 }
 
@@ -75,7 +70,7 @@ func (r BuildRequest) Validate() error {
 	}
 
 	switch r.Mode {
-	case BuildModePushByDigest, BuildModeLoad:
+	case BuildModeLoad:
 		if r.ImageRef == "" {
 			return fmt.Errorf("image reference is required for %s mode: %w", r.Mode, errs.ErrUsage)
 		}
@@ -84,7 +79,7 @@ func (r BuildRequest) Validate() error {
 			return fmt.Errorf("output directory is required for %s mode: %w", r.Mode, errs.ErrUsage)
 		}
 	default:
-		return fmt.Errorf("unknown build output mode %q (want push-by-digest|load|local|oci): %w", r.Mode, errs.ErrUsage)
+		return fmt.Errorf("unknown build output mode %q (want load|local|oci): %w", r.Mode, errs.ErrUsage)
 	}
 
 	for _, s := range r.Secrets {

@@ -13,7 +13,6 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
 	"github.com/diggsweden/forge-ci/internal/adapters/trivy"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
@@ -32,11 +31,11 @@ const planScopeBuild = "container build"
 func buildCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "build",
-		Usage: "build a single native-platform container image with buildah or kaniko, optionally pushing it by digest",
-		Description: `Builds ONE native-platform image and, in push-by-digest mode, emits the pushed
-digest for the caller to assemble into a multi-platform index. Release images
-are built by ` + "`container release-images build`" + ` instead. In push-by-digest and oci modes the exported layout is
-scanned before publication; findings at or above --scan-severity with a fix,
+		Usage: "build a single native-platform container image with buildah or kaniko, without pushing it",
+		Description: `Builds ONE native-platform image into local storage, a directory or an OCI
+layout. It pushes nothing: release images are built and published by
+` + "`container release-images build`" + `. In oci mode the exported layout is
+scanned before it is kept; findings at or above --scan-severity with a fix,
 and unfixed CRITICAL ones .trivyignore.yaml does not approve, stop it.
 Authentication uses --auth-file when supplied, otherwise the shared config written by
 ` + "`container login`" + `; secrets are read from caller-owned private files
@@ -46,28 +45,27 @@ $FORGE_CI_PLAN plan file under the "container build" scope
 (flag > plan > env > default).
 
 MODES (--mode):
-   push-by-digest  build + push, emit the digest (no tag of its own) — publish-container
-   load            build into local storage under --image-ref, for smoke tests — self-runtime
-   local           export a stage's filesystem to --output-dir — binary extraction
-   oci             retain a fresh OCI --output-dir for a dependent publication job
+   load   build into local storage under --image-ref, for smoke tests — self-runtime
+   local  export a stage's filesystem to --output-dir — binary extraction
+   oci    retain a fresh OCI --output-dir for a dependent job, scanned as
+          --image-ref
 
 EXAMPLES:
-   # Build a single platform and push by digest (the publish-container path)
-   forge-ci container build --file Containerfile --platform linux/amd64 \
-     --mode push-by-digest --image-ref ghcr.io/owner/app
-
    # Build into local storage for a smoke test
    forge-ci container build --mode load --image-ref app:test
 
-   # Build, scan the exported layout, then push it by digest
-   forge-ci container build --mode push-by-digest --image-ref ghcr.io/owner/app \
+   # Export a stage's files, e.g. a compiled binary
+   forge-ci container build --mode local --target export-binary --output-dir dist
+
+   # Build and scan a single platform into an OCI layout
+   forge-ci container build --mode oci --output-dir layout --image-ref ghcr.io/owner/app \
      --platform linux/amd64 --scan-severity HIGH`,
 		Flags:  append(append(buildImageFlags(), scanFlags()...), imageBuilderFlags()...),
 		Action: runBuild,
 	}
 }
 
-// runBuild builds one platform and, in the publishing modes, scans it before publication.
+// runBuild builds one platform and, in oci mode, scans the exported layout.
 func runBuild(ctx context.Context, cmd *cli.Command) error {
 	buildInput, err := buildImageInputFromCmd(cmd)
 	if err != nil {
@@ -79,16 +77,13 @@ func runBuild(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
-	return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
-		_, err := appcontainer.BuildAndScan(ctx, builder, ociregistry.WithAuthFile(buildInput.AuthFile), trivy.New(), dep.OutputSink, os.Stderr, os.Stderr, deps.Annotator(cmd),
+	return deps.FromCmd(ctx, cmd, func(*deps.Deps) error {
+		return appcontainer.BuildAndScan(ctx, builder, trivy.New(), os.Stderr, os.Stderr, deps.Annotator(cmd),
 			appcontainer.BuildAndScanInput{
 				Build:        buildInput,
 				ScanSeverity: cmd.String("scan-severity"),
 				TrivyVersion: cmd.String("trivy-version"),
-				DeferScan:    cmd.Bool("defer-scan"),
 			})
-
-		return err
 	})
 }
 
@@ -97,7 +92,6 @@ func scanFlags() []cli.Flag {
 	return []cli.Flag{
 		&cli.StringFlag{Name: "scan-severity", Value: security.DefaultContainerBlockSeverity, Sources: planfile.Vars(planScopeBuild, "scan-severity", "SCAN_SEVERITY"), Usage: "blocking threshold for fixable findings (a level or comma-list whose lowest entry counts); the scan always reports down to HIGH"},
 		&cli.StringFlag{Name: "trivy-version", Sources: planfile.Vars(planScopeBuild, "trivy-version", "TRIVY_VERSION"), Usage: "version embedded in the GitLab container-scanning report"},
-		&cli.BoolFlag{Name: "defer-scan", Sources: planfile.Vars(planScopeBuild, "defer-scan", "BUILD_DEFER_SCAN"), Usage: "oci mode only: export the layout unscanned for the publication-gating layout scan, which runs where Trivy is baked in"},
 	}
 }
 
@@ -115,11 +109,10 @@ func buildImageFlags() []cli.Flag {
 		&cli.StringFlag{Name: "labels", Sources: planfile.Vars(planScopeBuild, "labels", "LABELS"), Usage: "newline-separated key=value OCI labels"},
 		&cli.StringFlag{Name: "source-date-epoch", Sources: planfile.Vars(planScopeBuild, "source-date-epoch", "SOURCE_DATE_EPOCH"), Usage: "unix seconds; clamps image/layer timestamps for reproducible digests"},
 		&cli.StringFlag{Name: "cache-repo", Sources: planfile.Vars(planScopeBuild, "cache-repo", "BUILD_CACHE_REPO"), Usage: "dedicated registry repo for the layer cache (e.g. ghcr.io/owner/buildcache). Empty disables caching. Imported best-effort; --cache-push also exports."},
-		&cli.BoolFlag{Name: "cache-push", Sources: planfile.Vars(planScopeBuild, "cache-push", "BUILD_CACHE_PUSH"), Usage: "also export the layer cache on trusted builds; disabled in push-by-digest and oci modes, where the scan gates publication"},
-		&cli.StringFlag{Name: "mode", Required: true, Sources: planfile.Vars(planScopeBuild, "mode", "BUILD_MODE"), Usage: "output mode: push-by-digest | load | local | oci (never exports registry cache)"},
-		&cli.StringFlag{Name: flagImageRef, Sources: planfile.Vars(planScopeBuild, flagImageRef, "IMAGE_REF"), Usage: "push target (push-by-digest) or local tag (load)"},
+		&cli.BoolFlag{Name: "cache-push", Sources: planfile.Vars(planScopeBuild, "cache-push", "BUILD_CACHE_PUSH"), Usage: "also export the layer cache on trusted builds; disabled in oci mode, where the scan gates the layout"},
+		&cli.StringFlag{Name: "mode", Required: true, Sources: planfile.Vars(planScopeBuild, "mode", "BUILD_MODE"), Usage: "output mode: load | local | oci (oci never exports registry cache)"},
+		&cli.StringFlag{Name: flagImageRef, Sources: planfile.Vars(planScopeBuild, flagImageRef, "IMAGE_REF"), Usage: "local tag (load), or the image the oci-mode scan reports on"},
 		&cli.StringFlag{Name: flagOutputDir, Sources: planfile.Vars(planScopeBuild, flagOutputDir, "OUTPUT_DIR"), Usage: "destination for local export, or a fresh directory for oci mode"},
-		&cli.StringFlag{Name: "digest-key", Value: flagDigest, Sources: planfile.Vars(planScopeBuild, "digest-key", "DIGEST_KEY"), Usage: "OutputSink key for the pushed digest (push-by-digest mode)"},
 	}
 }
 
@@ -145,7 +138,6 @@ func buildImageInputFromCmd(cmd *cli.Command) (appcontainer.BuildImageInput, err
 		Mode:            domaincontainer.BuildOutputMode(cmd.String("mode")),
 		ImageRef:        cmd.String("image-ref"),
 		OutputDir:       cmd.String(flagOutputDir),
-		DigestKey:       cmd.String("digest-key"),
 	}, nil
 }
 

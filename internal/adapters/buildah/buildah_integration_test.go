@@ -201,7 +201,7 @@ func TestBuildTimestamp_InheritedEpoch_WithRealBuildah(t *testing.T) {
 	adapter := &buildah.Adapter{Global: global}
 	req := container.BuildRequest{
 		Context: cdir, Containerfile: filepath.Join(cdir, "Containerfile"),
-		Mode: container.BuildModePushByDigest, ImageRef: "registry.invalid/app",
+		Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.invalid/app",
 		SourceDateEpoch: "1700000000",
 	}
 	// Confirm the exact original failure against the installed binary. Older
@@ -323,12 +323,11 @@ func TestBuildTimestamp_InheritedEpoch_WithRealBuildah(t *testing.T) {
 	t.Logf("explicit SOURCE_DATE_EPOCH build-arg with --timestamp: err=%v; ambiguous=%t", err, strings.Contains(log.String(), "would be ambiguous"))
 }
 
-// TestBuildToLayout_PushByDigest_ToInProcessRegistry is the critical proof for
-// the publish path: buildah builds to an OCI layout, the ggcr adapter pushes it
-// by digest to an in-process registry over plain HTTP (loopback), the returned
-// digest matches the stored manifest, and — crucially — NO tag is created
-// (tagless, like build-push's push-by-digest, so there is nothing to clean up).
-func TestBuildToLayout_PushByDigest_ToInProcessRegistry(t *testing.T) {
+// TestBuildToLayout_PublishesToInProcessRegistry is the proof for the publish
+// path: buildah builds to an OCI layout and leaves no staged image behind, and
+// the ggcr adapter pushes that layout to an in-process registry over plain HTTP
+// (loopback), where the tag serves the returned digest.
+func TestBuildToLayout_PublishesToInProcessRegistry(t *testing.T) {
 	ctx := context.Background()
 
 	// The image-id file goes to the temporary directory. A private one keeps a
@@ -354,7 +353,8 @@ func TestBuildToLayout_PushByDigest_ToInProcessRegistry(t *testing.T) {
 	if err := adapter.BuildToLayout(ctx, container.BuildRequest{
 		Context:         cdir,
 		Containerfile:   filepath.Join(cdir, "Containerfile"),
-		Mode:            container.BuildModePushByDigest,
+		Mode:            container.BuildModeOCI,
+		OutputDir:       layoutDir,
 		ImageRef:        repo,
 		SourceDateEpoch: "1700000000",
 		Labels:          []string{"org.opencontainers.image.source=https://example.invalid/app"},
@@ -374,38 +374,27 @@ func TestBuildToLayout_PushByDigest_ToInProcessRegistry(t *testing.T) {
 
 	requireLayoutMetadata(t, layoutDir, "2023-11-14T22:13:20Z", map[string]string{"org.opencontainers.image.source": "https://example.invalid/app"})
 
-	digest, err := ociregistry.New().PushLayoutByDigest(ctx, layoutDir, repo)
+	digest, err := ociregistry.New().PushLayout(ctx, layoutDir, repo+":v1")
 	if err != nil {
-		t.Fatalf("push by digest: %v", err)
+		t.Fatalf("push layout: %v", err)
 	}
 
 	if !strings.HasPrefix(digest, "sha256:") {
 		t.Fatalf("returned digest = %q, want sha256:…", digest)
 	}
 
-	// Retrievable by digest.
-	dref, err := name.NewDigest(repo+"@"+digest, name.Insecure)
+	tagRef, err := name.NewTag(repo+":v1", name.Insecure)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := remote.Get(dref, remote.WithContext(ctx)); err != nil {
-		t.Fatalf("manifest not retrievable by digest: %v", err)
-	}
-
-	// Tagless: no tag was created.
-	repoRef, err := name.NewRepository(repo, name.Insecure)
+	served, err := remote.Get(tagRef, remote.WithContext(ctx))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("pushed tag not retrievable: %v", err)
 	}
 
-	tags, err := remote.List(repoRef, remote.WithContext(ctx))
-	if err != nil {
-		t.Fatalf("list tags: %v", err)
-	}
-
-	if len(tags) != 0 {
-		t.Errorf("push-by-digest created tags %v; want none (tagless)", tags)
+	if served.Digest.String() != digest {
+		t.Errorf("tag serves %s, want the returned %s", served.Digest, digest)
 	}
 }
 
@@ -500,7 +489,7 @@ func TestBuild_BuildahSeesOnlyOwnedHostState(t *testing.T) {
 	}
 
 	if err := adapter.BuildToLayout(t.Context(), container.BuildRequest{
-		Context: cdir, Containerfile: filepath.Join(cdir, "Containerfile"), Mode: container.BuildModePushByDigest, ImageRef: "registry.invalid/o/r",
+		Context: cdir, Containerfile: filepath.Join(cdir, "Containerfile"), Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.invalid/o/r",
 	}, t.TempDir(), io.Discard); err != nil {
 		t.Fatalf("build to layout: %v", err)
 	}
@@ -580,7 +569,7 @@ func TestBuildToLayout_LeavesOutTheBaseLayers_WithRealBuildah(t *testing.T) {
 
 	layoutDir := t.TempDir()
 	if err := (&buildah.Adapter{Global: global}).BuildToLayout(ctx, container.BuildRequest{
-		Context: cdir, Containerfile: filepath.Join(cdir, "Containerfile"), Mode: container.BuildModePushByDigest,
+		Context: cdir, Containerfile: filepath.Join(cdir, "Containerfile"), Mode: container.BuildModeOCI, OutputDir: "layout",
 		ImageRef: host + "/o/app", SourceDateEpoch: "1700000000",
 	}, layoutDir, os.Stderr); err != nil {
 		t.Fatalf("build to layout: %v", err)

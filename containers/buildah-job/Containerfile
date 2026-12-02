@@ -20,10 +20,10 @@
 # itself is fetched and verified by the job, as everywhere else; git, curl
 # and jq serve that fetch and the release checkout.
 #
-# Build context: this directory.
+# Build context: this directory. A local build:
 #
 #   forge-ci container build --file containers/buildah-job/Containerfile \
-#     --context containers/buildah-job --mode push-by-digest --image-ref <repo>
+#     --context containers/buildah-job --mode load --image-ref buildah-job:local
 
 # Renovate's docker manager updates the digest.
 FROM docker.io/library/debian:13.7-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad

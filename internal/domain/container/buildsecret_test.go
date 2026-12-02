@@ -20,7 +20,7 @@ func TestBuildRequest_ValidatesCompleteSecretGrammar(t *testing.T) {
 	}
 
 	for _, secret := range []string{"id=a,src=fixture", "src=fixture,id=a", "id=a,src=fixture=with-equals"} {
-		for _, mode := range []container.BuildOutputMode{container.BuildModeLoad, container.BuildModeLocal, container.BuildModePushByDigest} {
+		for _, mode := range []container.BuildOutputMode{container.BuildModeLoad, container.BuildModeLocal, container.BuildModeOCI} {
 			request := container.BuildRequest{Context: ".", Mode: mode, ImageRef: "registry.example/app", OutputDir: "fixture-output", Secrets: []string{secret}}
 			require.NoError(t, request.Validate())
 		}

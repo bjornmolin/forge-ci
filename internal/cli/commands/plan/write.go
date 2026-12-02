@@ -42,7 +42,7 @@ write passes --new, so a file left at the path is replaced, not merged.
 
 EXAMPLE:
    forge-ci plan write --new --scope "container build" \
-     --set context=. --set platform=linux/amd64 --set mode=push-by-digest`,
+     --set context=. --set platform=linux/amd64 --set mode=oci`,
 		// Each --set is one flag=value pair, and a value may hold commas
 		// (scan-severity=CRITICAL,HIGH, a label text). Splitting on them made
 		// the second half a "pair" without '=' and failed the release build.

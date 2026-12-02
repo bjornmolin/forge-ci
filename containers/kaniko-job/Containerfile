@@ -23,10 +23,12 @@
 # nothing else from the original image. Debian's own tools serve the steps
 # before the build: git for the engine fetch, curl for the binary download.
 #
-# Build context: this directory.
+# Forge Lab and the GitHub cells publish it with `just test-live-image kaniko-job`.
+#
+# Build context: this directory. A local build:
 #
 #   forge-ci container build --file containers/kaniko-job/Containerfile \
-#     --context containers/kaniko-job --mode push-by-digest --image-ref <repo>
+#     --context containers/kaniko-job --mode load --image-ref kaniko-job:local
 
 # Renovate's docker manager updates both digests.
 FROM ghcr.io/osscontainertools/kaniko:v1.28.6@sha256:2fa20b0a4b40c7db72b479d57e55c2cf79f2178533b2d3bcbd129d6bd3c087ed AS kaniko

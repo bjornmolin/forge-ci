@@ -353,10 +353,10 @@ exactly those, and it builds natively for whatever architecture the pool
 offers.
 
 It is selected per repository by the image builder type, for the verbs that
-build to an OCI layout: `container build` (push-by-digest, oci and local
+build to an OCI layout: `container build` (oci and local
 modes) and `release-images build`. A `FROM scratch` export stage in
-local mode gives the same files under either builder. The image, the digest
-push, the scan, the ledger and the signer are the same as with Buildah.
+local mode gives the same files under either builder. The image, the
+publication, the scan, the ledger and the signer are the same as with Buildah.
 `release-images.yml` reads the same variables from the calling organization,
 so a consumer that builds its release images there changes nothing to move
 between the two.

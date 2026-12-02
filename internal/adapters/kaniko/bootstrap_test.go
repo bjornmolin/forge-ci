@@ -66,7 +66,7 @@ done
 			}
 
 			var log strings.Builder
-			require.NoError(t, adapter.BuildToLayout(t.Context(), container.BuildRequest{Context: contextDir, Mode: container.BuildModePushByDigest, ImageRef: "registry.example/job"}, layout, &log))
+			require.NoError(t, adapter.BuildToLayout(t.Context(), container.BuildRequest{Context: contextDir, Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.example/job"}, layout, &log))
 
 			engine := filepath.Join(runtime, "forge-ci")
 
@@ -121,7 +121,7 @@ func TestBootstrapRuntimeRejectsEscapingOrConsumerPaths(t *testing.T) {
 				adapter.Executor = filepath.Join(runtime, "forge-ci")
 			}
 
-			err := adapter.BuildToLayout(t.Context(), container.BuildRequest{Context: contextDir, Mode: container.BuildModePushByDigest, ImageRef: "registry.example/job"}, layout, io.Discard)
+			err := adapter.BuildToLayout(t.Context(), container.BuildRequest{Context: contextDir, Mode: container.BuildModeOCI, OutputDir: "layout", ImageRef: "registry.example/job"}, layout, io.Discard)
 			require.Error(t, err)
 			require.NotContains(t, err.Error(), "exit status 91", "refusal must precede execution")
 		})

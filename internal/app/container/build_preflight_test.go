@@ -81,25 +81,6 @@ func TestUsableImageDigest_EmptyLabelStillRequiresPresence(t *testing.T) {
 	}
 }
 
-func TestBuildPublication_RefusesMalformedReturnedDigests(t *testing.T) {
-	t.Parallel()
-
-	for _, digest := range []string{"sha256:short", "not-a-digest", "sha512:wrong"} {
-		t.Run(digest, func(t *testing.T) {
-			t.Parallel()
-			sink := fakeoutputsink.New(t)
-
-			var log bytes.Buffer
-
-			got, err := appcontainer.BuildImage(t.Context(), &fakeBuilder{}, &fakePusher{digest: digest}, sink, &log, appcontainer.BuildImageInput{Context: ".", Mode: domaincontainer.BuildModePushByDigest, ImageRef: "registry.example/app"})
-			require.ErrorIs(t, err, errs.ErrInvalidConfig)
-			require.Empty(t, got)
-			require.Empty(t, sink.Keys())
-			require.NotContains(t, log.String(), digest)
-		})
-	}
-}
-
 func TestBuildImage_SecretGrammarRefusesBeforeBuilder(t *testing.T) {
 	t.Parallel()
 
@@ -107,7 +88,7 @@ func TestBuildImage_SecretGrammarRefusesBeforeBuilder(t *testing.T) {
 
 	var log bytes.Buffer
 
-	_, err := appcontainer.BuildImage(t.Context(), builder, nil, nil, &log, appcontainer.BuildImageInput{Context: ".", Mode: domaincontainer.BuildModeLoad, ImageRef: "registry.example/app:tag", Secrets: []string{"id=first,src=fixture", "id=late"}})
+	err := appcontainer.BuildImage(t.Context(), builder, &log, appcontainer.BuildImageInput{Context: ".", Mode: domaincontainer.BuildModeLoad, ImageRef: "registry.example/app:tag", Secrets: []string{"id=first,src=fixture", "id=late"}})
 	require.ErrorIs(t, err, errs.ErrUsage)
 	require.Empty(t, builder.got.Context)
 	require.Empty(t, log.String())

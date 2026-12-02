@@ -10,7 +10,6 @@ import (
 
 	appenforcement "github.com/diggsweden/forge-ci/internal/app/enforcement"
 	appsecurity "github.com/diggsweden/forge-ci/internal/app/security"
-	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/output"
@@ -26,17 +25,12 @@ type BuildAndScanInput struct {
 	ScanSeverity string
 	// TrivyVersion is embedded in the GitLab container-scanning report.
 	TrivyVersion string
-	// DeferScan exports an oci-mode layout unscanned, leaving the scan to the
-	// job that consumes the layout. Refused in push-by-digest mode, where
-	// nothing stands between the scan and the push.
-	DeferScan bool
 }
 
-// BuildAndScan builds one platform, scans its exported layout, then publishes
-// those same bytes. Failed scans emit no digest and never reach the pusher.
-// The successful digest is emitted for the caller to assemble into a
-// multi-platform index, and the scan writes its SARIF + GitLab
-// container-scanning report at the default paths for the forge job to upload.
+// BuildAndScan builds one platform. In oci mode it scans the exported layout
+// before keeping it, so a failed scan leaves no layout for the publication job,
+// and the scan writes its SARIF + GitLab container-scanning report at the
+// default paths for the forge job to upload. Load and local modes build only.
 //
 // This is the container sibling of the language `build <eco> run` consolidation:
 // the build-logic sequence is owned in Go; the forge job keeps only the
@@ -44,33 +38,31 @@ type BuildAndScanInput struct {
 func BuildAndScan(
 	ctx context.Context,
 	builder imageBuilder,
-	pusher layoutPusher,
 	trivy appsecurity.TrivyOps,
-	sink ci.OutputSink,
 	out, stderr io.Writer,
 	annot output.Annotator,
 	in BuildAndScanInput,
-) (string, error) {
+) error {
 	if _, err := appenforcement.Resolve(ctx); err != nil {
-		return "", err
+		return err
 	}
 
-	if in.Build.Mode != domaincontainer.BuildModePushByDigest && in.Build.Mode != domaincontainer.BuildModeOCI {
-		return BuildImage(ctx, builder, pusher, sink, out, in.Build)
+	// A malformed request is named as such before the scan-specific refusals.
+	if err := validateBuild(buildRequest(in.Build), in.Build.HostArch); err != nil {
+		return err
 	}
 
-	if in.DeferScan {
-		if in.Build.Mode != domaincontainer.BuildModeOCI {
-			return "", fmt.Errorf("--defer-scan leaves the exported layout to a later scan job and is valid in oci mode only: %w", errs.ErrUsage)
-		}
+	if in.Build.Mode != domaincontainer.BuildModeOCI {
+		return BuildImage(ctx, builder, out, in.Build)
+	}
 
-		_, _ = fmt.Fprintln(out, "Scan deferred: the layout scan job scans this exported layout before publication.")
-
-		return buildImage(ctx, builder, pusher, sink, out, in.Build, nil)
+	// Refused before the build, which it could not repair.
+	if in.Build.ImageRef == "" {
+		return fmt.Errorf("--image-ref names the image the oci-mode scan reports on: %w", errs.ErrUsage)
 	}
 
 	if trivy == nil {
-		return "", fmt.Errorf("admin policy requires a vulnerability scanner: %w", errs.ErrPrerequisite)
+		return fmt.Errorf("admin policy requires a vulnerability scanner: %w", errs.ErrPrerequisite)
 	}
 
 	// --cache-to writes during the build, before a scan could refuse it.
@@ -85,5 +77,5 @@ func BuildAndScan(
 		})
 	}
 
-	return buildImage(ctx, builder, pusher, sink, out, in.Build, check)
+	return buildImage(ctx, builder, out, in.Build, check)
 }

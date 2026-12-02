@@ -45,7 +45,7 @@ done
 
 					switch mode {
 					case "layout":
-						req.Mode = container.BuildModePushByDigest
+						req.Mode, req.OutputDir = container.BuildModeOCI, "layout"
 						err = adapter.BuildToLayout(t.Context(), req, t.TempDir(), &log)
 					default:
 						switch mode {

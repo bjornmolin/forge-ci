@@ -5,16 +5,14 @@
 // container images, the forge-neutral, action-free replacement for
 // docker/setup-buildx-action + docker/build-push-action. forge-ci builds
 // one native platform per invocation (the multi-arch index is assembled later
-// by the ggcr `container manifest` adapter), which is exactly buildah's sweet
+// by the ggcr ociregistry adapter), which is exactly buildah's sweet
 // spot — no QEMU, no BuildKit daemon, no GitHub-marketplace action.
 //
 // This adapter builds and exports local OCI layouts. Registry uploads belong to
-// ociregistry. The push-by-digest path builds into an OCI layout
-// here and hands it to the ggcr ociregistry adapter, which writes it tagless by
-// digest — buildah cannot push without creating a tag, and a per-arch tag could
-// not later be removed without deleting the manifest the multi-arch index
-// references. Splitting build (buildah) from publish (ggcr) keeps each tool to
-// what it does cleanly.
+// the ggcr ociregistry adapter: buildah cannot push without creating a tag,
+// and a per-arch tag could not later be removed without deleting the manifest
+// the multi-arch index references. Splitting build (buildah) from publish
+// (ggcr) keeps each tool to what it does cleanly.
 //
 // buildah reads the same {"auths":…} credentials written by `container login`
 // ($REGISTRY_AUTH_FILE / $DOCKER_CONFIG), so authentication is already
@@ -55,8 +53,8 @@ func New() *Adapter { return &Adapter{} }
 
 // Build runs the load or local-export build described by req. Load builds into
 // local container storage under req.ImageRef (smoke-test flows); local exports
-// a stage's filesystem to req.OutputDir (binary extraction). Neither pushes —
-// the push-by-digest path goes through BuildToLayout + the ggcr pusher.
+// a stage's filesystem to req.OutputDir (binary extraction). Neither pushes;
+// an OCI layout goes through BuildToLayout.
 func (a *Adapter) Build(ctx context.Context, req container.BuildRequest, out io.Writer) error {
 	if err := req.Validate(); err != nil {
 		return err
@@ -67,15 +65,13 @@ func (a *Adapter) Build(ctx context.Context, req container.BuildRequest, out io.
 		return a.runBuildWithEnv(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "-t", req.ImageRef)...)
 	case container.BuildModeLocal:
 		return a.runBuildWithEnv(ctx, out, registryAuthEnv(req.AuthFile), req.SourceDateEpoch, a.buildArgs(req, "--output", "type=local,dest="+req.OutputDir)...)
-	case container.BuildModePushByDigest:
-		return fmt.Errorf("push-by-digest builds go through BuildToLayout, not Build: %w", errs.ErrUsage)
 	default:
 		return fmt.Errorf("unknown build output mode %q: %w", req.Mode, errs.ErrUsage)
 	}
 }
 
 // BuildToLayout builds the image and exports it to an OCI image layout in
-// layoutDir, ready for a tagless digest push by the ggcr adapter. It builds to
+// layoutDir, ready for the ggcr adapter to scan or publish. It builds to
 // an image ID (no tag), exports it, and removes the staged image from storage.
 func (a *Adapter) BuildToLayout(ctx context.Context, req container.BuildRequest, layoutDir string, out io.Writer) error {
 	if err := req.Validate(); err != nil {

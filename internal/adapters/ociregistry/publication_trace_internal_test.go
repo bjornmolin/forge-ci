@@ -108,7 +108,7 @@ func TestPublication_RefusalsWriteNothingToTheRegistry(t *testing.T) {
 
 			reg := newRecordingRegistry(t)
 
-			_, err := New().PushLayoutByDigest(t.Context(), layoutWith(t, images), reg.repo)
+			_, err := New().PushLayout(t.Context(), layoutWith(t, images), reg.repo+":v1")
 			require.ErrorIs(t, err, errs.ErrMalformedInput)
 			require.Zero(t, reg.count())
 		})
@@ -119,7 +119,7 @@ func TestPublication_RefusalsWriteNothingToTheRegistry(t *testing.T) {
 
 		reg := newRecordingRegistry(t)
 
-		_, err := New().PushLayoutByDigest(t.Context(), layoutWith(t, 1), reg.repo+"/Not A Repo")
+		_, err := New().PushLayout(t.Context(), layoutWith(t, 1), reg.repo+"/Not A Repo:v1")
 		require.Error(t, err)
 		require.Zero(t, reg.count())
 	})

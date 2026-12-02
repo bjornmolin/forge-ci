@@ -27,7 +27,7 @@ func TestBuildRequest_Validate(t *testing.T) {
 	cases := map[string]container.BuildRequest{
 		"empty context":            {Mode: container.BuildModeLoad, ImageRef: "x"},
 		"load without image ref":   {Context: ".", Mode: container.BuildModeLoad},
-		"push without image ref":   {Context: ".", Mode: container.BuildModePushByDigest},
+		"oci without output dir":   {Context: ".", Mode: container.BuildModeOCI},
 		"local without output dir": {Context: ".", Mode: container.BuildModeLocal},
 		"unknown mode":             {Context: ".", Mode: "bogus", ImageRef: "x"},
 		"malformed secret":         {Context: ".", Mode: container.BuildModeLoad, ImageRef: "x", Secrets: []string{"src=/p"}},

@@ -176,22 +176,10 @@ func (a *Adapter) CopyTag(ctx context.Context, source, dest string) error {
 	return nil
 }
 
-// PushLayoutByDigest reads the single image from an OCI image layout on disk
-// (the artifact buildah exports after a build) and writes it to imageRef's
-// repository addressed by its OWN digest — a TAGLESS push (PUT manifest by
-// digest), the daemonless equivalent of docker/build-push-action's
-// push-by-digest=true. The per-arch manifest therefore exists only as an
-// untagged version the multi-arch index references; there is no tag to create
-// or clean up (removing a tag would delete the very manifest the index needs).
-// Any tag on imageRef is ignored. Returns the pushed digest.
-func (a *Adapter) PushLayoutByDigest(ctx context.Context, layoutDir, imageRef string) (string, error) {
-	return a.pushLayout(ctx, layoutDir, imageRef, true)
-}
-
 // PushLayout publishes the single image in a local OCI layout at the supplied
 // reference, preserving its manifest bytes and returning their digest.
 func (a *Adapter) PushLayout(ctx context.Context, layoutDir, imageRef string) (string, error) {
-	return a.pushLayout(ctx, layoutDir, imageRef, false)
+	return a.pushLayoutImage(ctx, layoutDir, imageRef, func(img v1.Image) v1.Image { return img })
 }
 
 // PushIndexLayout publishes the single index exported into an OCI layout,
@@ -553,7 +541,7 @@ func (a *Adapter) Password(registry string) (string, error) {
 // reports how the layers went. Without digests it is PushLayout.
 func (a *Adapter) PushLayoutMounting(ctx context.Context, layoutDir, imageRef, baseRef string, digests []string) (string, domaincontainer.LayerPush, error) {
 	if len(digests) == 0 {
-		digest, err := a.pushLayout(ctx, layoutDir, imageRef, false)
+		digest, err := a.PushLayout(ctx, layoutDir, imageRef)
 
 		return digest, domaincontainer.LayerPush{}, err
 	}
@@ -573,7 +561,7 @@ func (a *Adapter) PushLayoutMounting(ctx context.Context, layoutDir, imageRef, b
 		image.mounts[digest] = true
 	}
 
-	pushed, err := a.pushLayoutImage(ctx, layoutDir, imageRef, false, func(img v1.Image) v1.Image {
+	pushed, err := a.pushLayoutImage(ctx, layoutDir, imageRef, func(img v1.Image) v1.Image {
 		image.Image = img
 
 		return image
@@ -710,11 +698,7 @@ func (a *Adapter) copyTag(ctx context.Context, source, dest string) error {
 	return remote.Put(dst, manifest, resolved.Remote...)
 }
 
-func (a *Adapter) pushLayout(ctx context.Context, layoutDir, imageRef string, byDigest bool) (string, error) {
-	return a.pushLayoutImage(ctx, layoutDir, imageRef, byDigest, func(img v1.Image) v1.Image { return img })
-}
-
-func (a *Adapter) pushLayoutImage(ctx context.Context, layoutDir, imageRef string, byDigest bool, wrap func(v1.Image) v1.Image) (string, error) {
+func (a *Adapter) pushLayoutImage(ctx context.Context, layoutDir, imageRef string, wrap func(v1.Image) v1.Image) (string, error) {
 	img, err := layoutImage(layoutDir)
 	if err != nil {
 		return "", err
@@ -725,16 +709,12 @@ func (a *Adapter) pushLayoutImage(ctx context.Context, layoutDir, imageRef strin
 		return "", fmt.Errorf("compute image digest: %w: %w", err, classifyRegistryError(err))
 	}
 
-	base, err := a.parse(imageRef)
+	ref, err := a.parse(imageRef)
 	if err != nil {
 		return "", err
 	}
 
-	ref := base
-	if byDigest {
-		// Drop the tag while preserving the registry transport selection.
-		ref = base.Context().Digest(dig.String())
-	} else if target, ok := ref.(name.Digest); ok && target.DigestStr() != dig.String() {
+	if target, ok := ref.(name.Digest); ok && target.DigestStr() != dig.String() {
 		return "", fmt.Errorf("destination digest differs from layout image: %w", errs.ErrValidation)
 	}
 
