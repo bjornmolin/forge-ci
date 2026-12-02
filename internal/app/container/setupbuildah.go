@@ -15,8 +15,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/diggsweden/forge-ci/internal/docslink"
 	"github.com/diggsweden/forge-ci/internal/domain/ci"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
@@ -41,6 +41,8 @@ type BuildahSetupTool interface {
 	InfoJSON(ctx context.Context, env []string) ([]byte, error)
 	ProbeBuild(ctx context.Context, env []string, probeDir, image string, out io.Writer) error
 	RemoveImage(ctx context.Context, env []string, image string, out io.Writer) error
+	// RootlessHost reports what the job's process offers rootless Buildah.
+	RootlessHost(ctx context.Context) (domaincontainer.RootlessHost, error)
 }
 
 // PackageInstaller installs Debian packages selected by SetupBuildah.
@@ -95,6 +97,15 @@ func SetupBuildah(
 
 	paths, err := setupBuildahPaths(in)
 	if err != nil {
+		return nil, err
+	}
+
+	host, err := tool.RootlessHost(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = requireNestedEngine(host, out); err != nil {
 		return nil, err
 	}
 
@@ -367,20 +378,36 @@ func configureBuildahStorage(ctx context.Context, tool BuildahSetupTool, out io.
 	return "vfs", nil
 }
 
-// userNamespaceRefusal is what Buildah prints when the job's container may not
-// create a user namespace: a pool that shares its kernel between tenants
-// denies them, and rootless Buildah cannot run without one.
+// requireNestedEngine refuses, before any package or storage is touched, a
+// job in which rootless Buildah cannot start: every storage driver would fail
+// the same way, and the cause is the pool the job runs on, not the driver.
+// What may still fail a Buildah that can start is a warning, and Buildah
+// tries.
+func requireNestedEngine(host domaincontainer.RootlessHost, out io.Writer) error {
+	if blocker := host.NestedEngineBlocker(); blocker != "" {
+		return fmt.Errorf("this pool's profile cannot run a nested container engine: %s. %s: %w", blocker, domaincontainer.BuildPoolAdvice(), errs.ErrPrerequisite)
+	}
+
+	if warning := host.NestedEngineWarning(); warning != "" && out != nil {
+		_, _ = fmt.Fprintf(out, "warning: %s\n", warning)
+	}
+
+	return nil
+}
+
+// userNamespaceRefusal is what Buildah prints when it may not create a user
+// namespace although the kernel let this process make one, as under an
+// AppArmor profile that restricts unprivileged user namespaces.
 const userNamespaceRefusal = "unshare(CLONE_NEWUSER): Operation not permitted"
 
 // withUserNamespaceHint names the runner, not the storage driver, as the
-// cause when every driver failed the same way, and the variables that move
-// the job or change its builder.
+// cause when every driver failed the same way.
 func withUserNamespaceHint(err error) error {
 	if err == nil || !strings.Contains(err.Error(), userNamespaceRefusal) {
 		return err
 	}
 
-	return fmt.Errorf("%w\nthis runner denies user namespaces, which rootless Buildah needs; no storage driver can help. Run container-building jobs on a runner that permits them: CI_RUNNER_LABEL_CONTAINER selects it, and `forge-ci platform request-runner` can lend one; or build without them with CI_IMAGE_BUILDER=kaniko (%s)", err, docslink.URL("runners.md"))
+	return fmt.Errorf("%w\nthis runner denies Buildah a user namespace, which rootless Buildah needs; no storage driver can help. %s", err, domaincontainer.BuildPoolAdvice())
 }
 
 func writeBuildahStorage(ctx context.Context, tool BuildahSetupTool, out io.Writer, paths buildahSetupPaths, driver string, probe bool) error {

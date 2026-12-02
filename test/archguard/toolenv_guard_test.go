@@ -24,7 +24,9 @@ func TestSigningAndBuilderProcesses_UseTheReviewedEnvironmentOwners(t *testing.T
 	owners := map[string]map[string]string{
 		"cosign":  {"runCaptured": "verificationEnv"},
 		"kaniko":  {"run": "ImageBuilderEnv"},
-		"buildah": {"runWithCommandEnv": "", "outputBytesWithEnv": "ImageBuilderEnv"},
+		// The rootless-host probes run getsubids and this binary with an
+		// environment of their own, none of the job's.
+		"buildah": {"runWithCommandEnv": "", "outputBytesWithEnv": "ImageBuilderEnv", "getsubidsRange": "", "startInUserNamespace": ""},
 	}
 
 	for adapter, allowed := range owners {

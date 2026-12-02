@@ -349,7 +349,7 @@ func (a *Adapter) preflight() error {
 	}
 
 	if a.effectiveUID() != 0 {
-		return fmt.Errorf("kaniko runs the Containerfile's steps as this container's root and needs uid 0, got %d: %w", a.effectiveUID(), errs.ErrUsage)
+		return fmt.Errorf("kaniko runs the Containerfile's steps as this container's root and needs uid 0, got %d: the job image names another user, or the pool assigns one, as OpenShift's restricted SCCs do. %s: %w", a.effectiveUID(), container.BuildPoolAdvice(), errs.ErrPrerequisite)
 	}
 
 	return nil

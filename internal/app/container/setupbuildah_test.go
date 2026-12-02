@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -29,6 +30,14 @@ type fakeBuildahSetupTool struct {
 	// probe that could pass on a leftover image is visible.
 	calls    []string
 	infoJSON []byte
+	// host is what the job offers rootless Buildah; the zero value is root.
+	host domaincontainer.RootlessHost
+	// hostErr is a probe of the host that could not run.
+	hostErr error
+}
+
+func (f *fakeBuildahSetupTool) RootlessHost(context.Context) (domaincontainer.RootlessHost, error) {
+	return f.host, f.hostErr
 }
 
 func (f *fakeBuildahSetupTool) CommandExists(name string) bool {

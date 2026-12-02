@@ -209,7 +209,7 @@ func TestPreflight_NamesTheMissingExecutorAndTheMissingRoot(t *testing.T) {
 	unprivileged := fakeExecutor(t)
 	unprivileged.euid = func() int { return 1000 }
 
-	if err := unprivileged.BuildToLayout(t.Context(), container.BuildRequest{Context: ".", Mode: container.BuildModeOCI, OutputDir: t.TempDir()}, t.TempDir(), &strings.Builder{}); !errors.Is(err, errs.ErrUsage) || !strings.Contains(err.Error(), "uid 0") {
+	if err := unprivileged.BuildToLayout(t.Context(), container.BuildRequest{Context: ".", Mode: container.BuildModeOCI, OutputDir: t.TempDir()}, t.TempDir(), &strings.Builder{}); !errors.Is(err, errs.ErrPrerequisite) || !strings.Contains(err.Error(), "uid 0") || !strings.Contains(err.Error(), "CI_RUNNER_LABEL_CONTAINER") {
 		t.Errorf("non-root: err=%v", err)
 	}
 }
