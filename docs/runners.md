@@ -129,6 +129,12 @@ works.
   `build-runs-on-linux-<arch>` inputs on GitHub and the
   `build-runner-tags-linux-<arch>` inputs on GitLab.
 
+  For Forgejo image workflows on that pool, build and publish
+  `containers/buildah-job/Containerfile` and set `CI_IMAGE_BUILDER_JOB_IMAGE`
+  to its digest reference. The pool sets the UID, but the job image must
+  provide the matching user and subordinate ID mappings. Leave the variable
+  unset only when the runner's default environment already supports Buildah.
+
   Further reading, with build examples:
 
   - [OKD: pods in user namespaces](https://docs.okd.io/4.20/nodes/pods/nodes-pods-user-namespaces.html):
