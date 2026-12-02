@@ -188,17 +188,21 @@ func LabRunScope() (string, error) {
 // LabForgejoAccount is the account Forge Lab publishes this tier's images
 // under: the owner of the contract's default Forgejo endpoint.
 func LabForgejoAccount() (string, error) {
-	lab, err := currentLabContract()
-	if err != nil {
-		return "", err
-	}
-
-	endpoint, err := lab.Endpoint(labcontract.Forgejo)
+	endpoint, err := labForgejoEndpoint()
 	if err != nil {
 		return "", err
 	}
 
 	return labAccountOf(endpoint)
+}
+
+func labForgejoEndpoint() (labcontract.Endpoint, error) {
+	lab, err := currentLabContract()
+	if err != nil {
+		return labcontract.Endpoint{}, err
+	}
+
+	return lab.Endpoint(labcontract.Forgejo)
 }
 
 // labAccountOf is the endpoint's credential owner, held to a name a lock

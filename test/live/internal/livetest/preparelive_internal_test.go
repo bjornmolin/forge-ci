@@ -135,6 +135,13 @@ func preparedTools(t *testing.T) *mockbinary.Mock {
 
 	mock := mockbinary.New(t)
 	mock.Add("git", `case "$*" in *status*) ;; *rev-parse*) echo `+liveImageCommit+` ;; *) exit 88 ;; esac`)
+	mock.Add("forge-labctl", `case "$*" in
+"host verify --full-release compose") ;;
+"host verify --full-release k3s")
+  printf 'FAIL  k3s kubelet backing filesystem: 16 GiB free\n'
+  exit 1 ;;
+*) exit 88 ;;
+esac`)
 	mock.Add("podman", `case "$*" in
 info*) echo amd64 ;;
 "image exists localhost/forge-ci-live-"*) exit 1 ;;
@@ -163,7 +170,36 @@ func preparedLimits(t *testing.T, resources ...string) preparedFacts {
 
 	return preparedFacts{
 		env: imageBuildEnv(settings, func(string) string { return "" }), buildArgs: settings[4:],
-		account: "demo", arch: "amd64", commit: liveImageCommit,
+		account: "demo", road: "compose", arch: "amd64", commit: liveImageCommit,
+	}
+}
+
+func TestPrepareLive_RefusesLowDiskBeforeBuildOrReset(t *testing.T) {
+	mock := preparedTools(t)
+	repo := preparedRepo(t, "0")
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "prepared.env")
+	if err := os.WriteFile(marker, []byte("previous\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prepare, err := ParsePrepareLive(repo, []string{forgeLabCheckout(t), dir, "forgejo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := preparedLimits(t)
+	facts.road = "k3s"
+	err = prepare.prepare(t.Context(), facts, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "live image preparation") || !strings.Contains(err.Error(), "16 GiB free") || strings.Contains(err.Error(), "smaller set") {
+		t.Fatalf("got %v, want the preparation headroom refusal", err)
+	}
+	if body, err := os.ReadFile(marker); err != nil || string(body) != "previous\n" {
+		t.Fatalf("previous prepare changed: %q, %v", body, err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "scripts/ci/engine-binary.sh.receipt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("engine check started or its receipt could not be inspected: %v", err)
+	}
+	if names := mock.AllNames(); !slices.Equal(names, []string{"forge-labctl"}) {
+		t.Fatalf("a refused prepare invoked %q", names)
 	}
 }
 

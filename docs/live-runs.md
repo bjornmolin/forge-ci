@@ -627,8 +627,13 @@ revocation. Scratch repository cleanup uses the existing consumer lifecycle.
 
 ## Prepare and run
 
-Prepare a directory once per commit with `just test-live-prepare`. Then run
-the cases of the Go tables on it with `just test-live-prepared`, or one
+Prepare a directory once per commit with `just test-live-prepare`.
+Before building or publishing images, prepare requires `forge-labctl host verify
+--full-release <road>` to pass on the publication road from the target contract.
+Use a `forge-labctl` on `PATH` that supports `--full-release`. Even a later
+`small` run needs this preparation; choosing a smaller test set does not lower
+the preparation budget.
+Then run the cases of the Go tables on it with `just test-live-prepared`, or one
 consumer from its `demos` with `just test-live-consumer`.
 
 Every image a prepare builds on the host is tagged with the full commit:

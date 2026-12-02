@@ -67,23 +67,11 @@ func endpointsRoad[K comparable](endpoints map[K]labcontract.Endpoint) (string, 
 	road := ""
 
 	for _, endpoint := range endpoints {
-		host := endpoint.Host()
-		if name, _, err := net.SplitHostPort(host); err == nil {
-			host = name
+		on, err := endpointRoad(endpoint)
+		if err != nil {
+			return "", err
 		}
-
-		on := ""
-
-		for domain, candidate := range labRoadDomains {
-			if strings.HasSuffix(host, domain) {
-				on = candidate
-			}
-		}
-
-		switch {
-		case on == "":
-			return "", fmt.Errorf("the %s endpoint's host %s is on no Forge Lab road: %w", endpoint.Name, host, errs.ErrValidation)
-		case road != "" && road != on:
+		if road != "" && road != on {
 			return "", fmt.Errorf("the run's endpoints are on both Forge Lab roads; run each road's endpoints in a run of its own: %w", errs.ErrValidation)
 		}
 
@@ -97,10 +85,29 @@ func endpointsRoad[K comparable](endpoints map[K]labcontract.Endpoint) (string, 
 	return road, nil
 }
 
-// verifyFullReleaseHeadroom runs Forge Lab's full-release host check for
+func endpointRoad(endpoint labcontract.Endpoint) (string, error) {
+	host := endpoint.Host()
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+
+	for domain, road := range labRoadDomains {
+		if strings.HasSuffix(host, domain) {
+			return road, nil
+		}
+	}
+
+	return "", fmt.Errorf("the %s endpoint's host %s is on no Forge Lab road: %w", endpoint.Name, host, errs.ErrValidation)
+}
+
+func verifyFullReleaseHeadroom(ctx context.Context, road string) (string, error) {
+	return verifyLabHeadroom(ctx, road, "a run of the full set", " or run a smaller set")
+}
+
+// verifyLabHeadroom runs Forge Lab's full-release host check for
 // road and turns a failure into a refusal that quotes Forge Lab's failed
 // findings: each names the filesystem, its free GiB and the floor.
-func verifyFullReleaseHeadroom(ctx context.Context, road string) (string, error) {
+func verifyLabHeadroom(ctx context.Context, road, activity, alternative string) (string, error) {
 	command := "forge-labctl host verify --full-release " + road
 
 	output, err := exec.CommandContext(ctx, "forge-labctl", "host", "verify", "--full-release", road).CombinedOutput() //nolint:gosec // G204: fixed arguments, road from a fixed set.
@@ -109,7 +116,7 @@ func verifyFullReleaseHeadroom(ctx context.Context, road string) (string, error)
 	}
 
 	if errors.Is(err, exec.ErrNotFound) {
-		return "", fmt.Errorf("a run of the full set asks Forge Lab whether the host has room for it, and forge-labctl is not on PATH; install it: %w", errs.ErrValidation)
+		return "", fmt.Errorf("%s asks Forge Lab whether the host has room for it, and forge-labctl is not on PATH; install it: %w", activity, errs.ErrValidation)
 	}
 
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 2 {
@@ -122,11 +129,11 @@ func verifyFullReleaseHeadroom(ctx context.Context, road string) (string, error)
 		failed = strings.TrimSpace(string(output))
 	}
 
-	return "", fmt.Errorf("a run of the full set needs Forge Lab's full-release host check to pass, and %s failed:\n%s\n"+
+	return "", fmt.Errorf("%s needs Forge Lab's full-release host check to pass, and %s failed:\n%s\n"+
 		"Fix each failure quoted; for disk headroom, free space on the filesystem named, such as unused Podman "+
-		"images and build cache (podman system df) and earlier prepared directories, or run a smaller set; "+
+		"images and build cache (podman system df) and earlier prepared directories%s; "+
 		"nothing was built or started: %w",
-		command, failed, errs.ErrValidation)
+		activity, command, failed, alternative, errs.ErrValidation)
 }
 
 // failedFindings keeps the FAIL lines of a forge-labctl host verify report

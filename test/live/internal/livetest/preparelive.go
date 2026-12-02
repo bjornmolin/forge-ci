@@ -55,6 +55,7 @@ type preparedFacts struct {
 	targets   []string
 	published []string // the targets a Forgejo case runs in, which are published
 	account   string
+	road      string
 	arch      string
 	commit    string
 }
@@ -186,7 +187,14 @@ func (p PrepareLive) facts(ctx context.Context, getenv func(string) string, stde
 		return preparedFacts{}, err
 	}
 
-	if facts.account, err = LabForgejoAccount(); err != nil {
+	endpoint, err := labForgejoEndpoint()
+	if err != nil {
+		return preparedFacts{}, err
+	}
+	if facts.account, err = labAccountOf(endpoint); err != nil {
+		return preparedFacts{}, err
+	}
+	if facts.road, err = endpointRoad(endpoint); err != nil {
 		return preparedFacts{}, err
 	}
 
@@ -200,6 +208,12 @@ func (p PrepareLive) facts(ctx context.Context, getenv func(string) string, stde
 }
 
 func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io.Writer) error {
+	// Even small runs prepare the images up front. Check the publication
+	// road before building archives that could push the forge into eviction.
+	if _, err := verifyLabHeadroom(ctx, facts.road, "live image preparation", ""); err != nil {
+		return err
+	}
+
 	if err := runTool(ctx, facts.env, nil, stderr, stderr, "bash", filepath.Join(p.Repo, "scripts/ci/engine-binary.sh"), "check"); err != nil {
 		return err
 	}
