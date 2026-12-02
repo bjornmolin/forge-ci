@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-package consumerinit
+package consumer
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ import (
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 
-	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 )
 
 // DetectProject reads the project's name and, for Go, its main package from

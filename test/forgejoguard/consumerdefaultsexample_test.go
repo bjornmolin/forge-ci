@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	"github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -17,7 +17,7 @@ import (
 func TestConsumer_DefaultsExampleParses(t *testing.T) {
 	t.Parallel()
 
-	defaults, err := consumerinit.ParseDefaults(reporoot.ReadFile(t, "examples/forgejo/.forge-ci/consumer-defaults.yml.example"))
+	defaults, err := consumer.ParseDefaults(reporoot.ReadFile(t, "examples/forgejo/.forge-ci/consumer-defaults.yml.example"))
 	if err != nil {
 		t.Fatal(err)
 	}

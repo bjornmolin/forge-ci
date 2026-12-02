@@ -3,7 +3,7 @@
 
 //go:build integration
 
-package initcmd
+package consumer
 
 import (
 	"os"

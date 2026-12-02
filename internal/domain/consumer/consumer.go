@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-// Package consumerinit is the pure part of `forge-ci init`: which example
-// files a forge takes and where they go, the operator's defaults file, the
-// placeholder substitutions, and the placeholders a written file still holds.
-package consumerinit
+// Package consumer is the pure part of `forge-ci init` and `forge-ci pin`:
+// which example files a forge takes and where they go, the operator's
+// defaults file, the placeholder substitutions, the placeholders a written
+// file still holds, and the fork a consumer pins.
+package consumer
 
 import (
 	"bytes"

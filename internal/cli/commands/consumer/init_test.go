@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-package initcmd
+package consumer
 
 import (
 	"bytes"
@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	appinit "github.com/diggsweden/forge-ci/internal/app/consumerinit"
-	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	appconsumer "github.com/diggsweden/forge-ci/internal/app/consumer"
+	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
@@ -33,7 +33,7 @@ func (fixtureCheckout) Origin(context.Context) (string, error) {
 }
 
 // openFixture opens every checkout path as the fixture.
-func openFixture(string) appinit.Checkout { return fixtureCheckout{} }
+func openFixture(string) appconsumer.Checkout { return fixtureCheckout{} }
 
 func (fixtureCheckout) Export(_ context.Context, _, dest string, _ []string) ([]string, error) {
 	dir := filepath.Join(dest, "examples", "go-cli", "github")

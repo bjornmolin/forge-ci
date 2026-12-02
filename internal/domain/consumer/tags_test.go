@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-package consumerinit_test
+package consumer_test
 
 import (
 	"slices"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	"github.com/diggsweden/forge-ci/internal/domain/consumer"
 )
 
 func TestConsumerInit_LatestReleaseTag(t *testing.T) {
@@ -29,14 +29,14 @@ func TestConsumerInit_LatestReleaseTag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := consumerinit.LatestReleaseTag(tc.tags); got != tc.want {
+			if got := consumer.LatestReleaseTag(tc.tags); got != tc.want {
 				t.Fatalf("selected %q, want %q", got, tc.want)
 			}
 
 			reversed := slices.Clone(tc.tags)
 			slices.Reverse(reversed)
 
-			if got := consumerinit.LatestReleaseTag(reversed); got != tc.want {
+			if got := consumer.LatestReleaseTag(reversed); got != tc.want {
 				t.Fatalf("selection depends on listing order: %q, want %q", got, tc.want)
 			}
 		})

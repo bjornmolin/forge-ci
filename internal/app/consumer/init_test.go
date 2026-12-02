@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-package consumerinit_test
+package consumer_test
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	appinit "github.com/diggsweden/forge-ci/internal/app/consumerinit"
-	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	appconsumer "github.com/diggsweden/forge-ci/internal/app/consumer"
+	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
@@ -148,7 +148,7 @@ func checkFilled(t *testing.T, forge provider.ForgeAPI, mirror, example string) 
 
 	dir := t.TempDir()
 
-	result, err := appinit.Run(t.Context(), appinit.Input{Checkout: remote, URL: mirror, Dir: dir, Example: example})
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: remote, URL: mirror, Dir: dir, Example: example})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestRunFromRenamedForgejoFork_PreservesFullPins(t *testing.T) {
 				defaults: strings.Replace(fullDefaults, "%s", "forgejo", 1),
 			}
 
-			result, err := appinit.Run(t.Context(), appinit.Input{
+			result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 				Checkout: remote, URL: "https://forge.example/fixture/delivery-engine", Dir: dir, Example: "go-cli",
 			})
 			if err != nil {
@@ -278,7 +278,7 @@ func TestRun_WritesWhatTheForgesReleaseReads(t *testing.T) {
 
 			dir := t.TempDir()
 
-			result, err := appinit.Run(t.Context(), appinit.Input{Checkout: remote, URL: tc.mirror, Dir: dir, Example: "go-service"})
+			result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: remote, URL: tc.mirror, Dir: dir, Example: "go-service"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -329,7 +329,7 @@ func TestRun_KeepsExistingChangelogConfiguration(t *testing.T) {
 
 	remote := fakeCheckout{tags: []string{"v1.2.3"}, defaults: "forge: gitlab\n"}
 
-	result, err := appinit.Run(t.Context(), appinit.Input{Checkout: remote, URL: "https://gitlab.example/fixture/forge-ci", Dir: dir, Example: "go-cli"})
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: remote, URL: "https://gitlab.example/fixture/forge-ci", Dir: dir, Example: "go-cli"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestRun_FromAReleaseWithoutChangelogConfiguration(t *testing.T) {
 	dir := t.TempDir()
 	remote := fakeCheckout{tags: []string{"v1.2.3"}, defaults: "forge: gitlab\n", noChangelog: true}
 
-	result, err := appinit.Run(t.Context(), appinit.Input{Checkout: remote, URL: "https://gitlab.example/fixture/forge-ci", Dir: dir, Example: "go-cli"})
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: remote, URL: "https://gitlab.example/fixture/forge-ci", Dir: dir, Example: "go-cli"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestRun_WritesNothingWhenATargetExists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := appinit.Run(t.Context(), appinit.Input{
+	_, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 		Checkout: fakeCheckout{tags: []string{"v0.90.0"}},
 		URL:      "https://github.com/diggsweden/forge-ci", Dir: dir, Example: "go-cli",
 	})
@@ -406,7 +406,7 @@ func TestRun_PreservesConsumerLinterConfigs(t *testing.T) {
 				}
 			}
 
-			_, err := appinit.Run(t.Context(), appinit.Input{
+			_, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 				Checkout: fakeCheckout{tags: []string{"v0.90.0"}, defaults: strings.Replace(fullDefaults, "%s", forge, 1)},
 				URL:      "https://" + forge + ".com/fixture/forge-ci", Dir: dir, Example: "go-cli",
 			})
@@ -442,7 +442,7 @@ func TestResolveSource_RefusesWhatItCannotPin(t *testing.T) {
 			t.Parallel()
 
 			for _, dryRun := range []bool{false, true} {
-				if _, err := appinit.Run(t.Context(), appinit.Input{Checkout: tc.remote, URL: tc.url, Dir: t.TempDir(), Example: "go-cli", DryRun: dryRun}); err == nil {
+				if _, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: tc.remote, URL: tc.url, Dir: t.TempDir(), Example: "go-cli", DryRun: dryRun}); err == nil {
 					t.Fatalf("dry-run=%t: resolved, want a refusal", dryRun)
 				}
 			}
@@ -457,7 +457,7 @@ func TestRun_PinsAForksOwnBuildUnderItsPolicy(t *testing.T) {
 
 	remote := fakeCheckout{tags: []string{"v1.3.0", "v1.2.0-acme.2", "v1.2.0-acme.10", "v1.3.0-rc.1", "v1.3.0-other.1"}, defaults: "forge: forgejo\n"}
 
-	result, err := appinit.Run(t.Context(), appinit.Input{Checkout: remote, URL: "https://codefloe.com/itiquette/forge-ci", ReleasePolicy: "fork:acme", Dir: t.TempDir(), Example: "go-cli", DryRun: true})
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: remote, URL: "https://codefloe.com/itiquette/forge-ci", ReleasePolicy: "fork:acme", Dir: t.TempDir(), Example: "go-cli", DryRun: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,13 +466,13 @@ func TestRun_PinsAForksOwnBuildUnderItsPolicy(t *testing.T) {
 		t.Fatalf("pinned %s, want v1.2.0-acme.10", result.Source.Tag)
 	}
 
-	for name, in := range map[string]appinit.Input{
+	for name, in := range map[string]appconsumer.InitInput{
 		"no fork build":   {Checkout: fakeCheckout{tags: []string{"v1.3.0"}, defaults: "forge: forgejo\n"}, ReleasePolicy: "fork:acme"},
 		"not a policy":    {Checkout: remote, ReleasePolicy: "stable-prerelease"},
 		"prerelease word": {Checkout: remote, ReleasePolicy: "fork:rc"},
 	} {
 		in.URL, in.Dir, in.Example, in.DryRun = "https://codefloe.com/itiquette/forge-ci", t.TempDir(), "go-cli", true
-		if _, err := appinit.Run(t.Context(), in); !errors.Is(err, errs.ErrUsage) {
+		if _, err := appconsumer.Init(t.Context(), in); !errors.Is(err, errs.ErrUsage) {
 			t.Errorf("%s: %v, want a usage refusal", name, err)
 		}
 	}
@@ -486,12 +486,12 @@ func TestRunDryRun_MatchesGeneratedProposal(t *testing.T) {
 			t.Parallel()
 
 			dir := filepath.Join(t.TempDir(), "new project")
-			input := appinit.Input{
+			input := appconsumer.InitInput{
 				Checkout: fakeCheckout{tags: []string{"v1.2.3"}, defaults: strings.Replace(fullDefaults, "%s", forge, 1)},
 				URL:      "https://" + forge + ".com/fixture/forge-ci", Dir: dir, Example: "go-cli", DryRun: true,
 			}
 
-			preview, err := appinit.Run(t.Context(), input)
+			preview, err := appconsumer.Init(t.Context(), input)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -506,7 +506,7 @@ func TestRunDryRun_MatchesGeneratedProposal(t *testing.T) {
 
 			input.DryRun = false
 
-			written, err := appinit.Run(t.Context(), input)
+			written, err := appconsumer.Init(t.Context(), input)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -548,7 +548,7 @@ func TestRunDryRun_ReportsAllConflictsWithoutChangingFiles(t *testing.T) {
 
 	before := snapshotProject(t, dir)
 
-	result, err := appinit.Run(t.Context(), appinit.Input{
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 		Checkout: fakeCheckout{tags: []string{"v1.2.3"}}, URL: "https://github.com/fixture/forge-ci",
 		Dir: dir, Example: "go-cli", DryRun: true,
 	})
@@ -585,7 +585,7 @@ func TestRunDryRunErrors_DoNotLookLikeEmptySuccess(t *testing.T) {
 			dir := t.TempDir()
 			before := snapshotProject(t, dir)
 
-			result, err := appinit.Run(t.Context(), appinit.Input{
+			result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 				Checkout: tc.remote, URL: "https://github.com/fixture/forge-ci", Dir: dir, Example: tc.example, DryRun: true,
 			})
 			if err == nil || len(result.Written) != 0 || len(result.Proposed) != 0 {
@@ -619,7 +619,7 @@ func TestRunDryRun_RefusesEmptyExample(t *testing.T) {
 
 	dir := t.TempDir()
 
-	result, err := appinit.Run(t.Context(), appinit.Input{
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 		Checkout: emptyRelease{fakeCheckout{tags: []string{"v1.2.3"}}}, URL: "https://github.com/fixture/forge-ci",
 		Dir: dir, Example: "go-cli", DryRun: true,
 	})
@@ -674,7 +674,7 @@ func snapshotProject(t *testing.T, dir string) map[string]projectEntry {
 func TestRun_NamesTheForkByTheCheckoutsOrigin(t *testing.T) {
 	t.Parallel()
 
-	result, err := appinit.Run(t.Context(), appinit.Input{
+	result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 		Checkout: fakeCheckout{tags: []string{"v1.0.0"}, defaults: "forge: forgejo\n", origin: "git@forge.example:org/forge-ci.git"},
 		Dir:      t.TempDir(), Example: "go-cli", DryRun: true,
 	})
@@ -682,7 +682,7 @@ func TestRun_NamesTheForkByTheCheckoutsOrigin(t *testing.T) {
 		t.Fatalf("source = %+v, %v", result.Source, err)
 	}
 
-	_, err = appinit.Run(t.Context(), appinit.Input{
+	_, err = appconsumer.Init(t.Context(), appconsumer.InitInput{
 		Checkout: fakeCheckout{tags: []string{"v1.0.0"}, defaults: "forge: forgejo\n"}, Dir: t.TempDir(), Example: "go-cli", DryRun: true,
 	})
 	if !errors.Is(err, errs.ErrUsage) || !strings.Contains(err.Error(), "--url") {
@@ -710,7 +710,7 @@ func TestRun_PinsACommitSHA(t *testing.T) {
 			dir := t.TempDir()
 			checkout := fakeCheckout{tags: []string{"v1.0.0"}, tagsAt: tc.tagsAt, commit: sha, defaults: "forge: gitlab\n"}
 
-			result, err := appinit.Run(t.Context(), appinit.Input{Checkout: checkout, URL: "https://gitlab.example.com/team/forge-ci", Ref: sha[:8], Dir: dir, Example: "go-cli"})
+			result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: checkout, URL: "https://gitlab.example.com/team/forge-ci", Ref: sha[:8], Dir: dir, Example: "go-cli"})
 			if err != nil || result.Source.Commit != sha || result.Source.Release() != tc.release {
 				t.Fatalf("source = %+v (%s), %v", result.Source, result.Source.Release(), err)
 			}
@@ -751,7 +751,7 @@ func TestRun_TakesTheForkPolicyItsTagsShow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			result, err := appinit.Run(t.Context(), appinit.Input{
+			result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{
 				Checkout: fakeCheckout{tags: tc.tags, defaults: "forge: forgejo\n"}, URL: "https://codefloe.com/itiquette/forge-ci",
 				ReleasePolicy: tc.policy, Ref: tc.ref, Dir: t.TempDir(), Example: "go-cli", DryRun: true,
 			})
@@ -805,7 +805,7 @@ func TestRun_NeverFollowsALinkOutOfTheExport(t *testing.T) {
 	dir := t.TempDir()
 	checkout := symlinkCheckout{tags: []string{"v1.0.0"}, target: secret}
 
-	if _, err := appinit.Run(t.Context(), appinit.Input{Checkout: checkout, URL: "https://github.com/diggsweden/forge-ci", Dir: dir, Example: "go-cli"}); err == nil {
+	if _, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: checkout, URL: "https://github.com/diggsweden/forge-ci", Dir: dir, Example: "go-cli"}); err == nil {
 		t.Fatal("init followed a link out of the export")
 	}
 

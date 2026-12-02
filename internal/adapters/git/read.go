@@ -506,6 +506,18 @@ func (r *Repo) ListTags(ctx context.Context, pattern string) ([]string, error) {
 	return strings.Split(out, "\n"), nil
 }
 
+// TrackedFiles lists the files git tracks at and below the Repo's
+// directory, relative to it.
+func (r *Repo) TrackedFiles(ctx context.Context) ([]string, error) {
+	// -z keeps names unquoted, as they are on disk.
+	out, err := r.Run(ctx, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
+}
+
 // TagExists reports whether a local tag with this exact name exists.
 // `git tag -l <exact>` lists the tag only when it exists, so a non-empty
 // result is an exact-match existence check. Used by the create-once

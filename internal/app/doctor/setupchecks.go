@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/config"
-	"github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	"github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 )
 
@@ -120,7 +120,7 @@ func checkPlaceholdersFilled(root, artifactsPath string) (Check, bool) {
 			continue
 		}
 
-		for _, p := range consumerinit.Remaining(string(body)) {
+		for _, p := range consumer.Remaining(string(body)) {
 			// An example host (registry.example.com) is also how workflow
 			// prose gives an example ("e.g. harbor.example.com"); in a
 			// repository's own files it is not a reliable sign of an unfilled
@@ -132,7 +132,7 @@ func checkPlaceholdersFilled(root, artifactsPath string) (Check, bool) {
 			found = append(found, fmt.Sprintf("%s:%d %s", rel, p.Line, p.Token))
 			blocking = blocking || !releaseOnly(rel)
 
-			if hint := p.Token + ": " + consumerinit.Hint(p.Token); !slices.Contains(hints, hint) {
+			if hint := p.Token + ": " + consumer.Hint(p.Token); !slices.Contains(hints, hint) {
 				hints = append(hints, hint)
 			}
 		}

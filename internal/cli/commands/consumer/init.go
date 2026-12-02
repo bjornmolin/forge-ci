@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-// Package initcmd wires `forge-ci init`: a repository's first Forge CI
-// files, from the examples of a local Forge CI checkout at the commit it
-// pins.
-package initcmd
+// Package consumer wires `forge-ci init` and `forge-ci pin`: a repository's
+// first Forge CI files, and later pin moves, from a local Forge CI checkout.
+package consumer
 
 import (
 	"bufio"
@@ -21,8 +20,8 @@ import (
 	"golang.org/x/term"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/git"
-	appinit "github.com/diggsweden/forge-ci/internal/app/consumerinit"
-	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	appconsumer "github.com/diggsweden/forge-ci/internal/app/consumer"
+	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 )
@@ -32,12 +31,12 @@ var errNoOrigin = errors.New("the checkout has no origin remote")
 // cloneHint is how a person gets the checkout init reads.
 const cloneHint = "clone it first, for example git clone https://github.com/diggsweden/forge-ci, then run forge-ci init ./forge-ci"
 
-// New returns the `init` top-level command.
-func New() *cli.Command {
-	return newCommand(func(dir string) appinit.Checkout { return gitCheckout{repo: &git.Repo{Dir: dir}} })
+// NewInit returns the `init` top-level command.
+func NewInit() *cli.Command {
+	return newCommand(func(dir string) appconsumer.Checkout { return gitCheckout{repo: &git.Repo{Dir: dir}} })
 }
 
-func newCommand(open func(dir string) appinit.Checkout) *cli.Command {
+func newCommand(open func(dir string) appconsumer.Checkout) *cli.Command {
 	return &cli.Command{
 		Name:      "init",
 		Usage:     "write a repository's first Forge CI files from an example",
@@ -90,23 +89,9 @@ EXAMPLES:
 			&cli.BoolFlag{Name: "dry-run", Usage: "preview files, conflicts and remaining placeholders without writing project files"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			if cmd.NArg() < 1 || cmd.NArg() > 2 {
-				return fmt.Errorf("init takes <forge-ci checkout> [directory]; the checkout is a local clone of Forge CI "+
-					"or of your organization's fork: %s (see forge-ci init --help): %w", cloneHint, errs.ErrUsage)
-			}
-
-			checkout := cmd.Args().Get(0)
-			if strings.Contains(checkout, "://") || strings.HasPrefix(checkout, "git@") {
-				return fmt.Errorf("init reads a local checkout, not %s: %s: %w", checkout, cloneHint, errs.ErrUsage)
-			}
-
-			if info, err := os.Stat(checkout); err != nil || !info.IsDir() {
-				return fmt.Errorf("%s is not a directory; init reads a local checkout of Forge CI: %s: %w", checkout, cloneHint, errs.ErrUsage)
-			}
-
-			dir := "."
-			if cmd.NArg() == 2 {
-				dir = cmd.Args().Get(1)
+			checkout, dir, err := checkoutArgs(cmd)
+			if err != nil {
+				return err
 			}
 
 			example, err := chooseExample(cmd.String("example"), dir, os.Stdin, cmd.Writer)
@@ -117,7 +102,7 @@ EXAMPLES:
 			// Result is a value, and a dry run reports its conflicts with the
 			// error on purpose.
 			// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
-			result, err := appinit.Run(ctx, appinit.Input{
+			result, err := appconsumer.Init(ctx, appconsumer.InitInput{
 				Checkout: open(checkout), URL: cmd.String("url"),
 				Ref: cmd.String("ref"), ReleasePolicy: cmd.String("release-policy"), Dir: dir, Example: example, DryRun: cmd.Bool("dry-run"),
 			})
@@ -217,7 +202,7 @@ func nestedProjects(dir string, entries []os.DirEntry) []string {
 	return found
 }
 
-func report(out io.Writer, example string, result appinit.Result) {
+func report(out io.Writer, example string, result appconsumer.InitResult) {
 	title := "Forge CI initialized"
 	if result.DryRun {
 		title = "Forge CI initialization preview"
@@ -290,7 +275,7 @@ func reportProject(out io.Writer, project domain.Project) {
 
 // reportRemaining lists every placeholder by file and line, then once per
 // kind of placeholder says where its value comes from.
-func reportRemaining(out io.Writer, result appinit.Result) {
+func reportRemaining(out io.Writer, result appconsumer.InitResult) {
 	_, _ = fmt.Fprintln(out, "\nStill to fill in before running")
 
 	var hints []string
@@ -326,7 +311,7 @@ func forgeGuideLocation(src domain.Source, forge string) string {
 	return fmt.Sprintf("%s in https://%s/%s at %s", path, src.Host, src.Repository, src.Release())
 }
 
-func reportFiles(out io.Writer, result appinit.Result) {
+func reportFiles(out io.Writer, result appconsumer.InitResult) {
 	files := result.Written
 
 	heading := "Created"
@@ -391,4 +376,29 @@ func (c gitCheckout) Origin(ctx context.Context) (string, error) {
 	}
 
 	return origin, err
+}
+
+// checkoutArgs reads `<forge-ci checkout> [directory]`: the checkout is a
+// local clone, and the directory defaults to the current one.
+func checkoutArgs(cmd *cli.Command) (string, string, error) {
+	if cmd.NArg() < 1 || cmd.NArg() > 2 {
+		return "", "", fmt.Errorf("%s takes <forge-ci checkout> [directory]; the checkout is a local clone of Forge CI "+
+			"or of your organization's fork: %s (see forge-ci %s --help): %w", cmd.Name, cloneHint, cmd.Name, errs.ErrUsage)
+	}
+
+	checkout := cmd.Args().Get(0)
+	if strings.Contains(checkout, "://") || strings.HasPrefix(checkout, "git@") {
+		return "", "", fmt.Errorf("%s reads a local checkout, not %s: %s: %w", cmd.Name, checkout, cloneHint, errs.ErrUsage)
+	}
+
+	if info, err := os.Stat(checkout); err != nil || !info.IsDir() {
+		return "", "", fmt.Errorf("%s is not a directory; %s reads a local checkout of Forge CI: %s: %w", checkout, cmd.Name, cloneHint, errs.ErrUsage)
+	}
+
+	dir := "."
+	if cmd.NArg() == 2 {
+		dir = cmd.Args().Get(1)
+	}
+
+	return checkout, dir, nil
 }

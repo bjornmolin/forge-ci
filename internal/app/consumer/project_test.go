@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-package consumerinit_test
+package consumer_test
 
 import (
 	"testing"
 	"testing/fstest"
 
-	appinit "github.com/diggsweden/forge-ci/internal/app/consumerinit"
-	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	appconsumer "github.com/diggsweden/forge-ci/internal/app/consumer"
+	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 )
 
 func TestDetectProject_ReadsTheBuildFiles(t *testing.T) {
@@ -40,7 +40,7 @@ func TestDetectProject_ReadsTheBuildFiles(t *testing.T) {
 		"gradle kts": {fstest.MapFS{"settings.gradle.kts": file("rootProject.name = \"app\"\n")}, domain.Project{Name: "app"}},
 		"nothing":    {fstest.MapFS{"README.md": file("hi")}, domain.Project{}},
 	} {
-		if got := appinit.DetectProject(tc.fs); got != tc.want {
+		if got := appconsumer.DetectProject(tc.fs); got != tc.want {
 			t.Errorf("%s: DetectProject = %+v, want %+v", name, got, tc.want)
 		}
 	}

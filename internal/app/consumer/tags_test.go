@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-package consumerinit_test
+package consumer_test
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	appinit "github.com/diggsweden/forge-ci/internal/app/consumerinit"
+	appconsumer "github.com/diggsweden/forge-ci/internal/app/consumer"
 )
 
 type recordingTagCheckout struct {
@@ -44,7 +44,7 @@ func TestRunReleaseTagSelection_PreservesExactRef(t *testing.T) {
 			remote := &recordingTagCheckout{tags: append(tc.tags, tc.ref), defaults: "forge: gitlab\n"}
 			dir := t.TempDir()
 
-			result, err := appinit.Run(t.Context(), appinit.Input{Checkout: remote, URL: "https://gitlab.example.com/team/forge-ci", Ref: tc.ref, Dir: dir, Example: "go-cli"})
+			result, err := appconsumer.Init(t.Context(), appconsumer.InitInput{Checkout: remote, URL: "https://gitlab.example.com/team/forge-ci", Ref: tc.ref, Dir: dir, Example: "go-cli"})
 			if err != nil {
 				t.Fatal(err)
 			}

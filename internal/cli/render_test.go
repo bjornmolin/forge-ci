@@ -19,7 +19,7 @@ import (
 // change to this list rather than something the tests absorb.
 func publicGroups() []string {
 	return []string{
-		"artifact", "build", "config", "container", "docs", "doctor", "init", "lint", "plan", "platform",
+		"artifact", "build", "config", "container", "docs", "doctor", "init", "lint", "pin", "plan", "platform",
 		"policy", "publish", "release", "report", "sbom", "security", "setup", "toolchain", "validate", "version",
 	}
 }

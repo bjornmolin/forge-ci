@@ -2337,10 +2337,15 @@ Treat a pin update as one reviewed change:
    `.engine/bin/forge-ci-linux-{amd64,arm64}.sha256` recordings first.
 2. Publish and verify the recorded binaries of the commit you will pin.
    A newer checkout's checksum cannot be paired with an older action pin.
-3. Update all engine `uses:` references, `forge-ci-sha` inputs and explicit
-   `expected-sha256` values together. Match the expected checksum to the runner
-   architecture. Keep signer-image digests and the Cosign trust-root digest
-   explicit and reviewed too.
+3. Move the pin with `forge-ci pin <checkout> --ref <tag or commit>`. It
+   rewrites every tracked file that names the old commit, `uses:` references
+   and `forge-ci-sha` inputs alike, and checks the workflows' forge-ci calls
+   when it runs as that commit's build; otherwise run `forge-ci doctor` with
+   that build.
+   `setup-forge-ci` verifies the commit's recorded checksum by itself, so an
+   explicit `expected-sha256` is optional; keep one only to pin the binary
+   twice, and update it for each runner architecture. Keep signer-image
+   digests and the Cosign trust-root digest explicit and reviewed too.
 4. Run `just check-engine-binary`, the workflow guards, and release-isolation
    validation. Then verify a hosted pull request before the first release.
    Local tests alone do not prove the runner image, registry access or secrets.

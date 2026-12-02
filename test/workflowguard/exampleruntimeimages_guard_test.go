@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	"github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -54,7 +54,7 @@ func TestGitHubExamples_PinRuntimeImagesByPlaceholder(t *testing.T) {
 				token := "PIN_" + family + "_IMAGE_DIGEST"
 				if match[2] != "@sha256:"+token {
 					t.Errorf("%s:%d names %s; pin it as @sha256:%s", path, number+1, match[0], token)
-				} else if !slices.Contains(consumerinit.Remaining(line), consumerinit.Placeholder{Token: token, Line: 1}) {
+				} else if !slices.Contains(consumer.Remaining(line), consumer.Placeholder{Token: token, Line: 1}) {
 					t.Errorf("%s:%d: init's placeholder scan does not report %s", path, number+1, token)
 				}
 			}
@@ -84,7 +84,7 @@ func TestGitHubCosignExample_ReportsItsUnfilledTrustPin(t *testing.T) {
 		t.Fatal("the example must leave a detectable trust-pin placeholder, not a valid-looking digest")
 	}
 
-	if !slices.ContainsFunc(consumerinit.Remaining(string(body)), func(p consumerinit.Placeholder) bool { return p.Token == token }) {
+	if !slices.ContainsFunc(consumer.Remaining(string(body)), func(p consumer.Placeholder) bool { return p.Token == token }) {
 		t.Fatal("init and doctor cannot report the unfilled example trust pin")
 	}
 }

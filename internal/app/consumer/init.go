@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 // SPDX-License-Identifier: EUPL-1.2 OR GPL-3.0-or-later
 
-// Package consumerinit writes a consumer's first Forge CI files: the
-// examples of the commit it pins, read from a local checkout of the Forge
-// CI fork at that commit, and filled with the values the fork's operator
-// records there.
-package consumerinit
+// Package consumer pins a repository to a commit of a local Forge CI
+// checkout. Init writes the consumer's first Forge CI files: the examples of
+// that commit, filled with the values the fork's operator records there. Pin
+// moves an existing pin to another commit.
+package consumer
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"slices"
 	"strings"
 
-	domain "github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/domain/version"
@@ -40,8 +40,8 @@ type Checkout interface {
 	Origin(ctx context.Context) (string, error)
 }
 
-// Input is one `forge-ci init` run.
-type Input struct {
+// InitInput is one `forge-ci init` run.
+type InitInput struct {
 	Checkout Checkout
 	// URL is the fork's web address the workflows name; empty takes the
 	// checkout's origin.
@@ -57,8 +57,8 @@ type Input struct {
 	DryRun        bool   // render and inspect destinations without writing project files
 }
 
-// Result says what was pinned, proposed and written, and what still needs review.
-type Result struct {
+// InitResult says what was pinned, proposed and written, and what still needs review.
+type InitResult struct {
 	Directory string
 	DryRun    bool
 	Forge     provider.ForgeAPI
@@ -77,20 +77,20 @@ type Result struct {
 	Optional []string
 }
 
-// Run pins a commit of the checkout, reads its examples and defaults at
+// Init pins a commit of the checkout, reads its examples and defaults at
 // that commit, and writes the example's files for the consumer's forge. It
 // writes nothing in dry-run mode or when any target already exists.
-func Run(ctx context.Context, in Input) (Result, error) {
+func Init(ctx context.Context, in InitInput) (InitResult, error) {
 	tag, commit, err := pin(ctx, in.Checkout, in.Ref, in.ReleasePolicy)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	address := in.URL
 	if address == "" {
 		origin, err := in.Checkout.Origin(ctx)
 		if err != nil {
-			return Result{}, fmt.Errorf("the checkout has no origin remote to name the fork in the workflows; pass --url https://<host>/<owner>/<repository>: %w", errs.ErrUsage)
+			return InitResult{}, fmt.Errorf("the checkout has no origin remote to name the fork in the workflows; pass --url https://<host>/<owner>/<repository>: %w", errs.ErrUsage)
 		}
 
 		address = origin
@@ -98,14 +98,14 @@ func Run(ctx context.Context, in Input) (Result, error) {
 
 	src, err := domain.ParseForgeURL(address)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	src.Tag, src.Commit = tag, commit
 
 	snapshot, err := os.MkdirTemp("", "forge-ci-init-")
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	defer func() { _ = os.RemoveAll(snapshot) }()
@@ -114,37 +114,37 @@ func Run(ctx context.Context, in Input) (Result, error) {
 	// keeps every one inside the snapshot.
 	root, err := os.OpenRoot(snapshot)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	defer func() { _ = root.Close() }()
 
 	defaults, found, err := readRelease(ctx, in.Checkout, src, snapshot, root.FS())
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	forge, err := domain.ResolveForge(src.Host, defaults)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
-	result := Result{DryRun: in.DryRun, Forge: forge, Source: src, Defaults: found, Remaining: map[string][]domain.Placeholder{}}
+	result := InitResult{DryRun: in.DryRun, Forge: forge, Source: src, Defaults: found, Remaining: map[string][]domain.Placeholder{}}
 
 	return initializeFiles(root.FS(), in, defaults, result)
 }
 
-func initializeFiles(release fs.FS, in Input, defaults domain.Defaults, result Result) (Result, error) {
+func initializeFiles(release fs.FS, in InitInput, defaults domain.Defaults, result InitResult) (InitResult, error) {
 	plan, optional, err := planFiles(release, result.Forge, in.Example)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	result.Optional = optional
 
 	directory, err := filepath.Abs(in.Dir)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	result.Directory = directory
@@ -152,17 +152,17 @@ func initializeFiles(release fs.FS, in Input, defaults domain.Defaults, result R
 
 	plan, result.Kept, err = keepExisting(directory, plan)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	files, err := render(release, plan, domain.Replacements(result.Forge, in.Example, result.Source, defaults), domain.ProjectReplacements(result.Project), &result)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	result.Conflicts, err = existingDestinations(directory, result.Proposed)
 	if err != nil {
-		return Result{}, err
+		return InitResult{}, err
 	}
 
 	if len(result.Conflicts) > 0 {
@@ -371,7 +371,7 @@ type renderedFile struct {
 }
 
 // render is shared by previews and writes, including placeholder reporting.
-func render(release fs.FS, plan []domain.FileCopy, replacements, project []domain.Replacement, result *Result) ([]renderedFile, error) {
+func render(release fs.FS, plan []domain.FileCopy, replacements, project []domain.Replacement, result *InitResult) ([]renderedFile, error) {
 	files := make([]renderedFile, 0, len(plan))
 	for _, file := range plan {
 		body, err := fs.ReadFile(release, file.From)
@@ -391,7 +391,7 @@ func render(release fs.FS, plan []domain.FileCopy, replacements, project []domai
 	return files, nil
 }
 
-func write(files []renderedFile, dir string, result *Result) error {
+func write(files []renderedFile, dir string, result *InitResult) error {
 	for _, file := range files {
 		target := filepath.Join(dir, filepath.FromSlash(file.path))
 		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {

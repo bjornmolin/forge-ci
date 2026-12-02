@@ -54,8 +54,8 @@ func TestArchitecture_AppAndDomainDoNotBranchOnForgeIdentity(t *testing.T) {
 
 	// repo-relative path -> why branching on a forge is acceptable there.
 	presentation := map[string]string{
-		"internal/domain/summary/urls.go":        "run/commit URL shapes differ per forge",
-		"internal/domain/consumerinit/layout.go": "a consumer's file layout and an example's placeholder tokens differ per forge",
+		"internal/domain/summary/urls.go":    "run/commit URL shapes differ per forge",
+		"internal/domain/consumer/layout.go": "a consumer's file layout and an example's placeholder tokens differ per forge",
 	}
 
 	var offenders []string

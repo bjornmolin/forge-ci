@@ -23,10 +23,10 @@ import (
 	cmdartifact "github.com/diggsweden/forge-ci/internal/cli/commands/artifact"
 	cmdbuild "github.com/diggsweden/forge-ci/internal/cli/commands/build"
 	cmdconfig "github.com/diggsweden/forge-ci/internal/cli/commands/config"
+	cmdconsumer "github.com/diggsweden/forge-ci/internal/cli/commands/consumer"
 	cmdcontainer "github.com/diggsweden/forge-ci/internal/cli/commands/container"
 	cmddocs "github.com/diggsweden/forge-ci/internal/cli/commands/docs"
 	cmddoctor "github.com/diggsweden/forge-ci/internal/cli/commands/doctor"
-	cmdinit "github.com/diggsweden/forge-ci/internal/cli/commands/initcmd"
 	cmdlint "github.com/diggsweden/forge-ci/internal/cli/commands/lint"
 	cmdplan "github.com/diggsweden/forge-ci/internal/cli/commands/plan"
 	cmdplatform "github.com/diggsweden/forge-ci/internal/cli/commands/platform"
@@ -434,7 +434,8 @@ func newRoot(info BuildInfo, versionString string) *cli.Command {
 				cmdconfig.New(),
 				cmddocs.New(),
 				cmddoctor.New(info.Commit),
-				cmdinit.New(),
+				cmdconsumer.NewInit(),
+				cmdconsumer.NewPin(),
 				cmdsetup.New(info.Commit),
 			),
 			cmdmeta.WithCategory(categoryWorkflow,

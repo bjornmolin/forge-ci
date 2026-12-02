@@ -52,6 +52,7 @@ then the environment variables listed per flag, then the flag default.
 - [`doctor`](#forge-ci-doctor) — check local repository configuration for forge-ci
 - [`init`](#forge-ci-init) — write a repository's first Forge CI files from an example
 - [`lint`](#forge-ci-lint) — code-style lint wrappers (swift-format, swiftlint)
+- [`pin`](#forge-ci-pin) — move a repository's Forge CI pin to another commit
 - [`plan`](#forge-ci-plan) — typed release, snapshot-release, and pull-request plan composition
 - [`platform`](#forge-ci-platform) — CI-runtime git + workspace operations (check out a repo, resolve a ref, inspect the workspace, unpack a tool)
 - [`policy`](#forge-ci-policy) — administrator check policy: inspect it and run gates under it
@@ -2355,6 +2356,39 @@ EXAMPLE:
 |------|-------------|------|---------|----------|
 | `--working-dir` | directory the linter is rooted at | string | `"."` | `$WORKING_DIRECTORY` |
 | `--config` | path to a .swiftlint.yml config file (passed via --config) | string | `""` | `$SWIFTLINT_CONFIG_PATH` |
+
+## `forge-ci pin`
+
+move a repository's Forge CI pin to another commit
+
+```
+Moves the one Forge CI commit the repository's workflows pin to the
+commit --ref names in a local checkout, as forge-ci init chooses it: a tag
+or a commit SHA, else the newest release tag. Every tracked text file that
+names the old commit is rewritten, except CHANGELOG.md; a "# vX.Y.Z"
+comment after a pin follows the new commit's release tag, and goes when
+the commit has none.
+
+When this binary is the build the new commit records, pin also checks that
+every forge-ci call in the CI files names a command of that build. With
+any other binary, run forge-ci doctor with that build to check them.
+
+EXAMPLES:
+   # Follow the newest release of your fork:
+   git -C ../forge-ci fetch --tags
+   forge-ci pin ../forge-ci
+
+   # Pin a commit:
+   forge-ci pin ../forge-ci --ref 0123abcd
+```
+
+**Usage:** `forge-ci pin <forge-ci checkout> [directory]`
+
+| Flag | Description | Type | Default | Env vars |
+|------|-------------|------|---------|----------|
+| `--ref` | tag or commit SHA to pin (default: the newest release tag under the release policy) | string | `""` | n/a |
+| `--release-policy` | stable, or fork:WORD for a fork's vX.Y.Z-WORD.N builds (default: as forge-ci init chooses it) | string | `""` | n/a |
+| `--url` | the fork's address the workflows name, https://<host>/<owner>/<repository> (default: from the checkout's origin) | string | `""` | n/a |
 
 ## `forge-ci plan`
 

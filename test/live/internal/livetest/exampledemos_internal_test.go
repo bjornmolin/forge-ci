@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/consumerinit"
+	"github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 )
 
@@ -190,7 +190,7 @@ func TestExampleDemos_AreTheirExamples(t *testing.T) {
 
 				// Init's own detection, less the program names the demos
 				// build under on purpose.
-				for _, left := range consumerinit.Remaining(yamlComment.ReplaceAllString(want, "")) {
+				for _, left := range consumer.Remaining(yamlComment.ReplaceAllString(want, "")) {
 					if left.Token != "my-cli" && left.Token != "my-service" {
 						t.Errorf("%s:%d keeps the placeholder %s", file, left.Line, left.Token)
 					}
