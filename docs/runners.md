@@ -15,8 +15,9 @@ Rootless Buildah and Podman run as an ordinary user by creating a user
 namespace. A runner pool whose job containers share the host's kernel between
 tenants denies that (`unshare(CLONE_NEWUSER): Operation not permitted`),
 because user namespaces expose the kernel's root attack surface to every
-tenant. No storage driver or flag changes this; `setup-buildah` names the
-runner as the cause when it sees it. Hosted Forgejo pools such as Codefloe
+tenant. No storage driver or flag changes this; `setup-buildah` checks for
+it, and for the account rootless Buildah needs, before it touches storage,
+and names the pool as the cause. Hosted Forgejo pools such as Codefloe
 deny it; GitHub-hosted VMs, gitlab.com's per-job VMs and a machine of your own
 with rootless Podman permit it.
 
@@ -26,6 +27,99 @@ helpers are required independently of the storage driver; switching to `vfs`
 does not replace them. Helpers under `/usr/lib/podman` or `/usr/libexec/podman`
 are recognized outside `PATH`. With `--install-packages=false`, provision these
 runtime packages in the job image.
+
+## Restricted pools
+
+A restricted pool runs every job as a non-root UID that the pool picks, not
+the image. OpenShift's `restricted-v2` security context constraint (SCC)
+assigns an arbitrary UID from the project's range. Its `restricted-v3` SCC
+runs the job as UID 1000 in a user namespace. Other Kubernetes or container
+pools can be set up the same way. Plain jobs run there; jobs that need root
+or a nested container engine belong on the build pool.
+
+OpenShift's `nonroot-v2` SCC assigns no UID: it runs the image's numeric
+non-root `USER`, or the pod's `runAsUser`, and refuses an image that would
+run as root. forge-ci's runtime images run as root by default, so a
+`nonroot-v2` pool that runs them sets a non-root `runAsUser`, such as
+`65532`, in its PodSpec; the images support that.
+
+### What a job gets
+
+- **An assigned UID in group 0.** The SCC picks the UID, from the project's
+  range under `restricted-v2` or 1000 in a user namespace under
+  `restricted-v3`, whatever the image's `USER` says, and the job's group is 0. Files
+  the job must write belong to group 0 with group write, as in forge-ci's
+  runtime images.
+- **No capabilities and no privilege escalation.** The job cannot become
+  root, so it cannot install packages with `apt-get`, and it cannot run
+  kaniko, which needs root.
+- **HOME from the image.** The UID usually has no passwd entry, so nothing
+  names a home for it: the job gets the image's `ENV HOME`, or `/` without
+  one.
+- **A passwd entry only on some runtimes.** OpenShift's CRI-O adds an
+  `/etc/passwd` entry for the UID it assigns; containerd, the runtime of most
+  other Kubernetes distributions, adds none. `ssh` and `ssh-keygen` refuse to
+  start without one ("No user exists for uid"), and so does rootless Buildah.
+
+### What forge-ci does
+
+- `setup-toolchain` installs `setup-go`'s Go under `RUNNER_TEMP` when the
+  runner's tool cache is unset or not writable, and says so in a notice: the
+  Forgejo runner's default, `/opt/hostedtoolcache`, belongs to root.
+- Every command that keeps files in the home directory (mise, the Go and
+  cargo caches, gpg-agent's configuration, the registry login) refuses a
+  `HOME` that is unset, `/` or not writable, and says how to give the job
+  one. It never moves `HOME` behind the job's back.
+- `release ssh setup`, `version commit-changelog-release` and the SSH tag
+  signature checks run `ssh` and `ssh-keygen` under nss_wrapper when the
+  job's UID has no passwd entry. A passwd and a group file hold that UID's
+  entry: for `release ssh setup` in the directory `<key-path>.account`
+  beside the key, which `release ssh cleanup` removes, and otherwise in a
+  directory of the job's temp directory that lives as long as the command.
+  The entry's home is the job's `HOME`, or for a signature check, which
+  reads none, that directory. Only those two programs see the entry, and
+  `/etc/passwd` stays as it is. forge-ci's runtime images and
+  the signer image carry nss_wrapper. In another job image, install
+  `libnss-wrapper` on Debian and Ubuntu or `nss_wrapper` elsewhere; without
+  it forge-ci refuses before a key is written.
+- `setup-buildah` refuses, before it touches storage, a job in which
+  rootless Buildah cannot start: no passwd entry, or no user namespaces.
+  The message names the build pool to move the image builds to; kaniko's
+  own refusal as non-root does too. Without subordinate ID ranges (from
+  `/etc/subuid` and `/etc/subgid`, or `getsubids`) it warns and lets
+  Buildah try with the job's UID alone.
+- forge-ci's consumer-facing workflows force no `--user` on their job
+  containers, and route the jobs that need a nested engine or root to the
+  build pool. Its own pull-request CI on Forgejo is the exception: it runs
+  its root default image as `65532:65532`.
+
+### What operators set
+
+- **The tool cache.** Set `RUNNER_TOOL_CACHE` in the runner's job
+  environment to a directory its jobs can write, such as one under the
+  runner's work directory, so setup actions keep their tools between jobs.
+  Without it each job installs its tools again under `RUNNER_TEMP`.
+- **A home.** Give each job image an `ENV HOME` that group 0 can write, as
+  forge-ci's runtime images do, or set `HOME` for the job: on Forgejo and
+  GitHub in its first step,
+  `mkdir -p "$RUNNER_TEMP/home" && echo "HOME=$RUNNER_TEMP/home" >>"$GITHUB_ENV"`;
+  on GitLab with the job variable `HOME: $CI_BUILDS_DIR/home`, which
+  forge-ci creates when the job can.
+- **The job's tools.** Bake every system package a job needs into its
+  image; a non-root job cannot install one. On Forgejo, pass
+  `prepare-image` to `prepare-release.yml`, a runtime image with `gpg`,
+  `ssh-keygen` and `jq`, since the pool's default environment has none.
+- **A build pool for image builds.** Name a pool whose profile permits a
+  nested container engine, such as an OpenShift pool with an SCC for nested
+  containers: `CI_RUNNER_LABEL_CONTAINER` and
+  `CI_RUNNER_LABEL_CONTAINER_ARM64` on Forgejo, the
+  `build-runs-on-linux-<arch>` inputs on GitHub and the
+  `build-runner-tags-linux-<arch>` inputs on GitLab.
+- **The job's user, left alone.** Leave GitLab's `job-user` empty and set
+  no `--user` in a Forgejo job's `container.options`: the SCC picks the UID
+  and refuses a fixed one outside the project's range.
+- **Nothing for SSH.** Signing and pushing over SSH works on any UID, with
+  or without a passwd entry, in an image with nss_wrapper.
 
 ## Runner roles across the forges
 
@@ -411,8 +505,9 @@ forge-ci with it.
 
 The job image is the one image no kaniko job can build. Its bootstrap,
 [examples/forgejo/kaniko-job-image.yml](../examples/forgejo/kaniko-job-image.yml),
-builds it once per architecture in kaniko's own debug image, on the pool's
-native amd64 and arm64 runners (or those of
+builds it once per architecture in kaniko's own debug image, on the native
+amd64 and arm64 image-build runners, `CI_RUNNER_LABEL_CONTAINER` and
+`CI_RUNNER_LABEL_CONTAINER_ARM64`, or the pool's own without them (or those of
 [`CI_BOOTSTRAP_ARCHS`](forgejo.md#the-signer-image)), from the pinned engine
 commit as a git context, and pushes each as a tag; a third job on the pool,
 with the engine, admits each tag only if its architecture and revision label

@@ -316,13 +316,22 @@ conventions.
 ### The job's user
 
 The runtime images run as root and carry the ordinary user `nonroot`,
-65532:65532. A check that needs ordinary-user filesystem semantics runs a
-runtime image with `job-user: "65532:65532"`. Give the group too: on
+65532:65532. `job-user` runs a job as another user than the image's, such as
+`job-user: "65532:65532"`, on a runner that lets the pipeline choose. Give
+the group too: on
 Kubernetes a UID alone can run the job with GID 0. The runner must admit the
 user: on Docker, through its `user` or `allowed_users` settings when it sets
 them; on Kubernetes, any UID but 0 unless `allowed_users` narrows it, and
 runner settings that fix `runAsUser` win. Kubernetes needs GitLab 18.0 and
 GitLab Runner 17.11 or later.
+
+Leave `job-user` empty on a Kubernetes runner whose pods an OpenShift
+security context constraint (SCC) governs, such as `restricted-v2`. The SCC
+picks the job's UID from the project's range, and refuses a pod that asks
+for a fixed `runAsUser` outside it, 65532 included. The job then runs as
+that arbitrary UID in group 0;
+[Runners: Restricted pools](runners.md#restricted-pools) says what a job
+gets there and what the images and runner need.
 
 Each job refuses to run as any other user than `job-user` says, before any
 checkout, and prints the user it runs as, `job user: uid=65532 gid=65532`.
@@ -335,9 +344,10 @@ as coreutils and BusyBox provide.
 The policy selects separate digest-pinned `job-image`, `signer-image` and
 `runtime-image-<family>` inputs. Run checks, rendering and the release files
 job as an ordinary user; permission tests must run with ordinary-user
-filesystem semantics. A runtime image with `job-user: "65532:65532"` does
-that, as [The job's user](#the-jobs-user) describes; the jobs in the other
-images keep those images' users. The plan's version and build jobs of a
+filesystem semantics. A pool whose job profile picks a non-root UID does
+that. Elsewhere set `job-user: "65532:65532"` with a runtime image, which runs
+as root by default, as [The job's user](#the-jobs-user) describes; the jobs
+in the other images keep those images' users. The plan's version and build jobs of a
 toolchain family run in that family's `runtime-image-<family>`, the
 consumer's build tools for it: `runtime-image-java` for Maven and Gradle,
 `-node` for npm, `-go`, `-rust` for Cargo and `-android`.
@@ -569,7 +579,6 @@ include:
       registry: registry.gitlab.example.com
       consumer-project: team/app
       job-image: ghcr.io/diggsweden/forge-ci-runtime-go-1.27@sha256:PIN_DIGEST
-      job-user: "65532:65532"
       runtime-image-go: ghcr.io/diggsweden/forge-ci-runtime-go-1.27@sha256:PIN_DIGEST
       signer-image: registry.example.com/team/forge-ci-signer@sha256:PIN_DIGEST
       publication-project: team/app-releases

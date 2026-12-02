@@ -318,6 +318,7 @@ description. The inputs they share:
 | `cosign-public-key`, `cosign-public-key-sha256` | yes, in the four signer workflows | Your organization's Cosign public key, and its SHA-256 as `sha256sum cosign.pub` prints it. |
 | `release-branch` | no, in prepare | The branch the release lands on; empty, the default, takes the repository's default branch. See [The request is the head of the release branch](#the-request-is-the-head-of-the-release-branch). |
 | `artifacts-config` | no, in prepare; from prepare in sign/publish | The `artifacts.yml` whose release plan decides the version bump, `.forge-ci/artifacts.yml` by default. Give it to `prepare-release.yml`; pass `sign-and-publish-release.yml` the prepare job's `artifacts-config` output, as `release-tag` and `release-sha`, which `check-l3-isolation` requires. See [The prepare job](#the-prepare-job). |
+| `prepare-image` | no, in prepare | Digest-pinned image the release commit and tag job runs in, such as forge-ci's base runtime image, with `gpg`, `ssh-keygen` and `jq`. Empty runs that job in the runner's default environment. Set it on a [restricted pool](runners.md#restricted-pools). GitLab's release policy runs this job in its `job-image`, the image of its other ordinary release jobs too. |
 | `runtime-image-java`, `-node`, `-rust` | no, in prepare | Digest-pinned images the plan's version job of each family runs in; a planned family without one is refused at `Prepare: version plan`. |
 | `release-policy` | no, in prepare and sign/publish | `stable` (default) or `stable-prerelease`; pass the same value to both workflows. See [release policy](workflows.md#stable-and-prerelease-policy). |
 | `transparency-log` | no, in the four signer workflows | `none` (the default) or `public`: whether signatures are also written to the public Sigstore transparency log. One value for every workflow of an organization; see [The transparency log](#the-transparency-log). |
@@ -467,6 +468,7 @@ organization provides:
 | Pull-request lint and build | `CI_JOB_IMAGE` | nanolinter with its check tools, and your toolchain. Nothing is installed. |
 | Release build | The runner's job image, with `setup-toolchain` | Go and the tools of the consumer's mise config, installed and verified. |
 | `prepare-release.yml` | The runner's job image | Bash, Git, curl and `sha256sum`. |
+| `prepare-release.yml`, `Prepare: release commit and tag` job | `prepare-image`, digest-pinned, or the runner's default environment | Bash, Git, curl, `sha256sum`, `jq`, and `gpg` or `ssh-keygen` for the release's signing method. |
 | `prepare-release.yml`, `Prepare: version <family>` jobs | `runtime-image-java`, `-node`, `-rust`, digest-pinned | Bash, Git, curl, `sha256sum` and the family's version tool: a JDK and Maven, Node and npm, or Cargo. |
 | Signing, promotion, publication | The signer image | The organization's, built from `containers/signer/Containerfile`. |
 
