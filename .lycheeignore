@@ -38,3 +38,8 @@
 # Not a link: the regular-expression example in the --certificate-identity
 # help text (docs/cli-reference.md), a URL prefix that serves no page.
 ^https://github\.com/diggsweden/forge-ci/\.github/workflows/$
+
+# Red Hat's documentation and developer sites answer automated requests
+# with 403; docs/runners.md cites them as the platform's own build guides.
+^https://docs\.redhat\.com/en/documentation/red_hat_openshift_pipelines/.*$
+^https://developers\.redhat\.com/(articles|blog)/.*$

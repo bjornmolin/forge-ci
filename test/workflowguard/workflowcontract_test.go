@@ -1006,11 +1006,42 @@ func TestBuildahJobImage_IsPinnedAndCarriesBuildahsHelpers(t *testing.T) {
 		t.Error("the Buildah job image must not start from quay.io's Buildah images, whose old manifests are deleted")
 	}
 
-	for _, want := range []string{"    buildah \\\n", "    netavark", "    aardvark-dns \\\n", "    fuse-overlayfs \\\n", "    git \\\n", "    curl \\\n", "    jq \\\n",
-		`org.opencontainers.image.title="forge-ci buildah job image"`} {
+	for _, want := range []string{"    buildah \\\n", "    netavark \\\n", "    aardvark-dns \\\n", "    fuse-overlayfs \\\n", "    git \\\n", "    curl \\\n", "    jq \\\n",
+		"    uidmap;", "    libcap2-bin \\\n", `org.opencontainers.image.title="forge-ci buildah job image"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("containers/buildah-job/Containerfile lacks %q", strings.TrimSpace(strings.TrimSuffix(want, "\\\n")))
 		}
+	}
+}
+
+// Buildah in the job image runs rootless, as build (1000:0), on a pool whose
+// profile grants a user namespace but drops CAP_SETFCAP, as OpenShift's
+// nested-container SCC does: newuidmap and newgidmap carry file capabilities,
+// not setuid root, whose euid 0 would need CAP_SETFCAP to map ID 0, and
+// build's subordinate ranges leave out its own UID and fit in the 65536 IDs
+// of the container's own user namespace.
+func TestBuildahJobImage_BuildsRootless(t *testing.T) {
+	t.Parallel()
+
+	body := string(reporoot.ReadFile(t, "containers/buildah-job/Containerfile"))
+
+	for _, want := range []string{
+		"chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap;",
+		"setcap cap_setuid=ep /usr/bin/newuidmap;",
+		"setcap cap_setgid=ep /usr/bin/newgidmap;",
+		"useradd --uid 1000 --gid 0 --home-dir /home/build --create-home",
+		`printf 'build:1:999\nbuild:1001:64535\n' >/etc/subuid;`,
+		"cp /etc/subuid /etc/subgid;",
+		"chmod -R g=u /home/build;",
+		`driver = "vfs"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("containers/buildah-job/Containerfile lacks %q", want)
+		}
+	}
+
+	if steps, _, _ := strings.Cut(body, "\nLABEL "); !strings.HasSuffix(strings.TrimSpace(steps), "ENV HOME=/home/build\nUSER 1000:0") {
+		t.Error("containers/buildah-job/Containerfile must end its steps with ENV HOME=/home/build and USER 1000:0")
 	}
 }
 

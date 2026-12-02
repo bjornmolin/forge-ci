@@ -353,10 +353,12 @@ consumer's build tools for it: `runtime-image-java` for Maven and Gradle,
 `-node` for npm, `-go`, `-rust` for Cargo and `-android`.
 
 With `release-images`, the image build jobs run in `builder-job-image`, as
-root, whichever the builder. For Buildah, the default, it is the image of
+its user. For Buildah, the default, it is the image of
 [containers/buildah-job/Containerfile](../containers/buildah-job/Containerfile),
 built and pinned by digest like the signer image; it carries Buildah and its
-helpers, and the job installs nothing. Buildah needs user namespaces. Where
+helpers, and the job installs nothing. It runs rootless as the user `build`,
+1000:0, and works as root too where a runner forces root. Buildah needs user
+namespaces. Where
 only some runners allow them, tag those runners and name the tags in
 `build-runner-tags-linux-amd64`: the consumer checks, family builds, release
 files and amd64 image and export jobs run there. Ordinary and version jobs

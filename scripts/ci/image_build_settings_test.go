@@ -212,7 +212,7 @@ func TestCI_ImagePreparationOwnersTagTheImageByCommit(t *testing.T) {
 		for _, tree := range []string{"clean", "dirty"} {
 			t.Run(owner+"/"+tree, func(t *testing.T) {
 				root, bin := t.TempDir(), t.TempDir()
-				for _, name := range []string{"justfile", "scripts/ci/image-build-settings.sh"} {
+				for _, name := range []string{"justfile", "scripts/ci/image-build-settings.sh", "containers/buildah-job/Containerfile", "scripts/ci/buildah-job-smoke.sh"} {
 					copyImageFixture(t, root, name)
 				}
 
@@ -238,6 +238,7 @@ case "$*" in
 info*) echo amd64 ;;
 "image exists"*) exit 1 ;;
 build*) printf '%s\0' "$@" >"$RECEIPT.build" ;;
+run*) printf '%s\0' "$@" >>"$RECEIPT.run" && cat >/dev/null ;;
 save*) printf '%s' "${@: -1}" >"$RECEIPT.save" && : >"${@: -2:1}" ;;
 *) exit 88 ;;
 esac
@@ -268,6 +269,15 @@ esac
 
 				if saved, err := os.ReadFile(filepath.Join(root, "receipt.save")); err != nil || string(saved) != image {
 					t.Fatalf("saved %q, want %s: %v", saved, image, err)
+				}
+
+				if owner == "buildah" {
+					runs, _ := os.ReadFile(filepath.Join(root, "receipt.run"))
+					for _, user := range []string{"1000:0", "0:0"} {
+						if !strings.Contains(string(runs), "\x00--user\x00"+user+"\x00"+image+"\x00") {
+							t.Fatalf("smoke runs %q, want one as %s in %s", runs, user, image)
+						}
+					}
 				}
 			})
 		}

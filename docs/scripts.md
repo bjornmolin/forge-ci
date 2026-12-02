@@ -57,6 +57,7 @@ contract.
 | Path | Purpose |
 |------|---------|
 | `scripts/ci/canonical-cli-delivery.sh` | Protected canonical delivery glue for `canonical-cli-bootstrap.yml`; transport is the pinned native Actions upload/download pair. |
+| `scripts/ci/buildah-job-smoke.sh` | Smoke test run inside the Buildah job image by `just buildah-job-image-archive`: builds an image with a `RUN` step in vfs storage with chroot isolation, as the container's user; skipped with a note where the container may not create a user namespace. |
 | `scripts/ci/canonical-consumer.sh` | Receiver glue for the `consume-canonical-cli` action, run from a fresh administrator-pinned engine checkout; see [GitHub](github.md#images-and-the-engine-binary). |
 | `scripts/ci/demo-checkout.sh` | Makes a built-in demo, `test/live/fixtures/consumers/<name>/consumer`, a one-commit repository for a consumer trial. Behind `just demo`. |
 | `scripts/ci/image-build-settings.sh` | Sourced by the image-building recipes (`just test-live-image`, `just runtime-image-archive`, `just buildah-job-image-archive`): turns their optional resource settings into build arguments; Go does the validation. |

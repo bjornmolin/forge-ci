@@ -9,16 +9,28 @@
 # image-builder: buildah. A consumer build that runs `forge-ci container
 # build` itself can take it as build-image.
 #
-# Buildah runs as root inside the job container with chroot isolation, so a
-# RUN step needs no privilege the container lacks. Its storage defaults to
-# vfs, which works on any filesystem under the container;
+# Buildah runs rootless as the user build, UID 1000 in group 0, with chroot
+# isolation, so a RUN step needs no privilege the container lacks beyond a
+# user namespace. It runs on the build pool: OpenShift's nested-container
+# SCC gives the pod its own user namespace (hostUsers: false), SETUID and
+# SETGID, and allows privilege escalation inside that namespace, which the
+# file capabilities below need. restricted-v2 pools refuse all three and
+# cannot build images; forge-ci sends image builds to the build pool.
+# build maps the image's users through the subordinate ranges 1-999 and
+# 1001-65535, inside the 65536 IDs a container's own user namespace has.
+# newuidmap and newgidmap write those maps with file capabilities, not setuid
+# root: a setuid helper runs as UID 0 of the container's namespace, and
+# mapping that ID needs CAP_SETFCAP, which such a profile drops. A pool that forces root, a privileged or
+# Docker-in-Docker runner, runs the same image as root, which needs neither.
+# Storage defaults to vfs, which works on any filesystem under the container;
 # `forge-ci container setup-image-builder --image-builder buildah` replaces
 # it with a job-local configuration and prefers overlay where a probe build
 # passes. Everything Buildah needs comes from Debian's packages, so that setup
 # has nothing to install: netavark for the build container's network,
-# aardvark-dns for its DNS, fuse-overlayfs for overlay storage without kernel overlay. The engine
-# itself is fetched and verified by the job, as everywhere else; git, curl
-# and jq serve that fetch and the release checkout.
+# aardvark-dns for its DNS, fuse-overlayfs for overlay storage without kernel
+# overlay, uidmap for the ID maps and libcap2-bin to set their capabilities.
+# The engine itself is fetched and verified by the job, as everywhere else;
+# git, curl and jq serve that fetch and the release checkout.
 #
 # Build context: this directory. A local build:
 #
@@ -27,11 +39,6 @@
 
 # Renovate's docker manager updates the digest.
 FROM docker.io/library/debian:13.7-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
-
-# Buildah runs the image builds as root. The image is a job image, never a
-# published product.
-# hadolint ignore=DL3002
-USER 0:0
 
 # OS packages follow the distribution's update stream when this image is
 # built; the consumers pin the published image by digest.
@@ -47,18 +54,29 @@ RUN set -eux; \
     fuse-overlayfs \
     git \
     jq \
-    netavark; \
+    libcap2-bin \
+    netavark \
+    uidmap; \
   rm -rf /var/lib/apt/lists/*; \
   printf '[storage]\ndriver = "vfs"\nrunroot = "/run/containers/storage"\ngraphroot = "/var/lib/containers/storage"\n' \
     >/etc/containers/storage.conf; \
+  chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap; \
+  setcap cap_setuid=ep /usr/bin/newuidmap; \
+  setcap cap_setgid=ep /usr/bin/newgidmap; \
+  useradd --uid 1000 --gid 0 --home-dir /home/build --create-home --shell /bin/bash build; \
+  printf 'build:1:999\nbuild:1001:64535\n' >/etc/subuid; \
+  cp /etc/subuid /etc/subgid; \
+  chmod -R g=u /home/build; \
   buildah --version
 
 ENV BUILDAH_ISOLATION=chroot
-# Root's home, named for a job that runs as another UID: a pool that assigns
-# an arbitrary non-root UID gives it no /etc/passwd entry and so no HOME, and
-# the job then stops at forge-ci's check that names the build pool instead of
-# at the first tool that looks for a home.
-ENV HOME=/root
+# build's home, group 0 like its owner, named for a job that runs as another
+# UID too: root, on a pool that forces it, or an arbitrary non-root UID,
+# which gets no /etc/passwd entry and so no HOME; the job then stops at
+# forge-ci's check that names the build pool instead of at the first tool
+# that looks for a home.
+ENV HOME=/home/build
+USER 1000:0
 
 LABEL org.opencontainers.image.title="forge-ci buildah job image" \
       org.opencontainers.image.description="Job image for forge-ci container builds with Buildah"

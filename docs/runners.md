@@ -116,10 +116,34 @@ works.
   `ssh-keygen` and `jq`, since the pool's default environment has none.
 - **A build pool for image builds.** Name a pool whose profile permits a
   nested container engine, such as an OpenShift pool with an SCC for nested
-  containers: `CI_RUNNER_LABEL_CONTAINER` and
+  containers. forge-ci's Buildah job image builds there rootless, as UID
+  1000 in group 0 with subordinate ranges inside the container's 65536 IDs
+  and `newuidmap`/`newgidmap` with file capabilities, not setuid root, so the
+  pool needs no `SETFCAP`. OpenShift's nested-container SCC gives it what
+  it does need: its own user namespace (`hostUsers: false`), `SETUID` and
+  `SETGID`, and privilege escalation allowed inside that namespace, which
+  the file capabilities need. `restricted-v2` pools refuse all three and
+  cannot build images; forge-ci sends image builds to the build pool. Name
+  the pool in `CI_RUNNER_LABEL_CONTAINER` and
   `CI_RUNNER_LABEL_CONTAINER_ARM64` on Forgejo, the
   `build-runs-on-linux-<arch>` inputs on GitHub and the
   `build-runner-tags-linux-<arch>` inputs on GitLab.
+
+  Further reading, with build examples:
+
+  - [OKD: pods in user namespaces](https://docs.okd.io/4.20/nodes/pods/nodes-pods-user-namespaces.html):
+    the `nested-container` SCC and `hostUsers: false`.
+  - [Red Hat Developer: image builds with a GitLab runner on OpenShift](https://developers.redhat.com/articles/2024/10/01/build-container-images-openshift-using-podman-gitlab-runner):
+    a CI runner that builds images on OpenShift, with a full example.
+  - [OpenShift Pipelines: the buildah-ns task](https://docs.redhat.com/en/documentation/red_hat_openshift_pipelines/1.21/html/securing_openshift_pipelines/using-buildah-ns-tekton-task):
+    a Buildah build in a user namespace.
+  - [OpenShift Pipelines: unprivileged Buildah builds](https://docs.redhat.com/en/documentation/red_hat_openshift_pipelines/1.22/html/securing_openshift_pipelines/unprivileged-building-of-container-images-using-buildah):
+    Buildah as UID 1000 with its own SCC, the shape of forge-ci's Buildah
+    job image.
+
+  Known issue: OpenShift 4.22 and 5.0 have a crun 1.27 regression that can
+  leak storage volumes in user-namespace pods
+  ([Red Hat Developer: OpenShift Pipelines and Test Containers](https://developers.redhat.com/blog/2026/11/19/openshift-pipelines-and-test-containers)).
 - **The job's user, left alone.** Leave GitLab's `job-user` empty and set
   no `--user` in a Forgejo job's `container.options`: the SCC picks the UID
   and refuses a fixed one outside the project's range.

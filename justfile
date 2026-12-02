@@ -1323,7 +1323,10 @@ runtime-image-archive target directory budget="" cpus="" memory_mib="" compiler_
 # machine's architecture and save it as <directory>/forge-ci-buildah-job.tar:
 # the archive a GitLab trial takes as buildah-archive=, the release's
 # builder-job-image, and as build-archive= for a build that runs only
-# `forge-ci container build`. Prints the archive's path.
+# `forge-ci container build`. Before saving, it builds an image inside it
+# rootless, as UID 1000 in group 0, and as root, which a pool may force;
+# where this host's containers may not nest a user namespace, the smoke says
+# so and is skipped. Prints the archive's path.
 [arg('directory', help='Absolute directory to write the archive to')]
 [doc('Build the Buildah job image archive; network')]
 [group('build')]
@@ -1349,6 +1352,10 @@ buildah-job-image-archive directory budget="" cpus="" memory_mib="" compiler_job
     podman build "${image_build_args[@]}" --file containers/buildah-job/Containerfile \
         --label "org.opencontainers.image.revision=$commit" \
         --tag "$image" containers/buildah-job >&2
+    base=$(sed -n 's/^FROM //p' containers/buildah-job/Containerfile)
+    for user in 1000:0 0:0; do
+        podman run --rm -i --user "$user" "$image" bash -s -- "$base" <scripts/ci/buildah-job-smoke.sh >&2
+    done
     mkdir -p -- "$directory"
     archive="$directory/forge-ci-buildah-job.tar"
     rm -f -- "$archive"
