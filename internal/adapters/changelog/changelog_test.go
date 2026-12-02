@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/changelog"
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
@@ -76,6 +77,11 @@ func TestRenderer_GitCliffArgs(t *testing.T) {
 	mock.OnPath()
 	mock.Add("git-cliff", `
 set -euo pipefail
+# The templates' compare links start with this.
+if [ "${CHANGELOG_COMPARE_URL:-}" != https://forgejo.example/owner/repository/compare/ ]; then
+  echo "CHANGELOG_COMPARE_URL=${CHANGELOG_COMPARE_URL:-}" >&2
+  exit 1
+fi
 case "$*" in
   '--offline --config cliff.toml --tag-pattern ^v[0-9]+\.[0-9]+\.[0-9]+$ --unreleased --tag v1.2.3 --output CHANGELOG.md')
     printf '# cliff\n' >CHANGELOG.md
@@ -92,12 +98,12 @@ esac
 
 	t.Chdir(t.TempDir())
 
-	r := changelog.New()
+	r := &changelog.Renderer{Forge: provider.ForgeForgejo}
 	if err := r.RenderFull(context.Background(), "git-cliff", "cliff.toml", "v1.2.3", stableHistory, "CHANGELOG.md", "https://forgejo.example/owner/repository"); err != nil {
 		t.Fatal(err)
 	}
 
-	body, err := r.RenderBody(context.Background(), "git-cliff", "body.toml", "v1.2.3", stableHistory, "https://forgejo.example/owner/repository")
+	body, err := r.RenderBody(context.Background(), "git-cliff", "body.toml", "v1.2.3", stableHistory, "https://forgejo.example/owner/repository/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +119,22 @@ esac
 
 	if !slices.Contains(invocations[0].Args, "--unreleased") || !slices.Contains(invocations[0].Args, "--tag") {
 		t.Fatalf("git-cliff args = %v", invocations[0].Args)
+	}
+}
+
+// GitLab serves compares under /-/, and a template that took GitHub's path
+// there would link a 404.
+func TestRenderer_GitCliffComparesOnGitLabUnderTheDash(t *testing.T) {
+	t.Parallel()
+
+	mock := mockbinary.New(t)
+	mock.Add("git-cliff", `printf '%s\n' "$CHANGELOG_COMPARE_URL"`)
+
+	renderer := &changelog.Renderer{GitCliffBin: mock.Path("git-cliff"), Forge: provider.ForgeGitLab}
+
+	body, err := renderer.RenderBody(context.Background(), "git-cliff", "cliff.toml", "v1.2.3", stableHistory, "https://gitlab.example/group/sub/project")
+	if err != nil || body != "https://gitlab.example/group/sub/project/-/compare/" {
+		t.Fatalf("compare URL = %q, %v", body, err)
 	}
 }
 

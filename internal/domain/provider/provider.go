@@ -64,6 +64,17 @@ func (p ForgeAPI) TroubleshootingGuide() string {
 	}
 }
 
+// ComparePath is the path below a repository's web URL that compares two
+// refs, as <url><path><from>..<to>: GitLab's under /-/, the others' at the
+// top. A local run, which names no forge, gets the common form.
+func (p ForgeAPI) ComparePath() string {
+	if p == ForgeGitLab {
+		return "/-/compare/"
+	}
+
+	return "/compare/"
+}
+
 // RunnerKind identifies the *workflow-runner conventions* the binary
 // emits for — output format, $*_OUTPUT key/value writes, annotation
 // vocabulary, and step-summary file. It is the second axis alongside

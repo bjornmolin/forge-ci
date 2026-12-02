@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
 
@@ -36,7 +37,10 @@ var errUnsupportedBackend = errors.New("unsupported changelog backend")
 //
 // git-cliff runs with --offline for the same reason: a configured remote
 // would otherwise send it to the forge API for pull request metadata, which
-// the bundled templates never render.
+// the bundled templates never render. It takes the start of the
+// repository's compare links on its forge as CHANGELOG_COMPARE_URL, which
+// the bundled templates' footer reads, as git-chglog takes the repository
+// URL as --repository-url: the forge is any, not only GitHub.
 //
 // Both renderers take the history boundary pattern from the caller
 // (version.ReleaseHistoryPattern): stable tags, so a beta target gets
@@ -46,6 +50,9 @@ type Renderer struct {
 	GitChglogBin string
 	GitCliffBin  string
 	UnsetEnv     []string
+	// Forge is the repository's forge, which sets the form of its compare
+	// links.
+	Forge provider.ForgeAPI
 }
 
 // New returns a default renderer.
@@ -55,11 +62,11 @@ func New() *Renderer { return &Renderer{} }
 func (r *Renderer) RenderFull(ctx context.Context, backend, config, tag, history, outputPath, repositoryURL string) error {
 	switch backend {
 	case backendGitChglog:
-		_, err := r.run(ctx, r.gitChglogBin(), "--config", config, "--repository-url", repositoryURL, "--tag-filter-pattern", history, "--next-tag", tag, "--output", outputPath)
+		_, err := r.run(ctx, nil, r.gitChglogBin(), "--config", config, "--repository-url", repositoryURL, "--tag-filter-pattern", history, "--next-tag", tag, "--output", outputPath)
 
 		return err
 	case backendGitCliff:
-		_, err := r.run(ctx, r.gitCliffBin(), "--offline", "--config", config, "--tag-pattern", history, "--unreleased", "--tag", tag, "--output", outputPath)
+		_, err := r.run(ctx, r.gitCliffEnv(repositoryURL), r.gitCliffBin(), "--offline", "--config", config, "--tag-pattern", history, "--unreleased", "--tag", tag, "--output", outputPath)
 
 		return err
 	default:
@@ -71,12 +78,19 @@ func (r *Renderer) RenderFull(ctx context.Context, backend, config, tag, history
 func (r *Renderer) RenderBody(ctx context.Context, backend, config, tag, history, repositoryURL string) (string, error) {
 	switch backend {
 	case backendGitChglog:
-		return r.run(ctx, r.gitChglogBin(), "--config", config, "--repository-url", repositoryURL, "--tag-filter-pattern", history, "--next-tag", tag, tag)
+		return r.run(ctx, nil, r.gitChglogBin(), "--config", config, "--repository-url", repositoryURL, "--tag-filter-pattern", history, "--next-tag", tag, tag)
 	case backendGitCliff:
-		return r.run(ctx, r.gitCliffBin(), "--offline", "--config", config, "--tag-pattern", history, "--unreleased", "--tag", tag)
+		return r.run(ctx, r.gitCliffEnv(repositoryURL), r.gitCliffBin(), "--offline", "--config", config, "--tag-pattern", history, "--unreleased", "--tag", tag)
 	default:
 		return "", fmt.Errorf("%w %q", errUnsupportedBackend, backend)
 	}
+}
+
+// gitCliffEnv is what git-cliff's templates read beside its arguments: the
+// start of a compare link on the repository's forge, to which a template
+// appends <from>..<to>.
+func (r *Renderer) gitCliffEnv(repositoryURL string) []string {
+	return []string{"CHANGELOG_COMPARE_URL=" + strings.TrimRight(repositoryURL, "/") + r.Forge.ComparePath()}
 }
 
 func (r *Renderer) gitChglogBin() string {
@@ -95,9 +109,10 @@ func (r *Renderer) gitCliffBin() string {
 	return backendGitCliff
 }
 
-func (r *Renderer) run(ctx context.Context, bin string, args ...string) (string, error) {
+func (r *Renderer) run(ctx context.Context, env []string, bin string, args ...string) (string, error) {
 	cmd := safeexec.Command(ctx, bin, args...)
-	cmd.Env = safeexec.EnvWithout(os.Environ(), r.UnsetEnv...)
+
+	cmd.Env = append(safeexec.EnvWithout(os.Environ(), r.UnsetEnv...), env...)
 
 	// The rendered body is stdout alone. git-cliff writes warnings to stderr
 	// while exiting 0, and they must not become part of a release commit

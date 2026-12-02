@@ -32,13 +32,16 @@ body = """
 {% endfor %}
 
 """
-# template for the changelog footer
+# template for the changelog footer; forge-ci gives git-cliff the start of
+# the repository's compare links on its forge as CHANGELOG_COMPARE_URL, and
+# without it, as in a git cliff run of your own, the footer has no links
 footer = """
+{%- set compare = get_env(name="CHANGELOG_COMPARE_URL", default="") -%}
 {%- for release in releases -%}
-    {%- if release.version and release.previous.version -%}
-[{{ release.version | trim_start_matches(pat="v") }}]: https://github.com/{{ remote.github.owner }}/{{ remote.github.repo }}/compare/{{ release.previous.version }}..{{ release.version }}
-{% elif not release.version and release.previous.version -%}
-[unreleased]: https://github.com/{{ remote.github.owner }}/{{ remote.github.repo }}/compare/{{ release.previous.version }}..HEAD
+    {%- if compare and release.version and release.previous.version -%}
+[{{ release.version | trim_start_matches(pat="v") }}]: {{ compare }}{{ release.previous.version }}..{{ release.version }}
+{% elif compare and not release.version and release.previous.version -%}
+[unreleased]: {{ compare }}{{ release.previous.version }}..HEAD
 {% endif -%}
 {%- endfor -%}
 {% if releases | length > 1 %}

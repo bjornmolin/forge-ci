@@ -14,6 +14,7 @@ import (
 	appversion "github.com/diggsweden/forge-ci/internal/app/version"
 	"github.com/diggsweden/forge-ci/internal/cli/clitoken"
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
+	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/secretenv"
 )
 
@@ -47,7 +48,7 @@ func renderChangelogCmd() *cli.Command {
 				return err
 			}
 
-			return appversion.ChangelogRender(ctx, git.New(), &changelog.Renderer{UnsetEnv: secretenv.Names()}, os.Stderr, appversion.ChangelogRenderInput{
+			return appversion.ChangelogRender(ctx, git.New(), &changelog.Renderer{UnsetEnv: secretenv.Names(), Forge: deps.Forge(cmd)}, os.Stderr, appversion.ChangelogRenderInput{
 				ReleasePolicy:     cmd.String("release-policy"),
 				Backend:           cmd.String("changelog-creator"),
 				Tag:               cmd.String(flagTag),
