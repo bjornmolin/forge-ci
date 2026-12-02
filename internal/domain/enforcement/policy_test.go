@@ -4,6 +4,7 @@
 package enforcement
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -89,6 +90,61 @@ func TestShippedPolicy_ReportsAllClassesAndAllowsExplicitEnforcement(t *testing.
 			}
 		}
 	}
+}
+
+// Every check has its own field, named and ordered as policy.json names and
+// orders it: the JSON a receipt logs is the shipped file's settings, and
+// decoding that JSON gives the same policy back.
+func TestPolicySettings_RoundTripPerCheck(t *testing.T) {
+	t.Parallel()
+
+	defaults, err := Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body, err := json.Marshal(defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var compact strings.Builder
+	for line := range strings.SplitSeq(string(embeddedPolicy), "\n") {
+		compact.WriteString(strings.ReplaceAll(strings.TrimSpace(line), ": ", ":"))
+	}
+
+	if string(body) != compact.String() {
+		t.Fatalf("policy JSON = %s, want the shipped settings %s", body, compact.String())
+	}
+
+	for _, check := range Checks {
+		enabled, err := (Policy{}).WithAdmin(Admin{check: "true"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		body, err := json.Marshal(enabled)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		want := strings.Replace(compact.String(), `"`+Setting(check)+`":false`, `"`+Setting(check)+`":true`, 1)
+		if string(body) != want {
+			t.Errorf("%s enabled = %s, want %s", check, body, want)
+		}
+
+		decoded, err := decode(body)
+		if err != nil || !equalSettings(decoded, enabled) {
+			t.Errorf("%s did not round-trip: %+v %v", check, decoded, err)
+		}
+	}
+}
+
+// equalSettings compares two policies' settings, not where they came from.
+func equalSettings(a, b Policy) bool {
+	a.admin, b.admin = 0, 0
+
+	return a == b
 }
 
 func TestCurrentPolicy_CannotBeReplacedByConsumerState(t *testing.T) {

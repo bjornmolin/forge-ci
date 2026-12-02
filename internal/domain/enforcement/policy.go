@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -184,20 +185,12 @@ func Digest() string {
 
 // Enforces refuses unknown check classes rather than treating them as optional.
 func (policy Policy) Enforces(check Check) (bool, error) {
-	switch check {
-	case Lint:
-		return policy.EnforceLint, nil
-	case Vulnerabilities:
-		return policy.EnforceVulnerabilities, nil
-	case ApplicationTests:
-		return policy.EnforceApplicationTests, nil
-	case ReproducibleBuilds:
-		return policy.EnforceReproducibleBuilds, nil
-	case SwapProtection:
-		return policy.EnforceSwapProtection, nil
-	default:
+	setting := settingOf(&policy, check)
+	if setting == nil {
 		return false, fmt.Errorf("unknown policy check %q: %w", check, errs.ErrUsage)
 	}
+
+	return *setting, nil
 }
 
 // Decision describes findings separately from whether they block progression.
@@ -232,17 +225,8 @@ func (policy Policy) DecideCounts(check Check, total, eligible int) (Decision, e
 
 // withSetting returns policy with one setting replaced.
 func withSetting(policy Policy, check Check, value bool) Policy {
-	switch check {
-	case Lint:
-		policy.EnforceLint = value
-	case Vulnerabilities:
-		policy.EnforceVulnerabilities = value
-	case ApplicationTests:
-		policy.EnforceApplicationTests = value
-	case ReproducibleBuilds:
-		policy.EnforceReproducibleBuilds = value
-	case SwapProtection:
-		policy.EnforceSwapProtection = value
+	if setting := settingOf(&policy, check); setting != nil {
+		*setting = value
 	}
 
 	return policy
@@ -273,24 +257,11 @@ func decode(body []byte) (Policy, error) {
 	}
 	// Omitted settings retain the documented report-only defaults.
 	var policy Policy
-	if value, set := values["enforce-lint"]; set {
-		policy.EnforceLint = value
-	}
 
-	if value, set := values["enforce-vulnerabilities"]; set {
-		policy.EnforceVulnerabilities = value
-	}
-
-	if value, set := values["enforce-application-tests"]; set {
-		policy.EnforceApplicationTests = value
-	}
-
-	if value, set := values["enforce-reproducible-builds"]; set {
-		policy.EnforceReproducibleBuilds = value
-	}
-
-	if value, set := values["enforce-swap-protection"]; set {
-		policy.EnforceSwapProtection = value
+	for _, check := range Checks {
+		if value, set := values[Setting(check)]; set {
+			policy = withSetting(policy, check, value)
+		}
 	}
 
 	return policy, nil
@@ -311,9 +282,7 @@ func readSetting(decoder *json.Decoder, values map[string]bool) error {
 		return fmt.Errorf("duplicate admin policy key %q: %w", name, errs.ErrInvalidConfig)
 	}
 
-	switch name {
-	case "enforce-lint", "enforce-vulnerabilities", "enforce-application-tests", "enforce-reproducible-builds", "enforce-swap-protection":
-	default:
+	if !slices.ContainsFunc(Checks, func(check Check) bool { return Setting(check) == name }) {
 		return fmt.Errorf("unknown admin policy key %q: %w", name, errs.ErrInvalidConfig)
 	}
 
@@ -330,4 +299,24 @@ func readSetting(decoder *json.Decoder, values map[string]bool) error {
 	values[name] = boolean
 
 	return nil
+}
+
+// settingOf is the one place that maps a check to its Policy field; every other
+// use of a setting derives from Checks and Setting. A check without a field
+// is nil.
+func settingOf(policy *Policy, check Check) *bool {
+	switch check {
+	case Lint:
+		return &policy.EnforceLint
+	case Vulnerabilities:
+		return &policy.EnforceVulnerabilities
+	case ApplicationTests:
+		return &policy.EnforceApplicationTests
+	case ReproducibleBuilds:
+		return &policy.EnforceReproducibleBuilds
+	case SwapProtection:
+		return &policy.EnforceSwapProtection
+	default:
+		return nil
+	}
 }
