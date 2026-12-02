@@ -108,9 +108,11 @@ published Forge CI binary. Set `CI_RUNNER_LABEL` as a JSON array of native
 runner labels; optionally override `FORGE_CI_SELF_BUILD_IMAGE` with a reviewed
 digest-pinned image that includes Node, GCC/libc, Bash, Git and system jq in
 `/usr/bin` or `/bin`. Just and ShellCheck come from `.mise.toml`; neither job
-installs the full lint toolchain. Native Go jobs run as user 65532:65532 with
+installs the full lint toolchain. Native Go jobs run as an ordinary user with
 a writable home and workspace; permission-sensitive tests require ordinary
-user semantics. Run untrusted PR/MR code only on isolated disposable runners without
+user semantics. On GitLab that is the image's own user, which the job
+refuses when it is root; the forge-ci Go runtime image runs as 65532:0. On
+Forgejo the job runs as 65532:65532, since the default image runs as root. Run untrusted PR/MR code only on isolated disposable runners without
 protected signing, publication or deployment credentials. A workflow file or
 a local test pass is not live acceptance; retain the real job logs and exact
 candidate commit for each forge trial.

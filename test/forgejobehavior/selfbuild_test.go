@@ -95,16 +95,23 @@ func TestSelfBuildJobs_UseTheSameExistingCommands(t *testing.T) {
 	loadYAML(t, ".gitlab-ci.yml", &pipeline)
 
 	commands := pipeline.SelfBuild.Script
-	if _, overridesHelperHome := pipeline.SelfBuild.Variables["HOME"]; overridesHelperHome || len(commands) == 0 || commands[0] != "export HOME=/home/nonroot" {
-		t.Fatal("GitLab must select the build user's home in its script, not in the source-checkout helper's environment")
+	if _, overridesHome := pipeline.SelfBuild.Variables["HOME"]; overridesHome || slices.ContainsFunc(commands, func(c string) bool { return strings.Contains(c, "HOME=") }) {
+		t.Fatal("GitLab's self-build keeps its image's HOME, as it keeps its image's user")
 	}
 
 	if len(commands) < len(proved) || !slices.Equal(commands[len(commands)-len(proved):], proved) || pipeline.SelfBuild.AllowFailure {
 		t.Fatalf("GitLab must run the same blocking commands: %q", commands)
 	}
 
-	if pipeline.SelfBuild.Image.Name != "$FORGE_CI_SELF_BUILD_IMAGE" || pipeline.SelfBuild.Image.Docker.User != "65532:65532" || pipeline.SelfBuild.Image.Kubernetes.User != "65532:65532" || len(pipeline.Release.Rules) != 1 || pipeline.Release.Rules[0].If != `$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/` {
+	if pipeline.SelfBuild.Image.Name != "$FORGE_CI_SELF_BUILD_IMAGE" || len(pipeline.Release.Rules) != 1 || pipeline.Release.Rules[0].If != `$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/` {
 		t.Fatal("GitLab must select its configured runtime and preserve catalog tag admission")
+	}
+
+	// The image's own user runs the build, or the one a profiled pool assigns,
+	// which refuses a fixed one; the script refuses root before any test.
+	if pipeline.SelfBuild.Image.Docker.User != "" || pipeline.SelfBuild.Image.Kubernetes.User != "" ||
+		len(commands) == 0 || !strings.Contains(commands[0], `if [ "$(id -u)" -eq 0 ]; then`) || !strings.Contains(commands[0], "exit 1") {
+		t.Fatal("the GitLab self-build must run as its image's user and refuse root before the tests")
 	}
 
 	if strings.Contains(string(reporoot.ReadFile(t, "justfile")), "\nself-build:") {

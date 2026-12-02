@@ -19,8 +19,9 @@ jobs:
     # Administrators may override this with an approved digest-pinned image.
     # The image, the devcontainers Node image rather than a runtime image,
     # starts as root, and forge-ci's own pools set no job profile, so the
-    # workflow runs the contributor's code as an ordinary user itself; a
-    # profiled pool would pick the UID and refuse this one.
+    # workflow runs the contributor's code as an ordinary user itself: the
+    # permission tests skip their cases as root. A profiled pool would pick
+    # the UID and refuse this one.
     container:
       image: ${{ vars.FORGE_CI_SELF_BUILD_IMAGE || 'mcr.microsoft.com/devcontainers/javascript-node@sha256:375f1ba34dab874ae487acb0b2bb3e9fd1b67fe3ea6e80c16e35713487f47c6a' }}
       options: --user 65532:65532

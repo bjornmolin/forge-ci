@@ -273,11 +273,11 @@ func TestGitLabEnvironment_OfAMergeRequestAndARelease(t *testing.T) {
 	}
 
 	release := PreparedCase{Event: TrialRelease, JobImage: flavorJava, Version: "0.2.0"}
-	if got := release.GitLabSettings(); !slices.Equal(got, []string{"version=0.2.0", "job-user=65532:65532"}) {
+	if got := release.GitLabSettings(); !slices.Equal(got, []string{"version=0.2.0"}) {
 		t.Errorf("a release's settings are %q", got)
 	}
 
-	if got := (PreparedCase{Event: TrialLifecycle, JobImage: flavorJava, Version: "0.2.0"}).GitLabSettings(); !slices.Equal(got, []string{"version=0.2.0", "job-user=65532:65532"}) {
+	if got := (PreparedCase{Event: TrialLifecycle, JobImage: flavorJava, Version: "0.2.0"}).GitLabSettings(); !slices.Equal(got, []string{"version=0.2.0"}) {
 		t.Errorf("a lifecycle's settings are %q", got)
 	}
 

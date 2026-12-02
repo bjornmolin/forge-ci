@@ -176,7 +176,7 @@ func TestLiveTest_PreparedOptionCases(t *testing.T) {
 	}
 
 	gitlab := PreparedCase{Event: TrialRelease, Version: "0.2.0", NextVersion: "0.2.1", Option: OptionRetention}
-	if got := gitlab.GitLabSettings(); !slices.Equal(got, []string{"version=0.2.0", "job-user=65532:65532", "next-version=0.2.1", "release-option=retention"}) {
+	if got := gitlab.GitLabSettings(); !slices.Equal(got, []string{"version=0.2.0", "next-version=0.2.1", "release-option=retention"}) {
 		t.Errorf("GitLab settings %q", got)
 	}
 

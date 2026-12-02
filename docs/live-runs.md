@@ -2531,7 +2531,7 @@ just lab --account demo --runners gitlab forgejo
 
 # 2. Here: make a demo, the release, then a pull or merge request on the released main.
 just demo forgejo hello-maven version=0.2.0 CI_JOB_IMAGE=<lint image reference>
-just demo gitlab hello-maven version=0.2.0 job-user=65532:65532 \
+just demo gitlab hello-maven version=0.2.0 \
   job-archive=/absolute/images/forge-ci-runtime-java.tar build-archive=/absolute/images/forge-ci-runtime-java.tar \
   signer-archive=/absolute/images/signer.tar lint-archive=/absolute/images/lint.tar
 just github run --org <org> --ack-org <org> --token-file <pat> --prefix fc- --fixtures none \
@@ -3419,14 +3419,14 @@ just test-live-consumer gitlab /absolute/maven-consumer release \
 just test-live-consumer gitlab /absolute/hello-maven-service/consumer lifecycle \
   job-archive=/absolute/java-image.tar build-archive=/absolute/java-image.tar \
   signer-archive=/absolute/signer-image.tar lint-archive=/absolute/lint-java.tar \
-  version=0.2.0 job-user=65532:65532
+  version=0.2.0
 
 # Cargo container demo: the same lifecycle, container-first; the snapshot
 # builds the runtime image of .forge-ci/release-images.yml, as the release does.
 just test-live-consumer gitlab /absolute/hello-cargo-container/consumer lifecycle \
   job-archive=/absolute/rust-image.tar build-archive=/absolute/rust-image.tar \
   signer-archive=/absolute/signer-image.tar lint-archive=/absolute/lint-rust.tar \
-  version=0.2.0 job-user=65532:65532
+  version=0.2.0
 ```
 
 The image archives are settings, as for `just demo gitlab`: `job-archive=`
@@ -3528,10 +3528,10 @@ the default, the Buildah job image named by
 (`go run ./test/live/internal/livetest/preflight publish-image buildah-job <forge-lab> <archive>`
 builds and saves it); under kaniko the kaniko job image named by
 `FORGE_CI_LIVE_KANIKO_JOB_IMAGE_ARCHIVE`. The build archive stays the
-consumer's build tools. A `job-user=65532:65532` setting runs the release's
-`job-image` jobs as the runtime images' `nonroot`, which the prepared GitLab
-cases set because Forge Lab's pools set no job profile; leave it out on a
-pool whose job profile picks the UID, which refuses a fixed one. `just test-live-image kaniko-job` builds
+consumer's build tools. The release's `job-image` jobs run as the image's
+own user, `nonroot` in the runtime images; a `job-user=<uid[:gid]>` setting
+runs them as another, on a pool that lets the pipeline choose: a pool whose
+job profile picks the UID refuses a fixed one. `just test-live-image kaniko-job` builds
 `localhost/forge-ci-live-kaniko-job:<commit>`. A run admits a kaniko job image
 only when its source label names the engine project the layer runs from, a
 scratch project of each scenario's own, so the harness labels the image with

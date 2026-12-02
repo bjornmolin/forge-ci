@@ -607,12 +607,6 @@ const (
 	gitLabSignerArchiveEnv   = "FORGE_CI_LIVE_SIGNER_IMAGE_ARCHIVE"
 	gitLabLintArchiveEnv     = "FORGE_CI_LIVE_LINT_IMAGE_ARCHIVE"
 	gitLabConsumerArchiveEnv = "FORGE_CI_LIVE_CONSUMER_IMAGE_ARCHIVE"
-
-	// The user a release's and a lifecycle's job images run as. Forge Lab's
-	// GitLab pools set no job profile, so the trial picks a non-root user
-	// itself; a profiled pool picks the UID and would refuse it. Remove it
-	// once the runtime images are non-root by default.
-	gitLabReleaseJobUser = "65532:65532"
 )
 
 // gitLabRuntimeTarget is the runtime image target a flavor's demos build and
@@ -620,7 +614,7 @@ const (
 var gitLabRuntimeTarget = map[string]string{flavorGo: "go", flavorJava: "java", flavorJS: "node", flavorRust: "rust"}
 
 // GitLabSettings are the trial's settings of the case on GitLab, one
-// key=value each: a release's and a lifecycle's version and job user, a
+// key=value each: a release's and a lifecycle's version, a
 // snapshot's declaration where the case names one, and none for a merge
 // request, which takes its images alone. A release names no scenario, so it
 // is the consumer release trial (GitLabConsumerReleaseScenario); it adds its
@@ -635,7 +629,7 @@ func (c PreparedCase) GitLabSettings() []string {
 		return nil
 	}
 
-	settings := []string{settingVersion + "=" + c.Version, "job-user=" + gitLabReleaseJobUser}
+	settings := []string{settingVersion + "=" + c.Version}
 
 	if c.NextVersion != "" {
 		settings = append(settings, settingNextVersion+"="+c.NextVersion)

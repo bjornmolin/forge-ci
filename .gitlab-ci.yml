@@ -20,15 +20,9 @@ stages:
 self-build:
   stage: test
   # Administrator-selected native Go runtime, pinned by digest; see docs/testing.md.
-  # forge-ci's own runners set no job profile, so the pipeline runs the build
-  # as a non-root user itself; a profiled pool would pick the UID and refuse
-  # this one. Remove it once the runtime images are non-root by default.
+  # It runs as its own user, or the one the pool assigns; the script refuses root.
   image:
     name: $FORGE_CI_SELF_BUILD_IMAGE
-    docker:
-      user: '65532:65532'
-    kubernetes:
-      user: '65532:65532'
   timeout: 30m
   variables:
     GIT_SUBMODULE_STRATEGY: none
@@ -39,9 +33,13 @@ self-build:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api")'
   script:
-    # The source-checkout helper has its own filesystem and home directory.
-    # Select the build user's home only after that helper has finished.
-    - export HOME=/home/nonroot
+    # The image's user and HOME. The permission tests skip their cases as
+    # root, so a root image would pass them untested.
+    - |
+      if [ "$(id -u)" -eq 0 ]; then
+        echo 'FORGE_CI_SELF_BUILD_IMAGE runs as root, and the permission tests need an ordinary user. Name an image with a non-root USER, such as the forge-ci Go runtime image.' >&2
+        exit 1
+      fi
     - mise trust .mise.toml
     - mise install aqua:casey/just aqua:koalaman/shellcheck
     - 'export PATH="$(mise bin-paths aqua:casey/just aqua:koalaman/shellcheck | paste -sd: -):$PATH"'

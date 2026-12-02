@@ -999,8 +999,8 @@ test-live-image kind forge_lab budget="" cpus="" memory_mib="" compiler_jobs="":
 # archives and settings but scenario= and next-version=; the build image is
 # also the image the snapshot builds the service's producer with.
 #
-#   just test-live-consumer gitlab /absolute/hello-maven-service/consumer lifecycle job-archive=<path> build-archive=<path> signer-archive=<path> lint-archive=<path> version=0.2.0 job-user=65532:65532
-#   just test-live-consumer gitlab /absolute/hello-cargo-container/consumer lifecycle job-archive=<path> build-archive=<path> signer-archive=<path> lint-archive=<path> version=0.2.0 job-user=65532:65532
+#   just test-live-consumer gitlab /absolute/hello-maven-service/consumer lifecycle job-archive=<path> build-archive=<path> signer-archive=<path> lint-archive=<path> version=0.2.0
+#   just test-live-consumer gitlab /absolute/hello-cargo-container/consumer lifecycle job-archive=<path> build-archive=<path> signer-archive=<path> lint-archive=<path> version=0.2.0
 #
 # snapshot is the snapshot-images component alone, in one project under one
 # policy, on a pipeline the harness requests on main, judged by the frozen
