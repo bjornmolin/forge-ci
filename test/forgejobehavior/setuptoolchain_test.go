@@ -39,8 +39,8 @@ func TestSetupToolchainEngine_Calls(t *testing.T) {
 		{"Choose the Go provider", []string{"FORGEJO_PATH=/runner/path-file", "FORGEJO_ENV=/runner/env-file", "TOOLSET_TOOLS=go aqua:example/tool"}, func(*sandbox) []string {
 			return []string{"toolchain", "setup-go-env", "--tools", "go aqua:example/tool", "--path-file", "/runner/path-file", "--env-file", "/runner/env-file"}
 		}},
-		{"Install bootstrap system dependencies", nil, func(*sandbox) []string {
-			return []string{"toolchain", "install-system-dependencies", "--packages", "gettext libxml2-utils", "--skip-if-missing-apt"}
+		{"Choose a writable tool cache", []string{"FORGEJO_ENV=/runner/env-file"}, func(*sandbox) []string {
+			return []string{"toolchain", "tool-cache-env", "--env-file", "/runner/env-file"}
 		}},
 		{"Trust consumer mise config", nil, func(s *sandbox) []string {
 			return []string{"toolchain", "trust-mise-config", "--mise-bin", filepath.Join(s.root, "home", ".local/bin/mise")}

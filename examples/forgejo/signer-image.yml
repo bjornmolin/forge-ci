@@ -168,6 +168,11 @@ jobs:
         run: bash scripts/ci/custom-images.sh archs
       - name: Set up the Go release of go.mod
         uses: https://code.forgejo.org/actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        # The runner's tool cache, /opt/hostedtoolcache, belongs to root; a
+        # pool that runs jobs as a non-root UID could not install Go there.
+        # This one-off build keeps its Go under its own temp directory.
+        env:
+          RUNNER_TOOL_CACHE: ${{ runner.temp }}/hostedtoolcache
         with:
           # The exact release of go.mod: another one writes other bytes.
           go-version-file: go.mod

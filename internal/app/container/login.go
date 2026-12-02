@@ -11,7 +11,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/container"
-	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 )
 
 // RegistryLoginInput drives RegistryLogin.
@@ -87,9 +87,9 @@ func authFilePath(override string) (string, error) {
 		return filepath.Join(d, "config.json"), nil
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := jobuser.Home()
 	if err != nil {
-		return "", fmt.Errorf("resolve home dir for auth config: %w", errs.ErrInvalidConfig)
+		return "", fmt.Errorf("registry credentials go to REGISTRY_AUTH_FILE or DOCKER_CONFIG, both unset, or else to $HOME/.docker/config.json: %w", err)
 	}
 
 	return filepath.Join(home, ".docker", "config.json"), nil

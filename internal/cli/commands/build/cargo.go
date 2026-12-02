@@ -22,6 +22,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/domain/build"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 )
 
 func cargoCmd() *cli.Command {
@@ -74,9 +75,9 @@ func cargoFetchCache(ctx context.Context, dir string, tool appbuild.CargoTool) (
 
 	home := os.Getenv("CARGO_HOME")
 	if home == "" {
-		userHome, err := os.UserHomeDir()
+		userHome, err := jobuser.Home()
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("the cargo cache goes to CARGO_HOME, which is unset, or else to $HOME/.cargo: %w", err)
 		}
 
 		home = filepath.Join(userHome, ".cargo")

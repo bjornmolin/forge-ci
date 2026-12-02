@@ -16,6 +16,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
@@ -117,9 +118,9 @@ func goPathBin() (string, error) {
 		return resolveMiseLocalPath(filepath.Join(entries[0], "bin"), true)
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := jobuser.Home()
 	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+		return "", err
 	}
 
 	return resolveMiseLocalPath(filepath.Join(home, "go", "bin"), true)
@@ -167,9 +168,10 @@ func SetupMiseEnv(in SetupMiseEnvInput) error { //nolint:cyclop // plan both run
 		return err
 	}
 
-	home, err := os.UserHomeDir()
+	// Checked, not created: nothing changes before every path is planned.
+	home, err := jobuser.CheckHome()
 	if err != nil {
-		return fmt.Errorf("resolve home directory: %w", err)
+		return err
 	}
 
 	home, err = resolveMiseLocalPath(home, true)
@@ -372,4 +374,65 @@ func printToolVersion(ctx context.Context, out io.Writer, bin string) error {
 	}
 
 	return nil
+}
+
+// ToolCacheEnvInput drives `toolchain tool-cache-env`.
+type ToolCacheEnvInput struct {
+	ToolCache  string // RUNNER_TOOL_CACHE as the runner set it; may be empty
+	RunnerTemp string
+	EnvFile    string
+	// EffectiveUID is the job's effective UID, os.Geteuid().
+	EffectiveUID int
+}
+
+// ToolCacheEnv makes sure the actions/setup-* steps after it can write their
+// tool cache. The runner's own cache is kept when the job can write it.
+// Otherwise RUNNER_TOOL_CACHE moves under the job's temp directory, through
+// the runner env file, and the returned notice says why: act, which Forgejo
+// runners are built on, defaults it to /opt/hostedtoolcache, which belongs to
+// root, so a job that runs as another user could not install a tool there;
+// a root job meets an unwritable cache only on a read-only one.
+func ToolCacheEnv(in ToolCacheEnvInput) (string, error) {
+	if in.EnvFile == "" {
+		return "", fmt.Errorf("tool-cache-env: env-file is required: %w", errs.ErrUsage)
+	}
+
+	if strings.TrimSpace(in.RunnerTemp) == "" {
+		return "", fmt.Errorf("tool-cache-env: temp-dir is required: %w", errs.ErrUsage)
+	}
+
+	why := "RUNNER_TOOL_CACHE is not set"
+
+	if in.ToolCache != "" {
+		err := jobuser.Writable(in.ToolCache)
+		if err == nil {
+			return "", nil
+		}
+
+		why = fmt.Sprintf("RUNNER_TOOL_CACHE %s is not writable by this job (UID %d): %v", in.ToolCache, in.EffectiveUID, err)
+	}
+
+	fallback, err := resolveMiseLocalPath(filepath.Join(in.RunnerTemp, "hostedtoolcache"), false)
+	if err != nil {
+		return "", err
+	}
+
+	root, err := pathsafe.MkdirRoot(fallback, 0o755)
+	if err != nil {
+		return "", fmt.Errorf("create the job's tool cache %s: %w", fallback, err)
+	}
+
+	_ = root.Close()
+
+	if err := appendEnvFile(in.EnvFile, "RUNNER_TOOL_CACHE="+fallback); err != nil {
+		return "", err
+	}
+
+	cause := ""
+	if in.EffectiveUID != 0 {
+		cause = "The runner's default, /opt/hostedtoolcache, belongs to root, and this job runs as another user, as on a pool that runs jobs as an arbitrary non-root UID. "
+	}
+
+	return fmt.Sprintf("%s; setup actions install their tools into %s for this job instead. %s"+
+		"To keep tools between jobs, set RUNNER_TOOL_CACHE in the runner's environment to a directory its jobs can write.", why, fallback, cause), nil
 }

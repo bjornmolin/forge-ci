@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/diggsweden/forge-ci/internal/adapters/apt"
 	"github.com/diggsweden/forge-ci/internal/adapters/mise"
 	"github.com/urfave/cli/v3"
 
@@ -45,6 +44,7 @@ const (
 	flagLocked   = "locked"
 	flagBinHome  = "bin-home"
 	flagPathFile = "path-file"
+	flagEnvFile  = "env-file"
 	// lockedDefault is the shared default for the --locked flags.
 	lockedDefault = "false"
 	// usageMiseRoot is the shared usage string for the --root flags.
@@ -62,8 +62,8 @@ func New() *cli.Command {
 			installChangelogRendererCmd(),
 			installMiseCmd(),
 			installMiseToolsCmd(),
-			installSystemDependenciesCmd(),
 			setupGoEnvCmd(),
+			toolCacheEnvCmd(),
 			setupMiseEnvCmd(),
 			trustMiseConfigCmd(),
 			validateMiseInstallCmd(),
@@ -210,14 +210,14 @@ or as a selected go: tool's dependency; an omitted runtime fails before env writ
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: flagMiseRoot, Value: ".", Sources: cli.EnvVars("MISE_PROJECT_ROOT"), Usage: usageMiseRoot},
 			&cli.StringFlag{Name: flagPathFile, Required: true, Sources: cli.EnvVars("FORGEJO_PATH", "GITHUB_PATH"), Usage: "runner path file to append GOPATH/bin to"},
-			&cli.StringFlag{Name: "env-file", Required: true, Sources: cli.EnvVars("FORGEJO_ENV", "GITHUB_ENV"), Usage: "runner env file receiving GOTOOLCHAIN"},
+			&cli.StringFlag{Name: flagEnvFile, Required: true, Sources: cli.EnvVars("FORGEJO_ENV", "GITHUB_ENV"), Usage: "runner env file receiving GOTOOLCHAIN"},
 			&cli.StringFlag{Name: "tools", Sources: cli.EnvVars("TOOLSET_TOOLS"), Usage: "mise tool subset used by the install step; empty selects all declared tools"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
 			provider, err := apptoolchain.SetupGoEnv(apptoolchain.SetupGoEnvInput{
 				Root:     cmd.String(flagMiseRoot),
 				PathFile: cmd.String(flagPathFile),
-				EnvFile:  cmd.String("env-file"),
+				EnvFile:  cmd.String(flagEnvFile),
 				Tools:    cmd.String("tools"),
 			})
 			if err != nil {
@@ -233,6 +233,39 @@ or as a selected go: tool's dependency; an omitted runtime fails before env writ
 	}
 }
 
+func toolCacheEnvCmd() *cli.Command {
+	return &cli.Command{
+		Name:  "tool-cache-env",
+		Usage: "give the actions/setup-* steps a tool cache this job can write",
+		Description: `Keeps RUNNER_TOOL_CACHE when the job can write it. Otherwise writes
+RUNNER_TOOL_CACHE=<temp-dir>/hostedtoolcache to the runner env file and says
+why in a notice: the runner's default, /opt/hostedtoolcache, belongs to root,
+and a job that runs as another user cannot install a tool there.`,
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "tool-cache", Sources: cli.EnvVars("RUNNER_TOOL_CACHE"), Usage: "the runner's tool cache directory"},
+			&cli.StringFlag{Name: flagTempDir, Sources: cienv.TempDir(), Usage: "the job's temp directory, which holds the fallback cache"},
+			&cli.StringFlag{Name: flagEnvFile, Required: true, Sources: cli.EnvVars("FORGEJO_ENV", "GITHUB_ENV"), Usage: "runner env file receiving RUNNER_TOOL_CACHE"},
+		},
+		Action: func(_ context.Context, cmd *cli.Command) error {
+			notice, err := apptoolchain.ToolCacheEnv(apptoolchain.ToolCacheEnvInput{
+				ToolCache:    cmd.String("tool-cache"),
+				RunnerTemp:   cmd.String(flagTempDir),
+				EnvFile:      cmd.String(flagEnvFile),
+				EffectiveUID: os.Geteuid(),
+			})
+			if err != nil {
+				return err
+			}
+
+			if notice != "" {
+				deps.Annotator(cmd).Noticef("%s", notice)
+			}
+
+			return nil
+		},
+	}
+}
+
 func setupMiseEnvCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "setup-mise-env",
@@ -243,7 +276,7 @@ the "toolchain setup-mise-env" scope (flag > plan > env > default).`,
 			&cli.StringFlag{Name: "cache", Value: "true", Sources: planfile.Vars(planScopeSetupMiseEnv, "cache", "SETUP_CACHE"), Usage: "setup-toolchain cache mode: true|false"},
 			&cli.StringFlag{Name: flagBinHome, Sources: planfile.Vars(planScopeSetupMiseEnv, flagBinHome, "TOOLCHAIN_BIN_HOME"), Usage: "directory containing exposed tool symlinks (default: $HOME/.local/bin)"},
 			&cli.StringFlag{Name: flagPathFile, Required: true, Sources: planfile.Vars(planScopeSetupMiseEnv, flagPathFile, "FORGEJO_PATH", "GITHUB_PATH"), Usage: "runner path file to append PATH entries to"},
-			&cli.StringFlag{Name: "env-file", Required: true, Sources: planfile.Vars(planScopeSetupMiseEnv, "env-file", "FORGEJO_ENV", "GITHUB_ENV"), Usage: "runner env file receiving MISE_* directory exports"},
+			&cli.StringFlag{Name: flagEnvFile, Required: true, Sources: planfile.Vars(planScopeSetupMiseEnv, flagEnvFile, "FORGEJO_ENV", "GITHUB_ENV"), Usage: "runner env file receiving MISE_* directory exports"},
 			&cli.StringFlag{Name: flagTempDir, Sources: planfile.Chain(planScopeSetupMiseEnv, flagTempDir, cienv.TempDir()), Usage: "scratch directory for the isolated mise dirs"},
 		},
 		Action: func(_ context.Context, cmd *cli.Command) error {
@@ -251,7 +284,7 @@ the "toolchain setup-mise-env" scope (flag > plan > env > default).`,
 				Cache:      cmd.String("cache"),
 				BinHome:    cmd.String(flagBinHome),
 				PathFile:   cmd.String(flagPathFile),
-				EnvFile:    cmd.String("env-file"),
+				EnvFile:    cmd.String(flagEnvFile),
 				RunnerTemp: cmd.String(flagTempDir),
 			})
 		},
@@ -272,23 +305,6 @@ func resolveMiseBin(value string) string {
 	}
 
 	return "mise"
-}
-
-func installSystemDependenciesCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "install-system-dependencies",
-		Usage: "install apt bootstrap packages when apt-get is available",
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "packages", Required: true, Sources: cli.EnvVars("SYSTEM_DEPENDENCY_PACKAGES"), Usage: "whitespace-separated apt package names to install"},
-			&cli.BoolFlag{Name: "skip-if-missing-apt", Value: true, Sources: cli.EnvVars("SKIP_IF_MISSING_APT"), Usage: "skip successfully when apt-get is unavailable"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return apptoolchain.InstallSystemDependencies(ctx, apt.New(), os.Stdout, apptoolchain.InstallSystemDependenciesInput{
-				Packages:         cmd.String("packages"),
-				SkipIfMissingAPT: cmd.Bool("skip-if-missing-apt"),
-			})
-		},
-	}
 }
 
 func trustMiseConfigCmd() *cli.Command {

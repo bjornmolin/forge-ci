@@ -4958,15 +4958,6 @@ scope (flag > plan > env > default).
 | `--retry-delay-seconds` | seconds between mise install retry attempts | int | `10` | `$MISE_INSTALL_RETRY_DELAY_SECONDS` |
 | `--http-timeout-seconds` | seconds mise waits for a connection or between reads of a download (MISE_HTTP_TIMEOUT) | int | `120` | `$MISE_INSTALL_HTTP_TIMEOUT_SECONDS` |
 
-### `forge-ci toolchain install-system-dependencies`
-
-install apt bootstrap packages when apt-get is available
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--packages` | whitespace-separated apt package names to install (required) | string | `""` | `$SYSTEM_DEPENDENCY_PACKAGES` |
-| `--skip-if-missing-apt` | skip successfully when apt-get is unavailable | bool | `true` | `$SKIP_IF_MISSING_APT` |
-
 ### `forge-ci toolchain setup-go-env`
 
 choose setup-toolchain's Go provider and write the Go env for mise's Go
@@ -5004,6 +4995,23 @@ the "toolchain setup-mise-env" scope (flag > plan > env > default).
 | `--path-file` | runner path file to append PATH entries to (required) | string | `""` | `$FORGEJO_PATH`, `$GITHUB_PATH` |
 | `--env-file` | runner env file receiving MISE_* directory exports (required) | string | `""` | `$FORGEJO_ENV`, `$GITHUB_ENV` |
 | `--temp-dir` | scratch directory for the isolated mise dirs | string | `""` | `$CI_TEMP_DIR`, `$RUNNER_TEMP` |
+
+### `forge-ci toolchain tool-cache-env`
+
+give the actions/setup-\* steps a tool cache this job can write
+
+```
+Keeps RUNNER_TOOL_CACHE when the job can write it. Otherwise writes
+RUNNER_TOOL_CACHE=<temp-dir>/hostedtoolcache to the runner env file and says
+why in a notice: the runner's default, /opt/hostedtoolcache, belongs to root,
+and a job that runs as another user cannot install a tool there.
+```
+
+| Flag | Description | Type | Default | Env vars |
+|------|-------------|------|---------|----------|
+| `--tool-cache` | the runner's tool cache directory | string | `""` | `$RUNNER_TOOL_CACHE` |
+| `--temp-dir` | the job's temp directory, which holds the fallback cache | string | `""` | `$CI_TEMP_DIR`, `$RUNNER_TEMP` |
+| `--env-file` | runner env file receiving RUNNER_TOOL_CACHE (required) | string | `""` | `$FORGEJO_ENV`, `$GITHUB_ENV` |
 
 ### `forge-ci toolchain trust-mise-config`
 

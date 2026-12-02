@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
@@ -269,9 +270,9 @@ func miseHTTPTimeout(value time.Duration) (string, error) {
 }
 
 func miseInstallEnv(env []string, locked bool) ([]string, error) {
-	home, err := os.UserHomeDir()
+	home, err := jobuser.Home()
 	if err != nil {
-		return nil, fmt.Errorf("resolve home directory: %w", err)
+		return nil, err
 	}
 
 	// A forge token the job holds for its own work never reaches mise, which

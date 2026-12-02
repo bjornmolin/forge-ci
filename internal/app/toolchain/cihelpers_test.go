@@ -171,6 +171,33 @@ func TestSetupMiseEnv_Refusals(t *testing.T) {
 	}
 }
 
+// A job without a home of its own, as on a pool that runs jobs as an
+// arbitrary UID with no passwd entry, is refused before mise is set up in
+// the filesystem root, and told how to give the job one.
+func TestSetupMiseEnv_RefusesAJobWithoutAWritableHome(t *testing.T) {
+	// No t.Parallel(): mutates HOME via t.Setenv.
+	if os.Geteuid() == 0 {
+		t.Skip("root may have / as its home")
+	}
+
+	t.Setenv("HOME", "/")
+
+	dir := canonicalSetupTempDir(t)
+
+	err := toolchain.SetupMiseEnv(toolchain.SetupMiseEnvInput{
+		Cache: "true", BinHome: filepath.Join(dir, "bin"),
+		PathFile: filepath.Join(dir, "path"), EnvFile: filepath.Join(dir, "env"),
+		RunnerTemp: dir,
+	})
+	if !errors.Is(err, errs.ErrPrerequisite) || !strings.Contains(err.Error(), "HOME is /") || !strings.Contains(err.Error(), "ENV HOME=") {
+		t.Fatalf("err = %v, want the HOME refusal", err)
+	}
+
+	if _, statErr := os.Stat(filepath.Join(dir, "path")); !os.IsNotExist(statErr) {
+		t.Errorf("the path file was written before the refusal (stat err = %v)", statErr)
+	}
+}
+
 func canonicalSetupTempDir(t *testing.T) string {
 	t.Helper()
 
@@ -302,5 +329,101 @@ func TestSetupGoEnv_Refusals(t *testing.T) {
 
 	if entries, err := os.ReadDir(files); err != nil || len(entries) != 0 {
 		t.Errorf("a refusal wrote %v (%v)", entries, err)
+	}
+}
+
+// A tool cache the job can write is the runner's to keep: nothing is written.
+func TestToolCacheEnv_KeepsAWritableCache(t *testing.T) {
+	t.Parallel()
+
+	dir := canonicalSetupTempDir(t)
+	envFile := filepath.Join(dir, "env")
+
+	notice, err := toolchain.ToolCacheEnv(toolchain.ToolCacheEnvInput{ToolCache: filepath.Join(dir, "cache"), RunnerTemp: dir, EnvFile: envFile})
+	if err != nil || notice != "" {
+		t.Fatalf("notice %q, err %v; want neither", notice, err)
+	}
+
+	if _, statErr := os.Stat(envFile); !os.IsNotExist(statErr) {
+		t.Errorf("the env file was written (stat err = %v)", statErr)
+	}
+}
+
+// A root job whose cache it cannot write moves it too, and the notice names
+// that cause alone: no other user is involved.
+func TestToolCacheEnv_RootNamesNoOtherUser(t *testing.T) {
+	t.Parallel()
+
+	dir := canonicalSetupTempDir(t)
+
+	// A cache under a file is unwritable for root too.
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	notice, err := toolchain.ToolCacheEnv(toolchain.ToolCacheEnvInput{ToolCache: filepath.Join(file, "hostedtoolcache"), RunnerTemp: dir, EnvFile: filepath.Join(dir, "env")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(notice, "is not writable by this job (UID 0)") || strings.Contains(notice, "another user") || strings.Contains(notice, "non-root") {
+		t.Errorf("a root job's notice:\n%s", notice)
+	}
+}
+
+// An unset or root-owned cache moves under the job's temp directory, and
+// the notice says why and how the runner keeps tools between jobs.
+func TestToolCacheEnv_MovesAnUnwritableCacheUnderTheJobTemp(t *testing.T) {
+	t.Parallel()
+
+	readOnly := filepath.Join(canonicalSetupTempDir(t), "opt")
+	if err := os.Mkdir(readOnly, 0o500); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := map[string]string{"unset": ""}
+	if os.Geteuid() != 0 {
+		cases["root's"] = filepath.Join(readOnly, "hostedtoolcache")
+	}
+
+	for name, cache := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := canonicalSetupTempDir(t)
+			envFile := filepath.Join(dir, "env")
+
+			notice, err := toolchain.ToolCacheEnv(toolchain.ToolCacheEnvInput{ToolCache: cache, RunnerTemp: dir, EnvFile: envFile, EffectiveUID: 1000680000})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			fallback := filepath.Join(dir, "hostedtoolcache")
+			if got := envFileValue(t, string(readFileOrFail(t, envFile)), "RUNNER_TOOL_CACHE"); got != fallback {
+				t.Errorf("RUNNER_TOOL_CACHE = %q, want %q", got, fallback)
+			}
+
+			if info, statErr := os.Stat(fallback); statErr != nil || !info.IsDir() {
+				t.Errorf("the fallback cache was not created: %v", statErr)
+			}
+
+			for _, want := range []string{"RUNNER_TOOL_CACHE", fallback, "/opt/hostedtoolcache, belongs to root", "non-root", "set RUNNER_TOOL_CACHE in the runner's environment"} {
+				if !strings.Contains(notice, want) {
+					t.Errorf("the notice lacks %q:\n%s", want, notice)
+				}
+			}
+		})
+	}
+}
+
+func TestToolCacheEnv_Refusals(t *testing.T) {
+	t.Parallel()
+
+	dir := canonicalSetupTempDir(t)
+	for _, in := range []toolchain.ToolCacheEnvInput{{RunnerTemp: dir}, {EnvFile: filepath.Join(dir, "env")}} {
+		if _, err := toolchain.ToolCacheEnv(in); !errors.Is(err, errs.ErrUsage) {
+			t.Errorf("%+v: err = %v, want ErrUsage", in, err)
+		}
 	}
 }

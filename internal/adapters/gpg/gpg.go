@@ -20,6 +20,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	domaingpg "github.com/diggsweden/forge-ci/internal/domain/gpg"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
 
@@ -114,7 +115,12 @@ func (a *Adapter) DetachedSignArmored(ctx context.Context, fingerprint, passphra
 func (a *Adapter) ConfigureAgent(ctx context.Context) error {
 	home := os.Getenv("GNUPGHOME")
 	if home == "" {
-		home = filepath.Join(os.Getenv("HOME"), ".gnupg")
+		userHome, err := jobuser.Home()
+		if err != nil {
+			return fmt.Errorf("gpg-agent.conf goes to GNUPGHOME, which is unset, or else to $HOME/.gnupg: %w", err)
+		}
+
+		home = filepath.Join(userHome, ".gnupg")
 		// Writing into the user's real default keyring home rather than an
 		// isolated GNUPGHOME. Say so (clig.dev §Configuration: tell the
 		// user when you touch config that isn't yours) — CI runners set

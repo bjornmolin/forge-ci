@@ -15,6 +15,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/pathsafe"
 )
 
@@ -132,9 +133,9 @@ func resolveBinHome(value string) (string, error) {
 		return value, nil
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := jobuser.Home()
 	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+		return "", err
 	}
 
 	return filepath.Join(home, ".local", "bin"), nil

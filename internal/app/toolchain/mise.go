@@ -23,6 +23,7 @@ import (
 
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
@@ -162,9 +163,9 @@ func resolveMiseDestDir(destDir string) (string, error) {
 		return destDir, nil
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := jobuser.Home()
 	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+		return "", err
 	}
 
 	return filepath.Join(home, ".local", "bin"), nil

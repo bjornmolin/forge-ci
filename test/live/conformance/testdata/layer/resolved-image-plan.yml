@@ -63,7 +63,6 @@ jobs:
           LEDGER_JSON: ${{ needs.images.outputs['ledger-json'] }}
         run: |
           set -euo pipefail
-          forge-ci toolchain install-system-dependencies --packages jq
           printf '%s' "${LEDGER_JSON}" | jq -e --arg repo "${IMAGE_REPOSITORY}" '
             length == 1 and .[0].role == "distroless" and .[0].image_kind == "release" and
             (.[0].ref | startswith($repo + "@sha256:")) and

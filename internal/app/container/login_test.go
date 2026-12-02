@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
+	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
 func readAuth(t *testing.T, path, registry string) string {
@@ -177,6 +179,19 @@ func TestRegistryLogin_PathPrecedenceLowerRungs(t *testing.T) {
 		// credential landed.
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("log does not name the auth file: %s", log.String())
+		}
+	})
+
+	t.Run("no home to fall back to", func(t *testing.T) {
+		t.Setenv("REGISTRY_AUTH_FILE", "")
+		t.Setenv("DOCKER_CONFIG", "")
+		t.Setenv("HOME", "")
+
+		err := appcontainer.RegistryLogin(io.Discard, appcontainer.RegistryLoginInput{
+			Registry: "ghcr.io", Username: "u", Password: "p",
+		})
+		if !errors.Is(err, errs.ErrPrerequisite) || !strings.Contains(err.Error(), "HOME is not set") || !strings.Contains(err.Error(), "DOCKER_CONFIG") {
+			t.Fatalf("err = %v, want the HOME refusal naming the other locations", err)
 		}
 	})
 

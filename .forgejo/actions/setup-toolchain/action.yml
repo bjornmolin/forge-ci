@@ -81,6 +81,19 @@ runs:
           --path-file "${FORGEJO_PATH:?}" \
           --env-file "${FORGEJO_ENV:-${GITHUB_ENV:-}}"
 
+    # The runner's tool cache defaults to /opt/hostedtoolcache, which belongs
+    # to root. A job that runs as another user, as on a pool that assigns an
+    # arbitrary non-root UID, installs setup-go's Go under RUNNER_TEMP instead.
+    - name: Choose a writable tool cache
+      if: hashFiles('go.mod') != '' && steps.go.outputs.provider != 'mise'
+      shell: bash
+      run: |
+        set -euo pipefail
+        # shellcheck source=.engine/bin/lib-forge-ci.sh
+        source "${GITHUB_ACTION_PATH}/../../../.engine/bin/lib-forge-ci.sh"
+        run_forge_ci toolchain tool-cache-env \
+          --env-file "${FORGEJO_ENV:-${GITHUB_ENV:-}}"
+
     - name: Setup Go from go.mod
       if: hashFiles('go.mod') != '' && steps.go.outputs.provider != 'mise'
       uses: https://code.forgejo.org/actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
@@ -144,16 +157,6 @@ runs:
         restore-keys: |
           ci-tools-${{ inputs.cache-key-suffix }}-${{ steps.toolset.outputs.hash }}-
           ci-tools-${{ inputs.cache-key-suffix }}-
-
-    - name: Install bootstrap system dependencies
-      shell: bash
-      run: |
-        set -euo pipefail
-        # shellcheck source=.engine/bin/lib-forge-ci.sh
-        source "${GITHUB_ACTION_PATH}/../../../.engine/bin/lib-forge-ci.sh"
-        run_forge_ci toolchain install-system-dependencies \
-          --packages 'gettext libxml2-utils' \
-          --skip-if-missing-apt
 
     - name: Bootstrap mise (checksum-verified)
       shell: bash
