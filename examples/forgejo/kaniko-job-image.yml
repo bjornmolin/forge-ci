@@ -36,7 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
-          git init --quiet .
+          object_format=sha1; if [[ ${#FORGE_CI_COMMIT_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" .
           git remote add origin "$FORGE_CI_REPOSITORY_URL"
           GIT_TERMINAL_PROMPT=0 git fetch --quiet --depth=1 origin "$FORGE_CI_COMMIT_SHA"
           git checkout --quiet --detach FETCH_HEAD
@@ -129,7 +130,8 @@ jobs:
       - name: Checkout the exact engine
         run: |
           set -euo pipefail
-          git init --quiet .
+          object_format=sha1; if [[ ${#FORGE_CI_COMMIT_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" .
           git remote add origin "$FORGE_CI_REPOSITORY_URL"
           GIT_TERMINAL_PROMPT=0 git fetch --quiet --depth=1 origin "$FORGE_CI_COMMIT_SHA"
           git checkout --quiet --detach FETCH_HEAD

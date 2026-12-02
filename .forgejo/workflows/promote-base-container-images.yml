@@ -227,7 +227,8 @@ jobs:
             echo "HELPERS_DIR=${helpers_dir}"
             echo "CONSUMER_WORKSPACE=${consumer_dir}"
           } >>"${FORGEJO_ENV}"
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.

@@ -267,7 +267,8 @@ jobs:
           # which replaces the job container's own filesystem.
           helpers_dir="${GITHUB_WORKSPACE:?}/forge-ci-layer"
           echo "HELPERS_DIR=${helpers_dir}" >>"${FORGEJO_ENV}"
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.
@@ -402,7 +403,8 @@ jobs:
           [[ "${EXPECTED_HELPERS_SHA}" =~ ^([0123456789abcdef]{40}|[0123456789abcdef]{64})$ ]]
           helpers_dir="${GITHUB_WORKSPACE:?}/forge-ci-layer"
           echo "HELPERS_DIR=${helpers_dir}" >>"${FORGEJO_ENV}"
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers_dir}" fetch --quiet --no-tags --depth=1 origin "${EXPECTED_HELPERS_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers_dir}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -493,7 +495,8 @@ jobs:
           # which replaces the job container's own filesystem.
           helpers_dir="${GITHUB_WORKSPACE:?}/forge-ci-layer"
           echo "HELPERS_DIR=${helpers_dir}" >>"${FORGEJO_ENV}"
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.
@@ -680,7 +683,8 @@ jobs:
           # which replaces the job container's own filesystem.
           helpers_dir="${GITHUB_WORKSPACE:?}/forge-ci-layer"
           echo "HELPERS_DIR=${helpers_dir}" >>"${FORGEJO_ENV}"
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.

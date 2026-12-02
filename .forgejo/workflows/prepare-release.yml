@@ -339,7 +339,8 @@ jobs:
             exit 1
           fi
           helpers_dir=.forge-ci-helpers
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.
@@ -489,7 +490,8 @@ jobs:
             exit 1
           fi
           helpers_dir=.forge-ci-helpers
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.
@@ -666,7 +668,8 @@ jobs:
             exit 1
           fi
           helpers_dir=.forge-ci-helpers
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.
@@ -863,7 +866,8 @@ jobs:
             exit 1
           fi
           helpers_dir=.forge-ci-helpers
-          git init --quiet "${helpers_dir}"
+          object_format=sha1; if [[ ${#EXPECTED_HELPERS_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers_dir}"
           git -C "${helpers_dir}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           # Direct unadvertised SHA fetches can be refused.
           # Retry advertised branches/tags without assuming a default branch.

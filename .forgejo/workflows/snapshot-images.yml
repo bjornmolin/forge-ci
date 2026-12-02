@@ -192,7 +192,8 @@ jobs:
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           [[ "${SNAPSHOT_NAMESPACE}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
           helpers="${GITHUB_WORKSPACE:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -276,7 +277,8 @@ jobs:
           set -euo pipefail
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           helpers="${GITHUB_WORKSPACE:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -359,7 +361,8 @@ jobs:
           set -euo pipefail
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           helpers="${RUNNER_TEMP:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -441,7 +444,8 @@ jobs:
           set -euo pipefail
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           helpers="${GITHUB_WORKSPACE:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -500,7 +504,8 @@ jobs:
           set -euo pipefail
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           helpers="${GITHUB_WORKSPACE:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -577,7 +582,8 @@ jobs:
           set -euo pipefail
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           helpers="${GITHUB_WORKSPACE:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
@@ -652,7 +658,8 @@ jobs:
           set -euo pipefail
           [[ "${SNAPSHOT_ENGINE_SHA}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]
           helpers="${GITHUB_WORKSPACE:?}/snapshot-engine"
-          git init --quiet "${helpers}"
+          object_format=sha1; if [[ ${#SNAPSHOT_ENGINE_SHA} == 64 ]]; then object_format=sha256; fi
+          git init --quiet --object-format="${object_format}" "${helpers}"
           git -C "${helpers}" remote add origin "${FORGE_CI_REPOSITORY_URL:?}"
           if ! GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet --depth=1 --no-tags origin "${SNAPSHOT_ENGINE_SHA}"; then
             GIT_TERMINAL_PROMPT=0 git -C "${helpers}" fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
