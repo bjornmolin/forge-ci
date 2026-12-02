@@ -199,12 +199,16 @@ Every flag may also be fed from the $FORGE_CI_PLAN plan file under the
 func setupGoEnvCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "setup-go-env",
-		Usage: "choose setup-toolchain's Go provider and write the Go env for mise's Go",
+		Usage: "choose setup-toolchain's Go provider and write the Go env for mise's or the image's Go",
 		Description: `Emits the "provider" output: "mise" when the repository's mise config
-declares go, so that the mise install brings Go (from mise.lock in locked mode),
-and "go.mod" otherwise. setup-toolchain installs Go from go.mod only in the
-second case, so a job downloads Go once. For "mise" it also writes
-GOTOOLCHAIN=local to the runner env file and GOPATH/bin to the runner path file.
+declares go, so that the mise install brings Go (from mise.lock in locked mode);
+"image" when it does not and the go on PATH is the release go.mod names (the
+higher of its toolchain and go lines: the same language version, at least that
+patch); and "go.mod" otherwise. setup-toolchain installs Go from go.mod with
+setup-go, a JavaScript action that needs Node, only in the last case, so a job
+downloads Go at most once and a Go runtime image without Node needs no setup-go.
+For "mise" and "image" it also writes GOTOOLCHAIN=local to the runner env file
+and GOPATH/bin to the runner path file.
 If a tools subset is supplied, it must include the declared Go runtime directly
 or as a selected go: tool's dependency; an omitted runtime fails before env writes.`,
 		Flags: []cli.Flag{
@@ -214,7 +218,7 @@ or as a selected go: tool's dependency; an omitted runtime fails before env writ
 			&cli.StringFlag{Name: "tools", Sources: cli.EnvVars("TOOLSET_TOOLS"), Usage: "mise tool subset used by the install step; empty selects all declared tools"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			provider, err := apptoolchain.SetupGoEnv(apptoolchain.SetupGoEnvInput{
+			provider, notice, err := apptoolchain.SetupGoEnv(ctx, apptoolchain.SetupGoEnvInput{
 				Root:     cmd.String(flagMiseRoot),
 				PathFile: cmd.String(flagPathFile),
 				EnvFile:  cmd.String(flagEnvFile),
@@ -222,6 +226,10 @@ or as a selected go: tool's dependency; an omitted runtime fails before env writ
 			})
 			if err != nil {
 				return err
+			}
+
+			if notice != "" {
+				deps.Annotator(cmd).Noticef("%s", notice)
 			}
 
 			_, _ = fmt.Fprintln(os.Stdout, provider)

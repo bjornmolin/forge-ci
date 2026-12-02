@@ -748,8 +748,13 @@ in whatever the job provides:
   `build-cargo`'s `.tar.xz`, so the runner needs no `xz`. A Maven build needs the JDK and Maven from the
   mise config or the job image.
 - When the mise config declares `go`, the job runs with `GOTOOLCHAIN=local`,
-  so a `go.mod` asking for a newer Go fails instead of fetching one; without
-  it, `setup-go` installs the version `go.mod` names. A `tools:` subset of a
+  so a `go.mod` asking for a newer Go fails instead of fetching one. Without
+  it, a job image whose Go is the release `go.mod` names (the same language
+  version, at least that patch), such as `forge-ci-runtime-go-1.27`, builds
+  with that Go, also with `GOTOOLCHAIN=local`; otherwise `setup-go`, which
+  needs Node, installs the version `go.mod` names. The image's Go may be a
+  newer patch of that language version, which Go's own rule accepts; the
+  digest-pinned image keeps the build reproducible. A `tools:` subset of a
   Go repository must then include `go`; `setup-toolchain` refuses one that
   leaves it out. On a slow link, raise `mise-http-timeout-seconds` (default
   120).

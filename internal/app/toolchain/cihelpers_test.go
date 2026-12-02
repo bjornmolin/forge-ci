@@ -257,7 +257,7 @@ func TestSetup_GoEnv(t *testing.T) {
 
 			in := toolchain.SetupGoEnvInput{Root: root, PathFile: filepath.Join(t.TempDir(), "path"), EnvFile: filepath.Join(t.TempDir(), "env")}
 
-			provider, err := toolchain.SetupGoEnv(in)
+			provider, _, err := toolchain.SetupGoEnv(t.Context(), in)
 			if err != nil || provider != test.provider {
 				t.Fatalf("SetupGoEnv = %q, %v; want %q", provider, err, test.provider)
 			}
@@ -267,6 +267,79 @@ func TestSetup_GoEnv(t *testing.T) {
 
 			if string(path) != test.path || string(env) != test.env {
 				t.Fatalf("path file %q, env file %q; want %q and %q", path, env, test.path, test.env)
+			}
+		})
+	}
+}
+
+// Without Go in the mise config, the job image's Go is used when it is the
+// release go.mod names, so setup-go, which needs Node, does not run in a Go
+// runtime image. Any other Go is setup-go's to replace, and so is a go that
+// cannot report its release, such as a mise shim with no version set, with a
+// notice.
+func TestSetupGoEnv_UsesTheImagesGoWhenGoModNamesIt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GOPATH", "")
+	t.Setenv("GOTOOLCHAIN", "auto")
+
+	for name, test := range map[string]struct{ gomod, local, provider string }{
+		"same release":                  {"module m\n\ngo 1.27.4\n", "go1.27.4", toolchain.GoProviderImage},
+		"a later patch":                 {"module m\n\ngo 1.27.0\n", "go1.27.4", toolchain.GoProviderImage},
+		"the toolchain line":            {"module m\n\ngo 1.27.0\n\ntoolchain go1.27.6\n", "go1.27.4", toolchain.GoProviderGoMod},
+		"a met toolchain line":          {"module m\n\ngo 1.27.0\n\ntoolchain go1.27.2\n", "go1.27.4", toolchain.GoProviderImage},
+		"a go line above the toolchain": {"module m\n\ngo 1.27.6\n\ntoolchain go1.27.2\n", "go1.27.4", toolchain.GoProviderGoMod},
+		"another language":              {"module m\n\ngo 1.27.0\n", "go1.28.1", toolchain.GoProviderGoMod},
+		"an older patch":                {"module m\n\ngo 1.27.5\n", "go1.27.4", toolchain.GoProviderGoMod},
+		"no go on PATH":                 {"module m\n\ngo 1.27.4\n", "", toolchain.GoProviderGoMod},
+		"a go.mod without a go":         {"module m\n", "go1.27.4", toolchain.GoProviderGoMod},
+		"a go that cannot report it":    {"module m\n\ngo 1.27.4\n", "fails", toolchain.GoProviderGoMod},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bin := t.TempDir()
+
+			if test.local != "" {
+				// Under toolchain selection the go command would switch to
+				// another release and report that.
+				script := "#!/bin/sh\nif [ \"$GOTOOLCHAIN\" = local ]; then echo " + test.local + "; else echo go1.99.0; fi\n"
+				if test.local == "fails" {
+					script = "#!/bin/sh\necho 'mise ERROR No version is set for shim: go' >&2\nexit 1\n"
+				}
+
+				writeToolchainFile(t, bin, "go", script)
+
+				if err := os.Chmod(filepath.Join(bin, "go"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			t.Setenv("PATH", bin)
+
+			root := t.TempDir()
+			writeToolchainFile(t, root, "go.mod", test.gomod)
+
+			in := toolchain.SetupGoEnvInput{Root: root, PathFile: filepath.Join(t.TempDir(), "path"), EnvFile: filepath.Join(t.TempDir(), "env")}
+
+			provider, notice, err := toolchain.SetupGoEnv(t.Context(), in)
+			if err != nil || provider != test.provider {
+				t.Fatalf("SetupGoEnv = %q, %v; want %q", provider, err, test.provider)
+			}
+
+			if (notice != "") != (test.local == "fails") {
+				t.Fatalf("notice %q, want one only for a go that fails", notice)
+			}
+
+			// The image's Go gets what setup-go would have written.
+			wantPath, wantEnv := "", ""
+			if provider == toolchain.GoProviderImage {
+				wantPath, wantEnv = filepath.Join(home, "go", "bin")+"\n", "GOTOOLCHAIN=local\n"
+			}
+
+			path, _ := os.ReadFile(in.PathFile)
+			env, _ := os.ReadFile(in.EnvFile)
+
+			if string(path) != wantPath || string(env) != wantEnv {
+				t.Fatalf("path file %q, env file %q; want %q and %q", path, env, wantPath, wantEnv)
 			}
 		})
 	}
@@ -289,7 +362,7 @@ func TestSetupGoEnv_ToolSubset(t *testing.T) {
 			root, files := t.TempDir(), t.TempDir()
 			writeToolchainFile(t, root, ".mise.toml", "[tools]\ngo='1.27.3'\n'aqua:example/packager'='1.0.0'\n'go:example.com/tool'='1.0.0'\n")
 
-			provider, err := toolchain.SetupGoEnv(toolchain.SetupGoEnvInput{
+			provider, _, err := toolchain.SetupGoEnv(t.Context(), toolchain.SetupGoEnvInput{
 				Root: root, PathFile: filepath.Join(files, "path"), EnvFile: filepath.Join(files, "env"), Tools: scenario.tools,
 			})
 			if scenario.refused {
@@ -316,14 +389,14 @@ func TestSetupGoEnv_Refusals(t *testing.T) {
 	in := toolchain.SetupGoEnvInput{Root: root, PathFile: filepath.Join(files, "path"), EnvFile: filepath.Join(files, "env")}
 
 	for _, missing := range []toolchain.SetupGoEnvInput{{Root: root, EnvFile: in.EnvFile}, {Root: root, PathFile: in.PathFile}} {
-		if _, err := toolchain.SetupGoEnv(missing); !errors.Is(err, errs.ErrUsage) {
+		if _, _, err := toolchain.SetupGoEnv(t.Context(), missing); !errors.Is(err, errs.ErrUsage) {
 			t.Errorf("%+v: %v, want a usage error", missing, err)
 		}
 	}
 
 	writeToolchainFile(t, root, ".mise.toml", "[tools\n")
 
-	if _, err := toolchain.SetupGoEnv(in); !errors.Is(err, errs.ErrMalformedInput) {
+	if _, _, err := toolchain.SetupGoEnv(t.Context(), in); !errors.Is(err, errs.ErrMalformedInput) {
 		t.Errorf("a malformed config: %v", err)
 	}
 

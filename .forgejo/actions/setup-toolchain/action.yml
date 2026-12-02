@@ -4,7 +4,7 @@
 
 name: 'Setup toolchain'
 description: >-
-  Bootstrap mise + mise-managed tools onto a Forgejo Actions runner. If the consumer has go.mod at the workspace root, Go is installed once: by mise when the consumer's mise config declares go (from mise.lock under mise-locked), and otherwise by actions/setup-go, the version go.mod names. Handles caching so subsequent runs skip the tool-install phase. Use after the caller's pinned checkout step - the cache key hashes the consumer's mise config, mise.lock, and tools/go.{mod,sum} from the working tree. The bootstrap version/checksum pin (versions.env) and forge-ci binary are bundled with this action via the action path; consumers don't need to maintain their own copies.
+  Bootstrap mise + mise-managed tools onto a Forgejo Actions runner. If the consumer has go.mod at the workspace root, Go is installed at most once: by mise when the consumer's mise config declares go (from mise.lock under mise-locked); not at all when the job image's Go is the release go.mod names, as in Forge CI's Go runtime image, which has no Node for a JavaScript action; and otherwise by actions/setup-go, the version go.mod names. Handles caching so subsequent runs skip the tool-install phase. Use after the caller's pinned checkout step - the cache key hashes the consumer's mise config, mise.lock, and tools/go.{mod,sum} from the working tree. The bootstrap version/checksum pin (versions.env) and forge-ci binary are bundled with this action via the action path; consumers don't need to maintain their own copies.
 inputs:
   cache-key-suffix:
     description: >-
@@ -61,11 +61,12 @@ runs:
       run: |
         echo "::error::setup-toolchain needs cache-key-suffix when cache is on, so each job keeps a tool cache of its own" >&2
         exit 1
-    # A job downloads Go once. When the consumer's mise config declares go, the
-    # tool install below brings it (provider "mise") and setup-go does not run;
-    # this step then writes what setup-go wrote beside its install,
-    # GOTOOLCHAIN=local and GOPATH/bin on PATH, in setup-go's place in the
-    # PATH order.
+    # A job downloads Go at most once. When the consumer's mise config declares
+    # go, the tool install below brings it (provider "mise"); when it does not
+    # and the job image's Go is the release go.mod names, that Go is used
+    # (provider "image"). setup-go runs in neither case; this step then writes
+    # what setup-go wrote beside its install, GOTOOLCHAIN=local and GOPATH/bin
+    # on PATH, in setup-go's place in the PATH order.
     - name: Choose the Go provider
       id: go
       if: hashFiles('go.mod') != ''
@@ -85,7 +86,7 @@ runs:
     # to root. A job that runs as another user, as on a pool that assigns an
     # arbitrary non-root UID, installs setup-go's Go under RUNNER_TEMP instead.
     - name: Choose a writable tool cache
-      if: hashFiles('go.mod') != '' && steps.go.outputs.provider != 'mise'
+      if: hashFiles('go.mod') != '' && steps.go.outputs.provider == 'go.mod'
       shell: bash
       run: |
         set -euo pipefail
@@ -95,7 +96,7 @@ runs:
           --env-file "${FORGEJO_ENV:-${GITHUB_ENV:-}}"
 
     - name: Setup Go from go.mod
-      if: hashFiles('go.mod') != '' && steps.go.outputs.provider != 'mise'
+      if: hashFiles('go.mod') != '' && steps.go.outputs.provider == 'go.mod'
       uses: https://code.forgejo.org/actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
       with:
         go-version-file: go.mod
@@ -103,7 +104,7 @@ runs:
 
     # setup-go's module and build cache, for the jobs where it does not run.
     - name: Cache Go modules and builds
-      if: hashFiles('go.mod') != '' && steps.go.outputs.provider == 'mise' && inputs.cache != 'false'
+      if: hashFiles('go.mod') != '' && steps.go.outputs.provider != 'go.mod' && inputs.cache != 'false'
       uses: https://code.forgejo.org/actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb # v5.0.1
       with:
         path: |

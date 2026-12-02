@@ -9,10 +9,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"go/version"
 	"io"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/mod/modfile"
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -48,6 +53,9 @@ const (
 	// GoProviderGoMod: mise installs no Go, so the action installs the one
 	// go.mod names.
 	GoProviderGoMod = "go.mod"
+	// GoProviderImage: mise installs no Go, and the job image's is the
+	// release go.mod names, so nothing is installed.
+	GoProviderImage = "image"
 )
 
 // SetupGoEnvInput drives `toolchain setup-go-env`.
@@ -58,18 +66,21 @@ type SetupGoEnvInput struct {
 	Tools    string // same subset passed to install-mise-tools; empty selects all tools
 }
 
-// SetupGoEnv says which of setup-toolchain's two Go sources installs Go for
-// the repository at Root, so that a job downloads Go once. When mise does, it
-// writes the environment the action's setup-go step would have written beside
-// its own install: GOTOOLCHAIN=local, so that the go command never fetches
-// another toolchain, and GOPATH/bin on PATH.
-func SetupGoEnv(in SetupGoEnvInput) (string, error) {
+// SetupGoEnv says where setup-toolchain's Go comes from for the repository at
+// Root, so that a job downloads Go at most once: mise, the job image, or the
+// action's setup-go step. setup-go, a JavaScript action, needs Node, which a
+// Go runtime image does not have, so the image's Go is used whenever it is the
+// release go.mod names. For mise and the image it writes the environment
+// setup-go would have written beside its own install: GOTOOLCHAIN=local, so
+// that the go command never fetches another toolchain, and GOPATH/bin on PATH.
+// The notice, when there is one, says why the image's Go was passed over.
+func SetupGoEnv(ctx context.Context, in SetupGoEnvInput) (string, string, error) {
 	if in.PathFile == "" {
-		return "", fmt.Errorf("setup-go-env: path-file is required: %w", errs.ErrUsage)
+		return "", "", fmt.Errorf("setup-go-env: path-file is required: %w", errs.ErrUsage)
 	}
 
 	if in.EnvFile == "" {
-		return "", fmt.Errorf("setup-go-env: env-file is required: %w", errs.ErrUsage)
+		return "", "", fmt.Errorf("setup-go-env: env-file is required: %w", errs.ErrUsage)
 	}
 
 	root := in.Root
@@ -79,36 +90,101 @@ func SetupGoEnv(in SetupGoEnvInput) (string, error) {
 
 	configs, _, err := readMiseConfigs(root)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if !toolDeclared(configs, toolGo) {
-		return GoProviderGoMod, nil
+		matches, notice, err := imageGoMatches(ctx, root)
+		if err != nil || !matches {
+			return GoProviderGoMod, notice, err
+		}
+
+		return GoProviderImage, "", writeGoEnv(in)
 	}
 
 	selected, err := selectedMiseTools(configs, strings.Fields(in.Tools))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	if !toolDeclared(selected, toolGo) {
-		return "", fmt.Errorf("setup-go-env: tools subset omits the declared Go runtime; include go in tools: %w", errs.ErrUsage)
+		return "", "", fmt.Errorf("setup-go-env: tools subset omits the declared Go runtime; include go in tools: %w", errs.ErrUsage)
 	}
 
+	return GoProviderMise, "", writeGoEnv(in)
+}
+
+// writeGoEnv writes GOTOOLCHAIN=local and GOPATH/bin on PATH.
+func writeGoEnv(in SetupGoEnvInput) error {
 	goBin, err := goPathBin()
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	if err = appendPathFile(in.PathFile, goBin); err != nil {
-		return "", err
+	if err := appendPathFile(in.PathFile, goBin); err != nil {
+		return err
 	}
 
-	if err = appendEnvFile(in.EnvFile, "GOTOOLCHAIN=local"); err != nil {
-		return "", err
+	return appendEnvFile(in.EnvFile, "GOTOOLCHAIN=local")
+}
+
+// imageGoMatches reports whether the go command on PATH is the release that
+// go.mod at root asks for: the higher of its toolchain and go lines, the least
+// release the go command itself accepts. The release matches when it has the
+// same language version and at least that patch, so the build uses the Go it
+// would have downloaded or a later fix of it. Without go.mod, without go on
+// PATH, or with a go that cannot report its release, it does not; the last
+// comes with a notice.
+func imageGoMatches(ctx context.Context, root string) (bool, string, error) {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod")) //nolint:gosec // G304: the repository's own go.mod, only read.
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, "", nil
 	}
 
-	return GoProviderMise, nil
+	if err != nil {
+		return false, "", fmt.Errorf("setup-go-env: read go.mod: %w", err)
+	}
+
+	mod, err := modfile.Parse("go.mod", data, nil)
+	if err != nil {
+		return false, "", fmt.Errorf("setup-go-env: parse go.mod: %w: %w", err, errs.ErrMalformedInput)
+	}
+
+	var want string
+	if mod.Go != nil {
+		want = "go" + mod.Go.Version
+	}
+
+	if mod.Toolchain != nil && version.Compare(mod.Toolchain.Name, want) > 0 {
+		want = mod.Toolchain.Name
+	}
+
+	if want == "" {
+		return false, "", nil
+	}
+
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		return false, "", nil //nolint:nilerr // no go on PATH: setup-go installs it.
+	}
+
+	// GOTOOLCHAIN=local reports the image's own release; under the default
+	// auto, or a `go env -w` setting, the go command would switch to, and
+	// possibly download, the toolchain go.mod names and report that instead.
+	cmd := safeexec.Command(ctx, goBin, "env", "GOVERSION")
+
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+
+	out, err := cmd.Output()
+	if err != nil {
+		// A mise shim with no version set, or a broken go: setup-go installs one.
+		return false, fmt.Sprintf("%s env GOVERSION failed (%v); setup-go installs the Go go.mod names instead.", goBin, err), nil
+	}
+
+	have := strings.TrimSpace(string(out))
+
+	return version.IsValid(have) && version.IsValid(want) &&
+		version.Lang(have) == version.Lang(want) && version.Compare(have, want) >= 0, "", nil
 }
 
 // goPathBin is where `go install` writes: the bin directory of the first

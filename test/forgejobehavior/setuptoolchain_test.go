@@ -148,8 +148,8 @@ func TestSetupToolchainInstalls_GoOnce(t *testing.T) {
 	}
 
 	if uses != 1 || !strings.Contains(setupGo.Uses, "/actions/setup-go@") || setupGo.With["go-version-file"] != "go.mod" ||
-		setupGo.If != "hashFiles('go.mod') != '' && steps.go.outputs.provider != 'mise'" {
-		t.Fatalf("%d setup-go steps, %+v; want one, from go.mod, skipped when mise provides Go", uses, setupGo)
+		setupGo.If != "hashFiles('go.mod') != '' && steps.go.outputs.provider == 'go.mod'" {
+		t.Fatalf("%d setup-go steps, %+v; want one, from go.mod, skipped when mise or the image provides Go", uses, setupGo)
 	}
 
 	choose := action.step(t, "go")
@@ -175,18 +175,29 @@ func TestSetupToolchainInstalls_GoOnce(t *testing.T) {
 			action.Inputs["install-dev-tools"].Default, installer.If)
 	}
 
-	for name, test := range map[string]struct{ config, output, path, env string }{
-		"mise declares go": {"[tools]\ngo = \"1.26.6\"\n", "provider=mise\n", "home/go/bin\n", "GOTOOLCHAIN=local\n"},
-		"mise has no go":   {"[tools]\n\"aqua:a/b\" = \"1.0.0\"\n", "provider=go.mod\n", "", ""},
+	// A Go runtime image has the Go go.mod names and no Node for setup-go.
+	for name, test := range map[string]struct{ config, imageGo, output, path, env string }{
+		"mise declares go":   {"[tools]\ngo = \"1.26.6\"\n", "", "provider=mise\n", "home/go/bin\n", "GOTOOLCHAIN=local\n"},
+		"mise has no go":     {"[tools]\n\"aqua:a/b\" = \"1.0.0\"\n", "", "provider=go.mod\n", "", ""},
+		"the image's Go":     {"[tools]\n\"aqua:a/b\" = \"1.0.0\"\n", "go1.26.6", "provider=image\n", "home/go/bin\n", "GOTOOLCHAIN=local\n"},
+		"another image's Go": {"[tools]\n\"aqua:a/b\" = \"1.0.0\"\n", "go1.25.9", "provider=go.mod\n", "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			box, env := engineSandbox(t, "setup-toolchain", nil)
 			box.write(".mise.toml", test.config, 0o600)
+
+			if test.imageGo != "" {
+				box.write("go.mod", "module example.test/m\n\ngo 1.26.6\n", 0o600)
+				// Under toolchain selection the go command would switch to
+				// another release and report that.
+				box.write("tools/go", "#!/bin/sh\nif [ \"$GOTOOLCHAIN\" = local ]; then echo "+test.imageGo+"; else echo go1.99.0; fi\n", 0o700)
+			}
+
 			pathFile := box.write("path-file", "", 0o600)
 			envFile := box.write("env-file", "", 0o600)
 
-			got := box.run(choose.Run, append(env, "GITHUB_ACTIONS=true", "FORGEJO_PATH="+pathFile, "FORGEJO_ENV="+envFile, "GOPATH=", "TOOLSET_TOOLS=")...)
+			got := box.run(choose.Run, append(env, "GITHUB_ACTIONS=true", "FORGEJO_PATH="+pathFile, "FORGEJO_ENV="+envFile, "GOPATH=", "GOTOOLCHAIN=auto", "TOOLSET_TOOLS=")...)
 			if got.status != 0 || box.output() != test.output {
 				t.Fatalf("status %d outputs %q, want %q; stderr %s", got.status, box.output(), test.output, got.stderr)
 			}
