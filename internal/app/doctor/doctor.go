@@ -94,6 +94,10 @@ type Input struct {
 	KeylessAvailable bool
 	ForgeAPI         provider.ForgeAPI
 	ServerURL        string
+
+	// UnknownCommand resolves the forge-ci calls in the CI files against this
+	// binary's commands. Nil skips that check.
+	UnknownCommand UnknownCommand
 }
 
 // Run executes every check and returns the result list. The caller
@@ -141,6 +145,10 @@ func Run(in Input) ([]Check, error) {
 	}
 
 	checks = append(checks, checkWorkflowVersionRefs(root, repoSlug))
+	if c, ok := CommandsKnown(root, in.UnknownCommand); ok {
+		checks = append(checks, c)
+	}
+
 	if c, ok := checkRequestSignatureVerified(root); ok {
 		checks = append(checks, c)
 	}
@@ -881,6 +889,7 @@ func checkWorkflowVersionRefs(root, repoSlug string) Check {
 	var (
 		scanned  bool
 		floating []string
+		refs     []string
 	)
 
 	for _, rel := range actionsWorkflowDirRels() {
@@ -891,7 +900,7 @@ func checkWorkflowVersionRefs(root, repoSlug string) Check {
 
 		scanned = true
 
-		found, walkErr := findFloatingForgeCIRefs(dir, repoSlug)
+		found, pinned, walkErr := findForgeCIRefs(dir, repoSlug)
 		if walkErr != nil {
 			return Check{
 				Name:     checkWorkflowsPinReusable,
@@ -901,6 +910,7 @@ func checkWorkflowVersionRefs(root, repoSlug string) Check {
 		}
 
 		floating = append(floating, found...)
+		refs = append(refs, pinned...)
 	}
 
 	if !scanned {
@@ -919,6 +929,19 @@ func checkWorkflowVersionRefs(root, repoSlug string) Check {
 			Severity:    SeverityWarn,
 			Message:     "found @main/@master references in " + strings.Join(floating, ", "),
 			Remediation: "pin to a tag (e.g. @v0.90.0) so a re-tagged upstream main can't change your CI without a PR",
+		}
+	}
+
+	// The workflows and actions of one forge-ci commit are built and tested
+	// together; two pins mix commits that were never.
+	slices.Sort(refs)
+
+	if refs = slices.Compact(refs); len(refs) > 1 {
+		return Check{
+			Name:        checkWorkflowsPinReusable,
+			Severity:    SeverityWarn,
+			Message:     "forge-ci is pinned at " + strings.Join(refs, ", "),
+			Remediation: "pin every forge-ci workflow and action to the same ref",
 		}
 	}
 
@@ -942,11 +965,11 @@ func actionsWorkflowDirRels() []string {
 	}
 }
 
-// findFloatingForgeCIRefs walks workflowsDir and returns the
-// basenames of every YAML file that references repoSlug (this binary's
-// own owner/repo) via @main or @master rather than a tagged version.
-func findFloatingForgeCIRefs(workflowsDir, repoSlug string) ([]string, error) {
-	var floating []string
+// findForgeCIRefs walks workflowsDir and returns the basenames of every YAML
+// file that references repoSlug (this binary's own owner/repo) via @main or
+// @master rather than a tagged version, and every ref it pins repoSlug at.
+func findForgeCIRefs(workflowsDir, repoSlug string) ([]string, []string, error) {
+	var floating, refs []string
 
 	walkErr := filepath.WalkDir(workflowsDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -962,24 +985,26 @@ func findFloatingForgeCIRefs(workflowsDir, repoSlug string) ([]string, error) {
 			return nil //nolint:nilerr // unreadable workflow shouldn't fail the whole check.
 		}
 
-		floatingRef, parseErr := hasFloatingForgeCIRef(body, repoSlug)
+		pinned, parseErr := forgeCIRefs(body, repoSlug)
 		if parseErr != nil {
 			return parseErr
 		}
 
-		if floatingRef {
+		if slices.Contains(pinned, "main") || slices.Contains(pinned, "master") {
 			floating = append(floating, filepath.Base(path))
 		}
+
+		refs = append(refs, pinned...)
 
 		return nil
 	})
 
-	return floating, walkErr
+	return floating, refs, walkErr
 }
 
-// hasFloatingForgeCIRef reports whether body contains a
-// `uses: ...<repoSlug>...@main` or `@master` line.
-func hasFloatingForgeCIRef(body []byte, repoSlug string) (bool, error) {
+// forgeCIRefs returns the ref of every job or step `uses:` in body that
+// names repoSlug.
+func forgeCIRefs(body []byte, repoSlug string) ([]string, error) {
 	var workflow struct {
 		Jobs map[string]struct {
 			Uses  string `yaml:"uses"`
@@ -989,43 +1014,41 @@ func hasFloatingForgeCIRef(body []byte, repoSlug string) (bool, error) {
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(body, &workflow); err != nil {
-		return false, fmt.Errorf("parse workflow uses: %w", err)
+		return nil, fmt.Errorf("parse workflow uses: %w", err)
 	}
 
+	var refs []string
+
 	for _, job := range workflow.Jobs {
-		if floatingReusableRef(job.Uses, repoSlug) {
-			return true, nil
+		if ref, ok := forgeCIRef(job.Uses, repoSlug); ok {
+			refs = append(refs, ref)
 		}
 
 		for _, step := range job.Steps {
-			if floatingReusableRef(step.Uses, repoSlug) {
-				return true, nil
+			if ref, ok := forgeCIRef(step.Uses, repoSlug); ok {
+				refs = append(refs, ref)
 			}
 		}
 	}
 
-	return false, nil
+	return refs, nil
 }
 
-func floatingReusableRef(uses, repoSlug string) bool { //nolint:cyclop // exact ref and normalized repository/path identity checks; no expression or shell interpretation.
+// forgeCIRef returns the ref of a `uses:` value that names repoSlug.
+func forgeCIRef(uses, repoSlug string) (string, bool) {
 	if strings.HasPrefix(uses, "./") || strings.HasPrefix(uses, "docker://") {
-		return false
+		return "", false
 	}
 
-	before, after, ok := strings.CutLast(uses, "@")
+	name, ref, ok := strings.CutLast(uses, "@")
 	if !ok {
-		return false
-	}
-
-	name, ref := before, after
-	if ref != "main" && ref != "master" {
-		return false
+		return "", false
 	}
 
 	if strings.Contains(name, "://") {
 		parsed, err := url.Parse(name)
 		if err != nil || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-			return false
+			return "", false
 		}
 
 		name = strings.TrimPrefix(parsed.Path, "/")
@@ -1033,16 +1056,16 @@ func floatingReusableRef(uses, repoSlug string) bool { //nolint:cyclop // exact 
 
 	parts := strings.Split(name, "/")
 	if len(parts) < 2 || !strings.EqualFold(strings.Join(parts[:2], "/"), repoSlug) {
-		return false
+		return "", false
 	}
 
 	for _, part := range parts {
 		if part == "" || part == "." || part == ".." {
-			return false
+			return "", false
 		}
 	}
 
-	return true
+	return ref, true
 }
 
 // deriveSelfRepoSlug returns the "owner/repo" slug of this binary's own

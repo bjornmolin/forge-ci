@@ -107,6 +107,7 @@ Environment:
 [OK] CI workflows present: 2 CI file(s): ...
 [WARN] example values filled in: 2 example value(s) still to fill in: ... (release workflow only: the pull request runs without them)
 [OK] workflows pin forge-ci to a tag: no @main / @master references found
+[OK] CI calls commands this forge-ci knows: every forge-ci call in 2 CI file(s) names a command
 [OK] sign block valid: method=sigstore
 [OK] artifact paths exist: 1 artifact(s); every working directory and Go main package exists
 [OK] workflow id-token permission: a workflow grants the OIDC id-token ...

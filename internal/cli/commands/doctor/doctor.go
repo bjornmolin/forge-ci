@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 
@@ -74,6 +76,7 @@ Exit codes:
 				KeylessAvailable: env.Capabilities.PublicFulcioTrusted,
 				ForgeAPI:         provider.ForgeAPI(env.ForgeAPI),
 				ServerURL:        runcontext.ServerURL().Resolve(os.Getenv),
+				UnknownCommand:   UnknownCommand(cmd.Root()),
 			})
 			if err != nil {
 				return err
@@ -187,4 +190,34 @@ func resolveEnvironment(ctx context.Context, cmd *cli.Command) appdoctor.Environ
 	}
 
 	return env
+}
+
+// UnknownCommand resolves a `forge-ci <words>` call against root's commands.
+// A first word that is no top-level command is prose; words past a command
+// without subcommands are its arguments. Inside a group an unmatched word is
+// unknown: the group refuses it at run time.
+func UnknownCommand(root *cli.Command) appdoctor.UnknownCommand {
+	return func(words []string) string {
+		current := root
+
+		for i, word := range words {
+			// urfave/cli adds help to every command; it makes no group.
+			if !slices.ContainsFunc(current.Commands, func(c *cli.Command) bool { return c.Name != "help" }) {
+				return ""
+			}
+
+			next := current.Command(word)
+			if next == nil {
+				if i == 0 {
+					return ""
+				}
+
+				return strings.Join(words[:i+1], " ")
+			}
+
+			current = next
+		}
+
+		return ""
+	}
 }

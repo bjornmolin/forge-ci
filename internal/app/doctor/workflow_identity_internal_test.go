@@ -5,6 +5,7 @@ package doctor
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -27,7 +28,9 @@ func TestWorkflowIdentityBoundary_ParsedUsesOnly(t *testing.T) {
 				body = fmt.Sprintf("jobs:\n  release:\n    steps:\n      - uses: %q\n", tc.uses)
 			}
 
-			got, err := hasFloatingForgeCIRef([]byte(body), "org/engine")
+			refs, err := forgeCIRefs([]byte(body), "org/engine")
+			got := slices.Contains(refs, "main") || slices.Contains(refs, "master")
+
 			if err != nil || got != tc.want {
 				t.Fatalf("uses=%s step=%v got=%v err=%v", tc.uses, step, got, err)
 			}
@@ -35,7 +38,7 @@ func TestWorkflowIdentityBoundary_ParsedUsesOnly(t *testing.T) {
 	}
 
 	for _, body := range []string{"# uses: org/engine/action@main\njobs: {}\n", "jobs:\n  release:\n    steps:\n      - run: 'uses: org/engine/action@main'\n"} {
-		if got, err := hasFloatingForgeCIRef([]byte(body), "org/engine"); err != nil || got {
+		if got, err := forgeCIRefs([]byte(body), "org/engine"); err != nil || len(got) > 0 {
 			t.Fatalf("inert text matched: %v %v", got, err)
 		}
 	}
