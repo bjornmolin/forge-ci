@@ -47,7 +47,7 @@ then the environment variables listed per flag, then the flag default.
 - [`artifact`](#forge-ci-artifact) — upload/download per-run CI artifacts
 - [`build`](#forge-ci-build) — toolchain build wrappers (go, cargo, maven, npm, gradle, gradle-android, xcode-ios)
 - [`config`](#forge-ci-config) — artifacts.yml schema helpers
-- [`container`](#forge-ci-container) — container-image helpers (name resolution, manifests, namespace policy, tag/label metadata, …)
+- [`container`](#forge-ci-container) — container-image helpers (build, sign, release promotion, name resolution, manifests, namespace policy, …)
 - [`docs`](#forge-ci-docs) — print the documentation shipped in this binary (artifacts.yml reference, forge guides, …)
 - [`doctor`](#forge-ci-doctor) — check local repository configuration for forge-ci
 - [`init`](#forge-ci-init) — write a repository's first Forge CI files from an example
@@ -59,7 +59,7 @@ then the environment variables listed per flag, then the flag default.
 - [`release`](#forge-ci-release) — release-flow helpers (GPG lifecycle, signing, checksums, notes, create, attachments, …)
 - [`report`](#forge-ci-report) — write step-summary blocks (build, publish, status, lifecycle)
 - [`sbom`](#forge-ci-sbom) — CISA-layered SBOM tooling (SPDX + CycloneDX via syft)
-- [`security`](#forge-ci-security) — security scanners and report converters
+- [`security`](#forge-ci-security) — security report converters
 - [`setup`](#forge-ci-setup) — show what is left before a first release, and do the manual steps (signers, secrets, release request)
 - [`toolchain`](#forge-ci-toolchain) — bootstrap and expose CI toolchains
 - [`validate`](#forge-ci-validate) — precondition, policy and signature checks for release workflows
@@ -123,16 +123,6 @@ EXAMPLES (as a workflow step):
 | `--run-id` | run the artifact belongs to (default: current run) | string | `""` | `$CI_RUN_ID`, `$FORGEJO_RUN_ID`, `$GITHUB_RUN_ID` |
 | `--repository` | owner/repo the run belongs to (default: current repo) | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--blob-store` | with --name, current run only: restore the blobs the artifact was uploaded without from this blob store, each verified against its sha256 digest | string | `""` | n/a |
-
-### `forge-ci artifact extract-npm-tarball`
-
-extract a top-level \*.tgz / \*.tar.gz with --strip-components=1 then remove it; none present is an error
-
-```
-EXAMPLE:
-   # Run in the directory holding the packed tarball (takes no flags)
-   forge-ci artifact extract-npm-tarball
-```
 
 ### `forge-ci artifact upload`
 
@@ -656,7 +646,7 @@ EXAMPLES:
 
 ## `forge-ci container`
 
-container-image helpers (name resolution, manifests, namespace policy, tag/label metadata, …)
+container-image helpers (build, sign, release promotion, name resolution, manifests, namespace policy, …)
 
 ### `forge-ci container attest`
 
@@ -1197,9 +1187,9 @@ for an exact ref. Without --auth-file the object is empty.
 build a single native-platform container image with buildah or kaniko, optionally pushing it by digest
 
 ```
-Builds ONE native-platform image (the multi-arch index is assembled separately
-by `container manifest merge`) and, in push-by-digest mode, emits the pushed
-digest for that merge. In push-by-digest and oci modes the exported layout is
+Builds ONE native-platform image and, in push-by-digest mode, emits the pushed
+digest for the caller to assemble into a multi-platform index. Release images
+are built by `container release-images build` instead. In push-by-digest and oci modes the exported layout is
 scanned before publication; findings at or above --scan-severity with a fix,
 and unfixed CRITICAL ones .trivyignore.yaml does not approve, stop it.
 Authentication uses --auth-file when supplied, otherwise the shared config written by
@@ -1237,7 +1227,7 @@ EXAMPLES:
 | `--platform` | single target platform, e.g. linux/arm64; must be the host's architecture (built natively, never emulated) | string | `""` | `$BUILD_PLATFORM` |
 | `--build-args` | newline-separated KEY=VALUE build args | string | `""` | `$BUILD_ARGS` |
 | `--secrets` | JSON array or newline-separated id=NAME,src=PATH mounts of caller-owned private secret files | string | `""` | `$BUILD_SECRETS` |
-| `--labels` | newline-separated key=value OCI labels (the labels output of "container metadata") | string | `""` | `$LABELS` |
+| `--labels` | newline-separated key=value OCI labels | string | `""` | `$LABELS` |
 | `--source-date-epoch` | unix seconds; clamps image/layer timestamps for reproducible digests | string | `""` | `$SOURCE_DATE_EPOCH` |
 | `--cache-repo` | dedicated registry repo for the layer cache (e.g. ghcr.io/owner/buildcache). Empty disables caching. Imported best-effort; --cache-push also exports. | string | `""` | `$BUILD_CACHE_REPO` |
 | `--cache-push` | also export the layer cache on trusted builds; disabled in push-by-digest and oci modes, where the scan gates publication | bool | `false` | `$BUILD_CACHE_PUSH` |
@@ -1247,7 +1237,7 @@ EXAMPLES:
 | `--digest-key` | OutputSink key for the pushed digest (push-by-digest mode) | string | `"digest"` | `$DIGEST_KEY` |
 | `--scan-severity` | blocking threshold for fixable findings (a level or comma-list whose lowest entry counts); the scan always reports down to HIGH | string | `"CRITICAL"` | `$SCAN_SEVERITY` |
 | `--trivy-version` | version embedded in the GitLab container-scanning report | string | `""` | `$TRIVY_VERSION` |
-| `--defer-scan` | oci mode only: export the layout unscanned for the publication-gating layout scan (security scan container --oci-layout), which runs where Trivy is baked in | bool | `false` | `$BUILD_DEFER_SCAN` |
+| `--defer-scan` | oci mode only: export the layout unscanned for the publication-gating layout scan, which runs where Trivy is baked in | bool | `false` | `$BUILD_DEFER_SCAN` |
 | `--image-builder` | image builder type: buildah (default; rootless, needs user namespaces) or kaniko (for a pool that denies them; runs as root in the job image CI_IMAGE_BUILDER_JOB_IMAGE names, builds to a layout, exports a stage's files in local mode, no load mode, no build secrets). Set CI_IMAGE_BUILDER on the repository to select it. | string | `"buildah"` | `$CI_IMAGE_BUILDER` |
 | `--kaniko-executor` | path of the kaniko executor (default /kaniko/executor) | string | `""` | `$KANIKO_EXECUTOR` |
 | `--kaniko-bootstrap-runtime-dir` | explicit absolute kaniko-bootstrap tool directory, disjoint from context/layout; requires its executor and verified forge-ci; not read from ambient KANIKO_DIR | string | `""` | n/a |
@@ -1289,163 +1279,9 @@ non-matching or missing image exits non-zero and prints no digest.
 | `--require-label` | required image config label as key=value (repeatable) | string | `""` | `$IMAGE_USABLE_DIGEST_REQUIRE_LABELS` |
 | `--auth-file` | registry auth file for digest/metadata inspection | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
 
-### `forge-ci container layout`
-
-record and publish OCI artifacts across a build/scan job barrier
-
-#### `forge-ci container layout extract-files`
-
-copy selected executables from the retained image filesystem without rebuilding
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--layout-dir` | verified single-image OCI layout directory (required) | string | `""` | n/a |
-| `--output-dir` | directory receiving unique executable basenames; existing files are never overwritten (required) | string | `""` | n/a |
-| `--paths` | comma/space-separated regular-file paths inside the image (required) | string | `""` | `$EXTRACT_BINARY_PATHS` |
-
-#### `forge-ci container layout publish`
-
-verify the complete staged platform set before uploading any image
-
-```
-Run only in a job depending on ALL selected build/scan jobs. Download the current run's artifacts as separate subdirectories, without merging their files. Checks every local blob and binding before the first registry write; emits platform-digests JSON after all uploads and read-backs succeed. Bare repositories publish tagless by digest. Partial upload failures may leave unreferenced images; retries reuse the same layouts.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-ref` | expected explicit image repository (record also accepts a tag) (required) | string | `""` | `$IMAGE_REF` |
-| `--source-sha` | full source commit; must match the OCI revision label (required) | string | `""` | `$SOURCE_SHA` |
-| `--layouts-dir` | parent containing exactly one artifact directory per selected platform (required) | string | `""` | n/a |
-| `--platforms` | complete comma/space-separated expected platform set (required) | string | `""` | `$PLATFORMS` |
-| `--auth-file` | Sets auth file. | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--tls-verify` | verify registry TLS certificates: true or false | string | `"true"` | `$` |
-| `--retry-attempts` | registry attempts | int | `3` | n/a |
-| `--retry-delay-seconds` | base registry retry delay | int | `10` | n/a |
-
-#### `forge-ci container layout record`
-
-verify a built/scanned layout and record its digest, platform, source and destination
-
-```
-Run after the configured build/scan succeeds, then upload the complete directory as one run-scoped artifact. Verifies local blobs without pulling or publishing. Uses artifact limits: 5 GiB per file, 10 GiB and 10,000 files per layout. Download limits also apply across the complete selected set; the instance may impose smaller limits.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-ref` | expected explicit image repository (record also accepts a tag) (required) | string | `""` | `$IMAGE_REF` |
-| `--source-sha` | full source commit; must match the OCI revision label (required) | string | `""` | `$SOURCE_SHA` |
-| `--layout-dir` | directory produced by container build --mode oci (required) | string | `""` | n/a |
-| `--platform` | expected linux/amd64 or linux/arm64 (required) | string | `""` | `$PLATFORM` |
-
 ### `forge-ci container ledger`
 
-release-image ledger: record image entries and re-validate at the trust boundary
-
-#### `forge-ci container ledger add`
-
-validate one image entry and append it to the ledger
-
-```
-EXAMPLES:
-   # Record a pushed image, capturing its digest from the registry
-   forge-ci container ledger add --role distroless \
-     --candidate-tag forge.example/owner/repo:staging-v1.2.3 \
-     --final-tag forge.example/owner/repo:v1.2.3 \
-     --sbom dist/distroless-1.2.3-abcdef0-analyzed-container-linux-amd64-sbom.cyclonedx.json \
-     --tag v1.2.3 --capture-digest
-
-   # Direct-push consumer with an explicit digest
-   forge-ci container ledger add --role alpine \
-     --ref forge.example/owner/repo@sha256:… --digest sha256:… \
-     --final-tag forge.example/owner/repo:v1.2.3-alpine \
-     --default-sbom --source-sha "$(git rev-parse HEAD)" --tag v1.2.3
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
-| `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--role` | image role, e.g. distroless, alpine, base | string | `""` | n/a |
-| `--image-kind` | entry validation scope recorded as image_kind: release (default) or base | string | `"release"` | n/a |
-| `--ref` | digest-pinned image ref (registry/path@sha256:<64 hex>) | string | `""` | n/a |
-| `--digest` | image digest (sha256:<64 hex>) | string | `""` | n/a |
-| `--sbom` | CycloneDX SBOM path; a release image's is named as --default-sbom names it, or for an index <flavor\|role>-<version>-<sha>-analyzed-container-index-sbom.cyclonedx.json | string | `""` | n/a |
-| `--sbom-sha256` | sha256 hex pin of the premade --sbom file; the signer verifies the pin and attests that exact document instead of generating a fresh one | string | `""` | `$LEDGER_SBOM_SHA256` |
-| `--provenance-json` | JSON object of extra externalParameters recorded on the entry and merged into its enriched SLSA predicate at signing; engine-computed keys are reserved (a collision fails the signing run) | string | `""` | `$LEDGER_PROVENANCE_JSON` |
-| `--image-name` | image registry/path (no tag); with --tag, derives --final-tag=<image>:<tag> and --candidate-tag=<image>:staging-<tag> so callers don't hand-assemble both (explicit flags still win) | string | `""` | n/a |
-| `--final-tag-name` | immutable release tag name/portion combined with --image-name; when --tag is empty, derives the release tag from vMAJOR.MINOR.PATCH[-suffix] | string | `""` | n/a |
-| `--final-tag` | immutable release tag ref (scoped to --tag); derived from --image-name when omitted | string | `""` | n/a |
-| `--moving-tag-name` | optional moving tag name/portion combined with --image-name | string | `""` | n/a |
-| `--moving-tag` | optional moving tag ref, e.g. forge.example/owner/repo:rust | string | `""` | n/a |
-| `--flavor` | optional base-image flavour | string | `""` | n/a |
-| `--derive-candidate-tag` | derive --candidate-tag as <image>:staging-<final-tag-name>; mutually exclusive with explicit candidate tag flags | bool | `false` | `$LEDGER_DERIVE_CANDIDATE_TAG` |
-| `--default-sbom` | when --sbom is empty, use dist/<flavor\|role>-<version>-<sha>-analyzed-container-<os>-<arch>-sbom.cyclonedx.json from --tag, --source-sha and --platform; base images use premade-sboms/base-sbom-<flavor>.cyclonedx.json | bool | `false` | n/a |
-| `--source-sha` | with --default-sbom: release commit the release image's SBOM name carries | string | `""` | n/a |
-| `--platform` | with --default-sbom: platform os/arch the release image's SBOM name carries | string | `"linux/amd64"` | n/a |
-| `--candidate-tag-name` | optional staging tag name/portion combined with --image-name | string | `""` | n/a |
-| `--candidate-tag` | optional staging tag ref (scoped to staging-<tag>); derived from --image-name when omitted | string | `""` | n/a |
-| `--base-ref` | optional digest-pinned base image | string | `""` | n/a |
-| `--base-input-id` | optional base-image input identifier (SLSA lineage) | string | `""` | n/a |
-| `--auth-file` | registry auth file for --capture-digest | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--capture-digest` | resolve the digest from the registry (single source of truth) instead of --ref/--digest; reads the candidate or final tag | bool | `false` | n/a |
-
-#### `forge-ci container ledger cleanup`
-
-delete each entry's staging candidate tag after verifying the promoted final tag (leaves candidates in place if unverified)
-
-```
-EXAMPLE:
-   forge-ci container ledger cleanup --ledger release-images.json --tag v1.2.3
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
-| `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--auth-file` | registry auth file for the promoted-tag verification | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
-| `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
-
-#### `forge-ci container ledger merge`
-
-merge several per-container ledger files into one (drops exact duplicates); for promoting a multi-container release as a single unit
-
-```
-EXAMPLE:
-   forge-ci container ledger merge dist/container-a dist/container-b --ledger release-images.json
-```
-
-**Usage:** `forge-ci container ledger merge <path>... (files, or directories searched for release-images.json)`
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
-
-#### `forge-ci container ledger promote`
-
-promote each entry's candidate image to &lt;base&gt;:stage-&lt;stage&gt;&lt;image-suffix&gt; on the same digest, verifying after each copy; named stages retain immutable final tags
-
-```
-EXAMPLES:
-   # Promote to the :release pointer (release scope requires --tag)
-   forge-ci container ledger promote --ledger release-images.json --tag v1.2.3 --stage release
-
-   # Preview a staging promotion without touching the registry
-   forge-ci container ledger promote --ledger release-images.json --stage staging --dry-run
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--ledger` | ledger JSON file (a bare array; created if absent on add) | string | `"dist/release-images.json"` | `$RELEASE_IMAGES_PATH` |
-| `--tag` | release tag that final_tag (and candidate_tag) must be scoped to | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--auth-file` | registry auth file for the promotion copies and digest verification | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
-| `--stage` | promotion stage: an ASCII alphanumeric token (at most 63 characters, no punctuation); adds <base>:stage-<stage><image-suffix> on the same digest. --tag must match the release prefix. Named stages retain immutable final tags in each destination; 'release' enforces the release scope. | string | `"release"` | `$PROMOTE_STAGE` |
-| `--stage-repo` | promote into another repository: a registry[/namespace] prefix such as forge.example/owner, beneath which each image keeps its path after the registry host. The image is copied with its signatures and attestations, its blobs mounted on the same registry and copied from another one | string | `""` | `$PROMOTE_STAGE_REPO` |
-| `--release-tags-from-ledger` | for the release stage, promote to each entry's final_tag and moving_tags instead of the generic <base>:release pointer | bool | `false` | `$PROMOTE_RELEASE_TAGS_FROM_LEDGER` |
-| `--allow-digest-ref-fallback` | when candidate_tag is absent or no longer serves the recorded digest, copy from the ledger ref digest instead; recovers a re-run release whose candidate tag has since been cleaned up | bool | `false` | `$PROMOTE_ALLOW_DIGEST_REF_FALLBACK` |
-| `--expected-image-repository` | optional exact image repository allowed for ledger refs/tags at the signer/publisher boundary | string | `""` | `$LEDGER_EXPECTED_IMAGE_REPOSITORY` |
-| `--journal` | JSONL promotion rollback journal; promote writes it before tag moves, rollback restores/deletes from it | string | `""` | `$IMAGE_PROMOTIONS_JOURNAL` |
-| `--dry-run` | preview registry mutations (copies/deletes) without performing them | bool | `false` | n/a |
+release-image ledger: re-validate at the trust boundary
 
 #### `forge-ci container ledger validate`
 
@@ -1490,7 +1326,7 @@ EXAMPLES:
 
 ### `forge-ci container manifest`
 
-inspect, digest, merge, and tag container manifests
+digest and tag container manifests
 
 #### `forge-ci container manifest digest`
 
@@ -1512,37 +1348,6 @@ manifests and multi-platform indexes alike.
 | `--retry-attempts` | registry digest read attempts | int | `3` | `$MANIFEST_DIGEST_RETRY_ATTEMPTS` |
 | `--retry-delay-seconds` | base delay between registry digest read attempts | int | `15` | `$MANIFEST_DIGEST_RETRY_DELAY_SECONDS` |
 
-#### `forge-ci container manifest inspect`
-
-inspect a pushed manifest list and emit image/digest outputs
-
-```
-EXAMPLE:
-   forge-ci container manifest inspect --image-ref ghcr.io/owner/app:v1.2.3
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-ref` | fully-qualified image reference (registry/owner/name:tag) to inspect | string | `""` | `$IMAGE_REF` |
-| `--tags` | newline-separated tags whose digest output is emitted to the sink | string | `""` | `$TAGS` |
-
-#### `forge-ci container manifest merge`
-
-create a manifest list from digest marker files and tags
-
-```
-EXAMPLE:
-   # Assemble a multi-arch index from per-arch digest markers and apply tags
-   forge-ci container manifest merge --image-name ghcr.io/owner/app \
-     --tags "v1.2.3" --digests-dir /tmp/digests
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-name` | base image name (without tag) the manifest list points to | string | `""` | `$IMAGE_NAME` |
-| `--tags` | newline-separated tags to publish for the manifest list | string | `""` | `$TAGS` |
-| `--digests-dir` | directory holding the per-arch digest marker files | string | `"/tmp/digests"` | `$DIGESTS_DIR` |
-
 #### `forge-ci container manifest tag`
 
 expose an immutable manifest digest at validated repository tags
@@ -1551,32 +1356,6 @@ expose an immutable manifest digest at validated repository tags
 |------|-------------|------|---------|----------|
 | `--image-ref` | immutable image@sha256:digest reference (required) | string | `""` | `$IMAGE_REF` |
 | `--tags` | newline-separated fully qualified destination tags (required) | string | `""` | `$TAGS` |
-
-### `forge-ci container metadata`
-
-compute image tags + OCI labels from declarative tag rules
-
-```
-Reads TAG_RULES (newline csv lines), evaluates them against the resolved provider event context, and writes tags/labels/version/json to the platform output sink. Every flag may also be fed from the $FORGE_CI_PLAN plan file under the "container metadata" scope (flag > plan > env > default).
-
-EXAMPLES:
-   # Semver tags + OCI labels from a tag rule
-   forge-ci container metadata --image-name ghcr.io/owner/app \
-     --tag-rules "type=semver,pattern={{version}}" --emit-labels
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-name` | single base image ref, e.g. ghcr.io/owner/repo (required) | string | `""` | `$IMAGE_NAME` |
-| `--tag-rules` | newline-separated csv tag-rule lines | string | `""` | `$TAG_RULES` |
-| `--flavor` | only latest=false is honoured; other entries are refused | string | `""` | `$FLAVOR` |
-| `--emit-labels` | also emit org.opencontainers.image.* labels | bool | `false` | `$EMIT_LABELS` |
-| `--oci-description` | override for org.opencontainers.image.description | string | `""` | `$OCI_DESCRIPTION` |
-| `--oci-license` | override for org.opencontainers.image.licenses (SPDX id) | string | `""` | `$OCI_LICENSE` |
-| `--source-ref-name` | explicit source ref name for release metadata | string | `""` | `$SOURCE_REF_NAME` |
-| `--source-ref-type` | explicit source ref type (tag, branch, pr, other) | string | `""` | `$SOURCE_REF_TYPE` |
-| `--source-revision` | explicit released commit SHA | string | `""` | `$SOURCE_REVISION` |
-| `--source-date-epoch` | Unix timestamp for deterministic OCI created labels; defaults to HEAD commit time | string | `""` | `$SOURCE_DATE_EPOCH` |
 
 ### `forge-ci container package-retention`
 
@@ -1675,8 +1454,8 @@ high-level release-image planning, import, signing, promotion, rollback, and cle
 Workflow-facing release-image boundary. These commands combine the
 digest-first image ledger with short-lived registry auth, signer-safe cosign
 environment isolation, provider package-API tag deletion, and a release-only
-promotion policy. Lower-level `container ledger` verbs remain
-available for custom workflows; reusable workflows should use this group.
+promotion policy. `container ledger validate` re-checks a ledger
+offline; every registry write goes through this group.
 ```
 
 #### `forge-ci container release-images build`
@@ -2219,31 +1998,6 @@ EXAMPLE:
 | `--engine-repository` | trusted engine source repository HTTPS URL | string | `""` | `$FORGE_CI_REPOSITORY_URL` |
 | `--auth-file` | registry auth file for Kaniko job-image inspection | string | `""` | `$FORGE_CI_REGISTRY_AUTH_FILE` |
 
-### `forge-ci container sign`
-
-sign an OCI image with cosign (sigstore or kms). Registry-attached storage; signature lives next to the image, not on disk.
-
-```
-EXAMPLES:
-   # Keyless signing (sigstore / OIDC), e.g. from CI
-   forge-ci container sign ghcr.io/owner/app@sha256:abc... --method sigstore
-
-   # KMS-backed signing
-   forge-ci container sign ghcr.io/owner/app@sha256:abc... --method kms --key awskms:///alias/release
-```
-
-**Usage:** `forge-ci container sign <registry/image@sha256:...>`
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--method` | signing backend: sigstore (keyless cosign + OIDC) or kms (cosign + --key). gpg is rejected — it cannot sign OCI images. | string | `""` | `$SIGN_METHOD` |
-| `--key` | cosign --key for --method=kms: KMS/PKCS#11 URI (awskms://, gcpkms://, hashivault://, azurekms://, pkcs11:), env://VAR, or file path. Forbidden for --method=sigstore. | string | `""` | `$SIGN_KEY` |
-| `--oidc-issuer` | OIDC issuer URL for --method=sigstore (default: cosign auto-detect). Forbidden for --method=kms. | string | `""` | `$SIGN_OIDC_ISSUER` |
-| `--fulcio-url` | certificate authority for --method=sigstore (default: public Sigstore). Set this for a self-hosted Sigstore: --oidc-issuer alone does not redirect it, so the token is minted by your issuer and then presented to the public CA. Forbidden for --method=kms. | string | `""` | `$SIGN_FULCIO_URL` |
-| `--trusted-root` | trust material cosign verifies the new signature against, as produced by "cosign trusted-root create" (default: cosign's own). Required for a self-hosted CA: cosign verifies the certificate it was just issued and cannot learn a private root any other way. Forbidden for --method=kms. | string | `""` | `$SIGN_TRUSTED_ROOT` |
-| `--rekor-url` | transparency log for --method=sigstore (default: public Sigstore). Where to publish, not whether: see FORGE_CI_COSIGN_TRANSPARENCY for that. Forbidden for --method=kms. | string | `""` | `$SIGN_REKOR_URL` |
-| `--recursive` | walk manifest-list children, signing each per-arch digest in addition to the list itself. Default true (production releases use multi-arch manifest lists). | bool | `true` | `$SIGN_RECURSIVE` |
-
 ### `forge-ci container snapshot-images`
 
 plan, stage, publish and collect declared snapshot images
@@ -2451,23 +2205,6 @@ EXAMPLE:
 |------|-------------|------|---------|----------|
 | `--file` | path to the artifacts.yml that declares the containers | string | `".forge-ci/artifacts.yml"` | `$ARTIFACTS_CONFIG` |
 
-### `forge-ci container write-digest-marker`
-
-write a validated digest marker file for manifest merging
-
-```
-Workflow-internal: each per-arch build job records its pushed digest here so
-`container manifest merge` can assemble the multi-arch index.
-
-EXAMPLE:
-   DIGEST=sha256:abc... DIGESTS_DIR=/tmp/digests forge-ci container write-digest-marker
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--digest` | sha256:… digest written into the per-arch marker file | string | `""` | `$DIGEST` |
-| `--digests-dir` | directory where the marker file is written | string | `"/tmp/digests"` | `$DIGESTS_DIR` |
-
 ## `forge-ci docs`
 
 print the documentation shipped in this binary (artifacts.yml reference, forge guides, …)
@@ -2674,29 +2411,6 @@ EXAMPLE:
 | `--runtime-image-go` | runtime image of build-go; required when the plan builds Go | string | `""` | n/a |
 | `--runtime-image-rust` | runtime image of build-cargo; required when the plan builds Cargo | string | `""` | n/a |
 | `--runtime-image-android` | runtime image of build-gradle-android; required when the plan builds Android | string | `""` | n/a |
-| `--output` | destination path for the child pipeline (default: stdout) | string | `""` | `$OUTPUT_FILE` |
-
-### `forge-ci plan gitlab-publish-pipeline`
-
-emit a GitLab child-pipeline YAML that fans the publish stage out over the plan
-
-```
-Reads the typed publish-stage plan and writes a GitLab child pipeline that
-   includes one Catalog component per running target item whose contract can be
-   represented. Missing components and unsupported target semantics are refused
-   instead of omitted. Consumed via trigger:{include:{artifact: <out>}}, the
-   publish-side sibling of gitlab-build-pipeline.
-
-EXAMPLE:
-   forge-ci plan gitlab-publish-pipeline --component-base "$CI_SERVER_FQDN/diggsweden/forge-ci" --component-ref 0.90.0 --output publish-pipeline.yml
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--publish-stage-plan-json` | typed publish-stage plan JSON (from 'plan release') | string | `""` | `$PUBLISH_STAGE_PLAN_JSON` |
-| `--component-base` | explicit CI/CD Catalog path prefix for the publish-<target> components (required) | string | `""` | `$COMPONENT_BASE` |
-| `--component-ref` | component version to pin (e.g. 1.0.0) (required) | string | `""` | `$COMPONENT_REF` |
-| `--version` | release version forwarded to each publish component | string | `""` | `$VERSION` |
 | `--output` | destination path for the child pipeline (default: stdout) | string | `""` | `$OUTPUT_FILE` |
 
 ### `forge-ci plan gitlab-release-pipeline`
@@ -3523,19 +3237,6 @@ publish one packed npm tarball to an explicit registry under a version-specific 
 | `--npm-tag` | required release-{version}, release.{version}, release-<packed-version> or release.<packed-version> | string | `""` | `$NPM_TAG` |
 | `--token-file` | registry token file; defaults to $NODE_AUTH_TOKEN | string | `""` | n/a |
 
-#### `forge-ci publish npm find-tarball`
-
-find a top-level npm tarball and emit tarball
-
-```
-EXAMPLE:
-   forge-ci publish npm find-tarball --working-dir .
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--working-dir` | directory scanned for the npm tarball (where 'npm pack' ran) | string | `"."` | `$WORKING_DIRECTORY` |
-
 #### `forge-ci publish npm validate-tag`
 
 validate a required version-specific npm tag before build or authentication; with --version, print the resolved tag
@@ -3678,21 +3379,6 @@ EXAMPLE:
 
 plan and upload release attachments
 
-#### `forge-ci release attachments plan`
-
-emit effective release attachment globs including extracted binaries
-
-```
-EXAMPLE:
-   forge-ci release attachments plan --user-attach "docs/*.pdf" --binaries-dir dist
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--user-attach` | comma-separated globs the workflow explicitly asks to attach | string | `""` | `$USER_ATTACH` |
-| `--binaries-dir` | directory holding extracted multi-arch binaries (probed for presence) | string | `"release-artifacts/binaries"` | `$BINARIES_DIR` |
-| `--binaries-glob` | glob auto-attached when binaries-dir is non-empty | string | `"release-artifacts/binaries/**"` | `$BINARIES_GLOB` |
-
 #### `forge-ci release attachments upload`
 
 expand a glob pattern and attach matching files to the platform release (gh release upload --clobber)
@@ -3783,35 +3469,6 @@ prefix. Run manifest/asset operations from the workspace root, for example with
 --dist-dir dist and an asset path of dist/app.tar.gz.
 ```
 
-#### `forge-ci release files checksum-file`
-
-print the single release checksums file path
-
-```
-A standalone scripting helper: resolve the one checksums file through the
-release-file manifest without guessing its filename. It prints the path, not a
-digest, and does not write or sign anything. The delivery layers call higher-level
-verbs, but scripts can use this helper before passing the file to another tool.
-
-EXAMPLE:
-   forge-ci release files checksum-file --dist-dir dist
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--dist-dir` | dist directory containing GoReleaser artifacts.json and release files; use a workspace-relative path for manifest/asset operations | string | `"dist"` | n/a |
-| `--manifest` | release file manifest path; a manifest named here must exist | string | `"dist/release-files.json"` | `$RELEASE_FILES_MANIFEST` |
-
-#### `forge-ci release files collect`
-
-collect publishable release assets from GoReleaser metadata and signed sidecars
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--dist-dir` | dist directory containing GoReleaser artifacts.json and release files; use a workspace-relative path for manifest/asset operations | string | `"dist"` | n/a |
-| `--manifest` | release file manifest path; a manifest named here must exist | string | `"dist/release-files.json"` | `$RELEASE_FILES_MANIFEST` |
-| `--output` | output JSON file ('-' for stdout) | string | `"-"` | n/a |
-
 #### `forge-ci release files compare`
 
 compare exact reproducible release subjects with caller-owned expected inventory
@@ -3885,16 +3542,6 @@ unsigned hand-off, as "release files validate --unsigned" checks it.
 | `--repository` | "owner/repo" slug whose name is the default --project-name | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 | `--version` | release version or tag in the SBOM bundle name; a v prefix is dropped; required when the release has an SBOM | string | `""` | `$RELEASE_TAG` |
 
-#### `forge-ci release files list`
-
-print release file paths for a manifest section, falling back to discovery when no manifest exists
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--dist-dir` | dist directory containing GoReleaser artifacts.json and release files; use a workspace-relative path for manifest/asset operations | string | `"dist"` | n/a |
-| `--manifest` | release file manifest path; a manifest named here must exist | string | `"dist/release-files.json"` | `$RELEASE_FILES_MANIFEST` |
-| `--section` | manifest section to list: assets, checksums, sboms, evidence, provenance | string | `"assets"` | n/a |
-
 #### `forge-ci release files manifest`
 
 write or finalize the versioned release file manifest
@@ -3903,9 +3550,9 @@ write or finalize the versioned release file manifest
 With a manifest at --manifest, finalizes it after signing: the declared file
 set is kept and the provenance statement, its bundle and the <file>.bundle and
 <file>.sig of declared files are added. An evidence file without its bundle is
-refused. Without a manifest at the default path, or with --assets-json, writes
-a fresh manifest from GoReleaser discovery; a manifest named with --manifest
-must exist, so a fresh write to another path uses --output.
+refused. Without a manifest at the default path, writes a fresh manifest from
+GoReleaser discovery; a manifest named with --manifest must exist, so a fresh
+write to another path uses --output.
 
 With --unsigned, preserve the producer's existing file set and add explicit
 --evidence-file paths before signing. Refuses existing signatures, provenance,
@@ -3938,7 +3585,6 @@ bundle.
 | `--dist-dir` | dist directory containing GoReleaser artifacts.json and release files; use a workspace-relative path for manifest/asset operations | string | `"dist"` | n/a |
 | `--manifest` | release file manifest path; a manifest named here must exist | string | `"dist/release-files.json"` | `$RELEASE_FILES_MANIFEST` |
 | `--output` | output manifest file (defaults to --manifest; '-' for stdout) | string | `""` | n/a |
-| `--assets-json` | release files collect JSON to reuse instead of re-collecting ('-' for stdin) | string | `""` | n/a |
 | `--unsigned` | extend an existing unsigned manifest with evidence without rediscovering producer metadata | bool | `false` | n/a |
 | `--evidence-file` | additional file to publish and sign as evidence; requires --unsigned (repeatable) | string | `""` | n/a |
 | `--release-images-ledger` | write the image SBOMs this ledger pins into the SBOM bundle; requires --unsigned | string | `""` | n/a |
@@ -3989,7 +3635,7 @@ validate that the checksums file names and matches every public release asset ex
 |------|-------------|------|---------|----------|
 | `--dist-dir` | dist directory containing GoReleaser artifacts.json and release files; use a workspace-relative path for manifest/asset operations | string | `"dist"` | n/a |
 | `--manifest` | release file manifest path; a manifest named here must exist | string | `"dist/release-files.json"` | `$RELEASE_FILES_MANIFEST` |
-| `--checksums-file` | checksums file to validate (defaults to release files checksum-file) | string | `""` | `$CHECKSUMS_FILE` |
+| `--checksums-file` | checksums file to validate (defaults to the single checksums file in the release files) | string | `""` | `$CHECKSUMS_FILE` |
 
 ### `forge-ci release gather-exports`
 
@@ -4234,20 +3880,6 @@ EXAMPLES:
 ### `forge-ci release resolve`
 
 compute canonical artifact names / release metadata
-
-#### `forge-ci release resolve artifact-name`
-
-print the canonical upload-artifact name pair for a project type
-
-```
-EXAMPLE:
-   forge-ci release resolve artifact-name --project-type maven
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--project-type` | ecosystem driving the artifact naming (maven/gradle/npm/go/cargo/…) (required) | string | `""` | `$PROJECT_TYPE` |
-| `--artifact-name` | override (gradle / go / cargo only) | string | `""` | `$ARTIFACT_NAME` |
 
 #### `forge-ci release resolve metadata`
 
@@ -4593,49 +4225,6 @@ EXAMPLE:
 | `--build-number` | CURRENT_PROJECT_VERSION baked into the IPA | string | `"unknown"` | `$BUILD_NUMBER` |
 | `--ipa-name` | filename of the produced IPA | string | `""` | `$IPA_NAME` |
 
-### `forge-ci report extracted-binaries`
-
-append the extracted container binaries summary block
-
-```
-EXAMPLE:
-   forge-ci report extracted-binaries --binaries-dir dist --artifact-name app
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--binaries-dir` | directory containing the extracted binaries (scanned recursively) | string | `"./extracted-binaries"` | `$BINARIES_DIR` |
-| `--artifact-name` | project slug shown in the step-summary header | string | `""` | `$ARTIFACT_NAME` |
-| `--display-name` | human-readable name override for the summary header | string | `""` | `$DISPLAY_NAME` |
-| `--extract-target` | Containerfile stage name the binaries were extracted from | string | `""` | `$EXTRACT_TARGET` |
-| `--expected-names` | comma-separated allow-list of expected binary base names | string | `""` | `$EXPECTED_NAMES` |
-| `--platform` | build platform the binaries belong to (e.g. linux/amd64) | string | `""` | `$PLATFORM` |
-| `--limit` | maximum number of binary entries listed in the summary | int | `50` | `$FILE_LIST_LIMIT` |
-
-### `forge-ci report job-result`
-
-record this job's outcome for cross-job stage aggregation
-
-```
-Writes $CI_RESULTS_DIR/jobs/<name>.json (default .ci-results/jobs/<name>.json).
-Run it as the job's last, always-run step; --status takes the runner's own job
-status (GitHub ${{ job.status }} / GitLab $CI_JOB_STATUS). Unknown status records
-failure. A successful write returns success even when the recorded job failed.
-
-The workflow must preserve the original job failure and transfer this record
-to the downstream stage-result job. Records carry no run/stage identity; collect
-only the current run/stage's records in a fresh result root.
-
-EXAMPLE:
-   # GitHub: trailing 'if: always()' step
-   forge-ci report job-result --name nanolinter --status "$JOB_STATUS"
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--name` | this job's name; must match the stage-plan target it aggregates against (required) | string | `""` | `$JOB_NAME` |
-| `--status` | the runner's job status (GitHub job.status / GitLab CI_JOB_STATUS); unknown is treated as failure | string | `""` | `$JOB_STATUS` |
-
 ### `forge-ci report pr`
 
 append the PR step-summary (quality table + run link)
@@ -4829,10 +4418,8 @@ compose a typed stage-result manifest from a stage plan and target results
 
 ```
 Aggregates outcomes against --stage-plan-json or STAGE_PLAN_JSON (required).
-Explicit --result pairs take precedence over --job-results / JOB_RESULTS.
-Otherwise it collects local job records from $CI_RESULTS_DIR/jobs/
-(default .ci-results/jobs/). The workflow must transfer only the current
-run/stage's records into a fresh result root; the command does not download them.
+Explicit --result pairs take precedence over --job-results / JOB_RESULTS;
+one of the two is required.
 
 A planned target with no record is recorded as failure. Successful command
 execution means the manifest and outputs were written, not that the stage
@@ -4843,8 +4430,6 @@ EXAMPLES (choose one result source):
    forge-ci report stage-result --job-results '{"maven":{"result":"success"}}'
    # Or provide results explicitly for planned targets:
    forge-ci report stage-result --result maven=success
-   # Or, after restoring this stage's job records, with JOB_RESULTS unset:
-   forge-ci report stage-result
 
 GitHub/Forgejo workflow env binding (YAML, not shell):
    JOB_RESULTS: ${{ toJson(needs) }}
@@ -4853,8 +4438,8 @@ GitHub/Forgejo workflow env binding (YAML, not shell):
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--stage-plan-json` | typed stage-plan JSON listing the targets this stage was expected to run | string | `""` | `$STAGE_PLAN_JSON` |
-| `--job-results` | JSON {job:{result}} map of job outcomes (GitHub/Forgejo pass toJson(needs)); GitLab omits this and uses collected per-job records | string | `""` | `$JOB_RESULTS` |
-| `--result` | target=result pair; when set, supplies results explicitly instead of using job records | string | `""` | n/a |
+| `--job-results` | JSON {job:{result}} map of job outcomes (GitHub/Forgejo pass toJson(needs)) | string | `""` | `$JOB_RESULTS` |
+| `--result` | target=result pair; when set, supplies results explicitly instead of --job-results | string | `""` | n/a |
 | `--extra` | manifest extra key=value pair | string | `""` | n/a |
 | `--json-output-key` | optional extra output key for JSON fields | string | `""` | n/a |
 | `--json-field` | field=value pair for --json-output-key | string | `""` | n/a |
@@ -4894,17 +4479,6 @@ EXAMPLE:
 | `--has-maven-central-username` | the Maven Central username secret is configured | bool | `false` | `$HAS_MAVEN_CENTRAL_USERNAME` |
 | `--has-maven-central-password` | the Maven Central password secret is configured | bool | `false` | `$HAS_MAVEN_CENTRAL_PASSWORD` |
 | `--has-npm-token` | the npm token secret is configured | bool | `false` | `$HAS_NPM_TOKEN` |
-
-#### `forge-ci report status quality-check`
-
-append a PR-quality summary block from "Name|enabled|result" args
-
-```
-EXAMPLE:
-   forge-ci report status quality-check "nanolinter|true|success" "swiftlint|true|skipped"
-```
-
-**Usage:** `forge-ci report status quality-check <Name|enabled|result> ...`
 
 #### `forge-ci report status sbom-count`
 
@@ -5068,7 +4642,7 @@ or the accuracy of the producer's package inventory. Nothing is fetched.
 
 ## `forge-ci security`
 
-security scanners and report converters
+security report converters
 
 ### `forge-ci security report`
 
@@ -5086,22 +4660,6 @@ EXAMPLE:
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--sarif-file` | SARIF file to read, enrich, and write back ("-" reads stdin) | string | `""` | `$SARIF_FILE` |
-
-#### `forge-ci security report to-gitlab-container`
-
-convert Trivy JSON to a GitLab container-scanning report
-
-```
-EXAMPLE:
-   forge-ci security report to-gitlab-container --input trivy.json --output gl-container-scanning.json
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--input` | Trivy JSON report to convert (required) | string | `""` | `$INPUT_FILE` |
-| `--output` | destination path for the GitLab container-scanning report (required) | string | `""` | `$OUTPUT_FILE` |
-| `--image-ref` | fully qualified image (registry/owner/name@sha256:…); falls back to ArtifactName from the Trivy JSON when empty | string | `""` | `$IMAGE_REF` |
-| `--trivy-version` | Trivy version embedded in scan.scanner.version of the GitLab report (default: unknown) | string | `""` | `$TRIVY_VERSION` |
 
 #### `forge-ci security report to-gitlab-sast`
 
@@ -5140,62 +4698,6 @@ EXAMPLE:
 | `--commit` | commit SHA the SARIF findings are attributed to | string | `""` | `$CI_COMMIT`, `$CI_COMMIT_SHA`, `$COMMIT_SHA`, `$FORGEJO_SHA`, `$GITHUB_SHA` |
 | `--ref` | fully-qualified ref (refs/heads/X or refs/tags/X) for attribution | string | `""` | `$REF`, `$FORGEJO_REF`, `$GITHUB_REF` |
 | `--category` | Code Scanning category label (groups multi-scanner results) | string | `""` | `$SARIF_CATEGORY` |
-
-### `forge-ci security scan`
-
-run a security scanner against an image
-
-#### `forge-ci security scan container`
-
-run `trivy image`, derive SARIF/GitLab reports, and fail on fixable or unapproved critical findings
-
-```
-EXAMPLES:
-   # Scan a digest-pinned image, also blocking on fixable HIGH findings
-   forge-ci security scan container \
-     --image-ref ghcr.io/owner/app@sha256:… --fail-on-severity HIGH
-
-   # Write the trivy JSON for a downstream step
-   forge-ci security scan container --image-ref ghcr.io/owner/app:v1.2.3 \
-     --json-file dist/trivy.json
-
-   # Gate an exported, not yet published layout (a container build --defer-scan)
-   forge-ci security scan container --image-ref ghcr.io/owner/app \
-     --oci-layout "$RUNNER_TEMP/image-layout" --platform linux/arm64
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-ref` | fully-qualified image (registry/owner/name@sha256:…) to scan (required) | string | `""` | `$IMAGE_REF` |
-| `--oci-layout` | local OCI layout directory to scan instead of pulling --image-ref, which stays the report identity | string | `""` | `$CONTAINER_OCI_LAYOUT` |
-| `--platform` | os/arch to select from a multi-platform input, e.g. linux/arm64; empty leaves the choice to Trivy | string | `""` | `$CONTAINER_PLATFORM` |
-| `--json-file` | destination path for the raw trivy JSON findings | string | `"trivy-results.json"` | `$CONTAINER_JSON_FILE` |
-| `--sarif-file` | destination path for the trivy SARIF findings | string | `"trivy-results.sarif"` | `$CONTAINER_SARIF_FILE` |
-| `--gitlab-report-file` | destination path for the GitLab container-scanning report | string | `"gl-container-scanning-report.json"` | `$CONTAINER_GITLAB_REPORT_FILE` |
-| `--fail-on-severity` | threshold when --enforce-vulnerabilities=true: a finding at this level or above fails the scan when a fixed package exists, an unfixed CRITICAL fails it unless approved; findings are report-only by default, HIGH is always reported (a level or comma-list whose lowest entry counts, e.g. 'CRITICAL,HIGH' blocks at HIGH) | string | `"CRITICAL"` | `$CONTAINER_FAIL_ON_SEVERITY` |
-| `--ignore-file` | Trivy ignore file approving findings, with reasons and expiry (default: .trivyignore.yaml when present) | string | `""` | `$CONTAINER_IGNORE_FILE` |
-| `--trivy-version` | trivy version string embedded in the SARIF / GitLab report | string | `""` | `$TRIVY_VERSION` |
-
-#### `forge-ci security scan container-json`
-
-run `trivy image`, retry transient failures, and validate raw JSON output shape
-
-```
-Runs Trivy against one image/platform and validates that the raw
-JSON output is an object with a top-level Results array. It does not fail on
-vulnerability findings or derive SARIF/GitLab reports; use `security scan container` for a
-severity-gated scanner.
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--image-ref` | image reference to scan (required) | string | `""` | `$SCAN_CONTAINER_IMAGE_REF`, `$IMAGE_REF` |
-| `--platform` | OCI platform to scan, for example linux/amd64 or linux/arm64 | string | `"linux/amd64"` | `$SCAN_CONTAINER_IMAGE_PLATFORM` |
-| `--output` | destination path for the Trivy JSON result (required) | string | `""` | `$SCAN_CONTAINER_IMAGE_OUTPUT` |
-| `--timeout` | Trivy scan timeout | string | `"30m"` | `$SCAN_CONTAINER_IMAGE_TIMEOUT` |
-| `--attempts` | scan attempts before failing | int | `3` | `$SCAN_CONTAINER_IMAGE_ATTEMPTS` |
-| `--retry-delay-seconds` | base delay between scan retry attempts | int | `20` | `$SCAN_CONTAINER_IMAGE_RETRY_DELAY_SECONDS` |
-| `--scanners` | comma-separated Trivy scanners | string | `"vuln"` | `$SCAN_CONTAINER_IMAGE_SCANNERS` |
 
 ## `forge-ci setup`
 
@@ -5566,19 +5068,6 @@ EXAMPLES:
 ### `forge-ci validate auth`
 
 validate one aspect of release-flow authentication
-
-#### `forge-ci validate auth bot-permissions`
-
-probe the configured release-bot token's repo, push and branch access
-
-```
-EXAMPLE:
-   forge-ci validate auth bot-permissions --repository org/app
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--repository` | "owner/repo" on GitHub; "group/project[/sub]" on GitLab (required) | string | `""` | `$REPOSITORY`, `$CI_REPO`, `$CI_PROJECT_PATH`, `$FORGEJO_REPOSITORY`, `$FORGEJO_REPO`, `$GITHUB_REPOSITORY` |
 
 #### `forge-ci validate auth registry`
 
@@ -5993,20 +5482,6 @@ EXAMPLE:
 | `--require-valid-signature` | fail unless the signature verifies with configured GPG key material or SSH allowed_signers | bool | `false` | `$REQUIRE_VALID_SIGNATURE` |
 | `--allowed-signers-file` | override the default SSH allowed_signers path (default: .forge-ci/allowed_signers) | string | `""` | `$ALLOWED_SIGNERS_FILE` |
 | `--allowed-gpg-keys-file` | override the default armored allowed-GPG-keys bundle path (default: .forge-ci/allowed_gpg_keys.asc); its keys are both verification material and the authorised set | string | `""` | `$ALLOWED_GPG_KEYS_FILE` |
-
-#### `forge-ci validate tag uniqueness`
-
-fail when other tags point to the same commit (git-cliff guard)
-
-```
-EXAMPLE:
-   forge-ci validate tag uniqueness --tag v1.2.3
-```
-
-| Flag | Description | Type | Default | Env vars |
-|------|-------------|------|---------|----------|
-| `--tag` | tag name (e.g. v1.2.3) (required) | string | `""` | `$TAG_NAME`, `$RELEASE_TAG`, `$REF_NAME`, `$CI_REF_NAME`, `$FORGEJO_REF_NAME`, `$GITHUB_REF_NAME` |
-| `--release-policy` | accepted release versions: stable, stable-prerelease, or fork:WORD for a fork's vX.Y.Z-WORD.N | string | `"stable"` | `$RELEASE_POLICY` |
 
 ### `forge-ci validate workflow`
 

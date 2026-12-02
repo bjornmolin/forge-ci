@@ -8,7 +8,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -99,10 +98,9 @@ func TestPromoteToStage_RefusesCompetingDestinationsBeforeAnyCopy(t *testing.T) 
 	for _, stage := range []imageledger.Stage{
 		{Name: "dev"},
 		{Name: "release"},
-		{Name: "release", UseEntryReleaseTags: true},
 		{Name: "dev", TargetRepo: "127.0.0.1:1/target"},
 	} {
-		t.Run(stage.Name+stage.TargetRepo+strconv.FormatBool(stage.UseEntryReleaseTags), func(t *testing.T) {
+		t.Run(stage.Name+stage.TargetRepo, func(t *testing.T) {
 			t.Parallel()
 
 			first, second := candidateEntry(), candidateEntry()
@@ -113,7 +111,7 @@ func TestPromoteToStage_RefusesCompetingDestinationsBeforeAnyCopy(t *testing.T) 
 			second.CandidateTag += "-rust"
 
 			second.MovingTags = []string{first.MovingTags[0]}
-			if !stage.UseEntryReleaseTags {
+			if !stage.IsRelease() {
 				second.FinalTag = first.FinalTag
 				second.CandidateTag = first.CandidateTag
 			}
@@ -132,40 +130,13 @@ func TestPromoteToStage_RefusesCompetingDestinationsBeforeAnyCopy(t *testing.T) 
 	}
 }
 
-func TestPromote_CopiesCandidateToReleasePointerAndVerifies(t *testing.T) {
-	t.Parallel()
-
-	const releasePointer = "forge.example/examplescope/myapp:stage-release"
-
-	entry := candidateEntry()
-	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: goodDigest}}
-
-	if err := imageledger.Promote(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3"); err != nil {
-		t.Fatalf("promote failed: %v", err)
-	}
-
-	// The :release pointer now serves the candidate digest.
-	if reg.digests[releasePointer] != goodDigest {
-		t.Errorf("release pointer not promoted: %v", reg.digests)
-	}
-
-	// The immutable :<version> tag is build-applied, never written by promote.
-	if _, ok := reg.digests[entry.FinalTag]; ok {
-		t.Errorf("release promotion must not write the immutable %s, got %v", entry.FinalTag, reg.digests)
-	}
-
-	if len(reg.copies) != 1 {
-		t.Errorf("expected 1 copy (the :release pointer), got %v", reg.copies)
-	}
-}
-
 func TestPromoteToStage_ReleaseCanUseLedgerFinalAndMovingTags(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
 	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: goodDigest}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("release-tag promote failed: %v", err)
@@ -193,7 +164,7 @@ func TestPromoteToStage_ReleaseRefusesExistingFinalDifferentDigest(t *testing.T)
 		entry.CandidateTag: goodDigest,
 		entry.FinalTag:     otherDigest,
 	}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	_, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage)
 	if !errors.Is(err, errs.ErrValidation) {
@@ -214,7 +185,7 @@ func TestPromoteToStage_ReleaseSkipsExistingFinalAtSameDigest(t *testing.T) {
 		entry.CandidateTag: goodDigest,
 		entry.FinalTag:     goodDigest,
 	}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("release-tag promote failed: %v", err)
@@ -234,7 +205,7 @@ func TestPromoteToStage_ReleaseStopsWhenFinalLookupIsUncertain(t *testing.T) {
 		digests:    map[string]string{entry.CandidateTag: goodDigest},
 		resolveErr: map[string]error{entry.FinalTag: errs.ErrDependencyUnavailable},
 	}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	_, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage)
 	if !errors.Is(err, errs.ErrDependencyUnavailable) {
@@ -246,28 +217,12 @@ func TestPromoteToStage_ReleaseStopsWhenFinalLookupIsUncertain(t *testing.T) {
 	}
 }
 
-func TestPromoteToStage_DefaultStillRequiresCandidate(t *testing.T) {
-	t.Parallel()
-
-	e := candidateEntry()
-	reg := &fakeRegistry{digests: map[string]string{e.Ref: goodDigest}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
-
-	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{e}, "v1.2.3", stage); err == nil {
-		t.Fatal("default promotion should still fail when candidate_tag is absent from the registry")
-	}
-
-	if len(reg.copies) != 0 {
-		t.Errorf("no copy should happen without explicit digest-ref fallback, got %v", reg.copies)
-	}
-}
-
 func TestPromoteToStage_DigestRefFallbackUsesRecordedRefWhenCandidateMissing(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
 	reg := &fakeRegistry{digests: map[string]string{entry.Ref: goodDigest}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true, AllowDigestRefFallback: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("digest-ref fallback promote failed: %v", err)
@@ -288,7 +243,7 @@ func TestPromoteToStage_DigestRefFallbackUsesRecordedRefWhenCandidateMoved(t *te
 	entry := candidateEntry()
 	otherDigest := "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: otherDigest, entry.Ref: goodDigest}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true, AllowDigestRefFallback: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("digest-ref fallback promote failed: %v", err)
@@ -304,7 +259,7 @@ func TestPromoteToStage_DigestRefFallbackPromotesEntryWithoutCandidate(t *testin
 
 	entry := validEntry()
 	reg := &fakeRegistry{digests: map[string]string{entry.Ref: goodDigest}}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true, AllowDigestRefFallback: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("digest-ref fallback promote failed: %v", err)
@@ -415,21 +370,6 @@ func TestPromoteToStage_RejectsInvalidStageName(t *testing.T) {
 	}
 }
 
-func TestPromote_SkipsEntryWithoutCandidate(t *testing.T) {
-	t.Parallel()
-
-	e := validEntry() // no candidate_tag
-	reg := &fakeRegistry{digests: map[string]string{}}
-
-	if err := imageledger.Promote(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3"); err != nil {
-		t.Fatalf("entry without candidate should be skipped, got %v", err)
-	}
-
-	if len(reg.copies) != 0 {
-		t.Errorf("nothing should be copied, got %v", reg.copies)
-	}
-}
-
 func TestPromote_RefusesWrongImageLanded(t *testing.T) {
 	t.Parallel()
 
@@ -441,7 +381,7 @@ func TestPromote_RefusesWrongImageLanded(t *testing.T) {
 		badCopy: otherDigest, // copy lands the wrong digest
 	}
 
-	err := imageledger.Promote(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3")
+	_, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{})
 	if !errors.Is(err, errs.ErrValidation) {
 		t.Errorf("a wrong-image promotion must be refused, got %v", err)
 	}
@@ -470,34 +410,31 @@ func TestPromoteToStage_RefusesMissingDestinationAfterAcknowledgedCopy(t *testin
 	}
 }
 
-func TestPromote_RefusesCandidateDigestMismatchBeforeCopy(t *testing.T) {
+func TestPromoteToStage_RefusesBeforeCopyWhenNoSourceServesTheDigest(t *testing.T) {
 	t.Parallel()
 
 	entry := candidateEntry()
 
 	otherDigest := "sha256:" + "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-	// Candidate serves a different digest than recorded → refuse before any copy.
+	// The candidate moved and the digest ref is gone: nothing serves the
+	// recorded digest, so nothing is copied.
 	reg := &fakeRegistry{digests: map[string]string{entry.CandidateTag: otherDigest}}
 
-	err := imageledger.Promote(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3")
+	_, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{})
 	if !errors.Is(err, errs.ErrValidation) {
-		t.Errorf("candidate digest mismatch must be refused, got %v", err)
+		t.Errorf("a promotion with no source serving the digest must be refused, got %v", err)
 	}
 
 	if len(reg.copies) != 0 {
-		t.Errorf("no copy should happen when candidate digest is wrong, got %v", reg.copies)
+		t.Errorf("no copy should happen without a source serving the digest, got %v", reg.copies)
 	}
 }
 
-// TestPromote_PromotesEveryEntry covers the loop. All sixteen tests above
-// pass a single entry, so a Promote that stopped after the first would
-// satisfy every one of them while shipping a release in which only one
-// image carries its release tag -- the others still reachable only under
-// their staging candidates.
-//
-// An entry without a candidate tag is skipped, as the doc comment says,
-// so it must neither be copied nor fail the run.
-func TestPromote_PromotesEveryEntry(t *testing.T) {
+// TestPromoteToStage_PromotesEveryEntry covers the loop. A promotion that
+// stopped after the first entry would pass every single-entry test while
+// shipping a release in which only one image carries its release tag. An entry
+// without a candidate tag is promoted from its digest ref.
+func TestPromoteToStage_PromotesEveryEntry(t *testing.T) {
 	t.Parallel()
 
 	first := candidateEntry()
@@ -516,37 +453,27 @@ func TestPromote_PromotesEveryEntry(t *testing.T) {
 	reg := &fakeRegistry{digests: map[string]string{
 		first.CandidateTag:  goodDigest,
 		second.CandidateTag: goodDigest,
+		noCandidate.Ref:     goodDigest,
 	}}
 
-	if err := imageledger.Promote(context.Background(), reg, []imageledger.Entry{first, noCandidate, second}, "v1.2.3"); err != nil {
-		t.Fatalf("Promote: %v", err)
+	if _, err := imageledger.PromoteToStage(context.Background(), reg, nil, []imageledger.Entry{first, noCandidate, second}, "v1.2.3", imageledger.Stage{}); err != nil {
+		t.Fatalf("PromoteToStage: %v", err)
 	}
 
-	// Both promotable entries copied to their :release moving pointer, in
-	// entry order, and the entry with no candidate contributed nothing.
-	const (
-		firstPointer  = "forge.example/examplescope/myapp:stage-release"
-		secondPointer = "forge.example/examplescope/myapp-static:stage-release"
-	)
-
 	want := []string{
-		first.CandidateTag + "@" + first.Digest + "->" + firstPointer,
-		second.CandidateTag + "@" + second.Digest + "->" + secondPointer,
+		first.CandidateTag + "@" + first.Digest + "->" + first.FinalTag,
+		noCandidate.Ref + "->" + noCandidate.FinalTag,
+		second.CandidateTag + "@" + second.Digest + "->" + second.FinalTag,
 	}
 	if !slices.Equal(reg.copies, want) {
 		t.Errorf("copies = %v, want %v", reg.copies, want)
 	}
 
-	// Both pointers now serve the recorded digest, so the release is
-	// fully promoted rather than promoted up to the first entry.
-	for _, tag := range []string{firstPointer, secondPointer} {
-		if got := reg.digests[tag]; got != goodDigest {
-			t.Errorf("%s serves %q, want %q", tag, got, goodDigest)
+	// Every final tag now serves the recorded digest, so the release is fully
+	// promoted rather than promoted up to the first entry.
+	for _, entry := range []imageledger.Entry{first, noCandidate, second} {
+		if got := reg.digests[entry.FinalTag]; got != goodDigest {
+			t.Errorf("%s serves %q, want %q", entry.FinalTag, got, goodDigest)
 		}
-	}
-
-	// The skipped entry got no pointer of its own.
-	if _, ok := reg.digests["forge.example/examplescope/myapp-debug:stage-release"]; ok {
-		t.Error("promoted an entry that has no candidate tag")
 	}
 }

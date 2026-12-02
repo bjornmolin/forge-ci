@@ -38,7 +38,7 @@ func (t TagFormat) IsStable() bool { return t.Prerelease == "" }
 // surface as PrereleaseStandard=false on the returned TagFormat.
 func ParseTagFormat(tag string) (*TagFormat, error) {
 	if tag == "" {
-		return nil, fmt.Errorf("usage: validate tag-format <tag-name>: %w", errs.ErrUsage)
+		return nil, fmt.Errorf("tag is empty: %w", errs.ErrUsage)
 	}
 
 	parsed, ok := domainversion.ParseSemverTag(tag)

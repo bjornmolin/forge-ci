@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
@@ -66,40 +65,6 @@ func TestArtifactDirectoryBoundary_MissingIsNotEmpty(t *testing.T) {
 			err := appcontainer.AdmitReleaseImageLayoutSources(map[string]string{"amd64": path}, []pipeline.ReleaseImage{{Name: "app", Archs: "amd64"}})
 			require.Error(t, err)
 			require.Equal(t, before, snapshotContainerTree(t, root))
-		})
-	}
-}
-
-func TestDigestMarkerBoundary_RejectsNormalizedCollisionsAndTypes(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range []string{"case", "directory", "link"} {
-		t.Run(kind, func(t *testing.T) {
-			t.Parallel()
-
-			root := t.TempDir()
-			dir := filepath.Join(root, "digests")
-			require.NoError(t, os.Mkdir(dir, 0o700))
-
-			lower := strings.Repeat("a", 64)
-			require.NoError(t, os.WriteFile(filepath.Join(dir, lower), nil, 0o600))
-			other := filepath.Join(dir, strings.Repeat("b", 64))
-
-			switch kind {
-			case "case":
-				// The prefix keeps the two markers distinct on case-insensitive
-				// filesystems while still requiring case-folding to detect the collision.
-				require.NoError(t, os.WriteFile(filepath.Join(dir, "sha256:"+strings.ToUpper(lower)), nil, 0o600))
-			case "directory":
-				require.NoError(t, os.Mkdir(other, 0o700))
-			case "link":
-				require.NoError(t, os.Symlink(lower, other))
-			}
-
-			registry := &fakeManifestRegistry{}
-			err := appcontainer.MergeManifest(t.Context(), registry, io.Discard, appcontainer.MergeManifestInput{ImageName: "registry.example/app", Tags: "registry.example/app:v1", DigestsDir: dir})
-			require.ErrorIs(t, err, errs.ErrValidation)
-			require.Zero(t, registry.mergeCalls)
 		})
 	}
 }

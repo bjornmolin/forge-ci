@@ -399,14 +399,12 @@ func finalEvidenceFixture(t *testing.T) ([]byte, []byte, []byte, []byte) {
 	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(index))
 	// Exercise the production ledger writer, not a projection of the oracle's
 	// expected fields. FinalTagName is bare; the written FinalTag is qualified.
-	path := filepath.Join(t.TempDir(), "release-images.json")
 	tag := plan.Publications[0].Tag
-	require.NoError(t, appcontainer.AddLedgerEntry(t.Context(), nil, io.Discard, appcontainer.AddLedgerEntryInput{
-		LedgerPath: path, ReleaseTag: tag, Role: "runtime-base", ImageKind: string(imageledger.ImageKindRelease),
-		ImageName: reference, Digest: digest, FinalTagName: tag, DeriveCandidateTag: true,
+	ledger, err = appcontainer.AppendLedgerEntry([]byte("[]"), appcontainer.AddLedgerEntryInput{
+		ReleaseTag: tag, Role: "runtime-base", ImageKind: string(imageledger.ImageKindRelease),
+		ImageName: reference, Digest: digest, FinalTagName: tag,
 		SBOM: imageledger.ReleaseImageSBOMPath("", "runtime-base", tag, FinalGitHubCommit), SBOMSHA256: strings.Repeat("a", 64),
-	}))
-	ledger, err = os.ReadFile(path)
+	})
 	require.NoError(t, err)
 
 	smoke = marshal(domaincontainer.RuntimeSmokeReceipt{Source: FinalGitHubCommit, Target: "base", Arch: "amd64", Ref: reference + "@" + child})

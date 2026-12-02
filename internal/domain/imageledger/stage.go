@@ -39,8 +39,10 @@ func validStageName(name string) bool {
 // Stage pointers use the reserved stage-<name><image-suffix> namespace:
 // v1.2.3-go at dev becomes stage-dev-go. Named stages retain the immutable
 // final tag in each destination before moving the pointer, keeping previous
-// manifests and their attached evidence available for rollback. Release with
-// UseEntryReleaseTags instead uses the ledger's final and moving tags.
+// manifests and their attached evidence available for rollback. The release
+// stage instead writes the ledger entry's final and moving tags: the
+// build-once, sign-before-publish model, where the immutable final tag is not
+// applied until after signing.
 type Stage struct {
 	// Name is the stage label ("dev", "stage", "release"). Empty == release.
 	Name string
@@ -53,37 +55,14 @@ type Stage struct {
 	// preserved: <TargetRepo>/<source-path-after-host> (e.g. TargetRepo
 	// "forge.example" + source "ghcr.io/owner/app" → "forge.example/owner/app"). This
 	// preserves source paths; promotion checks the complete destination set
-	// for collisions before copying. A cross-registry release also carries the
-	// immutable :<version> tag to the target. Empty keeps the entry's own
-	// registry/path (the same-registry scheme).
+	// for collisions before copying. Every stage writes the immutable final tag
+	// at the target as well. Empty keeps the entry's own registry/path (the
+	// same-registry scheme).
 	TargetRepo string
-
-	// UseEntryReleaseTags switches release promotion from the generic
-	// <base>:release pointer to the exact release destinations carried by the
-	// ledger entry: final_tag and every moving tag.
-	//
-	// Use it whenever the immutable final tag is not applied until after
-	// signing — the build-once, sign-before-publish model. That condition, not
-	// a particular forge, is what selects this mode; it is named here because
-	// Forgejo's release flow is where it first appeared, and it applies
-	// unchanged on any registry.
-	UseEntryReleaseTags bool
-
-	// AllowDigestRefFallback lets promotion recover when candidate_tag no longer
-	// resolves to the recorded digest by copying from the entry's digest-pinned
-	// ref instead. Off by default, so strict candidate-tag validation stays the
-	// rule unless a caller opts out of it.
-	//
-	// The condition it recovers from is a rerun whose candidate tag has since
-	// been cleaned up or moved — forge-independent, and worth enabling on any
-	// registry where release jobs are re-run. Note it cannot help on a registry
-	// that drops untagged manifests, where the digest ref stops resolving once
-	// no tag references it (see docs/providers.md).
-	AllowDigestRefFallback bool
 }
 
-// ReleaseStageName is the terminal stage; its destination is the <base>:release
-// moving pointer on the same digest.
+// ReleaseStageName is the terminal stage; it promotes to the ledger entry's
+// final and moving tags.
 const ReleaseStageName = "release"
 
 // IsRelease reports whether s is the terminal release stage — the zero
@@ -93,10 +72,7 @@ func (s Stage) IsRelease() bool {
 }
 
 // Validate rejects a stage name that isn't safe as a tag component, so a
-// typo can't mint a bogus <base>:<typo> tag, and rejects flag combinations
-// that would otherwise be silently ignored: UseEntryReleaseTags only has
-// meaning on the release stage, so requesting it on a named stage is a
-// caller error, not a no-op.
+// typo can't mint a bogus <base>:<typo> tag.
 func (s Stage) Validate() error {
 	if err := validateTargetRepo(s.TargetRepo); err != nil {
 		return err
@@ -104,10 +80,6 @@ func (s Stage) Validate() error {
 
 	if s.IsRelease() {
 		return nil
-	}
-
-	if s.UseEntryReleaseTags {
-		return fmt.Errorf("imageledger: stage %q cannot use ledger release tags (release stage only): %w", s.Name, errs.ErrUsage)
 	}
 
 	if !validStageName(s.Name) {
@@ -200,28 +172,19 @@ type stageDest struct {
 // transactional journal semantics. Suffixes come from the final coordinate,
 // never the optional descriptive role or flavor.
 func (s Stage) destinations(entry Entry, releaseTag string) []stageDest {
-	if s.IsRelease() && s.UseEntryReleaseTags {
+	if s.IsRelease() {
 		return s.entryReleaseDestinations(entry)
 	}
 
-	name := s.Name
-	if name == "" {
-		name = ReleaseStageName
-	}
-
-	// Promotion validates that the destination tags are distinct.
+	// Promotion validates that the destination tags are distinct. Admission
+	// has validated the release prefix before destinations are used.
 	base := s.DestinationRepository(container.StripTag(entry.FinalTag))
-
-	dests := make([]stageDest, 0, 2)
-	if !s.IsRelease() || s.TargetRepo != "" {
-		dests = append(dests, stageDest{Ref: base + ":" + tagName(entry.FinalTag), Immutable: true})
-	}
-
-	// Admission has validated the release prefix before destinations are used.
 	suffix := strings.TrimPrefix(tagName(entry.FinalTag), releaseTag)
-	dests = append(dests, stageDest{Ref: base + ":" + StageTagPrefix + name + suffix})
 
-	return dests
+	return []stageDest{
+		{Ref: base + ":" + tagName(entry.FinalTag), Immutable: true},
+		{Ref: base + ":" + StageTagPrefix + s.Name + suffix},
+	}
 }
 
 // StageTagPrefix reserves stage pointers independently of release aliases.

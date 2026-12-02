@@ -49,12 +49,11 @@ import (
 // surface a friendly "feature X requires platform Y" error when the
 // detected platform does not support the role.
 type Deps struct {
-	Platform       provider.ForgeAPI
-	Provider       provider.Provider
-	OutputSink     ci.OutputSink
-	SummarySink    ci.SummarySink
-	ManifestSink   ci.ManifestSink
-	JobResultStore ci.JobResultStore
+	Platform     provider.ForgeAPI
+	Provider     provider.Provider
+	OutputSink   ci.OutputSink
+	SummarySink  ci.SummarySink
+	ManifestSink ci.ManifestSink
 }
 
 // requireRole is the single gate behind every Deps.RequireX accessor: it
@@ -184,15 +183,6 @@ func (d *Deps) RequireSARIFUploader() (provider.SARIFUploader, error) {
 // results on the run's own summary page.
 func (d *Deps) RequirePRCommenter() (provider.PRCommenter, error) {
 	return requireRole[provider.PRCommenter](d, "pull request comment")
-}
-
-// RequireTagDeleter returns the TagDeleter role when the active provider
-// implements it. Forge-specific: deleting a container tag goes through
-// each forge's package API (Forgejo and GitLab do; GitHub and local not yet),
-// because a generic OCI delete is unsafe on the shared-digest promotion
-// model. Callers (e.g. `container ledger cleanup`) gate here.
-func (d *Deps) RequireTagDeleter() (provider.TagDeleter, error) {
-	return requireRole[provider.TagDeleter](d, "container tag deletion")
 }
 
 // RepoMetadataFetcher returns the RepoMetadataFetcher role. All three
@@ -360,7 +350,7 @@ func buildInternal(_ context.Context, stated override, summaryLog io.Writer) (*D
 	// distinct runner dialect, not a GitHub-compatible one).
 	forge := platform.Detect(stated.provider)
 	runner := platform.DetectRunner(stated.runner)
-	d := &Deps{Platform: forge} //nolint:varnamelen // idiomatic short name (testing/http/io conventions).
+	d := &Deps{Platform: forge}
 
 	if err := wireProvider(d, forge); err != nil {
 		return nil, err
@@ -370,12 +360,9 @@ func buildInternal(_ context.Context, stated override, summaryLog io.Writer) (*D
 		return nil, err
 	}
 
-	// ManifestSink + JobResultStore: one manifest.Sink rooted at
-	// $CI_RESULTS_DIR (default ".ci-results") serves both — stage manifests at
-	// <stage>-result.json and per-job records under jobs/<job>.json.
-	sink := manifest.NewFromEnv()
-	d.ManifestSink = sink
-	d.JobResultStore = sink
+	// ManifestSink: stage manifests at $CI_RESULTS_DIR/<stage>-result.json
+	// (default ".ci-results").
+	d.ManifestSink = manifest.NewFromEnv()
 
 	return d, nil
 }

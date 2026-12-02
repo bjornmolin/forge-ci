@@ -39,38 +39,21 @@ type SignatureCopier interface {
 	CopyWithSignatures(ctx context.Context, source, dest string) error
 }
 
-// Promote retags each entry's candidate image to the release stage's moving
-// pointer (<base>:stage-release[-suffix]) on the same digest, verifying — after every copy —
-// that the destination resolves to the recorded digest. The immutable
-// :<version> tag was applied at build and is not touched here. Entries without
-// a candidate_tag are skipped. A post-copy digest mismatch fails loudly, so a
-// promotion that lands the wrong image cannot pass silently.
-//
-// Promote is the terminal (release) promotion; PromoteToStage generalises it
-// to any stage in the dev → staging → release graph.
-func Promote(ctx context.Context, reg Registry, entries []Entry, releaseTag string) error {
-	// Same-registry release promotion shares a base with the candidate, so no
-	// signature copier is needed.
-	_, err := PromoteToStage(ctx, reg, nil, entries, releaseTag, Stage{})
-
-	return err
-}
-
-// PromoteToStage retags each entry's candidate image to the destination
-// tag(s) of the given stage, with the same digest-verification trust
-// boundary as Promote: the candidate must serve the recorded digest before
-// any copy, copies use that candidate repository pinned to the recorded digest,
-// and every destination is re-verified after the copy. Every stage
-// targets its <base>:stage-<stage><image-suffix> pointer after retaining the
-// immutable final at the destination. Entries without a candidate_tag are skipped.
+// PromoteToStage copies each entry's recorded digest to the destination tags
+// of the given stage: the release stage writes the entry's final and moving
+// tags, a named stage retains the immutable final at the destination and moves
+// its <base>:stage-<stage><image-suffix> pointer. The source is the candidate
+// pinned to the recorded digest, or the digest ref when the candidate no
+// longer serves it (see promotionSource), and every destination is re-verified
+// after the copy, so a promotion that lands the wrong image fails loudly.
 //
 // Same-repository destinations use reg.CopyTag (the shared digest carries
 // the signature). A cross-repository / cross-registry destination needs
 // sigCopier to carry the registry-attached signature; when sigCopier is nil
 // such a promotion is refused rather than silently dropping the signature.
 // It returns the number of destination tags copied, including copies completed
-// before an error. Skipped entries and already-present same-repository immutable
-// tags count zero; cross-repository immutable copies replay evidence on retries.
+// before an error. Already-present same-repository immutable tags count zero;
+// cross-repository immutable copies replay evidence on retries.
 func PromoteToStage(ctx context.Context, reg Registry, sigCopier SignatureCopier, entries []Entry, releaseTag string, stage Stage) (int, error) {
 	if err := validatePromotionTargets(entries, releaseTag, stage); err != nil {
 		return 0, err
@@ -83,10 +66,6 @@ func PromoteToStage(ctx context.Context, reg Registry, sigCopier SignatureCopier
 	copied := 0
 
 	for idx, entry := range entries {
-		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
-			continue
-		}
-
 		count, err := promoteEntry(ctx, reg, sigCopier, entry, releaseTag, stage)
 		copied += count
 
@@ -114,10 +93,6 @@ func validatePromotionTargets(entries []Entry, releaseTag string, stage Stage) e
 
 		if err := stage.refuseTagCollision(entry.tags()...); err != nil {
 			return fmt.Errorf("imageledger: entry %d: %w", idx, err)
-		}
-
-		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
-			continue
 		}
 
 		for _, dest := range stage.destinations(entry, releaseTag) {
@@ -149,14 +124,15 @@ func canonicalPromotionTarget(ref string) (string, error) {
 	return target.Name(), nil
 }
 
-// promoteEntry verifies the candidate serves the recorded digest, then
-// copies it to each of the stage's destination tags, re-verifying the
-// digest after each copy. The release stage reproduces the historical
-// final+moving promotion; a named stage targets the stage's moving tag.
-// Same-repo destinations use CopyTag; cross-repo destinations use the
-// signature copier (required) so the registry-attached signature travels.
+// promoteEntry copies the recorded digest from promotionSource (the candidate
+// when it still serves the digest, otherwise the digest ref) to each of the
+// stage's destination tags, re-verifying the digest after each copy. The
+// release stage writes the entry's final and moving tags; a named stage keeps
+// the final and moves its stage tag. Same-repo destinations use CopyTag;
+// cross-repo destinations use the signature copier (required) so the
+// registry-attached signature travels.
 func promoteEntry(ctx context.Context, reg Registry, sigCopier SignatureCopier, entry Entry, releaseTag string, stage Stage) (int, error) {
-	source, err := promotionSource(ctx, reg, entry, stage.AllowDigestRefFallback)
+	source, err := promotionSource(ctx, reg, entry)
 	if err != nil {
 		return 0, err
 	}
@@ -202,10 +178,6 @@ func promoteEntry(ctx context.Context, reg Registry, sigCopier SignatureCopier, 
 // still immutable admission constraints for the entire batch.
 func preflightImmutableDestinations(ctx context.Context, reg DigestResolver, entries []Entry, releaseTag string, stage Stage) error {
 	for idx, entry := range entries {
-		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
-			continue
-		}
-
 		for _, dest := range stage.destinations(entry, releaseTag) {
 			if !dest.Immutable {
 				continue
@@ -220,20 +192,29 @@ func preflightImmutableDestinations(ctx context.Context, reg DigestResolver, ent
 	return nil
 }
 
-func promotionSource(ctx context.Context, reg DigestResolver, entry Entry, allowDigestRefFallback bool) (string, error) {
-	candidateErr := verifyRefDigest(ctx, reg, entry.CandidateTag, entry.Digest)
-	if candidateErr == nil {
-		// Admission checks the tag; copying must not resolve that mutable tag
-		// again. Keeping it before @ also preserves the journal's source identity.
-		return entry.CandidateTag + "@" + entry.Digest, nil
-	}
+// promotionSource copies from the candidate while it still serves the recorded
+// digest, and otherwise from the entry's digest-pinned ref: a rerun may find
+// the candidate cleaned up or moved, and the recorded digest is the one that
+// was signed either way. The fallback cannot help on a registry that drops
+// untagged manifests (see docs/providers.md).
+func promotionSource(ctx context.Context, reg DigestResolver, entry Entry) (string, error) {
+	var candidateErr error
 
-	if !allowDigestRefFallback {
-		return "", fmt.Errorf("candidate %s: %w", entry.CandidateTag, candidateErr)
+	if entry.CandidateTag != "" {
+		candidateErr = verifyRefDigest(ctx, reg, entry.CandidateTag, entry.Digest)
+		if candidateErr == nil {
+			// Admission checks the tag; copying must not resolve that mutable tag
+			// again. Keeping it before @ also preserves the journal's source identity.
+			return entry.CandidateTag + "@" + entry.Digest, nil
+		}
 	}
 
 	if err := verifyRefDigest(ctx, reg, entry.Ref, entry.Digest); err != nil {
-		return "", fmt.Errorf("candidate %s unavailable (%w); digest ref %s unavailable: %w", entry.CandidateTag, candidateErr, entry.Ref, err)
+		if candidateErr != nil {
+			return "", fmt.Errorf("candidate %s unavailable (%w); digest ref %s unavailable: %w", entry.CandidateTag, candidateErr, entry.Ref, err)
+		}
+
+		return "", fmt.Errorf("digest ref %s unavailable: %w", entry.Ref, err)
 	}
 
 	return entry.Ref, nil

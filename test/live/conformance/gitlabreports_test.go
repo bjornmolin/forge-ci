@@ -13,9 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	appsecurity "github.com/diggsweden/forge-ci/internal/app/security"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/testutil/reporoot"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
@@ -69,7 +72,7 @@ func TestGitLabReports_ContainerScanningIngestion(t *testing.T) {
 			}
 
 			prelude := livetest.ProbePrelude(target, livetest.ReleaseAssetURL(t, target, repo, assetTag, "forge-ci"))
-			workflow := gitlabReportWorkflow(t, prelude, raw, blocking)
+			workflow := gitlabReportWorkflow(t, prelude, raw, want.Image, blocking)
 			livetest.RetainGitLabJobLogsAfter(t, target, repo)
 			commit := gitlabPolicyCommit(t, ctx, client, project, ".gitlab-ci.yml", workflow, gitlabapi.FileCreate)
 			run := waitGitLabTagPipeline(t, ctx, client, project, "main", commit.ID)
@@ -210,7 +213,7 @@ func ingestion(unavailable error) string {
 	return "proven"
 }
 
-func gitlabReportWorkflow(t *testing.T, prelude string, raw []byte, blocking bool) string {
+func gitlabReportWorkflow(t *testing.T, prelude string, raw []byte, imageRef string, blocking bool) string {
 	t.Helper()
 	decoder := yaml.NewDecoder(bytes.NewReader(reporoot.ReadFile(t, "templates/release-jobs.yml")))
 
@@ -236,7 +239,27 @@ func gitlabReportWorkflow(t *testing.T, prelude string, raw []byte, blocking boo
 		t.Fatal(err)
 	}
 
-	script := "mkdir -p _release-image-scans\nprintf '%s' '" + base64.StdEncoding.EncodeToString(raw) + "' | base64 -d > _release-image-scans/trivy-results-fixture.json\n./forge-ci security report to-gitlab-container --input _release-image-scans/trivy-results-fixture.json --output _release-image-scans/gl-container-scanning.json\n"
+	// The GitLab report comes from the converter release-images publish runs,
+	// with the same input: the built image's ref, in append mode. What is
+	// under test is GitLab's ingestion of it.
+	scan := filepath.Join(t.TempDir(), "trivy-results-fixture.json")
+	if err := os.WriteFile(scan, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	report := filepath.Join(filepath.Dir(scan), "gl-container-scanning.json")
+	if _, err := appsecurity.TrivyToGitLabContainer(appsecurity.TransformInput{InputPath: scan, OutputPath: report, ImageRef: imageRef, Append: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	converted, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	script := "mkdir -p _release-image-scans\n" +
+		"printf '%s' '" + base64.StdEncoding.EncodeToString(raw) + "' | base64 -d > _release-image-scans/trivy-results-fixture.json\n" +
+		"printf '%s' '" + base64.StdEncoding.EncodeToString(converted) + "' | base64 -d > _release-image-scans/gl-container-scanning.json\n"
 	if blocking {
 		script += "echo 'fixture: blocking finding after report conversion'\nexit 42\n"
 	}

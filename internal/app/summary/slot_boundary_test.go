@@ -20,7 +20,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	domainsummary "github.com/diggsweden/forge-ci/internal/domain/summary"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakejobresultstore"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakemanifestsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -179,9 +178,9 @@ func TestStageOutputBoundary_ExactAllChannels(t *testing.T) {
 	t.Parallel()
 
 	for _, ran := range []bool{true, false} {
-		out, manifest, jobs := fakeoutputsink.New(t), fakemanifestsink.New(t), fakejobresultstore.New(t)
+		out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-		env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, appsummary.StageResultInput{StagePlanJSON: fmt.Sprintf(`{"version":1,"stage":"build","targets":{"npm":{"runs":%t}}}`, ran), Results: []domainsummary.KeyValue{{Key: "npm", Value: "success"}}, JSONOutputKey: "artifacts-json", JSONFields: []domainsummary.KeyValue{{Key: "name", Value: "fixture"}, {Key: "version", Value: "2.3.4"}}})
+		env, err := appsummary.StageResult(t.Context(), out, manifest, appsummary.StageResultInput{StagePlanJSON: fmt.Sprintf(`{"version":1,"stage":"build","targets":{"npm":{"runs":%t}}}`, ran), Results: []domainsummary.KeyValue{{Key: "npm", Value: "success"}}, JSONOutputKey: "artifacts-json", JSONFields: []domainsummary.KeyValue{{Key: "name", Value: "fixture"}, {Key: "version", Value: "2.3.4"}}})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -39,10 +39,6 @@ func KeptReleaseTags(ctx context.Context, reg ReleaseTagReader, entries []Entry,
 	var kept []KeptTag
 
 	for _, entry := range entries {
-		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
-			continue
-		}
-
 		_, held, err := forwardDestinations(ctx, reg, entry, releaseTag, stage)
 		if err != nil {
 			return nil, err
@@ -60,7 +56,7 @@ func KeptReleaseTags(ctx context.Context, reg ReleaseTagReader, entries []Entry,
 // environment, or rolling one back, is deliberate.
 func forwardDestinations(ctx context.Context, reg ReleaseTagReader, entry Entry, releaseTag string, stage Stage) ([]stageDest, []KeptTag, error) {
 	all := stage.destinations(entry, releaseTag)
-	if !stage.IsRelease() || !stage.UseEntryReleaseTags {
+	if !stage.IsRelease() {
 		return all, nil, nil
 	}
 

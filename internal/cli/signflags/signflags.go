@@ -18,7 +18,7 @@ import (
 // only the trailing note differs per command.
 type CosignOpts struct {
 	// MethodNote is appended to the --method usage — e.g. "Omit to generate
-	// only." for `release provenance`, or the OCI/gpg caveat for `container sign`.
+	// only." for `release provenance`, or the OCI/gpg caveat for `container attest`.
 	MethodNote string
 	// KeyNote is appended to the --key usage.
 	KeyNote string
@@ -29,8 +29,8 @@ type CosignOpts struct {
 }
 
 // Cosign returns the cosign-only signing flags (--method / --key /
-// --oidc-issuer) shared by the signing commands `container sign`,
-// `container attest`, and `release provenance`. Verification commands
+// --oidc-issuer) shared by the signing commands `container attest` and
+// `release provenance`. Verification commands
 // (validate *-signature) are deliberately NOT users: they constrain a
 // signer identity (--cert-identity-regexp), not an OIDC issuer to sign with.
 func Cosign(opts CosignOpts) []cli.Flag {

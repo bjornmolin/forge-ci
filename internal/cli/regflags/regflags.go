@@ -28,7 +28,6 @@ import (
 const (
 	FlagAuthFile     = "auth-file"
 	FlagPasswordFile = "registry-password-file"
-	FlagTLSVerify    = "tls-verify"
 	FlagUsername     = "registry-username"
 )
 
@@ -52,11 +51,8 @@ const (
 	CredPassword = "registry password"
 )
 
-// Shared usage wording and the shared --tls-verify default: registry TLS
-// verification stays on unless explicitly disabled.
+// Shared usage wording.
 const (
-	tlsVerifyDefault  = "true"
-	usageTLSVerify    = "verify registry TLS certificates: true or false"
 	usageUsername     = "registry username; the password is read from --registry-password-file or $REGISTRY_TOKEN / $REGISTRY_PASSWORD"
 	usagePasswordFile = `file containing the registry password/token ("-" reads stdin); defaults to $REGISTRY_TOKEN then $REGISTRY_PASSWORD. The password never appears in argv.`
 )
@@ -83,20 +79,6 @@ func AuthFile(opts AuthFileOpts) cli.Flag {
 	return &cli.StringFlag{Name: FlagAuthFile, Sources: sources(opts.PlanScope, FlagAuthFile, env), Usage: opts.Usage}
 }
 
-// TLSVerifyOpts carries the per-verb nuance of the shared --tls-verify flag.
-type TLSVerifyOpts struct {
-	// Env is the verb-specific env source, e.g. IMAGE_PUSH_TLS_VERIFY.
-	Env string
-	// PlanScope, when non-empty, additionally resolves the flag from that
-	// $FORGE_CI_PLAN plan-file scope (flag > plan > env > default).
-	PlanScope string
-}
-
-// TLSVerify returns the shared --tls-verify flag of the push verbs.
-func TLSVerify(opts TLSVerifyOpts) cli.Flag {
-	return &cli.StringFlag{Name: FlagTLSVerify, Value: tlsVerifyDefault, Sources: sources(opts.PlanScope, FlagTLSVerify, opts.Env), Usage: usageTLSVerify}
-}
-
 // Username returns the shared --registry-username flag of the login verbs.
 func Username() cli.Flag {
 	return UsernameFor(usageUsername)
@@ -121,7 +103,6 @@ type RegistryAuth struct {
 	AuthFile     string
 	Username     string // whitespace-trimmed
 	PasswordFile string
-	TLSVerify    string
 }
 
 // Resolve reads the registry-credential flags back from the command.
@@ -130,7 +111,6 @@ func Resolve(cmd *cli.Command) RegistryAuth {
 		AuthFile:     cmd.String(FlagAuthFile),
 		Username:     strings.TrimSpace(cmd.String(FlagUsername)),
 		PasswordFile: cmd.String(FlagPasswordFile),
-		TLSVerify:    cmd.String(FlagTLSVerify),
 	}
 }
 

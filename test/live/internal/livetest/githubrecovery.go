@@ -109,9 +109,12 @@ if [[ $GITHUB_RUN_ATTEMPT == 1 ]]; then echo 'fixture: promotion returned succes
 		steps = append(steps, map[string]any{fieldName: recoverySignStep, fieldEnv: map[string]string{"COSIGN_KEY": "${{ secrets.FIXTURE_COSIGN_KEY }}", "COSIGN_PASSWORD": "${{ secrets.FIXTURE_COSIGN_PASSWORD }}", cosignTransparencyEnv: cosignTransparencyNone, "REGISTRY_PASSWORD": "${{ secrets.FIXTURE_REGISTRY_TOKEN }}", "REGISTRY_USER": "${{ vars.FIXTURE_REGISTRY_USER }}"}, fieldRun: `export DOCKER_CONFIG="$RUNNER_TEMP/recovery-registry"
 mkdir -m 0700 "$DOCKER_CONFIG"
 printf '%s' "$REGISTRY_PASSWORD" | cosign login ghcr.io --username "$REGISTRY_USER" --password-stdin
+# The documents forge-ci's cosign adapter signs with when no log is kept.
+cosign signing-config create --no-default-rekor --no-default-fulcio --no-default-oidc --no-default-tsa --out "$DOCKER_CONFIG/signing-config.json"
+cosign trusted-root create --out "$DOCKER_CONFIG/trusted-root.json"
 for suffix in a b; do
   ref=$(jq -er --arg role "$suffix" '.[] | select(.role == $role) | .ref' evidence/release-images.json)
-  forge-ci container sign --method kms --key env://COSIGN_KEY "$ref"
+  cosign sign --yes --signing-config "$DOCKER_CONFIG/signing-config.json" --trusted-root "$DOCKER_CONFIG/trusted-root.json" --key env://COSIGN_KEY "$ref"
   forge-ci container attest --method kms --key env://COSIGN_KEY --type https://example.invalid/primitive/v1 --predicate "evidence/provenance-$suffix.json" "$ref"
 done`})
 		sign := job(steps, true)

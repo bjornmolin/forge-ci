@@ -217,8 +217,8 @@ integration is needed, including GitHub cache and artifact-upload actions.
 The upload CLI does exist; the shipped GitHub workflows use the action for its
 authenticated runner context, as described below. This is a delivery choice,
 not a claim that other forges lack equivalent artifact operations.
-Signing and SLSA/SBOM attestation are verbs (`container sign`, `container
-attest`), portable and verifiable with cosign on any forge, with no GitHub
+Signing and SLSA/SBOM attestation are verbs (`container release-images sign`,
+`container attest`), portable and verifiable with cosign on any forge, with no GitHub
 attestation-API dependency. Prefer an existing verb when it supplies the needed
 operation and authentication context.
 
@@ -261,8 +261,8 @@ justify their own bootstrap, toolchain or platform role during review.
 Current CLI alternatives, subject to their provider and runtime contracts:
 - `docker/setup-buildx-action` + `docker/build-push-action` → `container build`
   (buildah builds; the ggcr adapter pushes tagless by digest, daemonless, no
-  BuildKit and no GitHub-marketplace action; the multi-arch index is assembled by
-  `container manifest merge`). On a runner pool that denies user namespaces,
+  BuildKit and no GitHub-marketplace action; `container release-images publish`
+  assembles the multi-arch index). On a runner pool that denies user namespaces,
   `--image-builder kaniko` builds the same layout with kaniko in the kaniko job
   image; the push, scan and ledger do not change. See
   [Runners and runner lending](runners.md#building-on-the-pool-with-kaniko).

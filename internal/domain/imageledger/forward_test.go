@@ -37,7 +37,7 @@ func TestPromoteToStage_ReleasingAnOlderLineLeavesNewerTags(t *testing.T) {
 	t.Parallel()
 
 	entry := patchEntry()
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 	reg := &fakeRegistry{
 		digests: map[string]string{
 			entry.CandidateTag: goodDigest,
@@ -90,7 +90,7 @@ func TestKeptReleaseTags_OnlyANewerReleaseHoldsATag(t *testing.T) {
 				labels:  map[string]string{forwardMajor: scenario.label},
 			}
 
-			kept, err := imageledger.KeptReleaseTags(t.Context(), reg, []imageledger.Entry{patchEntry()}, "v1.2.4", imageledger.Stage{UseEntryReleaseTags: true})
+			kept, err := imageledger.KeptReleaseTags(t.Context(), reg, []imageledger.Entry{patchEntry()}, "v1.2.4", imageledger.Stage{})
 			require.NoError(t, err)
 			require.Equal(t, scenario.kept, len(kept) == 1, kept)
 		})

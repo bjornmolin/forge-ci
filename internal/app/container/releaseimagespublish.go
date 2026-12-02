@@ -218,7 +218,7 @@ func publishNativeDigests(ctx context.Context, registry ReleaseImagesRegistry, o
 			inputs[i].ImageRef = image.ImageRepository
 		}
 
-		if _, err := publishVerifiedImageLayouts(ctx, registry, out, inputs, native.digests, in.RetryAttempts, native.in.RetryDelay); err != nil {
+		if err := publishVerifiedImageLayouts(ctx, registry, out, inputs, native.digests, in.RetryAttempts, native.in.RetryDelay); err != nil {
 			return err
 		}
 
@@ -497,20 +497,19 @@ func releaseImageLedgerEntry(in PublishReleaseImagesInput, image pipeline.Releas
 	}
 
 	return AddLedgerEntryInput{
-		ReleaseTag:         in.ReleaseTag,
-		Role:               cmp.Or(image.Role, image.Name),
-		ImageKind:          kind,
-		ImageName:          image.ImageRepository,
-		Digest:             digest,
-		SBOM:               sbom,
-		ProvenanceJSON:     image.ProvenanceJSON,
-		DefaultSBOM:        kind == string(imageledger.ImageKindBase),
-		FinalTagName:       image.FinalTagName,
-		MovingTagName:      image.ChannelTag(in.ReleaseTag),
-		Flavor:             image.Flavor,
-		DeriveCandidateTag: true,
-		BaseRef:            image.BaseRef,
-		BaseInputID:        image.BaseInputID,
+		ReleaseTag:     in.ReleaseTag,
+		Role:           cmp.Or(image.Role, image.Name),
+		ImageKind:      kind,
+		ImageName:      image.ImageRepository,
+		Digest:         digest,
+		SBOM:           sbom,
+		ProvenanceJSON: image.ProvenanceJSON,
+		DefaultSBOM:    kind == string(imageledger.ImageKindBase),
+		FinalTagName:   image.FinalTagName,
+		MovingTagName:  image.ChannelTag(in.ReleaseTag),
+		Flavor:         image.Flavor,
+		BaseRef:        image.BaseRef,
+		BaseInputID:    image.BaseInputID,
 	}
 }
 

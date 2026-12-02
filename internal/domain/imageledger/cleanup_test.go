@@ -53,7 +53,7 @@ func TestCleanup_DeletesCandidateWhenFinalVerified(t *testing.T) {
 		entry.CandidateTag: goodDigest,
 	}}
 
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 1 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 1 {
 		t.Fatalf("cleanup failed: %v", err)
 	}
 
@@ -68,7 +68,7 @@ func TestCleanup_LeavesCandidateWhenFinalMissing(t *testing.T) {
 	e := candidateEntry()
 	reg := &fakeCleanupRegistry{digests: map[string]string{e.CandidateTag: goodDigest}}
 
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 0 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 0 {
 		t.Fatalf("cleanup should preserve candidate when the promoted final tag is missing: %v", err)
 	}
 
@@ -86,7 +86,7 @@ func TestCleanup_FailsWhenFinalDigestMismatches(t *testing.T) {
 		entry.CandidateTag: goodDigest,
 	}}
 
-	if _, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); !errors.Is(err, errs.ErrValidation) {
+	if _, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("cleanup mismatch error = %v, want ErrValidation", err)
 	}
 
@@ -105,7 +105,7 @@ func TestCleanup_LeavesCandidateWhenMovingTagMissing(t *testing.T) {
 		entry.CandidateTag: goodDigest,
 	}}
 
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 0 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 0 {
 		t.Fatalf("cleanup should preserve candidate when moving_tag is missing: %v", err)
 	}
 
@@ -114,7 +114,7 @@ func TestCleanup_LeavesCandidateWhenMovingTagMissing(t *testing.T) {
 	}
 
 	reg.digests[entry.MovingTags[0]] = goodDigest
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 1 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 1 {
 		t.Fatalf("cleanup with verified moving tag failed: %v", err)
 	}
 
@@ -132,7 +132,7 @@ func TestCleanup_FailsWhenCandidateDigestMismatches(t *testing.T) {
 		entry.CandidateTag: otherDigest,
 	}}
 
-	if _, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); !errors.Is(err, errs.ErrValidation) {
+	if _, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("cleanup mismatch error = %v, want ErrValidation", err)
 	}
 
@@ -152,7 +152,7 @@ func TestCleanup_FailsWhenMovingTagDigestMismatches(t *testing.T) {
 		entry.MovingTags[0]: otherDigest,
 	}}
 
-	if _, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); !errors.Is(err, errs.ErrValidation) {
+	if _, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("cleanup mismatch error = %v, want ErrValidation", err)
 	}
 
@@ -167,7 +167,7 @@ func TestCleanup_SkipsEntryWithoutCandidate(t *testing.T) {
 	e := validEntry() // no candidate
 	reg := &fakeCleanupRegistry{digests: map[string]string{}}
 
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 0 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 0 {
 		t.Fatalf("entry without candidate should be skipped, got %v", err)
 	}
 
@@ -185,7 +185,7 @@ func TestCleanup_DoesNotDeleteSignatureArtifactsWhenFinalVerified(t *testing.T) 
 		entry.CandidateTag: goodDigest,
 	}}
 
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 1 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 1 {
 		t.Fatalf("cleanup failed: %v", err)
 	}
 
@@ -228,7 +228,7 @@ func TestCleanup_VisitsEveryEntry(t *testing.T) {
 		noCandidate.FinalTag: goodDigest,
 	}}
 
-	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{first, noCandidate, second}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 2 {
+	if result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{first, noCandidate, second}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 2 {
 		t.Fatalf("Cleanup: %v", err)
 	}
 
@@ -270,7 +270,7 @@ func TestCleanup_RerunDeletesNothingAndADisturbingDeleteIsReported(t *testing.T)
 	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
 
 	rerun := &fakeCleanupRegistry{digests: map[string]string{entry.FinalTag: goodDigest, entry.MovingTags[0]: goodDigest}}
-	if result, err := imageledger.Cleanup(context.Background(), rerun, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil || result.Deleted != 0 || len(rerun.deleted) != 0 {
+	if result, err := imageledger.Cleanup(context.Background(), rerun, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}); err != nil || result.Deleted != 0 || len(rerun.deleted) != 0 {
 		t.Fatalf("a rerun with the candidate already gone: err=%v deleted=%v, want nothing", err, rerun.deleted)
 	}
 
@@ -280,7 +280,7 @@ func TestCleanup_RerunDeletesNothingAndADisturbingDeleteIsReported(t *testing.T)
 			alsoDrops: disturbed,
 		}
 
-		_, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true})
+		_, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{})
 		if err == nil || !strings.Contains(err.Error(), "after candidate cleanup") || !strings.Contains(err.Error(), disturbed) {
 			t.Errorf("a delete that dropped %s: err = %v, want the post-delete refusal naming it", disturbed, err)
 		}
@@ -298,7 +298,7 @@ func TestCleanup_KeepsWhatTheRegistryCannotDelete(t *testing.T) {
 		entry.CandidateTag: goodDigest,
 	}, delErr: errs.ErrUnsupported}
 
-	result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true})
+	result, err := imageledger.Cleanup(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{})
 	if err != nil || result.Deleted != 0 || len(result.Left) != 1 || result.Left[0] != entry.CandidateTag {
 		t.Fatalf("Cleanup = %+v, %v; want the candidate kept and reported", result, err)
 	}

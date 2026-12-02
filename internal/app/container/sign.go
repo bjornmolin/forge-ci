@@ -14,7 +14,8 @@ import (
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
-// SignImageInput drives `forge-ci container sign`. Image signing
+// SignImageInput drives SignImage, the image signature `release-images sign`
+// and the runtime signer make. Image signing
 // goes through cosign with registry-attached storage — there is no
 // local sidecar. GPG cannot sign OCI images (OpenPGP signs blobs, not
 // OCI manifests), so the gpg method is rejected upstream.
@@ -65,11 +66,11 @@ type cosignImageSigner interface {
 // Returns nil on a successful signature push.
 func SignImage(ctx context.Context, signer cosignImageSigner, out io.Writer, in SignImageInput) error {
 	if signer == nil {
-		return fmt.Errorf("container sign: cosign adapter is required: %w", errs.ErrUsage)
+		return fmt.Errorf("sign image: cosign adapter is required: %w", errs.ErrUsage)
 	}
 
 	if in.Image == "" {
-		return fmt.Errorf("container sign: image reference is empty: %w", errs.ErrMissingInput)
+		return fmt.Errorf("sign image: image reference is empty: %w", errs.ErrMissingInput)
 	}
 
 	var mode string
@@ -81,11 +82,11 @@ func SignImage(ctx context.Context, signer cosignImageSigner, out io.Writer, in 
 		mode = "kms"
 	case domainrelease.SignMethodGPG:
 		return fmt.Errorf(
-			"container sign: method=gpg cannot sign OCI images — use --method=sigstore (keyless OIDC) or --method=kms (cosign + KMS): %w",
+			"sign image: method=gpg cannot sign OCI images — use --method=sigstore (keyless OIDC) or --method=kms (cosign + KMS): %w",
 			errs.ErrInvalidConfig,
 		)
 	default:
-		return fmt.Errorf("container sign: method %q is not supported: %w", in.Method, errs.ErrInvalidConfig)
+		return fmt.Errorf("sign image: method %q is not supported: %w", in.Method, errs.ErrInvalidConfig)
 	}
 
 	_, _ = fmt.Fprintf(out, "Signing image %s (method=%s)\n", in.Image, mode)

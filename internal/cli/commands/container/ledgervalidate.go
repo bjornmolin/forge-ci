@@ -24,12 +24,10 @@ func ledgerValidateCmd() *cli.Command {
 		Flags: []cli.Flag{
 			ledgerPathFlag(),
 			releaseTagFlag(),
-			// An empty ledger is refused by default. "validate" is called as a
-			// release gate (promote-stage.yml runs it immediately before
-			// `promote`), and there an empty ledger is never legitimate: it
-			// means the build job's `ledger add` did not run, or ran against a
-			// different --ledger path. Passing that through reported success
-			// for a release with no recorded images.
+			// An empty ledger is refused by default. As a release gate an
+			// empty ledger is never legitimate: it means publication recorded
+			// no image, or wrote a different --ledger path. Passing that
+			// through reported success for a release with no recorded images.
 			&cli.BoolFlag{Name: "allow-empty", Usage: "accept a ledger with no entries (default: an empty ledger is a failure)"},
 		},
 		Action: func(_ context.Context, cmd *cli.Command) error {

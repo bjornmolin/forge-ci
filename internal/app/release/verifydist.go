@@ -48,14 +48,9 @@ func DistDigestWithManifestRoot(dir, manifestRoot string) (string, error) {
 // signing. Structural rules mirror verify-dist.sh: dist must be a real
 // directory (not a symlink), contain no symlinks, no non-regular /
 // non-directory entries, and no control characters in any path. A structural
-// violation or a digest mismatch is a validation error.
-func VerifyDist(dir, expectedDigest string) error {
-	return VerifyDistWithManifestRoot(dir, expectedDigest, "")
-}
-
-// VerifyDistWithManifestRoot is VerifyDist with an explicit path prefix for
-// digest recomputation. See DistDigestWithManifestRoot.
-func VerifyDistWithManifestRoot(dir, expectedDigest, manifestRoot string) error {
+// violation or a digest mismatch is a validation error. manifestRoot is the
+// path prefix for digest recomputation; see DistDigestWithManifestRoot.
+func VerifyDist(dir, expectedDigest, manifestRoot string) error {
 	if expectedDigest == "" {
 		return fmt.Errorf("validate-dist: --expected-digest is required: %w", errs.ErrUsage)
 	}

@@ -16,7 +16,7 @@ import (
 
 // Admission must judge the path the publication step will actually record,
 // including flavor precedence and the role/name fallback. Testing the actual
-// flag shaper against the plan catches drift between these two boundaries.
+// entry shaper against the plan catches drift between these two boundaries.
 func TestResolvedImagePlan_UsesThePublicationSBOMPolicy(t *testing.T) {
 	t.Parallel()
 
@@ -24,10 +24,10 @@ func TestResolvedImagePlan_UsesThePublicationSBOMPolicy(t *testing.T) {
 		name, flavor, role, sbom string
 		refused                  bool
 	}{
-		{name: "flavor takes precedence", flavor: "rust", role: "flavor", sbom: "dist/rust-1.2.3-abcdef0-analyzed-container-linux-amd64-sbom.cyclonedx.json"},
-		{name: "unused role is not a path", flavor: "rust", role: "../../../unused", sbom: "dist/rust-1.2.3-abcdef0-analyzed-container-linux-amd64-sbom.cyclonedx.json"},
-		{name: "role override", role: "distroless", sbom: "dist/distroless-1.2.3-abcdef0-analyzed-container-linux-amd64-sbom.cyclonedx.json"},
-		{name: "name fallback", sbom: "dist/app-1.2.3-abcdef0-analyzed-container-linux-amd64-sbom.cyclonedx.json"},
+		{name: "flavor takes precedence", flavor: "rust", role: "flavor", sbom: "dist/rust-1.2.3-abcdef0-analyzed-container-index-sbom.cyclonedx.json"},
+		{name: "unused role is not a path", flavor: "rust", role: "../../../unused", sbom: "dist/rust-1.2.3-abcdef0-analyzed-container-index-sbom.cyclonedx.json"},
+		{name: "role override", role: "distroless", sbom: "dist/distroless-1.2.3-abcdef0-analyzed-container-index-sbom.cyclonedx.json"},
+		{name: "name fallback", sbom: "dist/app-1.2.3-abcdef0-analyzed-container-index-sbom.cyclonedx.json"},
 		{name: "unsafe flavor", flavor: "../../../escape", role: "flavor", refused: true},
 		{name: "unsafe role fallback", role: "../../../escape", refused: true},
 	} {
@@ -50,16 +50,8 @@ func TestResolvedImagePlan_UsesThePublicationSBOMPolicy(t *testing.T) {
 
 			_, admissionErr := pipeline.ReadImageBuildPlan(string(body), repository, tag)
 
-			role := tc.role
-			if role == "" {
-				role = plan.Images[0].Name
-			}
-
-			entry, releaseTag, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
-				ReleaseTag: tag, ImageName: repository, FinalTagName: plan.Images[0].FinalTagName,
-				Role: role, Flavor: tc.flavor, ImageKind: string(imageledger.ImageKindRelease),
-				Digest: "sha256:" + strings.Repeat("a", 64), DeriveCandidateTag: true, DefaultSBOM: true, SourceSHA: "abcdef0" + strings.Repeat("1", 33),
-			})
+			publication := PublishReleaseImagesInput{ReleaseTag: tag, ReleaseSHA: "abcdef0" + strings.Repeat("1", 33)}
+			entry, releaseTag, err := ledgerEntryFromInput(releaseImageLedgerEntry(publication, plan.Images[0], "sha256:"+strings.Repeat("a", 64)))
 			require.NoError(t, err)
 
 			publicationErr := entry.Validate(releaseTag)
@@ -77,23 +69,23 @@ func TestResolvedImagePlan_UsesThePublicationSBOMPolicy(t *testing.T) {
 	}
 }
 
-func TestLedgerAddSBOM_ExplicitPathWinsOverUnusedDefaultInputs(t *testing.T) {
+func TestLedgerEntrySBOM_ExplicitPathWinsOverUnusedDefaultInputs(t *testing.T) {
 	t.Parallel()
 
-	path, err := ledgerAddSBOM(AddLedgerEntryInput{
+	path, err := ledgerEntrySBOM(AddLedgerEntryInput{
 		SBOM: "dist/approved.cyclonedx.json", DefaultSBOM: true,
 		Flavor: "../../../unused", Role: "../../../unused",
-	}, "v1.2.3")
+	})
 	require.NoError(t, err)
 	require.Equal(t, "dist/approved.cyclonedx.json", path)
 }
 
-func TestLedgerAddSBOM_BaseDefaultMatchesThePremadeSignerContract(t *testing.T) {
+func TestLedgerEntrySBOM_BaseDefaultMatchesThePremadeSignerContract(t *testing.T) {
 	t.Parallel()
 
-	path, err := ledgerAddSBOM(AddLedgerEntryInput{
+	path, err := ledgerEntrySBOM(AddLedgerEntryInput{
 		ImageKind: string(imageledger.ImageKindBase), Flavor: "rust", Role: "base", DefaultSBOM: true,
-	}, "")
+	})
 	require.NoError(t, err)
 	require.Equal(t, "premade-sboms/base-sbom-rust.cyclonedx.json", path)
 }

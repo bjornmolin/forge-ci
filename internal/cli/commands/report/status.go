@@ -33,7 +33,6 @@ func statusGroup() *cli.Command {
 		Commands: []*cli.Command{
 			statusPrerequisitesCmd(),
 			statusSBOMCountCmd(),
-			statusQualityCheckCmd(),
 		},
 	}
 }
@@ -50,10 +49,8 @@ func stageResultCmd() *cli.Command {
 		// plan write --set.
 		DisableSliceFlagSeparator: true,
 		Description: `Aggregates outcomes against --stage-plan-json or STAGE_PLAN_JSON (required).
-Explicit --result pairs take precedence over --job-results / JOB_RESULTS.
-Otherwise it collects local job records from $CI_RESULTS_DIR/jobs/
-(default .ci-results/jobs/). The workflow must transfer only the current
-run/stage's records into a fresh result root; the command does not download them.
+Explicit --result pairs take precedence over --job-results / JOB_RESULTS;
+one of the two is required.
 
 A planned target with no record is recorded as failure. Successful command
 execution means the manifest and outputs were written, not that the stage
@@ -64,15 +61,13 @@ EXAMPLES (choose one result source):
    forge-ci report stage-result --job-results '{"maven":{"result":"success"}}'
    # Or provide results explicitly for planned targets:
    forge-ci report stage-result --result maven=success
-   # Or, after restoring this stage's job records, with JOB_RESULTS unset:
-   forge-ci report stage-result
 
 GitHub/Forgejo workflow env binding (YAML, not shell):
    JOB_RESULTS: ${{ toJson(needs) }}`,
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "stage-plan-json", Sources: cli.EnvVars("STAGE_PLAN_JSON"), Usage: "typed stage-plan JSON listing the targets this stage was expected to run"},
-			&cli.StringFlag{Name: "job-results", Sources: cli.EnvVars("JOB_RESULTS"), Usage: "JSON {job:{result}} map of job outcomes (GitHub/Forgejo pass toJson(needs)); GitLab omits this and uses collected per-job records"},
-			&cli.StringSliceFlag{Name: "result", Usage: "target=result pair; when set, supplies results explicitly instead of using job records"},
+			&cli.StringFlag{Name: "job-results", Sources: cli.EnvVars("JOB_RESULTS"), Usage: "JSON {job:{result}} map of job outcomes (GitHub/Forgejo pass toJson(needs))"},
+			&cli.StringSliceFlag{Name: "result", Usage: "target=result pair; when set, supplies results explicitly instead of --job-results"},
 			&cli.StringSliceFlag{Name: "extra", Usage: "manifest extra key=value pair"},
 			&cli.StringFlag{Name: "json-output-key", Usage: "optional extra output key for JSON fields"},
 			&cli.StringSliceFlag{Name: "json-field", Usage: "field=value pair for --json-output-key"},
@@ -94,7 +89,7 @@ GitHub/Forgejo workflow env binding (YAML, not shell):
 			}
 
 			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				_, err := appsummary.StageResult(ctx, d.OutputSink, d.ManifestSink, d.JobResultStore, appsummary.StageResultInput{
+				_, err := appsummary.StageResult(ctx, d.OutputSink, d.ManifestSink, appsummary.StageResultInput{
 					StagePlanJSON: cmd.String("stage-plan-json"),
 					JobResultsMap: cmd.String("job-results"),
 					Results:       results,
@@ -104,42 +99,6 @@ GitHub/Forgejo workflow env binding (YAML, not shell):
 				})
 
 				return err
-			})
-		},
-	}
-}
-
-// jobResultCmd writes the calling job's own outcome to the JobResultStore so a
-// downstream `report stage-result` can aggregate it — the forge-neutral
-// replacement for GitHub's toJson(needs). It is each job's last, always-run
-// step. Like stage-result it COMPOSES a typed record (no summary rendering), so
-// it lives flat under `report`.
-func jobResultCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "job-result",
-		Usage: "record this job's outcome for cross-job stage aggregation",
-		Description: `Writes $CI_RESULTS_DIR/jobs/<name>.json (default .ci-results/jobs/<name>.json).
-Run it as the job's last, always-run step; --status takes the runner's own job
-status (GitHub ${{ job.status }} / GitLab $CI_JOB_STATUS). Unknown status records
-failure. A successful write returns success even when the recorded job failed.
-
-The workflow must preserve the original job failure and transfer this record
-to the downstream stage-result job. Records carry no run/stage identity; collect
-only the current run/stage's records in a fresh result root.
-
-EXAMPLE:
-   # GitHub: trailing 'if: always()' step
-   forge-ci report job-result --name nanolinter --status "$JOB_STATUS"`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "name", Required: true, Sources: cli.EnvVars("JOB_NAME"), Usage: "this job's name; must match the stage-plan target it aggregates against"},
-			&cli.StringFlag{Name: "status", Sources: cli.EnvVars("JOB_STATUS"), Usage: "the runner's job status (GitHub job.status / GitLab CI_JOB_STATUS); unknown is treated as failure"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				return appsummary.JobResult(ctx, d.JobResultStore, appsummary.JobResultInput{
-					Job:    cmd.String("name"),
-					Status: cmd.String("status"),
-				})
 			})
 		},
 	}
@@ -242,23 +201,6 @@ func statusSBOMCountCmd() *cli.Command {
 					Outcome: cmd.String("outcome"),
 					WorkDir: cmd.String("working-dir"),
 				})
-			})
-		},
-	}
-}
-
-func statusQualityCheckCmd() *cli.Command {
-	return &cli.Command{
-		Name:      "quality-check",
-		Usage:     "append a PR-quality summary block from \"Name|enabled|result\" args",
-		ArgsUsage: "<Name|enabled|result> ...",
-		Description: `EXAMPLE:
-   forge-ci report status quality-check "nanolinter|true|success" "swiftlint|true|skipped"`,
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			checks := appsummary.ParseQualityChecks(cmd.Args().Slice())
-
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				return appsummary.QualityCheckStatus(ctx, d.SummarySink, checks)
 			})
 		},
 	}

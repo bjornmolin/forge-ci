@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -56,20 +54,6 @@ func TestBuildBinding_CompleteInputAndSecretForms(t *testing.T) {
 			require.Error(t, cmd.Run(t.Context(), []string{cmd.Name, "--mode", "load", "--secrets", raw}))
 		})
 	}
-}
-
-func TestLedgerAddBinding_PersistsCompleteEvidence(t *testing.T) {
-	testenv.New(t)
-	path := filepath.Join(t.TempDir(), "ledger.json")
-	digest := "sha256:" + strings.Repeat("a", 64)
-	pin := strings.Repeat("b", 64)
-	cmd := ledgerAddCmd()
-	require.NoError(t, cmd.Run(t.Context(), []string{cmd.Name, "--ledger", path, "--tag", "v1.2.3", "--role", "app", "--ref", "registry.example/app@" + digest, "--digest", digest, "--sbom", "dist/app.cyclonedx.json", "--sbom-sha256", pin, "--final-tag", "registry.example/app:v1.2.3", "--moving-tag", "registry.example/app:latest", "--candidate-tag", "registry.example/app:staging-v1.2.3", "--provenance-json", `{"fixture":42}`}))
-	body, err := os.ReadFile(path)
-	require.NoError(t, err)
-	entries, err := imageledger.Parse(body)
-	require.NoError(t, err)
-	require.Equal(t, []imageledger.Entry{{ImageKind: imageledger.ImageKindRelease, Role: "app", Ref: "registry.example/app@" + digest, Digest: digest, SBOM: "dist/app.cyclonedx.json", SBOMSHA256: pin, FinalTag: "registry.example/app:v1.2.3", MovingTags: []string{"registry.example/app:v1.2", "registry.example/app:v1", "registry.example/app:latest"}, CandidateTag: "registry.example/app:staging-v1.2.3", Provenance: map[string]any{"fixture": float64(42)}}}, entries)
 }
 
 var errAuditCopy = errors.New("copy fixture failure")

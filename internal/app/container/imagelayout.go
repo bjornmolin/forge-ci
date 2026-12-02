@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -84,22 +82,10 @@ func RecordImageLayout(ctx context.Context, inspector LayoutInspector, in Layout
 	return record, nil
 }
 
-// PublishImageLayouts validates the COMPLETE expected set before the first
-// registry write. The workflow must additionally depend on all producing jobs;
-// metadata cannot establish whether their configured scans succeeded.
-func PublishImageLayouts(ctx context.Context, registry LayoutRegistry, out io.Writer, inputs []LayoutRecordInput, attempts int, delay time.Duration) (map[string]string, error) {
-	digests, err := verifyImageLayouts(ctx, registry, inputs)
-	if err != nil {
-		return nil, err
-	}
-
-	return publishVerifiedImageLayouts(ctx, registry, out, inputs, digests, attempts, delay)
-}
-
 // Callers establish the complete content binding before entering the upload
 // loop. Staged publication supplies the digests retained before its callbacks,
 // never replacement digests read from mutable build records after scanning.
-func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, out io.Writer, inputs []LayoutRecordInput, digests map[string]string, attempts int, delay time.Duration) (map[string]string, error) {
+func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, out io.Writer, inputs []LayoutRecordInput, digests map[string]string, attempts int, delay time.Duration) error {
 	for _, in := range inputs {
 		digest := digests[in.Platform]
 
@@ -117,19 +103,19 @@ func publishVerifiedImageLayouts(ctx context.Context, registry LayoutRegistry, o
 			return pushed, err
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		if pushed != digest {
-			return nil, fmt.Errorf("published layout digest changed: %w", errs.ErrValidation)
+			return fmt.Errorf("published layout digest changed: %w", errs.ErrValidation)
 		}
 
 		if err := verifyPublishedLayout(ctx, registry, out, ref, digest, attempts, delay); err != nil {
-			return nil, err
+			return err
 		}
 	}
 
-	return digests, nil
+	return nil
 }
 
 // printLayerPush says whether the push mounted the base's layers or, and
@@ -182,78 +168,6 @@ func verifyImageLayouts(ctx context.Context, inspector LayoutInspector, inputs [
 	}
 
 	return digests, nil
-}
-
-// LayoutSetInputs admits exactly the selected platforms from artifact download
-// subdirectories. Folder names are transport details; metadata binds identity.
-func LayoutSetInputs(directory, image, sourceSHA string, platforms []string) ([]LayoutRecordInput, error) {
-	if !domaincontainer.ValidRepositoryName(image) {
-		return nil, fmt.Errorf("layout set publication requires a tag-free repository: %w", errs.ErrUsage)
-	}
-
-	root, err := pathsafe.OpenRoot(directory)
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() { _ = root.Close() }()
-
-	entries, err := fsReadLayoutDirectories(root)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(entries) != len(platforms) || len(platforms) == 0 {
-		return nil, fmt.Errorf("staged artifact count differs from selected platforms: %w", errs.ErrValidation)
-	}
-
-	byPlatform := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		path := filepath.Join(directory, entry)
-
-		record, err := readImageLayoutRecord(path)
-		if err != nil {
-			return nil, err
-		}
-
-		if byPlatform[record.Platform] != "" {
-			return nil, fmt.Errorf("duplicate staged platform: %w", errs.ErrValidation)
-		}
-
-		byPlatform[record.Platform] = path
-	}
-
-	inputs := make([]LayoutRecordInput, 0, len(platforms))
-	for _, platform := range platforms {
-		path := byPlatform[platform]
-		if path == "" {
-			return nil, fmt.Errorf("missing staged platform %s: %w", platform, errs.ErrMissingInput)
-		}
-
-		inputs = append(inputs, LayoutRecordInput{Directory: path, ImageRef: image, SourceSHA: sourceSHA, Platform: platform})
-		delete(byPlatform, platform)
-	}
-
-	return inputs, nil
-}
-
-func fsReadLayoutDirectories(root *os.Root) ([]string, error) {
-	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return nil, err
-	}
-
-	var names []string
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			return nil, fmt.Errorf("layout set must contain only artifact directories: %w", errs.ErrValidation)
-		}
-
-		names = append(names, entry.Name())
-	}
-
-	return names, nil
 }
 
 func readImageLayoutRecord(directory string) (*ImageLayoutRecord, error) {

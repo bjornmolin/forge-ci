@@ -207,7 +207,7 @@ func TestGitHubPrimitiveRecoveryCheckpoint_SecondAttachmentRefused(t *testing.T)
 			require.NoDirExists(t, destination)
 		} else {
 			require.NoError(t, err)
-			require.NoError(t, apprelease.VerifyDistWithManifestRoot(destination, digest, "."))
+			require.NoError(t, apprelease.VerifyDist(destination, digest, "."))
 		}
 	}
 }

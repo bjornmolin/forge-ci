@@ -233,7 +233,6 @@ func TestRequireRoles_ConformanceMatrix(t *testing.T) {
 		{"forge-packages Maven deploy", func(d *deps.Deps) error { return errOf(d.RequireForgeMavenRegistryResolver()) }, gh | gl | fj},
 		{"forge-packages npm publish", func(d *deps.Deps) error { return errOf(d.RequireForgeNPMRegistryResolver()) }, gh | gl | fj},
 		{"SARIF upload to Code Scanning", func(d *deps.Deps) error { return errOf(d.RequireSARIFUploader()) }, gh},
-		{"container tag deletion", func(d *deps.Deps) error { return errOf(d.RequireTagDeleter()) }, gl | fj},
 	}
 
 	for _, forge := range []struct {

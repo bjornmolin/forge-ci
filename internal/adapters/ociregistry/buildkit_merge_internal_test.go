@@ -102,7 +102,8 @@ func TestMergeManifest_PreservesRealisticBuildKitDescriptors(t *testing.T) {
 	}
 
 	tag := repo + ":multi"
-	require.NoError(t, New().MergeManifest(t.Context(), repo, []string{sources[0].indexHex, sources[1].indexHex}, []string{tag}))
+	_, err := New().MergeManifest(t.Context(), repo, []string{sources[0].indexHex, sources[1].indexHex}, []string{tag})
+	require.NoError(t, err)
 
 	tagRef, err := name.ParseReference(tag, name.Insecure)
 	require.NoError(t, err)

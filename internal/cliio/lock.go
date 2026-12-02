@@ -15,9 +15,8 @@ import (
 
 // WithLock runs fn while holding an exclusive advisory lock on a sidecar
 // "<path>.lock" file, serialising concurrent processes that read-modify-
-// write path — e.g. parallel `ledger add` invocations against one ledger,
-// which would otherwise clobber each other's writes and silently drop
-// entries.
+// write path — e.g. parallel jobs writing one promotion journal or registry
+// auth file, which would otherwise clobber each other's writes.
 //
 // The lock lives on the open file description (flock(2)), not the file's
 // contents, so callers may freely read, truncate, and rewrite path inside

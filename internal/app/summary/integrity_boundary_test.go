@@ -4,12 +4,10 @@
 package summary_test
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -17,7 +15,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	domainsummary "github.com/diggsweden/forge-ci/internal/domain/summary"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakejobresultstore"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakemanifestsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -36,7 +33,7 @@ func TestStageIntegrityBoundary_ReservedFieldsAndRoundTrip(t *testing.T) {
 			in.Extras = []domainsummary.KeyValue{{Key: key, Value: "value"}}
 		}
 
-		env, err := appsummary.StageResult(t.Context(), out, manifest, fakejobresultstore.New(t), in)
+		env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 		if key != "custom" {
 			if !errors.Is(err, errs.ErrUsage) || env != nil || len(out.Keys()) != 0 || len(manifest.Stages()) != 0 {
 				t.Fatalf("key=%s err=%v outputs=%v", key, err, out.AllScalar())
@@ -67,34 +64,20 @@ func TestJobAliasBoundary_ConflictsNeverBecomeSuccess(t *testing.T) {
 
 	for _, target := range []string{"gradle_android", "gradle-android"} {
 		for _, reverse := range []bool{false, true} {
-			for _, storeMode := range []bool{false, true} {
-				jobs := []domainsummary.JobResultEnvelope{{Job: "gradle_android", Result: domainsummary.ResultSuccess}, {Job: "gradle-android", Result: domainsummary.ResultFailure}}
-				if reverse {
-					jobs[0], jobs[1] = jobs[1], jobs[0]
-				}
+			jobMap := `{"gradle_android":{"result":"success"},"gradle-android":{"result":"failure"}}`
+			if reverse {
+				jobMap = `{"gradle-android":{"result":"failure"},"gradle_android":{"result":"success"}}`
+			}
 
-				store := fakejobresultstore.New(t)
+			in := appsummary.StageResultInput{
+				StagePlanJSON: fmt.Sprintf(`{"version":1,"stage":"build","targets":{%q:{"runs":true}}}`, target),
+				JobResultsMap: jobMap,
+			}
+			out := fakeoutputsink.New(t)
 
-				for index, job := range jobs {
-					body, err := json.Marshal(job)
-					if err != nil {
-						t.Fatal(err)
-					}
-
-					store.Seed(strconv.Itoa(index), string(body))
-				}
-
-				in := appsummary.StageResultInput{StagePlanJSON: fmt.Sprintf(`{"version":1,"stage":"build","targets":{%q:{"runs":true}}}`, target)}
-				if !storeMode {
-					in.JobResultsMap = `{"gradle_android":{"result":"success"},"gradle-android":{"result":"failure"}}`
-				}
-
-				out := fakeoutputsink.New(t)
-
-				env, err := appsummary.StageResult(t.Context(), out, fakemanifestsink.New(t), store, in)
-				if err != nil || env.Result != domainsummary.ResultFailure || out.Single("stage-result") != "failure" {
-					t.Fatalf("target=%s reverse=%v store=%v err=%v env=%+v", target, reverse, storeMode, err, env)
-				}
+			env, err := appsummary.StageResult(t.Context(), out, fakemanifestsink.New(t), in)
+			if err != nil || env.Result != domainsummary.ResultFailure || out.Single("stage-result") != "failure" {
+				t.Fatalf("target=%s reverse=%v err=%v env=%+v", target, reverse, err, env)
 			}
 		}
 	}
@@ -122,32 +105,6 @@ func TestJobAliasBoundary_ConflictsNeverBecomeSuccess(t *testing.T) {
 	} {
 		if got := domainsummary.ResolveTargetResults([]string{"gradle_android"}, jobs)["gradle_android"]; got != domainsummary.ResultFailure {
 			t.Fatalf("alias normalization hid a failure: %s", got)
-		}
-	}
-}
-
-func TestQualityTruthBoundary_UnconfirmedCannotPass(t *testing.T) {
-	t.Parallel()
-
-	for _, input := range []string{"lint|true|", "lint|true|unknown", "lint|true|success|extra", "lint|yes|success", "lint|true|skipped", "malformed"} {
-		sink := &fakeSummarySink{}
-		if err := appsummary.QualityCheckStatus(t.Context(), sink, appsummary.ParseQualityChecks([]string{input})); err != nil {
-			t.Fatal(err)
-		}
-
-		if strings.Contains(sink.buf.String(), "All enabled checks passed") || strings.Contains(sink.buf.String(), "Disabled") {
-			t.Fatalf("unconfirmed input=%q summary=%s", input, &sink.buf)
-		}
-	}
-
-	for _, input := range [][]string{nil, {"lint|true|success"}, {"lint|false|failure"}} {
-		sink := &fakeSummarySink{}
-		if err := appsummary.QualityCheckStatus(t.Context(), sink, appsummary.ParseQualityChecks(input)); err != nil {
-			t.Fatal(err)
-		}
-
-		if !strings.Contains(sink.buf.String(), "All enabled checks passed") {
-			t.Fatalf("intentional empty/disabled/success policy changed: %s", &sink.buf)
 		}
 	}
 }

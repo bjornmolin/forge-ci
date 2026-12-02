@@ -23,20 +23,17 @@ const stagePlanVersion = 1
 
 // StageResultInput drives the generic `summary stage-result` command.
 //
-// Per-target results come from one of three sources, in priority order:
+// Per-target results come from one of two sources, in priority order:
 //   - Results set → explicit `target=result` pairs (the caller knows the
 //     outcomes; every planned target must be supplied, else it's an error).
-//   - JobResultsMap set → a {job:{result}} map decoded into job records. The
-//     forge-native feed on GitHub/Forgejo, where the summary job supplies
-//     `toJson(needs)` (the only way to read sibling `uses:` job results).
-//   - otherwise → the per-job records collected from the JobResultStore. The
-//     forge-native feed on GitLab, where each job self-records because no job
-//     can read a sibling's status.
+//   - JobResultsMap set → a {job:{result}} map decoded into job records, as
+//     the summary job supplies `toJson(needs)` (the only way to read sibling
+//     `uses:` job results). The records flow through
+//     domainsummary.ResolveTargetResults, and a planned target with no
+//     matching record is fail-closed to failure (the job crashed or was
+//     cancelled before recording its outcome).
 //
-// The last two are record sources: both decode into job records and flow
-// through the same domainsummary.ResolveTargetResults aggregator, and a planned
-// target with no matching record is fail-closed to failure (the job crashed or
-// was cancelled before recording its outcome).
+// With neither, the command refuses: there is no other source.
 type StageResultInput struct {
 	StagePlanJSON string
 	Results       []domainsummary.KeyValue
@@ -64,7 +61,6 @@ func StageResult(
 	ctx context.Context,
 	out ci.OutputSink,
 	manifest ci.ManifestSink,
-	jobs ci.JobResultStore,
 	in StageResultInput,
 ) (*domainsummary.StageResultEnvelope, error) {
 	if in.StagePlanJSON == "" {
@@ -112,7 +108,7 @@ func StageResult(
 
 	slices.Sort(targetNames)
 
-	resultByTarget, fromRecords, err := buildResultMap(ctx, jobs, targetNames, in)
+	resultByTarget, fromRecords, err := buildResultMap(targetNames, in)
 	if err != nil {
 		return nil, err
 	}
@@ -205,22 +201,21 @@ func validateGenericStagePlan(plan genericStagePlanJSON) error {
 }
 
 // buildResultMap resolves the target→result mapping from explicit --result
-// pairs or from job records (a --job-results map, or those collected from the
-// JobResultStore). The second return value reports whether the map came from
-// records, which fail-closes planned-but-missing targets rather than erroring.
-func buildResultMap(
-	ctx context.Context,
-	jobs ci.JobResultStore,
-	targetNames []string,
-	in StageResultInput,
-) (map[string]string, bool, error) {
+// pairs or from a --job-results map. The second return value reports whether
+// the map came from job records, which fail-closes planned-but-missing targets
+// rather than erroring.
+func buildResultMap(targetNames []string, in StageResultInput) (map[string]string, bool, error) {
 	if len(in.Results) > 0 {
 		m, err := keyValueMap("result", in.Results, nil)
 
 		return m, false, err
 	}
 
-	records, err := collectRecords(ctx, jobs, in.JobResultsMap)
+	if strings.TrimSpace(in.JobResultsMap) == "" {
+		return nil, true, fmt.Errorf("stage-result needs --job-results or --result: %w", errs.ErrUsage)
+	}
+
+	records, err := domainsummary.ParseJobResultsMap([]byte(in.JobResultsMap))
 	if err != nil {
 		return nil, true, err
 	}
@@ -233,34 +228,6 @@ func buildResultMap(
 	}
 
 	return m, true, nil
-}
-
-// collectRecords gathers job records from the forge-native source: a
-// --job-results map when supplied (GitHub/Forgejo toJson(needs)), otherwise the
-// per-job records collected from the store (GitLab). Both decode into the same
-// record type for ResolveTargetResults.
-func collectRecords(ctx context.Context, jobs ci.JobResultStore, jobResultsMap string) ([]domainsummary.JobResultEnvelope, error) {
-	if strings.TrimSpace(jobResultsMap) != "" {
-		return domainsummary.ParseJobResultsMap([]byte(jobResultsMap))
-	}
-
-	docs, err := jobs.CollectJobs(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("collect job results: %w", err)
-	}
-
-	records := make([]domainsummary.JobResultEnvelope, 0, len(docs))
-
-	for _, doc := range docs {
-		env, err := domainsummary.ParseJobResultEnvelope(doc)
-		if err != nil {
-			return nil, err
-		}
-
-		records = append(records, env)
-	}
-
-	return records, nil
 }
 
 func normalizedStagePairs(label string, kvs []domainsummary.KeyValue, reserved map[string]struct{}) ([]domainsummary.KeyValue, error) {

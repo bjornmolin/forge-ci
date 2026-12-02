@@ -429,7 +429,7 @@ func TestReleaseFilesRoot_OnlyAnAbsentDefaultManifestSelectsDiscovery(t *testing
 			want: errs.ErrValidation, message: "release file manifest dist/release-files.json: artifact path contains symlink component",
 		},
 	} {
-		for _, verb := range [][]string{{"checksum-file"}, {"list", "--section", "checksums"}, {"validate-checksums"}} {
+		for _, verb := range [][]string{{"validate-checksums"}} {
 			t.Run(tc.name+"/"+verb[0], func(t *testing.T) {
 				env := provenanceRootEnv(t, "forgejo")
 				env.MkdirAll("dist")

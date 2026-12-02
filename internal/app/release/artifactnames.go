@@ -5,64 +5,16 @@ package release
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 
 	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/output"
-	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/release"
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
-// ResolveArtifactNamesInput drives `release resolve-artifact-name`.
-type ResolveArtifactNamesInput struct {
-	ProjectType  string
-	ArtifactName string
-	Format       output.Format
-	Sink         ci.OutputSink
-}
-
-// ResolveArtifactNames emits the canonical upload-artifact name pair.
-func ResolveArtifactNames(ctx context.Context, out io.Writer, in ResolveArtifactNamesInput) error {
-	if in.ProjectType == "" {
-		return fmt.Errorf("project-type is required: pass --project-type <type> or set $PROJECT_TYPE: %w", errs.ErrUsage)
-	}
-
-	pair := release.ResolveArtifactNames(projecttype.Type(in.ProjectType), in.ArtifactName)
-	if in.Sink != nil && (in.Format == output.FormatGitHub || in.Format == output.FormatGitLab) {
-		if err := in.Sink.Set(ctx, "name", pair.BuildArtifact); err != nil {
-			return err
-		}
-
-		if err := in.Sink.Set(ctx, "sbom-name", pair.SBOMArtifact); err != nil {
-			return err
-		}
-	}
-
-	if in.Format == output.FormatJSON {
-		body, err := json.Marshal(struct {
-			Name     string `json:"name"`
-			SBOMName string `json:"sbom_name"`
-		}{Name: pair.BuildArtifact, SBOMName: pair.SBOMArtifact})
-		if err != nil {
-			return err
-		}
-
-		_, _ = fmt.Fprintln(out, string(body))
-
-		return nil
-	}
-
-	_, _ = fmt.Fprintf(out, "name=%s\n", pair.BuildArtifact)
-	_, _ = fmt.Fprintf(out, "sbom-name=%s\n", pair.SBOMArtifact)
-
-	return nil
-}
-
-// ResolveMetadataInput drives `release resolve-release-metadata`.
+// ResolveMetadataInput drives `release resolve metadata`.
 type ResolveMetadataInput struct {
 	Version      string
 	Repository   string

@@ -98,7 +98,7 @@ func tokenSetupGuidance(info provider.Info) string {
 	return info.ScopesHint + "\nCreate one at: " + info.SetupURL
 }
 
-// BotPermissionsInput drives `validate auth bot-permissions`.
+// BotPermissionsInput drives the bot-permissions check of `validate prerequisites`.
 type BotPermissionsInput struct {
 	Repository string
 }
@@ -109,7 +109,7 @@ type BotPermissionsInput struct {
 // BranchesAccessible=false produces a warn-only block.
 func BotPermissions(ctx context.Context, prov provider.TokenValidator, out io.Writer, in BotPermissionsInput) error {
 	if strings.TrimSpace(in.Repository) == "" {
-		return fmt.Errorf("usage: validate auth bot-permissions <repository>: %w", errs.ErrUsage)
+		return fmt.Errorf("bot permissions: a repository is required: %w", errs.ErrUsage)
 	}
 
 	_, _ = fmt.Fprintf(out, "Validating bot token permissions...\n")

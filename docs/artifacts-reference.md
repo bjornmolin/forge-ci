@@ -984,9 +984,8 @@ identical to those in the runtime image.
 - Paths must be clean, with no parent traversal, whitespace, comma or backslash.
   Symlinks and hardlinks are not followed; select the actual regular executable.
 - The current GitHub delivery path requires `push-image: true`, which retains
-  the scanned OCI layout. The underlying
-  `forge-ci container layout extract-files` command is provider-independent and
-  reads a local layout without a container engine, image pull or rebuild.
+  the scanned OCI layout. Extraction reads that local layout without a
+  container engine, image pull or rebuild.
 - The existing blob verifier and go-containerregistry's effective filesystem
   reader preserve layer ordering and whiteouts. Files are bounded to 512 MiB
   each and 2 GiB selected output; existing output files are never overwritten.

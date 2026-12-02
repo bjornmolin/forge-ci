@@ -29,7 +29,7 @@ func TestPromotionSource_CandidateRetagCannotChangeTheCopiedImage(t *testing.T) 
 				Ref: "registry.invalid/other/app@" + goodDigest, Digest: goodDigest,
 				CandidateTag: repository + ":staging-v1.2.3", FinalTag: repository + ":v1.2.3", MovingTags: []string{repository + ":release"},
 			}
-			stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true, TargetRepo: target}
+			stage := imageledger.Stage{Name: "release", TargetRepo: target}
 			reg := &retaggingPromotionRegistry{
 				candidate: entry.CandidateTag,
 				tags:      map[string]string{entry.CandidateTag: goodDigest},

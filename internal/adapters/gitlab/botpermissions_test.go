@@ -18,7 +18,7 @@ import (
 // TestValidateBotPermissions_RefusalsAreMissingAndOutagesFail answers each
 // probe with its own status. A refusal or a hidden project turns only that
 // permission off; an unavailable or rate-limited GitLab fails the check with
-// its class, because `validate auth bot-permissions` would otherwise report an
+// its class, because `validate prerequisites` would otherwise report an
 // outage as an invalid token (exit 77) and send the operator to widen a scope.
 func TestValidateBotPermissions_RefusalsAreMissingAndOutagesFail(t *testing.T) {
 	t.Parallel()

@@ -25,9 +25,9 @@ const (
 	ReleaseImageStatusReattestable = "reattestable"
 )
 
-// ReleaseImageVerifyExistingInput drives `container release-images verify`:
-// the digest-pinned ref plus the release identity the signed evidence must
-// match.
+// ReleaseImageVerifyExistingInput drives VerifyExistingReleaseImage, the live
+// oracle's check of a published image: the digest-pinned ref plus the release
+// identity the signed evidence must match.
 type ReleaseImageVerifyExistingInput struct {
 	Ref string
 
@@ -219,17 +219,6 @@ func validateReleaseImageVerifyBase(in ReleaseImageVerifyExistingInput) error {
 	}
 
 	return nil
-}
-
-func validReleaseImageDigestRef(ref string) bool {
-	canonical, err := domaincontainer.CanonicalImageRef(ref)
-	if err != nil {
-		return false
-	}
-
-	_, digest, ok := strings.Cut(canonical, "@")
-
-	return ok && domaincontainer.ValidDigest(digest)
 }
 
 func verifyReleaseImageEvidence(ctx context.Context, verifier imageEvidenceVerifier, out io.Writer, ref, publicKey string, expected releaseImageProvenanceExpectation) error {
@@ -502,4 +491,15 @@ func printReleaseImageVerificationError(out io.Writer, ref, verifyStep string, r
 
 		_, _ = fmt.Fprintf(out, "  cosign: %s\n", line)
 	}
+}
+
+func validReleaseImageDigestRef(ref string) bool {
+	canonical, err := domaincontainer.CanonicalImageRef(ref)
+	if err != nil {
+		return false
+	}
+
+	_, digest, ok := strings.Cut(canonical, "@")
+
+	return ok && domaincontainer.ValidDigest(digest)
 }

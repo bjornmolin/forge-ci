@@ -44,7 +44,7 @@ func TestStageVerifiedDist_ChecksInstalledBytesAndCleansFailedStaging(t *testing
 			err = apprelease.StageVerifiedDist(ctx, source, destination, digest, ".")
 			if scenario == "valid" {
 				require.NoError(t, err)
-				require.NoError(t, apprelease.VerifyDistWithManifestRoot(destination, digest, "."))
+				require.NoError(t, apprelease.VerifyDist(destination, digest, "."))
 				info, err := os.Stat(filepath.Join(destination, ".asset"))
 				require.NoError(t, err)
 				require.NotZero(t, info.Mode().Perm()&0o111)

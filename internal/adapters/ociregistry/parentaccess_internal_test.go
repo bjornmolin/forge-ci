@@ -100,7 +100,7 @@ func TestParentAccess_IsIndependentOfPublicationCredentials(t *testing.T) {
 		require.NoError(t, err)
 		// Local HTTP transport fixture only; production scoped pulls retain
 		// verified TLS and the origin restrictions tested in pullauth tests.
-		reader.explicitTLS = false
+		reader.requireTLS = false
 
 		got, err := reader.Manifest(t.Context(), ref)
 		if tc.allowed {

@@ -95,58 +95,6 @@ EXAMPLE:
 	}
 }
 
-// gitlabPublishPipelineCmd is the publish-stage sibling of
-// gitlabBuildPipelineCmd: it fans the release publish stage out into one
-// `include:` of the matching `publish-<target>` component per running item.
-func gitlabPublishPipelineCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "gitlab-publish-pipeline",
-		Usage: "emit a GitLab child-pipeline YAML that fans the publish stage out over the plan",
-		Description: `Reads the typed publish-stage plan and writes a GitLab child pipeline that
-   includes one Catalog component per running target item whose contract can be
-   represented. Missing components and unsupported target semantics are refused
-   instead of omitted. Consumed via trigger:{include:{artifact: <out>}}, the
-   publish-side sibling of gitlab-build-pipeline.
-
-EXAMPLE:
-   forge-ci plan gitlab-publish-pipeline --component-base "$CI_SERVER_FQDN/diggsweden/forge-ci" --component-ref 0.90.0 --output publish-pipeline.yml`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "publish-stage-plan-json", Sources: cli.EnvVars("PUBLISH_STAGE_PLAN_JSON"), Usage: "typed publish-stage plan JSON (from 'plan release')"},
-			&cli.StringFlag{Name: "component-base", Required: true, Sources: cli.EnvVars("COMPONENT_BASE"), Usage: "explicit CI/CD Catalog path prefix for the publish-<target> components"},
-			&cli.StringFlag{Name: "component-ref", Required: true, Sources: cli.EnvVars("COMPONENT_REF"), Usage: "component version to pin (e.g. 1.0.0)"},
-			&cli.StringFlag{Name: "version", Sources: cli.EnvVars("VERSION"), Usage: "release version forwarded to each publish component"},
-			&cli.StringFlag{Name: flagOutput, Sources: cli.EnvVars("OUTPUT_FILE"), Usage: "destination path for the child pipeline (default: stdout)"},
-		},
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			raw := cmd.String("publish-stage-plan-json")
-			if raw == "" {
-				return fmt.Errorf("--publish-stage-plan-json (or $PUBLISH_STAGE_PLAN_JSON) is required: %w", errs.ErrUsage)
-			}
-
-			var plan pipeline.ReleasePublishStagePlan
-			if err := pipeline.DecodeStagePlan(raw, "publish-stage plan", &plan); err != nil {
-				return err
-			}
-
-			if plan.Version != pipeline.ReleasePlanVersion {
-				return fmt.Errorf("unsupported publish-stage plan version %d (want %d): %w", plan.Version, pipeline.ReleasePlanVersion, errs.ErrInvalidConfig)
-			}
-
-			child, err := gitlabpipeline.PublishStagePipeline(plan, gitlabpipeline.BuildPipelineOptions{
-				ComponentBase: cmd.String("component-base"),
-				ComponentRef:  cmd.String("component-ref"),
-				Version:       cmd.String("version"),
-				Stage:         plan.Stage,
-			})
-			if err != nil {
-				return err
-			}
-
-			return emitChildPipeline(child, cmd.String(flagOutput), "publish")
-		},
-	}
-}
-
 // emitChildPipeline marshals a child pipeline and writes it to outPath (or
 // stdout when empty). Shared by the build and publish pipeline commands.
 func emitChildPipeline(child gitlabpipeline.ChildPipeline, outPath, label string) error {

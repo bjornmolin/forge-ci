@@ -42,7 +42,7 @@ func TestReleaseFiles_SelectsPublishesAndGuardsTheReleaseFileSet(t *testing.T) {
 	}
 
 	t.Run("collects every publishable artifact and its signature", func(t *testing.T) {
-		assertReleaseAssetsInclude(t, assets.Assets,
+		assertReleaseAssetsInclude(t, assets,
 			"app.tar.gz",
 			"app.deb", "app.deb.sig",
 			"app.rpm", "app.rpm.sig",
@@ -54,7 +54,7 @@ func TestReleaseFiles_SelectsPublishesAndGuardsTheReleaseFileSet(t *testing.T) {
 	})
 
 	t.Run("leaves build internals and stray files out", func(t *testing.T) {
-		assertReleaseAssetsExclude(t, assets.Assets,
+		assertReleaseAssetsExclude(t, assets,
 			"metadata.json", "internal-binary",
 			"image-sbom.cyclonedx.json", "image-sbom.cyclonedx.json.bundle",
 			"trivy-results-core-amd64.json", "trivy-results-core-amd64.json.bundle",
@@ -100,14 +100,7 @@ func TestReleaseFiles_SelectsPublishesAndGuardsTheReleaseFileSet(t *testing.T) {
 	withManifest := apprelease.FilesInput{ManifestFile: "dist/forgejo-ci-release-files.json"}
 
 	t.Run("writes a manifest sorted into its sections", func(t *testing.T) {
-		assetsJSON, marshalErr := json.Marshal(assets)
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
-
-		writeReleaseFilesTestFile(t, "assets.json", string(assetsJSON))
-
-		manifest, manifestErr := apprelease.WriteReleaseFileManifest(apprelease.WriteReleaseFileManifestInput{AssetsJSONFile: "assets.json", OutputFile: "dist/forgejo-ci-release-files.json"})
+		manifest, manifestErr := apprelease.WriteReleaseFileManifest(apprelease.WriteReleaseFileManifestInput{OutputFile: "dist/forgejo-ci-release-files.json"})
 		if manifestErr != nil {
 			t.Fatal(manifestErr)
 		}
@@ -155,7 +148,7 @@ func TestCollectReleaseAssets_LiteralDistPathIncludesPackageSignatures(t *testin
 				t.Fatal(err)
 			}
 
-			assertReleaseAssetsInclude(t, assets.Assets, "app.deb.sig", "app.rpm.sig", "app.apk.sig")
+			assertReleaseAssetsInclude(t, assets, "app.deb.sig", "app.rpm.sig", "app.apk.sig")
 		})
 	}
 }

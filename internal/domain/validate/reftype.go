@@ -28,7 +28,7 @@ func (e *RefTypeError) Error() string {
 // *RefTypeError on mismatch so callers can render their own guidance.
 func RequireTagRefType(refType provider.RefType, ref string) error {
 	if refType == "" {
-		return fmt.Errorf("usage: validate ref-type <ref-type> <ref-name> [ref]: %w", errs.ErrUsage)
+		return fmt.Errorf("ref type is empty: %w", errs.ErrUsage)
 	}
 
 	if refType != provider.RefTypeTag {

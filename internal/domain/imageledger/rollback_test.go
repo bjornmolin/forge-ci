@@ -78,7 +78,7 @@ func TestPlanReleasePromotionRollback_RecordsPrePromotionState(t *testing.T) {
 		entry.MovingTags[0]: previous,
 	}}
 
-	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true})
+	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release"})
 	if err != nil {
 		t.Fatalf("PlanReleasePromotionRollback: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestPlanReleasePromotionRollback_DigestRefFallbackRecordsDigestRefSource(t 
 	entry := candidateEntry()
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.Ref: goodDigest}}
 
-	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true, AllowDigestRefFallback: true})
+	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release"})
 	if err != nil {
 		t.Fatalf("PlanReleasePromotionRollback with fallback: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestPlanReleasePromotionRollback_RefusesExistingFinalDifferentDigest(t *tes
 		entry.FinalTag:     other,
 	}}
 
-	_, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true})
+	_, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release"})
 	if !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("existing final tag with another digest must be refused, got %v", err)
 	}
@@ -157,7 +157,7 @@ func TestPlanReleasePromotionRollback_StopsOnUncertainDestinationLookup(t *testi
 				resolveErr: map[string]error{ref: errs.ErrDependencyUnavailable},
 			}
 
-			_, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true})
+			_, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release"})
 			if !errors.Is(err, errs.ErrDependencyUnavailable) {
 				t.Fatalf("uncertain %s lookup must stop journal planning, got %v", field, err)
 			}
@@ -569,7 +569,7 @@ func TestPlanReleasePromotionRollback_RejectsOverlappingTargets(t *testing.T) {
 		reg,
 		[]imageledger.Entry{first, second},
 		"v1.2.3",
-		imageledger.Stage{Name: "release", UseEntryReleaseTags: true},
+		imageledger.Stage{Name: "release"},
 	)
 	if !errors.Is(err, errs.ErrValidation) {
 		t.Fatalf("overlapping targets must be refused before promotion, got %v", err)
@@ -646,44 +646,41 @@ func TestPlanReleasePromotionRollback_JournalsEveryPromotableEntry(t *testing.T)
 	second.CandidateTag = "forge.example/examplescope/myapp-static:staging-v1.2.3"
 	second.FinalTag = "forge.example/examplescope/myapp-static:v1.2.3"
 
-	// No candidate tag, and the fallback is off, so this one is skipped.
-	skipped := validEntry()
-	skipped.Role = "debug"
-	skipped.Ref = "forge.example/examplescope/myapp-debug@" + goodDigest
-	skipped.FinalTag = "forge.example/examplescope/myapp-debug:v1.2.3"
+	// No candidate tag: promoted, and journalled, from its digest ref.
+	noCandidate := validEntry()
+	noCandidate.Role = "debug"
+	noCandidate.Ref = "forge.example/examplescope/myapp-debug@" + goodDigest
+	noCandidate.FinalTag = "forge.example/examplescope/myapp-debug:v1.2.3"
 
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
 		first.CandidateTag:  goodDigest,
 		second.CandidateTag: goodDigest,
+		noCandidate.Ref:     goodDigest,
 	}}
 
 	records, err := imageledger.PlanReleasePromotionRollback(
 		context.Background(), reg,
-		[]imageledger.Entry{first, skipped, second},
+		[]imageledger.Entry{first, noCandidate, second},
 		"v1.2.3",
-		imageledger.Stage{Name: "release", UseEntryReleaseTags: true},
+		imageledger.Stage{Name: "release"},
 	)
 	if err != nil {
 		t.Fatalf("PlanReleasePromotionRollback: %v", err)
 	}
 
-	// Two records, in entry order, for the two promotable entries.
-	want := []string{first.CandidateTag, second.CandidateTag}
+	// One record per entry, in entry order, each naming its source and final.
+	want := []struct{ source, final string }{
+		{first.CandidateTag + "@" + goodDigest, first.FinalTag},
+		{noCandidate.Ref, noCandidate.FinalTag},
+		{second.CandidateTag + "@" + goodDigest, second.FinalTag},
+	}
 	if len(records) != len(want) {
 		t.Fatalf("records = %d, want %d: %+v", len(records), len(want), records)
 	}
 
-	for i, wantCandidate := range want {
-		if records[i].CandidateTag != wantCandidate {
-			t.Errorf("record %d candidate = %q, want %q", i, records[i].CandidateTag, wantCandidate)
-		}
-	}
-
-	// The skipped entry must not appear under any field, or a rollback
-	// would act on a promotion that never happened.
-	for _, r := range records {
-		if strings.Contains(r.FinalTag, "debug") || strings.Contains(r.SourceRef, "debug") {
-			t.Errorf("skipped entry leaked into a record: %+v", r)
+	for i, w := range want {
+		if records[i].SourceRef != w.source || records[i].FinalTag != w.final {
+			t.Errorf("record %d = %s -> %s, want %s -> %s", i, records[i].SourceRef, records[i].FinalTag, w.source, w.final)
 		}
 	}
 }
@@ -698,7 +695,7 @@ func TestValidatePromotionJournalIntent_RefusesAJournalThatDoesNotDescribeThisRu
 
 	entry := candidateEntry()
 	entry.MovingTags = []string{"forge.example/examplescope/myapp:rust"}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 	record := imageledger.PromotionRecord{
 		Version:      imageledger.PromotionJournalVersion,
 		SourceRef:    entry.CandidateTag + "@" + goodDigest,
@@ -709,6 +706,15 @@ func TestValidatePromotionJournalIntent_RefusesAJournalThatDoesNotDescribeThisRu
 
 	if err := imageledger.ValidatePromotionJournalIntent([]imageledger.PromotionRecord{record}, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
 		t.Fatalf("the matching journal was refused: %v", err)
+	}
+
+	// A run that found the candidate gone copied from the digest ref; that is
+	// still this promotion's source.
+	fromRef := record
+	fromRef.SourceRef = entry.Ref
+
+	if err := imageledger.ValidatePromotionJournalIntent([]imageledger.PromotionRecord{fromRef}, []imageledger.Entry{entry}, "v1.2.3", stage); err != nil {
+		t.Fatalf("a journal sourced from the digest ref was refused: %v", err)
 	}
 
 	for name, tc := range map[string]struct {
@@ -727,7 +733,6 @@ func TestValidatePromotionJournalIntent_RefusesAJournalThatDoesNotDescribeThisRu
 			r.CandidateTag = "forge.example/examplescope/myapp:staging-v1.2.3-static"
 		}, want: "tags differ"},
 		"digest differs": {mutate: func(r *imageledger.PromotionRecord) { r.SourceRef = entry.CandidateTag + "@" + otherDigest }, want: "source differs"},
-		"source is the digest ref without fallback": {mutate: func(r *imageledger.PromotionRecord) { r.SourceRef = entry.Ref }, want: "source differs"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -770,7 +775,7 @@ func TestPlanReleasePromotionRollback_RecordsAPreexistingFinalTag(t *testing.T) 
 	e := candidateEntry()
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{e.CandidateTag: goodDigest, e.FinalTag: goodDigest}}
 
-	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true})
+	records, err := imageledger.PlanReleasePromotionRollback(context.Background(), reg, []imageledger.Entry{e}, "v1.2.3", imageledger.Stage{Name: "release"})
 	if err != nil || len(records) != 1 || !records[0].FinalExisted {
 		t.Fatalf("records = %+v, %v; want one record with FinalExisted", records, err)
 	}
@@ -858,7 +863,7 @@ func TestRollbackReleasePromotion_RestoresEachAliasToItsOwnPreviousDigest(t *tes
 	third := "sha256:" + strings.Repeat("c", 64)
 	entry := candidateEntry()
 	entry.MovingTags = []string{repository + ":v1", repository + ":v1.2", repository + ":latest"}
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 	reg := &fakePromotionRollbackRegistry{digests: map[string]string{
 		entry.CandidateTag:                    goodDigest,
 		entry.CandidateTag + "@" + goodDigest: goodDigest,

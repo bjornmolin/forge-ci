@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/testutil/testenv"
 )
 
@@ -162,24 +161,14 @@ func TestBinary_LeafRejectsUnexpectedPositional(t *testing.T) {
 }
 
 // CLI-06b: a command that declares ArgsUsage (it genuinely takes positionals)
-// is NOT arg-guarded — `container ledger merge <path>` accepts its path.
+// is NOT arg-guarded — `docs [page]` accepts its page.
 func TestBinary_ArgsUsageCommandAcceptsPositionals(t *testing.T) {
 	_ = testenv.New(t)
 	bin := buildBinary(t)
 
-	// An existing empty directory reaches ledger validation, not the arg guard.
-	dir := t.TempDir()
-	output := filepath.Join(t.TempDir(), "merged.json")
-	_, stderr, code := runBinary(t, bin, "container", "ledger", "merge", "--ledger", output, dir)
-	if code != int(errs.ExitCodeNoInput) || !strings.Contains(stderr, "no release-image entries found") {
-		t.Fatalf("exit = %d, want missing-input refusal after positional acceptance; stderr=%q", code, stderr)
-	}
-	if _, err := os.Stat(output); !os.IsNotExist(err) {
-		t.Errorf("refused merge created output: %v", err)
-	}
-
-	if strings.Contains(stderr, "unexpected argument") {
-		t.Errorf("an ArgsUsage command must not be arg-guarded; got %q", stderr)
+	_, stderr, code := runBinary(t, bin, "docs", "flows")
+	if code != 0 || strings.Contains(stderr, "unexpected argument") {
+		t.Fatalf("exit = %d, want an ArgsUsage command to accept its positional; stderr=%q", code, stderr)
 	}
 }
 

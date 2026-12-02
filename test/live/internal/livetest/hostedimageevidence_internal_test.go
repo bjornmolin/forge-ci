@@ -30,7 +30,7 @@ func productionHostedLedger(t *testing.T) ReleaseImageOutputs {
 		var err error
 
 		in.Ledger, err = appcontainer.AppendLedgerEntry(in.Ledger, appcontainer.AddLedgerEntryInput{
-			ImageName: image.ImageRepository, FinalTagName: image.FinalTagName, CandidateTagName: image.CandidateTag,
+			ImageName: image.ImageRepository, FinalTagName: image.FinalTagName,
 			ReleaseTag: in.Tag, Role: image.Name, ImageKind: "release", Digest: "sha256:" + strings.Repeat([]string{"b", "c"}[i], 64),
 		})
 		if err != nil {

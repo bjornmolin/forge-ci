@@ -6,66 +6,10 @@
 package forgejobehavior
 
 import (
-	"archive/tar"
-	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/google/go-containerregistry/pkg/v1/empty"
-	"github.com/google/go-containerregistry/pkg/v1/layout"
-	"github.com/google/go-containerregistry/pkg/v1/mutate"
-	"github.com/google/go-containerregistry/pkg/v1/static"
-	"github.com/google/go-containerregistry/pkg/v1/types"
 )
-
-func TestImageExtractionStep_UsesRetainedBytesWithoutABuilder(t *testing.T) {
-	t.Parallel()
-	box, env := engineSandbox(t, "image-file-extraction", map[string]string{"buildah": "#!/bin/sh\nexit 99\n", "docker": "#!/bin/sh\nexit 99\n"})
-
-	var buffer bytes.Buffer
-
-	archive := tar.NewWriter(&buffer)
-
-	const expected = "executable bytes from the retained image"
-	if err := archive.WriteHeader(&tar.Header{Name: "usr/bin/tool", Mode: 0o755, Size: int64(len(expected))}); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := archive.Write([]byte(expected)); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	image, err := mutate.AppendLayers(empty.Image, static.NewLayer(buffer.Bytes(), types.OCIUncompressedLayer))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	root, err := layout.Write(filepath.Join(box.root, "image-layout"), empty.Index)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err = root.AppendImage(image); err != nil {
-		t.Fatal(err)
-	}
-
-	got := box.run(`forge-ci container layout extract-files --layout-dir image-layout --paths /usr/bin/tool --output-dir extracted-binaries`, env...)
-	if got.status != 0 {
-		t.Fatalf("image extraction step failed: %d\n%s\n%s", got.status, got.stdout, got.stderr)
-	}
-
-	body, err := os.ReadFile(filepath.Join(box.root, "extracted-binaries", "tool"))
-	if err != nil || string(body) != expected {
-		t.Fatalf("workflow extracted different bytes: %q %v", body, err)
-	}
-}
 
 func TestForgejoBehavior_ImageExtractionModeAdmission(t *testing.T) {
 	t.Parallel()

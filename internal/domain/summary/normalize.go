@@ -34,11 +34,10 @@ func NormalizeResult(s string) Result {
 // (success/failed/canceled).
 //
 // Unlike NormalizeResult, it is **fail-closed**: an unknown or empty status
-// maps to ResultFailure, never ResultSkipped. A job records its own outcome,
-// so an unrecognised value means the outcome could not be confirmed — treating
-// that as success/skipped would silently hide a failed job from the stage gate.
-// (A genuinely skipped job never runs its steps, so it writes no record at all;
-// absence is handled by the stage plan, not by this function.)
+// maps to ResultFailure, never ResultSkipped. An unrecognised value means the
+// outcome could not be confirmed — treating that as success/skipped would
+// silently hide a failed job from the stage gate. (A job missing from the
+// results is handled by the stage plan, not by this function.)
 func NormalizeJobStatus(s string) Result {
 	switch s {
 	case string(ResultSuccess):

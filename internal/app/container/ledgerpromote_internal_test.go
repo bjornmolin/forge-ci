@@ -70,7 +70,11 @@ func TestPromoteLedger_ReportsTagsActuallyCopied(t *testing.T) {
 				entry.MovingTags = []string{"127.0.0.1:1/app:stable"}
 			}
 
-			reg := &recordingRegistry{stubResolver: stubResolver{entry.CandidateTag: digest, entry.FinalTag: digest}}
+			reg := &recordingRegistry{stubResolver: stubResolver{entry.Ref: digest, entry.FinalTag: digest}}
+			if entry.CandidateTag != "" {
+				reg.stubResolver[entry.CandidateTag] = digest
+			}
+
 			for _, tag := range entry.MovingTags {
 				reg.stubResolver[tag] = digest
 			}
@@ -79,7 +83,7 @@ func TestPromoteLedger_ReportsTagsActuallyCopied(t *testing.T) {
 
 			err := PromoteLedger(t.Context(), LedgerPromotion{
 				Registry: reg, Entries: []imageledger.Entry{entry}, ReleaseTag: "v1.2.3",
-				Stage: imageledger.Stage{UseEntryReleaseTags: true}, ErrPrefix: "ledger", Out: &out,
+				Stage: imageledger.Stage{}, ErrPrefix: "ledger", Out: &out,
 			})
 
 			want := fmt.Sprintf("ledger: promoted %d tag(s) to stage %q\n", scenario.want, "release")
@@ -108,7 +112,7 @@ func TestWritePromotionJournal_ReusesMatchingOriginalState(t *testing.T) {
 		Registry:       &recordingRegistry{stubResolver: resolver},
 		Entries:        []imageledger.Entry{entry},
 		ReleaseTag:     "v1.2.3",
-		Stage:          imageledger.Stage{Name: "release", UseEntryReleaseTags: true},
+		Stage:          imageledger.Stage{Name: "release"},
 		Journal:        journal,
 		JournalDirPerm: 0o700,
 		ErrPrefix:      "test",
@@ -162,7 +166,7 @@ func TestWritePromotionJournal_RefusesMismatchedExistingJournal(t *testing.T) {
 		Registry:       &recordingRegistry{stubResolver: stubResolver{entry.CandidateTag: digest}},
 		Entries:        []imageledger.Entry{entry},
 		ReleaseTag:     "v1.2.3",
-		Stage:          imageledger.Stage{Name: "release", UseEntryReleaseTags: true},
+		Stage:          imageledger.Stage{Name: "release"},
 		Journal:        journal,
 		JournalDirPerm: 0o700,
 		ErrPrefix:      "test",
@@ -216,7 +220,7 @@ func TestPromoteLedger_DryRunWritesNoJournal(t *testing.T) {
 		Registry:       &recordingRegistry{stubResolver: stubResolver{entry.CandidateTag: digest, entry.FinalTag: digest}},
 		Entries:        []imageledger.Entry{entry},
 		ReleaseTag:     "v1.2.3",
-		Stage:          imageledger.Stage{Name: "release", UseEntryReleaseTags: true},
+		Stage:          imageledger.Stage{Name: "release"},
 		Journal:        journal,
 		JournalDirPerm: 0o700,
 		DryRun:         true,
@@ -264,7 +268,7 @@ func TestRunLedgerPromotion_JournalsBeforeTheFirstCopy(t *testing.T) {
 		Registry:       failingCopyRegistry{stubResolver{entry.CandidateTag: digest}},
 		Entries:        []imageledger.Entry{entry},
 		ReleaseTag:     "v1.2.3",
-		Stage:          imageledger.Stage{Name: "release", UseEntryReleaseTags: true},
+		Stage:          imageledger.Stage{Name: "release"},
 		Journal:        journal,
 		JournalDirPerm: 0o700,
 		ErrPrefix:      "test",

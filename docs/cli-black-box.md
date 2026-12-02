@@ -146,7 +146,7 @@ are exact.
 | OUT-01 | A command that emits machine data with `--json` / `--format json`. | stdout is valid JSON; logs/diagnostics go to stderr; stdout parses without filtering. |
 | OUT-02 | A gate that emits CI annotations (e.g. `validate workflow input-defaults`, `validate event-context`) on failure, on a GitHub vs non-GitHub runner. | On a GitHub runner, `::error file=…,line=…::…` workflow commands with **every interpolated value escaped** (`EscapeWorkflowCommandData`/`Property`), so hostile scanned content cannot forge a command; on a non-GitHub runner, a plain `Error: <file>:<line>: …`/`Warning: …` with no workflow-command noise. Every annotation site goes through the format-aware `output.Annotator`. |
 | OUT-03 | A command that sets step outputs (e.g. `release resolve metadata`) with `GITHUB_OUTPUT` pointed at a temp file. | The `key=value` lines are appended to `$GITHUB_OUTPUT`; values are correctly escaped; no duplicate copy on stdout. |
-| OUT-04 | `report status quality-check` with an owned summary destination. | Markdown appends at configured relative or absolute paths; write/open errors propagate. An unset destination follows the runner's documented no-op/log-fallback policy. The harness owns path isolation. |
+| OUT-04 | `report status sbom-count` with an owned summary destination. | Markdown appends at configured relative or absolute paths; write/open errors propagate. An unset destination follows the runner's documented no-op/log-fallback policy. The harness owns path isolation. |
 | OUT-05 | Colour: default piped output, `--no-color`, `NO_COLOR=1`. | Piped/`--no-color`/`NO_COLOR` output has no ANSI; the `✓/✗` markers degrade to plain text. |
 | OUT-06 | Determinism: run the same machine-output command twice on identical state. | Byte-identical stdout except documented timestamps; stable field order. |
 
@@ -208,7 +208,6 @@ CLI flag/env wiring, provider selection, or process exit-code wiring.
 |---|---|---|
 | CON-01 | `container login` with `REGISTRY_*` set, `$REGISTRY_AUTH_FILE` under temp. | Writes `{"auths":{"<reg>":{"auth":"<base64>"}}}` at `0600`; the password never appears in argv, stdout, stderr, or logs. |
 | CON-02 | `container login` precedence: `$REGISTRY_AUTH_FILE` → `$DOCKER_CONFIG/config.json` → `~/.docker/config.json`. | The first set path wins; the dir is created `0700`. |
-| CON-03 | `container ledger add` / `ledger merge` over a temp ledger tree. | The merged ledger reflects every added entry. Missing paths fail; an existing empty directory reaches missing-input validation (66), not positional-argument rejection, and creates no output. |
 | CON-04 | `security report upload-sarif` against FIX-05 with `--category`. | The category is stamped into each run's `automationDetails.id`; the POST is gzip+base64; a `5xx` maps to `69`, `401/403` to `77`. |
 | REL-01 | `release resolve metadata` with `VERSION`/`REPOSITORY`/`ARTIFACT_NAME`. | `$GITHUB_OUTPUT` gets `version=…`, `version-no-v=…`, `project-name=…`. |
 | REL-02 | `release publish` / `release download-artifacts` against FIX-05 mock. | Release is created/updated; planned artifacts download; a missing release maps to `66`. |

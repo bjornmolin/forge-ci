@@ -478,7 +478,7 @@ func provenanceSignBlobInput(in signProvenanceInput, bundle string) (cosign.Sign
 
 		// A key signature involves no certificate authority and cannot name
 		// its own log, so the trust root has nothing to vouch for either.
-		// Refusing it, as `release sign` and `container sign` do, beats
+		// Refusing it, as `release sign` does, beats
 		// accepting a flag that would change nothing.
 		if in.endpoints != (signflags.Endpoints{}) {
 			return blob, fmt.Errorf("provenance: --fulcio-url, --rekor-url and --trusted-root are forbidden for --method=kms: %w", errs.ErrUsage)

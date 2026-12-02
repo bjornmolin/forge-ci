@@ -20,7 +20,7 @@ func TestParseTagFormat_EmptyInputUsage(t *testing.T) {
 		t.Fatalf("err = %v, want ErrUsage", err)
 	}
 
-	if !strings.Contains(err.Error(), "usage: validate tag-format") {
+	if !strings.Contains(err.Error(), "tag is empty") {
 		t.Errorf("err = %v, want it to show the invocation", err)
 	}
 }

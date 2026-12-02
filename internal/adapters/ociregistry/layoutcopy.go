@@ -23,60 +23,6 @@ const refNameAnnotation = "org.opencontainers.image.ref.name"
 // scanRefName is the tag image evidence reads and writes in a scan layout.
 const scanRefName = "scan"
 
-// CopyOCILayoutToOCILayout copies the os/arch image tagged "scan" in
-// sourceLayout into a new single-platform layout at destLayout, tagged "scan".
-// It never touches a registry, so it takes no credential.
-func (a *Adapter) CopyOCILayoutToOCILayout(_ context.Context, sourceLayout, destLayout, osName, arch string) error {
-	if err := errors.Join(
-		requireCopyInput(sourceLayout, "source layout"),
-		requireCopyInput(destLayout, "destination layout"),
-		requireCopyInput(osName, "platform OS"),
-		requireCopyInput(arch, "platform architecture"),
-	); err != nil {
-		return err
-	}
-
-	idx, err := layout.ImageIndexFromPath(sourceLayout)
-	if err != nil {
-		return fmt.Errorf("read oci layout %s: %w: %w", sourceLayout, err, errs.ErrMalformedInput)
-	}
-
-	manifest, err := idx.IndexManifest()
-	if err != nil {
-		return fmt.Errorf("read oci index in %s: %w: %w", sourceLayout, err, errs.ErrMalformedInput)
-	}
-
-	taggedIndex := slices.IndexFunc(manifest.Manifests, func(desc v1.Descriptor) bool {
-		return desc.Annotations[refNameAnnotation] == scanRefName
-	})
-	if taggedIndex < 0 {
-		return fmt.Errorf("oci layout %s has no image tagged %q: %w", sourceLayout, scanRefName, errs.ErrMissingInput)
-	}
-
-	tagged := manifest.Manifests[taggedIndex]
-
-	digest := tagged.Digest
-	if tagged.MediaType.IsIndex() {
-		child, childErr := idx.ImageIndex(tagged.Digest)
-		if childErr != nil {
-			return fmt.Errorf("read image index in %s: %w: %w", sourceLayout, childErr, errs.ErrMalformedInput)
-		}
-
-		if digest, err = platformDigest(child, sourceLayout, osName, arch); err != nil {
-			return err
-		}
-
-		idx = child
-	}
-
-	img, err := idx.Image(digest)
-	if err != nil {
-		return fmt.Errorf("read image %s in %s: %w: %w", digest, sourceLayout, err, errs.ErrMalformedInput)
-	}
-
-	return writeScanLayout(destLayout, img)
-}
-
 // CopyDockerDigestToOCILayout copies the os/arch image of ref@digest into a new
 // single-platform layout at destLayout, tagged "scan". The source is pinned by
 // digest, so a tag moving between the copy and the scan cannot change it.

@@ -14,8 +14,10 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 )
 
+// A prerelease publishes its version-specific final tag on the release stage
+// and moves no stage pointer.
 func TestPrerelease_CannotPromoteStageAliases(t *testing.T) {
-	for _, stage := range []string{"", "dev", "staging", "release"} {
+	for _, stage := range []string{"dev", "staging"} {
 		t.Run(stage, func(t *testing.T) {
 			journal := filepath.Join(t.TempDir(), "promotion.jsonl")
 

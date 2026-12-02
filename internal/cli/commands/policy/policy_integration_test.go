@@ -186,25 +186,6 @@ func TestCompiledAdminPolicy_CannotBeOverriddenByConsumers(t *testing.T) {
 				t.Fatal("native application tests did not execute")
 			}
 
-			previousPath := os.Getenv("PATH")
-			t.Setenv("PATH", dir+string(os.PathListSeparator)+previousPath)
-			trivy := filepath.Join(dir, "trivy")
-			write(trivy, "#!/bin/sh\nif [ \"$1\" = version ]; then printf '%s\\n' '{\"VulnerabilityDB\":{\"Version\":2,\"UpdatedAt\":\"2026-11-26T01:07:25Z\"}}'; exit 0; fi\nwhile [ \"$#\" -gt 0 ]; do\nif [ \"$1\" = --output ]; then output=$2; shift 2; else shift; fi\ndone\nprintf '%s\\n' '{\"ArtifactName\":\"fixture\",\"Results\":[{\"Target\":\"fixture\",\"Vulnerabilities\":[{\"VulnerabilityID\":\"CVE-FIXTURE\",\"PkgName\":\"fixture\",\"InstalledVersion\":\"1\",\"FixedVersion\":\"2\",\"Severity\":\"CRITICAL\"}]}]}' > \"$output\"\n", 0o700)
-
-			scan := run(!variant.vulnerabilities, "security", "scan", "container", "--image-ref", "registry.example/app:fixture")
-			if !strings.Contains(scan, "CVE-FIXTURE") {
-				t.Fatal("scan findings disappeared")
-			}
-
-			for _, report := range []string{"trivy-results.json", "trivy-results.sarif", "gl-container-scanning-report.json"} {
-				body, err := os.ReadFile(filepath.Join(consumer, report))
-				if err != nil || !json.Valid(body) {
-					t.Fatalf("fresh %s missing/invalid: %v", report, err)
-				}
-			}
-
-			write(trivy, "#!/bin/sh\nexit 125\n", 0o700)
-			run(false, "security", "scan", "container", "--image-ref", "registry.example/app:fixture")
 			run(false, "policy", "show", "--enforce-lint=maybe")
 			run(false, "policy", "show", "--policy-file", filepath.Join(consumer, "policy.json"))
 			run(false, "policy", "set", "enforce-lint=false")

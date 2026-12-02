@@ -60,8 +60,8 @@ func releaseImagesGroup() *cli.Command {
 		Description: `Workflow-facing release-image boundary. These commands combine the
 digest-first image ledger with short-lived registry auth, signer-safe cosign
 environment isolation, provider package-API tag deletion, and a release-only
-promotion policy. Lower-level ` + "`container ledger`" + ` verbs remain
-available for custom workflows; reusable workflows should use this group.`,
+promotion policy. ` + "`container ledger validate`" + ` re-checks a ledger
+offline; every registry write goes through this group.`,
 		Commands: []*cli.Command{
 			releaseImagesPlanCmd(),
 			releaseImagesDirectPlanCmd(),
@@ -217,8 +217,7 @@ func releaseImagesPromoteCmd() *cli.Command {
 }
 
 // releaseImagesPromote runs the promote verb inside the short-lived Docker
-// config: log in, journal the plan, then promote every ledger entry via the
-// shared ledger promote body.
+// config: log in, journal the plan, then promote every ledger entry.
 func releaseImagesPromote(ctx context.Context, cmd *cli.Command, common releaseImagesCommon, stage releaseImagesStage, entries []imageledger.Entry, journal, authFile string) error {
 	if err := common.login(authFile); err != nil {
 		return err

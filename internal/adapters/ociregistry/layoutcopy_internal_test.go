@@ -73,30 +73,6 @@ func scanLayoutDigest(t *testing.T, dir string) v1.Hash {
 	return manifest.Manifests[0].Digest
 }
 
-// taggedLayout writes index into a new layout tagged "scan", next to an
-// untagged decoy index that must never be picked.
-func taggedLayout(t *testing.T, index v1.ImageIndex) string {
-	t.Helper()
-
-	dir := t.TempDir()
-
-	path, err := layout.Write(dir, empty.Index)
-	if err != nil {
-		t.Fatalf("layout.Write: %v", err)
-	}
-
-	decoy, _ := platformIndex(t)
-	if err := path.AppendIndex(decoy); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := path.AppendIndex(index, layout.WithAnnotations(map[string]string{refNameAnnotation: scanRefName})); err != nil {
-		t.Fatal(err)
-	}
-
-	return dir
-}
-
 // TestCopyDockerDigestToOCILayout_CopiesTheRequestedPlatform: the scan layout
 // must hold the arm64 image of the pushed index, not the index or another
 // platform, or the SBOM describes something the release does not ship.
@@ -133,33 +109,14 @@ func TestCopyDockerDigestToOCILayout_CopiesTheRequestedPlatform(t *testing.T) {
 	}
 }
 
-// TestCopyOCILayoutToOCILayout_CopiesTheRequestedPlatformOfTheScanTag: only
-// the index tagged "scan" is a source, and only its amd64 image is copied.
-func TestCopyOCILayoutToOCILayout_CopiesTheRequestedPlatformOfTheScanTag(t *testing.T) {
-	t.Parallel()
-
-	index, digests := platformIndex(t)
-	source := taggedLayout(t, index)
-
-	dest := t.TempDir()
-	if err := New().CopyOCILayoutToOCILayout(t.Context(), source, dest, "linux", "amd64"); err != nil {
-		t.Fatalf("copy: %v", err)
-	}
-
-	if got := scanLayoutDigest(t, dest); got != digests["amd64"] {
-		t.Errorf("copied %s, want the linux/amd64 image %s", got, digests["amd64"])
-	}
-}
-
 // TestCopyToOCILayout_RefusesAMissingPlatform: an index without the requested
 // platform is missing input, never a silent copy of some other image.
 func TestCopyToOCILayout_RefusesAMissingPlatform(t *testing.T) {
 	t.Parallel()
 
 	index, _ := platformIndex(t)
-	source := taggedLayout(t, index)
 
-	err := New().CopyOCILayoutToOCILayout(t.Context(), source, t.TempDir(), "linux", "s390x")
+	_, err := platformDigest(index, "ghcr.io/org/app@sha256:abc", "linux", "s390x")
 	if !errors.Is(err, errs.ErrMissingInput) {
 		t.Errorf("err = %v, want ErrMissingInput", err)
 	}
@@ -191,18 +148,6 @@ func TestCopyToOCILayout_RequiresEveryInput(t *testing.T) {
 		}},
 		{"digest copy without an arch", func() error {
 			return adapter.CopyDockerDigestToOCILayout(ctx, "ghcr.io/org/app", "sha256:abc", "/dst", "linux", "")
-		}},
-		{"layout copy without a source", func() error {
-			return adapter.CopyOCILayoutToOCILayout(ctx, "", "/dst", "linux", "amd64")
-		}},
-		{"layout copy without a destination", func() error {
-			return adapter.CopyOCILayoutToOCILayout(ctx, "/src", "", "linux", "amd64")
-		}},
-		{"layout copy without an os", func() error {
-			return adapter.CopyOCILayoutToOCILayout(ctx, "/src", "/dst", "", "amd64")
-		}},
-		{"layout copy without an arch", func() error {
-			return adapter.CopyOCILayoutToOCILayout(ctx, "/src", "/dst", "linux", "")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -25,7 +25,7 @@ func ReadCheckpointImageProvenance(directory, digest string, subjects []provenan
 		return nil, fmt.Errorf("image checkpoint requires retained digest: %w", errs.ErrUsage)
 	}
 
-	if err := VerifyDistWithManifestRoot(directory, digest, "."); err != nil {
+	if err := VerifyDist(directory, digest, "."); err != nil {
 		return nil, err
 	}
 

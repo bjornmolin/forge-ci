@@ -31,14 +31,12 @@ func TestEvidenceBoundary_RefusesCollisionsBeforeTools(t *testing.T) {
 	t.Parallel()
 
 	root := t.TempDir()
-	copier := &fakeImageEvidenceCopier{}
 	trivy, syft := &fakeImageEvidenceTrivy{}, &fakeImageEvidenceSyft{}
 
 	in := appcontainer.ImageEvidenceInput{OCILayout: root, TrivyOutput: filepath.Join(root, "report.json"), SBOMOutput: root + "/./report.json"}
 
-	err := appcontainer.ImageEvidence(t.Context(), copier, trivy, syft, io.Discard, io.Discard, in)
+	err := appcontainer.ImageEvidence(t.Context(), trivy, syft, io.Discard, io.Discard, in)
 	require.ErrorIs(t, err, errs.ErrUsage)
-	require.Empty(t, copier.localCopies)
 	require.Empty(t, trivy.calls)
 	require.Empty(t, syft.targets)
 }
@@ -65,7 +63,7 @@ func TestEvidenceBoundary_RequiresFreshCompleteReports(t *testing.T) {
 				syft.jsonBody = `{"bomFormat":"SPDX","specVersion":"1.6","version":1}`
 			}
 
-			err := appcontainer.ImageEvidence(t.Context(), nil, trivy, syft, io.Discard, io.Discard, appcontainer.ImageEvidenceInput{OCILayout: layout, TrivyOutput: trivyPath, SBOMOutput: sbomPath})
+			err := appcontainer.ImageEvidence(t.Context(), trivy, syft, io.Discard, io.Discard, appcontainer.ImageEvidenceInput{OCILayout: layout, TrivyOutput: trivyPath, SBOMOutput: sbomPath})
 			if kind != "success" {
 				require.ErrorIs(t, err, errs.ErrMalformedInput)
 				require.Equal(t, before, snapshotContainerTree(t, root))

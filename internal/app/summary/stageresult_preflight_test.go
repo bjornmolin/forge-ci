@@ -30,7 +30,7 @@ func TestStageResult_RetainedNamesRefuseBeforeSources(t *testing.T) {
 		{"target", "npm\u00a0"}, {"target", "Npm"}, {"target", "npm/linux"},
 	} {
 		for _, runs := range []bool{true, false} {
-			for _, source := range []string{"explicit", "map", "store", "poisoned-store"} {
+			for _, source := range []string{"explicit", "map", "no-source"} {
 				t.Run(fmt.Sprintf("%s/%q/runs=%t/%s", tc.field, tc.name, runs, source), func(t *testing.T) {
 					t.Parallel()
 
@@ -53,19 +53,17 @@ func TestStageResult_RetainedNamesRefuseBeforeSources(t *testing.T) {
 						StagePlanJSON: fmt.Sprintf(`{"version":1,"stage":%s,"targets":{"cargo":{"runs":true},%s:{"runs":%t}}}`, stageJSON, targetJSON, runs),
 					}
 					ports := newResultFailurePorts(t, 0)
-					ports.jobs.Seed("cargo", `{"version":1,"job":"cargo","result":"success"}`).
-						Seed("npm", `{"version":1,"job":"npm","result":"success"}`)
 
 					switch source {
 					case "explicit":
 						in.Results = []domainsummary.KeyValue{{Key: "cargo", Value: "success"}, {Key: "npm", Value: "success"}}
 					case "map":
 						in.JobResultsMap = `{"cargo":{"result":"success"},"npm":{"result":"success"}}`
-					case "poisoned-store":
+					case "no-source":
 						ports.failAt = 1
 					}
 
-					env, err := appsummary.StageResult(t.Context(), ports, ports, ports, in)
+					env, err := appsummary.StageResult(t.Context(), ports, ports, in)
 					assertStagePairPreflightRefusal(t, env, err, errs.ErrInvalidConfig, wantText, ports)
 				})
 			}
@@ -95,7 +93,7 @@ func TestStageResult_PairPreflightRejectsBeforeCollectionOrMapParsing(t *testing
 
 		for _, tc := range cases {
 			for _, runs := range []bool{true, false} {
-				for _, source := range []string{"poisoned-store", "malformed-map"} {
+				for _, source := range []string{"no-source", "malformed-map"} {
 					t.Run(fmt.Sprintf("%s/%q/runs=%t/%s", label, tc.key, runs, source), func(t *testing.T) {
 						t.Parallel()
 						ports := newResultFailurePorts(t, 1)
@@ -124,7 +122,7 @@ func TestStageResult_PairPreflightRejectsBeforeCollectionOrMapParsing(t *testing
 
 						before := in
 						before.Results, before.Extras, before.JSONFields = slices.Clone(in.Results), slices.Clone(in.Extras), slices.Clone(in.JSONFields)
-						env, err := appsummary.StageResult(t.Context(), ports, ports, ports, in)
+						env, err := appsummary.StageResult(t.Context(), ports, ports, in)
 						assert.Equal(t, before, in, "refusal changed caller-owned pairs")
 						assertStagePairPreflightRefusal(t, env, err, errs.ErrUsage, tc.want, ports)
 					})
@@ -160,7 +158,7 @@ func TestStageResult_PaddedPairsPublishNormalizedCopies(t *testing.T) {
 			}
 			before := in
 			before.Results, before.Extras, before.JSONFields = slices.Clone(in.Results), slices.Clone(in.Extras), slices.Clone(in.JSONFields)
-			env, err := appsummary.StageResult(t.Context(), retainedPairOutput{ports}, ports, ports, in)
+			env, err := appsummary.StageResult(t.Context(), retainedPairOutput{ports}, ports, in)
 			require.NoError(t, err)
 			assert.Equal(t, before, in, "normalization mutated caller-owned slices")
 			require.NotNil(t, env)
@@ -208,7 +206,7 @@ func TestStageResult_RetainedGenericNamesAndTargetAliases(t *testing.T) {
 	t.Parallel()
 
 	for _, stage := range []string{"build", "dev-build", "prepare", "publish", "dev-publish", "pr-quality", "build2", "build--linux"} {
-		for _, source := range []string{"explicit", "map", "store"} {
+		for _, source := range []string{"explicit", "map"} {
 			t.Run(stage+"/"+source, func(t *testing.T) {
 				t.Parallel()
 				ports := newResultFailurePorts(t, 0)
@@ -216,7 +214,7 @@ func TestStageResult_RetainedGenericNamesAndTargetAliases(t *testing.T) {
 					StagePlanJSON: fmt.Sprintf(`{"version":1,"stage":%q,"targets":{"npm2":{"runs":true},"gradle_android":{"runs":true},"gradle-android":{"runs":true}}}`, stage),
 				}
 
-				var wantEvents []resultSinkEvent
+				wantEvents := make([]resultSinkEvent, 0, 4)
 
 				switch source {
 				case "explicit":
@@ -225,14 +223,9 @@ func TestStageResult_RetainedGenericNamesAndTargetAliases(t *testing.T) {
 					}
 				case "map":
 					in.JobResultsMap = `{"gradle_android":{"result":"success"},"npm2":{"result":"cancelled"}}`
-				case "store":
-					ports.jobs.Seed("gradle-android", `{"version":1,"job":"gradle-android","result":"success"}`).
-						Seed("npm2", `{"version":1,"job":"npm2","result":"cancelled"}`)
-
-					wantEvents = append(wantEvents, resultSinkEvent{"CollectJobs", "", ""})
 				}
 
-				env, err := appsummary.StageResult(t.Context(), ports, ports, ports, in)
+				env, err := appsummary.StageResult(t.Context(), ports, ports, in)
 				require.NoError(t, err)
 				require.NotNil(t, env)
 				assert.Zero(t, env.Version, "Go zero-version default must stay independent of wire version 1")
@@ -268,23 +261,22 @@ func TestStageResult_RetainedGenericNamesAndTargetAliases(t *testing.T) {
 func TestStageResult_InactiveJSONFieldsIgnoreInvalidAndDuplicateKeys(t *testing.T) {
 	t.Parallel()
 	ports := newResultFailurePorts(t, 0)
-	ports.jobs.Seed("npm", `{"version":1,"job":"npm","result":"success"}`)
 
 	in := appsummary.StageResultInput{
 		StagePlanJSON: `{"version":1,"stage":"build","targets":{"npm":{"runs":true}}}`,
+		JobResultsMap: `{"npm":{"result":"success"}}`,
 		JSONFields: []domainsummary.KeyValue{
 			{Key: "package", Value: " first "}, {Key: " package\n", Value: " second "}, {Key: "bad/key", Value: " ignored "},
 		},
 	}
 	before := slices.Clone(in.JSONFields)
-	env, err := appsummary.StageResult(t.Context(), ports, ports, ports, in)
+	env, err := appsummary.StageResult(t.Context(), ports, ports, in)
 	require.NoError(t, err)
 	require.NotNil(t, env)
 	assert.Equal(t, before, in.JSONFields)
 
 	const wantJSON = `{"version":1,"stage":"build","result":"success","ran":true,"targets":{"npm":"success"}}`
 	assert.Equal(t, []resultSinkEvent{
-		{"CollectJobs", "", ""},
 		{"WriteJSON", "build", wantJSON},
 		{"SetBool", "stage-ran", "true"},
 		{"Set", "stage-result", "success"},

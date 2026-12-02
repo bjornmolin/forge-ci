@@ -33,9 +33,9 @@ func buildCmd() *cli.Command {
 	return &cli.Command{
 		Name:  "build",
 		Usage: "build a single native-platform container image with buildah or kaniko, optionally pushing it by digest",
-		Description: `Builds ONE native-platform image (the multi-arch index is assembled separately
-by ` + "`container manifest merge`" + `) and, in push-by-digest mode, emits the pushed
-digest for that merge. In push-by-digest and oci modes the exported layout is
+		Description: `Builds ONE native-platform image and, in push-by-digest mode, emits the pushed
+digest for the caller to assemble into a multi-platform index. Release images
+are built by ` + "`container release-images build`" + ` instead. In push-by-digest and oci modes the exported layout is
 scanned before publication; findings at or above --scan-severity with a fix,
 and unfixed CRITICAL ones .trivyignore.yaml does not approve, stop it.
 Authentication uses --auth-file when supplied, otherwise the shared config written by
@@ -97,7 +97,7 @@ func scanFlags() []cli.Flag {
 	return []cli.Flag{
 		&cli.StringFlag{Name: "scan-severity", Value: security.DefaultContainerBlockSeverity, Sources: planfile.Vars(planScopeBuild, "scan-severity", "SCAN_SEVERITY"), Usage: "blocking threshold for fixable findings (a level or comma-list whose lowest entry counts); the scan always reports down to HIGH"},
 		&cli.StringFlag{Name: "trivy-version", Sources: planfile.Vars(planScopeBuild, "trivy-version", "TRIVY_VERSION"), Usage: "version embedded in the GitLab container-scanning report"},
-		&cli.BoolFlag{Name: "defer-scan", Sources: planfile.Vars(planScopeBuild, "defer-scan", "BUILD_DEFER_SCAN"), Usage: "oci mode only: export the layout unscanned for the publication-gating layout scan (security scan container --oci-layout), which runs where Trivy is baked in"},
+		&cli.BoolFlag{Name: "defer-scan", Sources: planfile.Vars(planScopeBuild, "defer-scan", "BUILD_DEFER_SCAN"), Usage: "oci mode only: export the layout unscanned for the publication-gating layout scan, which runs where Trivy is baked in"},
 	}
 }
 
@@ -112,7 +112,7 @@ func buildImageFlags() []cli.Flag {
 		&cli.StringFlag{Name: flagPlatform, Sources: planfile.Vars(planScopeBuild, "platform", "BUILD_PLATFORM"), Usage: "single target platform, e.g. linux/arm64; must be the host's architecture (built natively, never emulated)"},
 		&cli.StringFlag{Name: "build-args", Sources: planfile.Vars(planScopeBuild, "build-args", "BUILD_ARGS"), Usage: "newline-separated KEY=VALUE build args"},
 		&cli.StringFlag{Name: "secrets", Sources: planfile.Vars(planScopeBuild, "secrets", "BUILD_SECRETS"), Usage: "JSON array or newline-separated id=NAME,src=PATH mounts of caller-owned private secret files"},
-		&cli.StringFlag{Name: "labels", Sources: planfile.Vars(planScopeBuild, "labels", "LABELS"), Usage: "newline-separated key=value OCI labels (the labels output of \"container metadata\")"},
+		&cli.StringFlag{Name: "labels", Sources: planfile.Vars(planScopeBuild, "labels", "LABELS"), Usage: "newline-separated key=value OCI labels"},
 		&cli.StringFlag{Name: "source-date-epoch", Sources: planfile.Vars(planScopeBuild, "source-date-epoch", "SOURCE_DATE_EPOCH"), Usage: "unix seconds; clamps image/layer timestamps for reproducible digests"},
 		&cli.StringFlag{Name: "cache-repo", Sources: planfile.Vars(planScopeBuild, "cache-repo", "BUILD_CACHE_REPO"), Usage: "dedicated registry repo for the layer cache (e.g. ghcr.io/owner/buildcache). Empty disables caching. Imported best-effort; --cache-push also exports."},
 		&cli.BoolFlag{Name: "cache-push", Sources: planfile.Vars(planScopeBuild, "cache-push", "BUILD_CACHE_PUSH"), Usage: "also export the layer cache on trusted builds; disabled in push-by-digest and oci modes, where the scan gates publication"},

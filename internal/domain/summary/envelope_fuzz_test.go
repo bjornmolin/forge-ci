@@ -89,39 +89,6 @@ func FuzzParseStageResultEnvelope(f *testing.F) {
 	})
 }
 
-func FuzzParseJobResultEnvelope(f *testing.F) {
-	addSeeds(f, func(input string) (summary.JobResultEnvelope, error) {
-		return summary.ParseJobResultEnvelope([]byte(input))
-	}, []envelopeSeed{
-		{`{"version":1,"job":"build","result":"success"}`, true},
-		{`{"version":1,"job":"build","result":"cancelled"}`, true},
-		{`{"version":1,"job":"build","job":"other","result":"success"}`, false},
-		{`{"version":2,"job":"build","result":"success"}`, false},
-		{`{"version":1,"job":" ","result":"success"}`, false},
-		{`{"version":1,"job":"build","result":"failed"}`, false},
-		{`{"version":1,"job":"build","result":"success","extra":true}`, true},
-		{`{"version":1,"job":"build","result":"failure","Result":"success"}`, false},
-		{`null`, false},
-	})
-
-	f.Fuzz(func(t *testing.T, input string) {
-		envelope, err := summary.ParseJobResultEnvelope([]byte(input))
-		if err != nil {
-			requireMalformed(t, err)
-
-			return
-		}
-
-		if strings.TrimSpace(envelope.Job) == "" || !summary.IsResult(envelope.Result) {
-			t.Fatalf("accepted %q as job %q with result %q", input, envelope.Job, envelope.Result)
-		}
-
-		requireRoundTrip(t, envelope, func(value string) (summary.JobResultEnvelope, error) {
-			return summary.ParseJobResultEnvelope([]byte(value))
-		})
-	})
-}
-
 func FuzzParseJobResultsMap(f *testing.F) {
 	addSeeds(f, func(input string) ([]summary.JobResultEnvelope, error) {
 		return summary.ParseJobResultsMap([]byte(input))

@@ -17,6 +17,9 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
 
+// oneDigest is a well-formed image digest the build tests share.
+const oneDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+
 // fakeBuilder records the request it was handed for either build path.
 type fakeBuilder struct {
 	got         container.BuildRequest

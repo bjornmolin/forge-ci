@@ -3,12 +3,9 @@
 
 // Package security wires `forge-ci security <subgroup> <subcmd>`.
 //
-// Two subgroups by responsibility:
-//
-//   - scan   — run Trivy against a container image
-//   - report — transform / upload an existing security report (enrich
-//     SARIF for GitHub Code Scanning, convert Trivy JSON or SARIF to the
-//     GitLab security-report schemas, upload SARIF)
+// `report` transforms or uploads an existing security report: enrich SARIF
+// for GitHub Code Scanning, convert SARIF to the GitLab SAST schema, upload
+// SARIF. Image scanning runs inside `container release-images publish`.
 package security
 
 import "github.com/urfave/cli/v3"
@@ -27,9 +24,8 @@ const (
 func New() *cli.Command {
 	return &cli.Command{
 		Name:  "security",
-		Usage: "security scanners and report converters",
+		Usage: "security report converters",
 		Commands: []*cli.Command{
-			scanGroup(),
 			reportGroup(),
 		},
 	}

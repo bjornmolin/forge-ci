@@ -40,22 +40,14 @@ func (p ImagePublication) Pointer() (string, error) {
 		return "", fmt.Errorf("semver tags require release planning: %w", errs.ErrUsage)
 	}
 
-	event := domaincontainer.RefEventBranch
-	if p.RefType == string(provider.RefTypeTag) {
-		event = domaincontainer.RefEventTag
-	}
+	tag := domaincontainer.RefTag(p.Ref)
 
-	tag, ok, err := domaincontainer.Apply(domaincontainer.Rule{Type: domaincontainer.RuleTypeRef, Event: event, Enable: true}, domaincontainer.MetadataContext{RefName: p.Ref, RefType: provider.RefType(p.RefType)})
-	if err != nil {
-		return "", err
-	}
-
-	_, semver := version.ParseSemverTag(tag.Tag)
-	if !ok || semver || strings.HasPrefix(tag.Tag, "staging-") || strings.HasPrefix(tag.Tag, "stage-") || strings.HasPrefix(tag.Tag, "source-") {
+	_, semver := version.ParseSemverTag(tag)
+	if tag == "" || semver || strings.HasPrefix(tag, "staging-") || strings.HasPrefix(tag, "stage-") || strings.HasPrefix(tag, "source-") {
 		return "", fmt.Errorf("publication ref collides with a reserved immutable or release pointer; choose a non-reserved branch/tag name: %w", errs.ErrUsage)
 	}
 
-	return tag.Tag, nil
+	return tag, nil
 }
 
 // PlanImagePublication shares native build policy, never semver admission.

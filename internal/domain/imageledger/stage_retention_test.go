@@ -358,7 +358,7 @@ func TestStageRetention_RollbackKeepsNamedFinalsAndTransactionalReleaseFinals(t 
 					reg.tags[entry.FinalTag] = entry.Digest
 				}
 
-				stage := imageledger.Stage{UseEntryReleaseTags: true}
+				stage := imageledger.Stage{}
 				if named {
 					stage = imageledger.Stage{Name: "dev"}
 				}

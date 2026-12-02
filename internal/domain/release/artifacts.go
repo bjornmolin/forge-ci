@@ -66,16 +66,3 @@ const DefaultSBOMArtifactsDir = "./sbom-artifacts"
 // defaults and app-layer empty-string fallbacks both reference this
 // constant so the value has one home.
 const DefaultReleaseNotesFile = "release-notes.md"
-
-// DefaultReleaseBinariesDir is the cwd-relative directory where
-// per-arch extracted binaries land during the release flow (one file
-// per platform, named via `container suffix-extracted-binaries`).
-// CLI flag defaults and app-layer empty-string fallbacks reference
-// this constant.
-const DefaultReleaseBinariesDir = "release-artifacts/binaries"
-
-// DefaultReleaseBinariesGlob is the glob auto-attached when
-// DefaultReleaseBinariesDir is non-empty. Kept as a separate constant
-// (not derived from DefaultReleaseBinariesDir) so the glob syntax is
-// explicit and reviewable in one place.
-const DefaultReleaseBinariesGlob = "release-artifacts/binaries/**"

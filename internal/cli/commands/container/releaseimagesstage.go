@@ -72,12 +72,7 @@ func releaseImagesStageFromCmd(cmd *cli.Command, common releaseImagesCommon) (re
 		targetRepo = strings.TrimSpace(os.Getenv(stageRepoEnv))
 	}
 
-	stage := imageledger.Stage{
-		Name:                   name,
-		TargetRepo:             targetRepo,
-		UseEntryReleaseTags:    name == imageledger.ReleaseStageName,
-		AllowDigestRefFallback: true,
-	}
+	stage := imageledger.Stage{Name: name, TargetRepo: targetRepo}
 	if err := stage.Validate(); err != nil {
 		return releaseImagesStage{}, err
 	}

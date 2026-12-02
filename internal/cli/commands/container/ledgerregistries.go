@@ -7,11 +7,9 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/diggsweden/forge-ci/internal/adapters/github"
 	"github.com/diggsweden/forge-ci/internal/adapters/ociregistry"
-	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/cli/regflags"
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
@@ -48,28 +46,6 @@ type promotionRollbackRegistry struct {
 
 func (r promotionRollbackRegistry) DeleteTag(ctx context.Context, ref string) error {
 	return r.deleter.DeleteTag(ctx, ref)
-}
-
-// cleanupReg builds the registry the cleanup flow runs against. In
-// dry-run it previews via the in-memory decorator (no forge needed); a
-// real run resolves digests via docker and deletes via the active
-// forge's tag-scoped package API (gated by RequireTagDeleter).
-func cleanupReg(d *deps.Deps, dryRun bool, reg imageledger.ReleaseTagReader) (imageledger.CleanupRegistry, error) {
-	if dryRun {
-		return newDryRunRegistry(reg, os.Stderr), nil
-	}
-
-	deleter, err := d.RequireTagDeleter()
-	if err != nil {
-		return nil, err
-	}
-
-	// Narrate each real deletion to stderr (audit trail), matching the
-	// per-tag visibility the dry-run path already gives.
-	return auditDeleter{
-		CleanupRegistry: cleanupRegistry{resolver: reg, deleter: deleter},
-		out:             os.Stderr,
-	}, nil
 }
 
 // dryRunRegistry previews ledger mutations without touching the

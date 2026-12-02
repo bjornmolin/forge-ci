@@ -17,7 +17,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	domainsummary "github.com/diggsweden/forge-ci/internal/domain/summary"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakejobresultstore"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakemanifestsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -69,13 +68,6 @@ func TestSummary_AppendFailureContract(t *testing.T) {
 				})
 			},
 			wantReport: []string{"# \u2713 Release `v3.4.5` succeeded\n", "| **Version** | `v3.4.5` |\n", "| `Publish: release` | \u2713 |\n", "| **Released At** | 2026-05-10 14:30:00 UTC |\n"},
-		},
-		{
-			name: "QualityCheckStatus",
-			run: func(ctx context.Context, sink ci.SummarySink, _ *strings.Builder) error {
-				return appsummary.QualityCheckStatus(ctx, sink, []appsummary.QualityCheck{{Name: "Contract lint", Enabled: true, Result: "success"}})
-			},
-			wantReport: []string{"## Pull Request Check Status\n", "| Contract lint | \u2713 Pass |\n", "### \u2713 All enabled checks passed\n"},
 		},
 		{
 			name: "SBOMCountStatus",
@@ -184,11 +176,9 @@ func TestStageResult_SinkFailureContract(t *testing.T) {
 	const (
 		canonicalJSON = `{"version":1,"stage":"build","result":"success","ran":true,"project_type":"npm","targets":{"npm":"success"}}`
 		optionalJSON  = `{"package_name":"synthetic-package","package_version":"2.3.4"}`
-		jobJSON       = `{"version":1,"job":"npm","result":"success"}`
 	)
 
 	wantEvents := []resultSinkEvent{
-		{"CollectJobs", "", ""},
 		{"WriteJSON", "build", canonicalJSON},
 		{"SetBool", "stage-ran", "true"},
 		{"Set", "stage-result", "success"},
@@ -201,20 +191,19 @@ func TestStageResult_SinkFailureContract(t *testing.T) {
 		failAt int
 		prefix string
 	}{
-		{"CollectJobs", 1, "collect job results: "},
-		{"WriteJSON", 2, "write build manifest: "},
-		{"SetBool_stage-ran", 3, ""},
-		{"Set_stage-result", 4, ""},
-		{"Set_result-json", 5, ""},
-		{"Set_artifacts-json", 6, "set artifacts-json: "},
+		{"WriteJSON", 1, "write build manifest: "},
+		{"SetBool_stage-ran", 2, ""},
+		{"Set_stage-result", 3, ""},
+		{"Set_result-json", 4, ""},
+		{"Set_artifacts-json", 5, "set artifacts-json: "},
 		{"success", 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			ports := newResultFailurePorts(t, tc.failAt)
-			ports.jobs.Seed("npm", jobJSON)
-			env, err := appsummary.StageResult(t.Context(), ports, ports, ports, appsummary.StageResultInput{
+			env, err := appsummary.StageResult(t.Context(), ports, ports, appsummary.StageResultInput{
 				StagePlanJSON: `{"version":1,"stage":"build","targets":{"npm":{"runs":true}}}`,
+				JobResultsMap: `{"npm":{"result":"success"}}`,
 				Extras:        []domainsummary.KeyValue{{Key: "project_type", Value: "npm"}},
 				JSONOutputKey: "artifacts-json",
 				JSONFields: []domainsummary.KeyValue{
@@ -254,7 +243,7 @@ func TestStageResult_SinkFailureContract(t *testing.T) {
 			// sinks may partially write; earlier successful writes are not rolled
 			// back, even when only the optional JSON output fails.
 			wantManifest := ""
-			if completed >= 2 {
+			if completed >= 1 {
 				wantManifest = canonicalJSON
 			}
 
@@ -263,37 +252,14 @@ func TestStageResult_SinkFailureContract(t *testing.T) {
 			}
 
 			wantScalars := map[string]string{}
-			for _, event := range wantEvents[2:max(2, completed)] {
+			for _, event := range wantEvents[1:max(1, completed)] {
 				wantScalars[event.key] = event.body
 			}
 
 			if got := ports.out.AllScalar(); !reflect.DeepEqual(got, wantScalars) {
 				t.Errorf("retained outputs = %#v, want %#v", got, wantScalars)
 			}
-
-			if got := ports.jobs.Body("npm"); got != jobJSON {
-				t.Errorf("collected job changed: %q", got)
-			}
 		})
-	}
-}
-
-func TestJobResult_WriteFailureContract(t *testing.T) {
-	t.Parallel()
-	ports := newResultFailurePorts(t, 1)
-
-	err := appsummary.JobResult(t.Context(), ports, appsummary.JobResultInput{Job: "contract-job", Status: "success"})
-	if !errors.Is(err, ports.sentinel) || err.Error() != "record job result: "+ports.sentinel.Error() {
-		t.Errorf("error = %v, want record job result context and sentinel %v", err, ports.sentinel)
-	}
-
-	want := []resultSinkEvent{{"WriteJob", "contract-job", `{"version":1,"job":"contract-job","result":"success"}`}}
-	if !slices.Equal(ports.events, want) {
-		t.Errorf("attempts = %#v, want only %#v (no collection)", ports.events, want)
-	}
-
-	if got := ports.jobs.Body("contract-job"); got != "" {
-		t.Errorf("rejecting fake stored failed job write: %q", got)
 	}
 }
 
@@ -311,7 +277,6 @@ type resultFailurePorts struct {
 	events       []resultSinkEvent
 	out          *fakeoutputsink.Sink
 	manifest     *fakemanifestsink.Sink
-	jobs         *fakejobresultstore.Store
 }
 
 func newResultFailurePorts(t *testing.T, failAt int) *resultFailurePorts {
@@ -327,7 +292,7 @@ func newResultFailurePorts(t *testing.T, failAt int) *resultFailurePorts {
 				t.Error("sink did not receive the caller's exact context")
 			}
 		},
-		out: fakeoutputsink.New(t), manifest: fakemanifestsink.New(t), jobs: fakejobresultstore.New(t),
+		out: fakeoutputsink.New(t), manifest: fakemanifestsink.New(t),
 	}
 }
 
@@ -377,22 +342,6 @@ func (p *resultFailurePorts) WriteJSON(ctx context.Context, stage string, body i
 	}
 
 	return p.manifest.WriteJSON(ctx, stage, body)
-}
-
-func (p *resultFailurePorts) WriteJob(ctx context.Context, job string, body interface{ MarshalJSON() ([]byte, error) }) error {
-	if err := p.record(ctx, "WriteJob", job, p.jsonBody(body)); err != nil {
-		return err
-	}
-
-	return p.jobs.WriteJob(ctx, job, body)
-}
-
-func (p *resultFailurePorts) CollectJobs(ctx context.Context) ([][]byte, error) {
-	if err := p.record(ctx, "CollectJobs", "", ""); err != nil {
-		return nil, err
-	}
-
-	return p.jobs.CollectJobs(ctx)
 }
 
 func (p *resultFailurePorts) record(ctx context.Context, method, key, body string) error {

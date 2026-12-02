@@ -49,7 +49,6 @@ var adminGates = []struct {
 	{regexp.MustCompile(`\bbuild (go|maven|npm|cargo|gradle|gradle-android) run\b`), []string{"application-tests"}},
 	{regexp.MustCompile(`\blint swift (format-lint|swiftlint)\b`), []string{"lint"}},
 	{regexp.MustCompile(`\bvalidate (prerequisites|jvm-reproducibility)\b`), []string{"reproducible-builds"}},
-	{regexp.MustCompile(`\bsecurity scan container\b`), []string{"vulnerabilities"}},
 	{regexp.MustCompile(`\bcontainer build(\s|$)`), []string{"vulnerabilities"}},
 	{regexp.MustCompile(`\bcontainer snapshot-images build-artifact\b`), []string{"application-tests"}},
 	{regexp.MustCompile(`\bcontainer snapshot-images publish\b`), []string{"vulnerabilities"}},

@@ -114,7 +114,7 @@ func TestMigrationHandoff_PreservesProducerManifestAndBindsImageEvidence(t *test
 		t.Fatalf("producer manifest failed after transfer without build metadata: %v", err)
 	}
 
-	if err := apprelease.VerifyDist("dist/", assembled.Digest); err != nil {
+	if err := apprelease.VerifyDist("dist/", assembled.Digest, ""); err != nil {
 		t.Fatalf("signer-side verification refused the intact fan-in: %v", err)
 	}
 
@@ -125,7 +125,7 @@ func TestMigrationHandoff_PreservesProducerManifestAndBindsImageEvidence(t *test
 			writeReleaseFilesTestFile(t, path, original+"tampered\n")
 			t.Cleanup(func() { writeReleaseFilesTestFile(t, path, original) })
 
-			if err := apprelease.VerifyDist("dist/", assembled.Digest); !errors.Is(err, errs.ErrValidation) {
+			if err := apprelease.VerifyDist("dist/", assembled.Digest, ""); !errors.Is(err, errs.ErrValidation) {
 				t.Fatalf("modified %s crossed signer digest boundary: %v", name, err)
 			}
 		})

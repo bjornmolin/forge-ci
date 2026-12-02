@@ -13,8 +13,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/output"
 )
 
-const tlsVerifyDisabled = "false"
-
 // thresholdGate scans each native layout at the plan's blocking threshold.
 // The administrator's enforcement policy still decides whether findings block.
 func thresholdGate(scanner appsecurity.TrivyOps, annot output.Annotator) func(context.Context, string, string, string) error {

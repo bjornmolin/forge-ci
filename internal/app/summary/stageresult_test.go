@@ -12,7 +12,6 @@ import (
 	appsummary "github.com/diggsweden/forge-ci/internal/app/summary"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	domainsummary "github.com/diggsweden/forge-ci/internal/domain/summary"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakejobresultstore"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakemanifestsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -21,9 +20,8 @@ func TestStageResult_GenericPlan(t *testing.T) {
 	t.Parallel()
 	out := fakeoutputsink.New(t)
 	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t)
 
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
+	_, err := appsummary.StageResult(context.Background(), out, mf, appsummary.StageResultInput{
 		StagePlanJSON: `{"version":1,"stage":"build","targets":{"npm":{"runs":true},"maven":{"runs":false}}}`,
 		Results: []domainsummary.KeyValue{
 			{Key: "npm", Value: "success"},
@@ -51,9 +49,8 @@ func TestStageResult_EmitsJSONOutput(t *testing.T) {
 	t.Parallel()
 	out := fakeoutputsink.New(t)
 	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t)
 
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
+	_, err := appsummary.StageResult(context.Background(), out, mf, appsummary.StageResultInput{
 		StagePlanJSON: `{"version":1,"stage":"dev-publish","targets":{"npm":{"runs":true}}}`,
 		Results:       []domainsummary.KeyValue{{Key: "npm", Value: "success"}},
 		JSONOutputKey: "artifacts-json",
@@ -92,9 +89,8 @@ func TestStageResult_RejectsInvalidRunningResults(t *testing.T) {
 			t.Parallel()
 			out := fakeoutputsink.New(t)
 			mf := fakemanifestsink.New(t)
-			js := fakejobresultstore.New(t)
 
-			_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
+			_, err := appsummary.StageResult(context.Background(), out, mf, appsummary.StageResultInput{
 				StagePlanJSON: `{"version":1,"stage":"build","targets":{"maven":{"runs":true}}}`,
 				Results:       []domainsummary.KeyValue{{Key: "maven", Value: tc.result}},
 			})
@@ -174,9 +170,8 @@ func TestStageResult_RejectsInvalidPlanAndKeys(t *testing.T) {
 			t.Parallel()
 			out := fakeoutputsink.New(t)
 			mf := fakemanifestsink.New(t)
-			js := fakejobresultstore.New(t)
 
-			_, err := appsummary.StageResult(context.Background(), out, mf, js, tc.in)
+			_, err := appsummary.StageResult(context.Background(), out, mf, tc.in)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
@@ -188,39 +183,6 @@ func TestStageResult_RejectsInvalidPlanAndKeys(t *testing.T) {
 	}
 }
 
-// TestStageResult_FromJobManifests is the forge-neutral aggregation path: with
-// no --result, results come from the per-job records collected from the store.
-// Job names match targets across the snake_case/kebab-case boundary
-// (gradle_android target ↔ gradle-android job), and an unrelated record (e.g. a
-// status job) is ignored.
-func TestStageResult_FromJobManifests(t *testing.T) {
-	t.Parallel()
-	out := fakeoutputsink.New(t)
-	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t).
-		Seed("maven", `{"version":1,"job":"maven","result":"success"}`).
-		Seed("gradle-android", `{"version":1,"job":"gradle-android","result":"failure"}`).
-		Seed("some-status-job", `{"version":1,"job":"some-status-job","result":"success"}`)
-
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
-		StagePlanJSON: `{"version":1,"stage":"build","targets":{"maven":{"runs":true},"gradle_android":{"runs":true},"npm":{"runs":false}}}`,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got := out.Single("stage-result"); got != "failure" {
-		t.Errorf("stage-result = %q", got)
-	}
-
-	body := mf.Body("build")
-	for _, want := range []string{`"maven":"success"`, `"gradle_android":"failure"`, `"npm":"skipped"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("missing %q in %s", want, body)
-		}
-	}
-}
-
 // TestStageResult_FromJobResultsMap is the GitHub/Forgejo feed: results come
 // from a {job:{result}} map (toJson(needs)). Job names match targets across the
 // snake_case/kebab-case boundary, and an unrelated status job is ignored.
@@ -228,9 +190,8 @@ func TestStageResult_FromJobResultsMap(t *testing.T) {
 	t.Parallel()
 	out := fakeoutputsink.New(t)
 	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t) // unused: map source takes priority
 
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
+	_, err := appsummary.StageResult(context.Background(), out, mf, appsummary.StageResultInput{
 		StagePlanJSON: `{"version":1,"stage":"build","targets":{"maven":{"runs":true},"gradle_android":{"runs":true},"npm":{"runs":false}}}`,
 		JobResultsMap: `{
 			"maven": {"result": "success", "outputs": {}},
@@ -255,17 +216,17 @@ func TestStageResult_FromJobResultsMap(t *testing.T) {
 	}
 }
 
-// TestStageResult_FromJobManifests_MissingIsFailClosed: a planned target that
-// recorded no result (crashed/cancelled before its record step) becomes a
-// failure, so the stage cannot be declared success behind a missing job.
-func TestStageResult_FromJobManifests_MissingIsFailClosed(t *testing.T) {
+// TestStageResult_MissingJobIsFailClosed: a planned target absent from the
+// job results (crashed/cancelled) becomes a failure, so the stage cannot be
+// declared success behind a missing job.
+func TestStageResult_MissingJobIsFailClosed(t *testing.T) {
 	t.Parallel()
 	out := fakeoutputsink.New(t)
 	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t) // no records at all
 
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
+	_, err := appsummary.StageResult(context.Background(), out, mf, appsummary.StageResultInput{
 		StagePlanJSON: `{"version":1,"stage":"build","targets":{"maven":{"runs":true}}}`,
+		JobResultsMap: `{}`,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -280,34 +241,12 @@ func TestStageResult_FromJobManifests_MissingIsFailClosed(t *testing.T) {
 	}
 }
 
-// TestStageResult_FromJobManifests_InvalidRecord: a malformed record surfaces a
-// classified parse error rather than being silently dropped.
-func TestStageResult_FromJobManifests_InvalidRecord(t *testing.T) {
-	t.Parallel()
-	out := fakeoutputsink.New(t)
-	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t).Seed("maven", `not-json`)
-
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
-		StagePlanJSON: `{"version":1,"stage":"build","targets":{"maven":{"runs":true}}}`,
-	})
-	// The record came from another job, not from this verb's flags.
-	if !errors.Is(err, errs.ErrMalformedInput) {
-		t.Fatalf("err = %v, want ErrMalformedInput", err)
-	}
-
-	if !strings.Contains(err.Error(), "job-result JSON") {
-		t.Errorf("err = %v, want it to name the record it could not parse", err)
-	}
-}
-
 func TestStageResult_FailurePriorityAndSkippedTargets(t *testing.T) {
 	t.Parallel()
 	out := fakeoutputsink.New(t)
 	mf := fakemanifestsink.New(t)
-	js := fakejobresultstore.New(t)
 
-	_, err := appsummary.StageResult(context.Background(), out, mf, js, appsummary.StageResultInput{
+	_, err := appsummary.StageResult(context.Background(), out, mf, appsummary.StageResultInput{
 		StagePlanJSON: `{"version":1,"stage":"publish","targets":{"containers":{"runs":true},"cargo":{"runs":true},"npm":{"runs":false}}}`,
 		Results: []domainsummary.KeyValue{
 			{Key: "containers", Value: "cancelled"},

@@ -14,12 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"sync"
 
-	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/ci"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/summary"
@@ -93,31 +90,6 @@ func (s *Sink) WriteJSON(_ context.Context, stage string, body interface {
 	return writeResultFile(s.Dir, stage+"-result.json", raw)
 }
 
-// jobsSubdir holds per-job result records, kept separate from the
-// <stage>-result.json manifests in Dir so the two are globbed independently.
-const jobsSubdir = "jobs"
-
-// WriteJob implements ci.JobResultStore. Writes one job's record to
-// <Dir>/jobs/<job>.json. The body's MarshalJSON output is written verbatim
-// (callers pass summary.JobResultEnvelope for canonical key order).
-func (s *Sink) WriteJob(_ context.Context, job string, body interface {
-	MarshalJSON() ([]byte, error)
-}) error {
-	if !summary.ValidResultName(job) {
-		return fmt.Errorf("invalid job-result name %q: %w", job, errs.ErrUsage)
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	raw, err := body.MarshalJSON()
-	if err != nil {
-		return fmt.Errorf("marshal job-result %q: %w", job, err)
-	}
-
-	return writeResultFile(filepath.Join(s.Dir, jobsSubdir), job+".json", raw)
-}
-
 // Stage only this record under a checked real directory. Installation rejects
 // preexisting symlinks and replaces regular files without truncating hardlinks.
 func writeResultFile(dir, name string, body []byte) error {
@@ -156,60 +128,5 @@ func writeResultFile(dir, name string, body []byte) error {
 	return nil
 }
 
-// CollectJobs implements ci.JobResultStore. Reads every <Dir>/jobs/*.json as
-// raw JSON, using the shared bounded regular-file reader and rejecting existing
-// symlinks. A missing jobs directory yields no records (not an error): a stage
-// where no job ran simply collected nothing.
-func (s *Sink) CollectJobs(_ context.Context) ([][]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	dir := filepath.Join(s.Dir, jobsSubdir)
-
-	root, err := pathsafe.OpenRoot(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-
-		return nil, fmt.Errorf("read job-result dir %q: %w", dir, err)
-	}
-	defer func() { _ = root.Close() }()
-
-	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return nil, fmt.Errorf("list job-result dir %q: %w", dir, err)
-	}
-
-	docs := make([][]byte, 0, len(entries))
-
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
-			continue
-		}
-
-		info, err := root.Lstat(entry.Name())
-		if err != nil {
-			return nil, fmt.Errorf("inspect job-result %q: %w", entry.Name(), err)
-		}
-
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("job-result %q is not a regular file: %w", entry.Name(), errs.ErrValidation)
-		}
-
-		data, err := cliio.ReadFileInRoot(root, entry.Name())
-		if err != nil {
-			return nil, fmt.Errorf("read job-result %q: %w", entry.Name(), err)
-		}
-
-		docs = append(docs, data)
-	}
-
-	return docs, nil
-}
-
-// Compile-time conformance checks.
-var (
-	_ ci.ManifestSink   = (*Sink)(nil)
-	_ ci.JobResultStore = (*Sink)(nil)
-)
+// Compile-time conformance check.
+var _ ci.ManifestSink = (*Sink)(nil)

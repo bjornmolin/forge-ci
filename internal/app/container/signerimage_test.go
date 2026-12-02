@@ -139,7 +139,7 @@ func (f *fakeSignerImageTool) Labels(_ context.Context, ref string) (map[string]
 	return f.labels[ref], nil
 }
 
-func (f *fakeSignerImageTool) MergeManifestWithDigest(_ context.Context, image string, digests, tags []string) (string, error) {
+func (f *fakeSignerImageTool) MergeManifest(_ context.Context, image string, digests, tags []string) (string, error) {
 	f.mergeImage, f.mergeDigests, f.mergeTags = image, slices.Clone(digests), slices.Clone(tags)
 	if err := f.step("merge"); err != nil {
 		return "", err

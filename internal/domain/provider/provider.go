@@ -172,7 +172,7 @@ type Capabilities struct {
 
 	// ContainerTagDeletion is a tag-scoped registry delete through the forge's
 	// own package/registry API (the TagDeleter role). It gates `container
-	// ledger cleanup` and `rollback`. Modelled here rather than left to prose
+	// release-images cleanup` and `rollback`. Modelled here rather than left to prose
 	// because a capability the matrix cannot see is one no test can hold the
 	// adapters to.
 	ContainerTagDeletion bool `json:"container_tag_deletion"`

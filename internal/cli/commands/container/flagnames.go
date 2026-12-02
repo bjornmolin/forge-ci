@@ -34,6 +34,7 @@ const (
 	flagFile                    = "file"
 	flagImage                   = "image"
 	flagImageName               = "image-name"
+	flagImageRef                = "image-ref"
 	flagImageRepository         = "image-repository"
 	flagLabel                   = "label"
 	flagLedger                  = "ledger"

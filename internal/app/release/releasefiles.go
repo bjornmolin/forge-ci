@@ -87,13 +87,6 @@ type FileEntry struct {
 	Source string `json:"source"`
 }
 
-// FileAssets is the `release files collect` output: the versioned
-// list of publishable release assets.
-type FileAssets struct {
-	Version int         `json:"version"`
-	Assets  []FileEntry `json:"assets"`
-}
-
 // FileManifest is the versioned release file manifest written by
 // WriteReleaseFileManifest and consumed by the sign/publish steps.
 type FileManifest struct {
@@ -143,10 +136,9 @@ type WriteReleaseFileManifestInput struct {
 	// the image SBOMs to join.
 	SBOMBundleNaming
 
-	OutputFile     string
-	AssetsJSONFile string
-	Unsigned       bool
-	EvidenceFiles  []string
+	OutputFile    string
+	Unsigned      bool
+	EvidenceFiles []string
 	// ReleaseImages opts into completing the SBOM bundle with the image
 	// SBOMs its ledger pins. Ordinary evidence extension is unchanged.
 	ReleaseImages ImageSBOMs
@@ -175,21 +167,8 @@ type ValidateReleaseChecksumsInput struct {
 	ChecksumsFile string
 }
 
-// CollectReleaseAssets discovers the publishable release assets from
-// GoReleaser metadata and signed sidecars under the dist directory.
-func CollectReleaseAssets(in FilesInput) (*FileAssets, error) {
-	ctx := releaseFilesContext(in)
-
-	assets, err := collectReleaseAssetEntries(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return &FileAssets{Version: releaseFilesVersion, Assets: assets}, nil
-}
-
 // WriteReleaseFileManifest writes (and re-validates) the versioned release
-// file manifest, collecting assets when no pre-collected JSON is supplied.
+// file manifest: it finalizes an existing manifest or collects a fresh one.
 func WriteReleaseFileManifest(in WriteReleaseFileManifestInput) (*FileManifest, error) {
 	ctx := releaseFilesContext(in.FilesInput)
 
@@ -206,7 +185,7 @@ func WriteReleaseFileManifest(in WriteReleaseFileManifestInput) (*FileManifest, 
 		return nil, fmt.Errorf("adding evidence or image SBOMs requires --unsigned before signing: %w", errs.ErrUsage)
 	}
 
-	manifest, err := prepareReleaseFileManifest(ctx, in.AssetsJSONFile)
+	manifest, err := prepareReleaseFileManifest(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -219,10 +198,6 @@ func WriteReleaseFileManifest(in WriteReleaseFileManifestInput) (*FileManifest, 
 // SBOM bundle: the bundle, its checksums line and the manifest are completed
 // here together, before the provenance statement and the signatures.
 func extendUnsignedReleaseFileManifest(ctx releaseFilesCtx, in WriteReleaseFileManifestInput, output string) (*FileManifest, error) {
-	if in.AssetsJSONFile != "" {
-		return nil, fmt.Errorf("unsigned evidence extension requires an existing manifest, not assets-json: %w", errs.ErrUsage)
-	}
-
 	manifest, err := readReleaseFileManifest(ctx.manifestFile)
 	if err != nil {
 		return nil, err
@@ -433,48 +408,24 @@ func addEvidenceEntries(ctx releaseFilesCtx, collector *releaseFileCollector, pa
 	return evidence, nil
 }
 
-func prepareReleaseFileManifest(ctx releaseFilesCtx, assetsJSONFile string) (*FileManifest, error) {
-	existingValue, preserve, err := releaseFileManifestForRewrite(ctx, assetsJSONFile)
+// prepareReleaseFileManifest finalizes an existing manifest, the
+// classification source, or collects a fresh one from the dist directory.
+func prepareReleaseFileManifest(ctx releaseFilesCtx) (*FileManifest, error) {
+	existing, err := ctx.validManifest()
 	if err != nil {
 		return nil, err
 	}
 
-	if preserve {
-		return finalizeReleaseFileManifest(ctx, &existingValue)
+	if existing != nil {
+		return finalizeReleaseFileManifest(ctx, existing)
 	}
 
-	assets, err := resolveManifestAssets(ctx, assetsJSONFile)
+	assets, err := collectReleaseAssetEntries(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	return buildGoReleaserFileManifest(ctx, assets)
-}
-
-// releaseFileManifestForRewrite returns an existing explicit manifest as the
-// classification source for finalization. An assets JSON input remains an
-// explicit replacement and preserves the original fresh-write behavior.
-func releaseFileManifestForRewrite(ctx releaseFilesCtx, assetsJSONFile string) (FileManifest, bool, error) {
-	if assetsJSONFile != "" {
-		return FileManifest{}, false, nil
-	}
-
-	manifest, err := ctx.validManifest()
-	if err != nil || manifest == nil {
-		return FileManifest{}, false, err
-	}
-
-	return *manifest, true, nil
-}
-
-// resolveManifestAssets returns the pre-collected assets from assetsJSONFile
-// when supplied and collects them from the dist directory otherwise.
-func resolveManifestAssets(ctx releaseFilesCtx, assetsJSONFile string) ([]FileEntry, error) {
-	if assetsJSONFile != "" {
-		return readReleaseAssetsJSON(assetsJSONFile)
-	}
-
-	return collectReleaseAssetEntries(ctx)
 }
 
 // ValidateReleaseFileManifest reads the release file manifest and checks
@@ -1321,25 +1272,6 @@ func entriesFromPaths(ctx releaseFilesCtx, source string, paths []string) ([]Fil
 	}
 
 	return entries, nil
-}
-
-func readReleaseAssetsJSON(path string) ([]FileEntry, error) {
-	body, err := cliio.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read release assets JSON %s: %w", path, err)
-	}
-
-	var object FileAssets
-	if err := json.Unmarshal(body, &object); err == nil && object.Assets != nil {
-		return object.Assets, nil
-	}
-
-	var assets []FileEntry
-	if err := json.Unmarshal(body, &assets); err != nil {
-		return nil, fmt.Errorf("parse release assets JSON %s: %w: %w", path, err, errs.ErrInvalidConfig)
-	}
-
-	return assets, nil
 }
 
 func readReleaseFileManifest(path string) (*FileManifest, error) {

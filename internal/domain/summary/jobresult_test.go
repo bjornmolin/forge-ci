@@ -13,60 +13,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/summary"
 )
 
-func TestJobResultEnvelope_MarshalRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	env := summary.JobResultEnvelope{Job: "nanolinter", Result: summary.ResultSuccess}
-
-	raw, err := env.MarshalJSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got, want := string(raw), `{"version":1,"job":"nanolinter","result":"success"}`; got != want {
-		t.Fatalf("marshal = %s, want %s", got, want)
-	}
-
-	parsed, err := summary.ParseJobResultEnvelope(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if parsed.Job != "nanolinter" || parsed.Result != summary.ResultSuccess {
-		t.Errorf("parsed = %+v", parsed)
-	}
-}
-
-func TestParseJobResultEnvelope_Rejects(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name string
-		in   string
-		want string
-	}{
-		{name: "not json", in: `nope`, want: "not a valid job-result object"},
-		{name: "bad version", in: `{"version":2,"job":"x","result":"success"}`, want: "unsupported version 2"},
-		{name: "missing job", in: `{"version":1,"job":"","result":"success"}`, want: "missing job"},
-		{name: "invalid result", in: `{"version":1,"job":"x","result":"running"}`, want: `invalid result "running"`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, err := summary.ParseJobResultEnvelope([]byte(tc.in))
-			// Every rejection here is bad caller input, so they all exit
-			// EX_DATAERR rather than the unclassified internal-bug default.
-			if !errors.Is(err, errs.ErrMalformedInput) {
-				t.Fatalf("err = %v, want ErrMalformedInput", err)
-			}
-
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("err = %v, want it to mention %q", err, tc.want)
-			}
-		})
-	}
-}
-
 func TestParseJobResultsMap_IgnoresExtraFieldsAndFailsClosed(t *testing.T) {
 	t.Parallel()
 
@@ -112,9 +58,9 @@ func TestResolveTargetResults_MatchingAndKebabSnake(t *testing.T) {
 	t.Parallel()
 
 	jobs := []summary.JobResultEnvelope{
-		{Version: 1, Job: "maven", Result: summary.ResultSuccess},
-		{Version: 1, Job: "gradle-android", Result: summary.ResultFailure},
-		{Version: 1, Job: "unrelated-status", Result: summary.ResultSuccess},
+		{Job: "maven", Result: summary.ResultSuccess},
+		{Job: "gradle-android", Result: summary.ResultFailure},
+		{Job: "unrelated-status", Result: summary.ResultSuccess},
 	}
 
 	got := summary.ResolveTargetResults([]string{"maven", "gradle_android", "npm"}, jobs)

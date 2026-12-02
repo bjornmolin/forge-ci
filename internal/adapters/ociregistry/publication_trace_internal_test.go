@@ -129,7 +129,7 @@ func TestPublication_RefusalsWriteNothingToTheRegistry(t *testing.T) {
 
 		reg := newRecordingRegistry(t)
 
-		err := New().MergeManifest(t.Context(), reg.repo, []string{"zz"}, []string{reg.repo + ":v1"})
+		_, err := New().MergeManifest(t.Context(), reg.repo, []string{"zz"}, []string{reg.repo + ":v1"})
 		require.Error(t, err)
 		require.Zero(t, reg.count())
 	})
@@ -139,7 +139,7 @@ func TestPublication_RefusalsWriteNothingToTheRegistry(t *testing.T) {
 
 		reg := newRecordingRegistry(t)
 
-		err := New().MergeManifest(t.Context(), reg.repo, []string{strings.Repeat("a", 64)}, []string{reg.repo + "-other:v1"})
+		_, err := New().MergeManifest(t.Context(), reg.repo, []string{strings.Repeat("a", 64)}, []string{reg.repo + "-other:v1"})
 		require.Error(t, err)
 		require.Zero(t, reg.count())
 	})
@@ -169,7 +169,7 @@ func TestPublication_RefusalsWriteNothingToTheRegistry(t *testing.T) {
 
 		before := reg.writes()
 
-		err := New().MergeManifest(t.Context(), reg.repo, digests, []string{reg.repo + ":v1"})
+		_, err := New().MergeManifest(t.Context(), reg.repo, digests, []string{reg.repo + ":v1"})
 		require.ErrorIs(t, err, errs.ErrValidation)
 		require.Equal(t, before, reg.writes(), "the refused merge wrote to the registry")
 	})

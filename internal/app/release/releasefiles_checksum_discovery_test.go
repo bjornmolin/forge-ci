@@ -79,14 +79,14 @@ func TestReleaseFiles_ChecksumBundlesRemainOptional(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			assertReleaseAssetsInclude(t, assets.Assets, "app.tar.gz", "app.tar.gz.sbom.json.bundle")
+			assertReleaseAssetsInclude(t, assets, "app.tar.gz", "app.tar.gz.sbom.json.bundle")
 
-			if got, want := releaseFileEntryNamed(assets.Assets, "app_checksums.txt.bundle"), kind == "signed checksum"; got != want {
+			if got, want := releaseFileEntryNamed(assets, "app_checksums.txt.bundle"), kind == "signed checksum"; got != want {
 				t.Errorf("checksum bundle present=%t, want %t", got, want)
 			}
 
-			wantPaths := make([]string, 0, len(assets.Assets))
-			for _, asset := range assets.Assets {
+			wantPaths := make([]string, 0, len(assets))
+			for _, asset := range assets {
 				wantPaths = append(wantPaths, asset.Path)
 			}
 

@@ -20,7 +20,7 @@ of concepts, not an allowlist of every command the CLI may expose.
 | `report` | Render existing state for a person or summary sink. |
 
 Commands outside these concepts use domain-appropriate names, such as
-`container login`, `version bump`, or `container ledger add`. A signature check
+`container login`, `version bump`, or `container release-images promote`. A signature check
 uses `validate`; cryptographic verification does not require a second verb.
 
 ## Review and evolution

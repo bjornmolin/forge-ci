@@ -10,81 +10,20 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
-// JobResultEnvelopeVersion is the current job-result JSON contract version.
-const JobResultEnvelopeVersion = 1
-
-// JobResultEnvelope is the typed shape of jobs/<job>.json — one CI job's own
-// recorded outcome. A job writes this as its last (always-run) step; a
-// downstream summary job collects every record to aggregate a stage result,
-// the forge-neutral replacement for GitHub's `toJson(needs)`.
+// JobResultEnvelope is one CI job's outcome, as read from a job-results map.
 type JobResultEnvelope struct {
-	Version int
-	Job     string
-	Result  Result
-}
-
-// MarshalJSON emits the canonical shape:
-//
-//	{"version":1,"job":"…","result":"…"}
-func (e JobResultEnvelope) MarshalJSON() ([]byte, error) {
-	version := e.Version
-	if version == 0 {
-		version = JobResultEnvelopeVersion
-	}
-
-	var buf bytes.Buffer
-	buf.WriteByte('{')
-	writeKV(&buf, "version", strconv.Itoa(version))
-	buf.WriteByte(',')
-	writeKV(&buf, "job", quote(e.Job))
-	buf.WriteByte(',')
-	writeKV(&buf, "result", quote(string(e.Result)))
-	buf.WriteByte('}')
-
-	return buf.Bytes(), nil
-}
-
-// ParseJobResultEnvelope parses and validates one job-result document.
-func ParseJobResultEnvelope(data []byte) (JobResultEnvelope, error) {
-	if err := checkConsumedMembers(data, "job-result", "version", "job", "result"); err != nil {
-		return JobResultEnvelope{}, fmt.Errorf("parse job-result JSON: %w", err)
-	}
-
-	var raw struct {
-		Version int    `json:"version"`
-		Job     string `json:"job"`
-		Result  Result `json:"result"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return JobResultEnvelope{}, fmt.Errorf(
-			"parse job-result JSON: not a valid job-result object (want {version, job, result}): %w",
-			errs.ErrMalformedInput)
-	}
-
-	if raw.Version != JobResultEnvelopeVersion {
-		return JobResultEnvelope{}, fmt.Errorf("job-result JSON has unsupported version %d: %w", raw.Version, errs.ErrMalformedInput)
-	}
-
-	if strings.TrimSpace(raw.Job) == "" {
-		return JobResultEnvelope{}, fmt.Errorf("job-result JSON missing job: %w", errs.ErrMalformedInput)
-	}
-
-	if !IsResult(raw.Result) {
-		return JobResultEnvelope{}, fmt.Errorf("job-result JSON has invalid result %q: %w", raw.Result, errs.ErrMalformedInput)
-	}
-
-	return JobResultEnvelope{Version: raw.Version, Job: raw.Job, Result: raw.Result}, nil
+	Job    string
+	Result Result
 }
 
 // ParseJobResultsMap decodes a job-results map — a generic
-// {"<job>":{"result":"<status>"},…} object — into job records, the second
-// input adapter (alongside collected manifests) that feeds ResolveTargetResults.
+// {"<job>":{"result":"<status>"},…} object — into the job records that feed
+// ResolveTargetResults.
 //
 // On GitHub/Forgejo the summary job feeds this from `toJson(needs)`, the only
 // way to read sibling `uses:` job results; the shape is not vendor-specific, so
@@ -128,7 +67,7 @@ func ParseJobResultsMap(data []byte) ([]JobResultEnvelope, error) {
 			return nil, fmt.Errorf("read job result: %w: %w", err, errs.ErrMalformedInput)
 		}
 
-		records = append(records, JobResultEnvelope{Version: JobResultEnvelopeVersion, Job: name, Result: NormalizeJobStatus(record.Result)})
+		records = append(records, JobResultEnvelope{Job: name, Result: NormalizeJobStatus(record.Result)})
 	}
 
 	if _, err := decoder.Token(); err != nil {

@@ -18,7 +18,7 @@ func TestRequireTagRefType_EmptyTypeUsage(t *testing.T) {
 
 	err := validate.RequireTagRefType("", "")
 	require.ErrorIs(t, err, errs.ErrUsage)
-	require.Contains(t, err.Error(), "usage: validate ref-type")
+	require.Contains(t, err.Error(), "ref type is empty")
 }
 
 func TestRequireTagRefType_TagSucceeds(t *testing.T) {

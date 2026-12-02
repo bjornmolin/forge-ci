@@ -27,7 +27,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
-// RefTypeInput drives `forge-ci validate ref-type`.
+// RefTypeInput drives RefType, the release-tag check of `validate prerequisites`.
 type RefTypeInput struct {
 	RefType provider.RefType
 	RefName string // "v1.0.0", "main", …
@@ -58,7 +58,7 @@ func RefType(out io.Writer, in RefTypeInput) error {
 	return nil
 }
 
-// TagFormatInput drives `forge-ci validate tag-format`.
+// TagFormatInput drives TagFormat, the tag check of `validate prerequisites`.
 type TagFormatInput struct {
 	Tag           string
 	ReleasePolicy string // a fork's -WORD.N build is stable under fork:WORD

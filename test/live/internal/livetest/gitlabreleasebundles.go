@@ -167,7 +167,7 @@ func verifyReleaseHandoffDigests(dirs ...string) error {
 			return err
 		}
 
-		if err := apprelease.VerifyDistWithManifestRoot(filepath.Join(dir, "dist"), strings.TrimSpace(string(digest)), "."); err != nil {
+		if err := apprelease.VerifyDist(filepath.Join(dir, "dist"), strings.TrimSpace(string(digest)), "."); err != nil {
 			return err
 		}
 	}

@@ -4,7 +4,6 @@
 package summary_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	appsummary "github.com/diggsweden/forge-ci/internal/app/summary"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	domainsummary "github.com/diggsweden/forge-ci/internal/domain/summary"
-	"github.com/diggsweden/forge-ci/internal/testutil/fakejobresultstore"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakemanifestsink"
 	"github.com/diggsweden/forge-ci/internal/testutil/fakeoutputsink"
 )
@@ -44,23 +42,22 @@ func TestStageResult_StatusAssignmentMatrix(t *testing.T) {
 		{"success_success_cancelled", [3]string{"success", "success", "cancelled"}, "cancelled"},
 		{"all_success", [3]string{"success", "success", "success"}, "success"},
 	} {
-		for _, source := range []string{"explicit", "map", "store"} {
+		for _, source := range []string{"explicit", "map"} {
 			t.Run(tc.name+"/"+source, func(t *testing.T) {
 				t.Parallel()
-				in, jobs := resultMatrixInput(t, source, resultMatrixPlan, []domainsummary.KeyValue{
+				in := resultMatrixInput(t, source, resultMatrixPlan, []domainsummary.KeyValue{
 					{Key: "cargo", Value: tc.statuses[0]},
 					{Key: "npm", Value: tc.statuses[1]},
 					{Key: "xcode", Value: tc.statuses[2]},
 				})
 				out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-				env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, in)
+				env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 				if err != nil {
 					t.Fatal(err)
 				}
 
 				assertResultMatrixPublication(t, env, out, manifest, tc.statuses, tc.want, true)
-				jobs.assertCalls(source)
 			})
 		}
 	}
@@ -102,19 +99,18 @@ func TestStageResult_PlannedRunsMatrix(t *testing.T) {
 			want: [3]string{"skipped", "skipped", "success"}, result: "success", ran: true,
 		},
 	} {
-		for _, source := range []string{"explicit", "map", "store"} {
+		for _, source := range []string{"explicit", "map"} {
 			t.Run(tc.name+"/"+source, func(t *testing.T) {
 				t.Parallel()
-				in, jobs := resultMatrixInput(t, source, tc.plan, tc.results)
+				in := resultMatrixInput(t, source, tc.plan, tc.results)
 				out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-				env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, in)
+				env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 				if err != nil {
 					t.Fatal(err)
 				}
 
 				assertResultMatrixPublication(t, env, out, manifest, tc.want, tc.result, tc.ran)
-				jobs.assertCalls(source)
 			})
 		}
 	}
@@ -139,19 +135,15 @@ func TestStageResult_MissingResultMatrix(t *testing.T) {
 			want:    [3]string{"success", "success", "failure"},
 		},
 	} {
-		for _, source := range []string{"explicit", "map", "store"} {
+		for _, source := range []string{"explicit", "map"} {
 			t.Run(tc.missing+"/"+source, func(t *testing.T) {
 				t.Parallel()
 
-				in, jobs := resultMatrixInput(t, source, resultMatrixPlan, tc.results)
+				in := resultMatrixInput(t, source, resultMatrixPlan, tc.results)
 				if source == "explicit" {
-					// Both lower sources have the missing target, but neither may
-					// complete an authoritative, incomplete explicit result set.
+					// The map has the missing target, but it may not complete an
+					// authoritative, incomplete explicit result set.
 					in.JobResultsMap = `{"cargo":{"result":"success"},"npm":{"result":"success"},"xcode":{"result":"success"}}`
-
-					for _, name := range []string{"cargo", "npm", "xcode"} {
-						jobs.Seed(name, fmt.Sprintf(`{"version":1,"job":%q,"result":"success"}`, name))
-					}
 
 					in.JSONOutputKey = "artifacts-json"
 					in.JSONFields = []domainsummary.KeyValue{{Key: "package", Value: "synthetic"}}
@@ -159,7 +151,7 @@ func TestStageResult_MissingResultMatrix(t *testing.T) {
 
 				out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-				env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, in)
+				env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 				if source == "explicit" {
 					assertResultMatrixRefusal(t, env, err, errs.ErrUsage, fmt.Sprintf("stage target %q runs but no result was provided", tc.missing), out, manifest)
 				} else {
@@ -169,8 +161,6 @@ func TestStageResult_MissingResultMatrix(t *testing.T) {
 
 					assertResultMatrixPublication(t, env, out, manifest, tc.want, "failure", true)
 				}
-
-				jobs.assertCalls(source)
 			})
 		}
 	}
@@ -183,79 +173,56 @@ func TestStageResult_ResultSourcePriorityMatrix(t *testing.T) {
 		name          string
 		explicit      []domainsummary.KeyValue
 		jobMap        string
-		storeStatus   string
-		poisonStore   bool
-		selected      string
 		want          [3]string
 		result        string
 		wantErr       error
 		wantErrorText string
 	}{
 		{
-			name: "explicit_over_conflicting_map_and_store",
+			name: "explicit_over_conflicting_map",
 			explicit: []domainsummary.KeyValue{
 				{Key: "cargo", Value: "success"}, {Key: "npm", Value: "cancelled"}, {Key: "xcode", Value: "success"},
 			},
-			jobMap:      `{"cargo":{"result":"failure"},"npm":{"result":"failure"},"xcode":{"result":"failure"}}`,
-			storeStatus: "failure", selected: "explicit",
-			want: [3]string{"success", "cancelled", "success"}, result: "cancelled",
+			jobMap: `{"cargo":{"result":"failure"},"npm":{"result":"failure"},"xcode":{"result":"failure"}}`,
+			want:   [3]string{"success", "cancelled", "success"}, result: "cancelled",
 		},
 		{
-			name: "explicit_ignores_malformed_map_and_poisoned_store",
+			name: "explicit_ignores_malformed_map",
 			explicit: []domainsummary.KeyValue{
 				{Key: "cargo", Value: "success"}, {Key: "npm", Value: "success"}, {Key: "xcode", Value: "success"},
 			},
-			jobMap: "not-json", poisonStore: true, selected: "explicit",
-			want: [3]string{"success", "success", "success"}, result: "success",
+			jobMap: "not-json",
+			want:   [3]string{"success", "success", "success"}, result: "success",
 		},
 		{
-			name:        "map_over_conflicting_store",
-			jobMap:      `{"cargo":{"result":"success"},"npm":{"result":"cancelled"},"xcode":{"result":"success"}}`,
-			storeStatus: "failure", selected: "map",
-			want: [3]string{"success", "cancelled", "success"}, result: "cancelled",
-		},
-		{
-			name:        "map_ignores_poisoned_store",
-			jobMap:      `{"cargo":{"result":"success"},"npm":{"result":"success"},"xcode":{"result":"success"}}`,
-			poisonStore: true, selected: "map",
-			want: [3]string{"success", "success", "success"}, result: "success",
+			name:   "map_selected",
+			jobMap: `{"cargo":{"result":"success"},"npm":{"result":"cancelled"},"xcode":{"result":"success"}}`,
+			want:   [3]string{"success", "cancelled", "success"}, result: "cancelled",
 		},
 		{
 			name:   "empty_object_is_authoritative",
-			jobMap: `{}`, storeStatus: "success", selected: "map",
-			want: [3]string{"failure", "failure", "failure"}, result: "failure",
+			jobMap: `{}`,
+			want:   [3]string{"failure", "failure", "failure"}, result: "failure",
 		},
 		{
-			name:   "whitespace_map_uses_store",
-			jobMap: " \t\r\n ", storeStatus: "success", selected: "store",
-			want: [3]string{"success", "success", "success"}, result: "success",
+			name:    "whitespace_map_is_no_source",
+			jobMap:  " \t\r\n ",
+			wantErr: errs.ErrUsage, wantErrorText: "stage-result needs --job-results or --result",
 		},
 		{
-			name:   "malformed_later_map_entry_does_not_fallback",
-			jobMap: `{"cargo":{"result":"success"},"npm":`, storeStatus: "success", selected: "map",
+			name:    "malformed_later_map_entry",
+			jobMap:  `{"cargo":{"result":"success"},"npm":`,
 			wantErr: errs.ErrMalformedInput, wantErrorText: "read job result",
 		},
 		{
-			name:     "explicit_missing_with_empty_lower_sources_is_usage_not_verdict",
+			name:     "explicit_missing_with_empty_map_is_usage_not_verdict",
 			explicit: []domainsummary.KeyValue{{Key: "cargo", Value: "success"}, {Key: "npm", Value: "success"}},
-			jobMap:   `{}`, selected: "explicit",
-			wantErr: errs.ErrUsage, wantErrorText: `stage target "xcode" runs but no result was provided`,
+			jobMap:   `{}`,
+			wantErr:  errs.ErrUsage, wantErrorText: `stage target "xcode" runs but no result was provided`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			jobs := newResultMatrixStore(t)
-
-			jobs.poisonCollect = tc.poisonStore
-			if tc.storeStatus != "" {
-				for _, name := range []string{"cargo", "npm", "xcode"} {
-					jobs.Seed(name, fmt.Sprintf(`{"version":1,"job":%q,"result":%q}`, name, tc.storeStatus))
-				}
-			}
-
-			if tc.poisonStore {
-				jobs.Seed("cargo", "not-json")
-			}
 
 			in := appsummary.StageResultInput{StagePlanJSON: resultMatrixPlan, Results: tc.explicit, JobResultsMap: tc.jobMap}
 			if tc.wantErr != nil {
@@ -265,7 +232,7 @@ func TestStageResult_ResultSourcePriorityMatrix(t *testing.T) {
 
 			out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-			env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, in)
+			env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 			if tc.wantErr != nil {
 				assertResultMatrixRefusal(t, env, err, tc.wantErr, tc.wantErrorText, out, manifest)
 			} else {
@@ -274,50 +241,6 @@ func TestStageResult_ResultSourcePriorityMatrix(t *testing.T) {
 				}
 
 				assertResultMatrixPublication(t, env, out, manifest, tc.want, tc.result, true)
-			}
-
-			jobs.assertCalls(tc.selected)
-		})
-	}
-}
-
-func TestJobResult_StatusNormalizationMatrix(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct{ name, status, want string }{
-		{"success", "success", "success"},
-		{"failure", "failure", "failure"},
-		{"cancelled", "cancelled", "cancelled"},
-		{"skipped", "skipped", "skipped"},
-		{"failed", "failed", "failure"},
-		{"canceled", "canceled", "cancelled"},
-		{"unknown", "in_progress", "failure"},
-		{"empty", "", "failure"},
-		{"padded_success", " \tsuccess\r\n ", "success"},
-		{"padded_failure", " \tfailure\r\n ", "failure"},
-		{"padded_cancelled", " \tcancelled\r\n ", "cancelled"},
-		{"padded_skipped", " \tskipped\r\n ", "skipped"},
-		{"padded_failed", " \tfailed\r\n ", "failure"},
-		{"padded_canceled", " \tcanceled\r\n ", "cancelled"},
-		{"padded_unknown", " \tin_progress\r\n ", "failure"},
-		{"whitespace", " \t\r\n ", "failure"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			jobs := newResultMatrixStore(t)
-
-			jobs.poisonCollect = true
-			if err := appsummary.JobResult(t.Context(), jobs, appsummary.JobResultInput{Job: "matrix-job", Status: tc.status}); err != nil {
-				t.Fatal(err)
-			}
-
-			wantBody := fmt.Sprintf(`{"version":1,"job":"matrix-job","result":%q}`, tc.want)
-			if jobs.writeCalls != 1 || jobs.collectCalls != 0 || jobs.writtenJob != "matrix-job" || jobs.writtenBody != wantBody {
-				t.Errorf("WriteJob calls/job/body = %d/%q/%q; CollectJobs = %d; want 1/matrix-job/%q and no collection", jobs.writeCalls, jobs.writtenJob, jobs.writtenBody, jobs.collectCalls, wantBody)
-			}
-
-			if got := jobs.Body("matrix-job"); got != wantBody {
-				t.Errorf("stored body = %q, want %q", got, wantBody)
 			}
 		})
 	}
@@ -341,18 +264,17 @@ func TestStageResult_MapStatusNormalizationMatrix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			in, jobs := resultMatrixInput(t, "map", resultMatrixPlan, []domainsummary.KeyValue{
+			in := resultMatrixInput(t, "map", resultMatrixPlan, []domainsummary.KeyValue{
 				{Key: "cargo", Value: "success"}, {Key: "npm", Value: "success"}, {Key: "xcode", Value: tc.status},
 			})
 			out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-			env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, in)
+			env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			assertResultMatrixPublication(t, env, out, manifest, [3]string{"success", "success", tc.want}, tc.want, true)
-			jobs.assertCalls("map")
 		})
 	}
 }
@@ -377,13 +299,13 @@ func TestStageResult_ExplicitStatusRefusalMatrix(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			in, jobs := resultMatrixInput(t, "explicit", resultMatrixPlan, []domainsummary.KeyValue{
+			in := resultMatrixInput(t, "explicit", resultMatrixPlan, []domainsummary.KeyValue{
 				{Key: "cargo", Value: "success"}, {Key: "npm", Value: "success"}, {Key: "xcode", Value: tc.status},
 			})
 			in.JSONOutputKey = "artifacts-json"
 			in.JSONFields = []domainsummary.KeyValue{{Key: "package", Value: "synthetic"}}
 			out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
-			env, err := appsummary.StageResult(t.Context(), out, manifest, jobs, in)
+			env, err := appsummary.StageResult(t.Context(), out, manifest, in)
 
 			wantText := fmt.Sprintf("stage target \"xcode\": invalid result %q", tc.status)
 			if tc.status == "skipped" {
@@ -391,18 +313,15 @@ func TestStageResult_ExplicitStatusRefusalMatrix(t *testing.T) {
 			}
 
 			assertResultMatrixRefusal(t, env, err, errs.ErrUsage, wantText, out, manifest)
-			jobs.assertCalls("explicit")
 		})
 	}
 }
 
-func resultMatrixInput(t *testing.T, source, plan string, values []domainsummary.KeyValue) (appsummary.StageResultInput, *resultMatrixStore) {
+func resultMatrixInput(t *testing.T, source, plan string, values []domainsummary.KeyValue) appsummary.StageResultInput {
 	t.Helper()
 
 	in := appsummary.StageResultInput{StagePlanJSON: plan}
-	jobs := newResultMatrixStore(t)
 
-	jobs.poisonCollect = source != "store"
 	switch source {
 	case "explicit":
 		in.Results = values
@@ -419,15 +338,11 @@ func resultMatrixInput(t *testing.T, source, plan string, values []domainsummary
 		}
 
 		in.JobResultsMap = string(body)
-	case "store":
-		for _, value := range values {
-			jobs.Seed(value.Key, fmt.Sprintf(`{"version":1,"job":%q,"result":%q}`, value.Key, value.Value))
-		}
 	default:
 		t.Fatalf("unknown matrix source %q", source)
 	}
 
-	return in, jobs
+	return in
 }
 
 func assertResultMatrixPublication(t *testing.T, env *domainsummary.StageResultEnvelope, out *fakeoutputsink.Sink, manifest *fakemanifestsink.Sink, targets [3]string, result string, ran bool) {
@@ -507,68 +422,5 @@ func assertResultMatrixRefusal(t *testing.T, env *domainsummary.StageResultEnvel
 
 	if got := manifest.Stages(); len(got) != 0 {
 		t.Errorf("refusal published manifests: %q", got)
-	}
-}
-
-type resultMatrixStore struct {
-	*fakejobresultstore.Store
-
-	t             *testing.T
-	poisonCollect bool
-	collectCalls  int
-	writeCalls    int
-	writtenJob    string
-	writtenBody   string
-}
-
-func newResultMatrixStore(t *testing.T) *resultMatrixStore {
-	t.Helper()
-
-	return &resultMatrixStore{Store: fakejobresultstore.New(t), t: t}
-}
-
-func (s *resultMatrixStore) CollectJobs(ctx context.Context) ([][]byte, error) {
-	s.t.Helper()
-
-	s.collectCalls++
-	if ctx != s.t.Context() {
-		s.t.Error("CollectJobs did not receive the caller's exact context")
-	}
-
-	if s.poisonCollect {
-		return nil, errors.New("unused result store was collected")
-	}
-
-	return s.Store.CollectJobs(ctx)
-}
-
-func (s *resultMatrixStore) WriteJob(ctx context.Context, job string, body interface{ MarshalJSON() ([]byte, error) }) error {
-	s.t.Helper()
-
-	s.writeCalls++
-	if ctx != s.t.Context() {
-		s.t.Error("WriteJob did not receive the caller's exact context")
-	}
-
-	raw, err := body.MarshalJSON()
-	if err != nil {
-		s.t.Fatal(err)
-	}
-
-	s.writtenJob, s.writtenBody = job, string(raw)
-
-	return s.Store.WriteJob(ctx, job, body)
-}
-
-func (s *resultMatrixStore) assertCalls(source string) {
-	s.t.Helper()
-
-	wantCollect := 0
-	if source == "store" {
-		wantCollect = 1
-	}
-
-	if s.collectCalls != wantCollect || s.writeCalls != 0 {
-		s.t.Errorf("store calls: CollectJobs = %d, WriteJob = %d; want %d, 0", s.collectCalls, s.writeCalls, wantCollect)
 	}
 }

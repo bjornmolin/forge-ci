@@ -24,10 +24,8 @@ func TestValidateCommands_UsageErrorsBeforeDeps(t *testing.T) {
 		want string
 	}{
 		{name: "tag-format no flags", argv: []string{"validate", "tag", "format"}, want: `Required flag "tag" not set`},
-		{name: "tag-uniqueness no flags", argv: []string{"validate", "tag", "uniqueness"}, want: `Required flag "tag" not set`},
 		{name: "tag-commit no flags", argv: []string{"validate", "tag", "commit"}, want: `Required flag "tag" not set`},
 		{name: "tag-signature no flags", argv: []string{"validate", "tag", "signature"}, want: `Required flag "tag" not set`},
-		{name: "auth bot-permissions no flags", argv: []string{"validate", "auth", "bot-permissions"}, want: `Required flag "repository" not set`},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {

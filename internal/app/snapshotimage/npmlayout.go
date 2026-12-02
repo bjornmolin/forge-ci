@@ -23,8 +23,8 @@ var (
 //
 // A Containerfile copies the package's files by their package paths,
 // `COPY dist/ /app/`, because that is where every release image job lays the
-// unpacked package: GitHub's artifact extract-npm-tarball, and the Forgejo and GitLab
-// release builds' image context laid over the checkout. The snapshot verifies
+// unpacked package: the release builds' image context laid over the
+// checkout. The snapshot verifies
 // the package under <context>/.forge-ci/snapshot-inputs/<name>, the directory
 // the inventory owns, and this step copies the verified files to the context
 // root with their recorded bytes and modes, through the same confined staging

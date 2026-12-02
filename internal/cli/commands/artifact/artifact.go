@@ -49,7 +49,6 @@ func New() *cli.Command {
 			uploadCmd(),
 			downloadCmd(),
 			digestCmd(),
-			extractNPMTarballCmd(),
 		},
 	}
 }

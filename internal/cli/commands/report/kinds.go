@@ -23,10 +23,9 @@ import (
 // deps wiring, EXAMPLE formatting) lives once in command().
 //
 // Verbs with a different contract stay hand-written elsewhere:
-// filesystem probes (extracted-binaries, status sbom-count),
-// git queries (status prerequisites), gate semantics (swift-lint),
-// positional args (status quality-check), typed-manifest composition
-// (stage-result, job-result), and stage-JSON aggregation
+// filesystem probes (status sbom-count), git queries (status
+// prerequisites), gate semantics (swift-lint), typed-manifest composition
+// (stage-result), and stage-JSON aggregation
 // (pr, release, snapshot-release).
 type summaryKind struct {
 	name     string
@@ -180,7 +179,7 @@ func appstorePublishKind() summaryKind {
 		example: `forge-ci report publish appstore --ipa-file App.ipa --platform ios`,
 		flags: []cli.Flag{
 			&cli.StringFlag{Name: "ipa-file", Sources: cli.EnvVars("IPA_FILE"), Usage: "uploaded .ipa file path (shown in the summary row)"},
-			&cli.StringFlag{Name: "platform", Sources: cli.EnvVars("PLATFORM"), Usage: "App Store platform (ios/tvos/macos)"}, //nolint:goconst // test fixture / generic identifier — extracting would explode setup boilerplate.
+			&cli.StringFlag{Name: "platform", Sources: cli.EnvVars("PLATFORM"), Usage: "App Store platform (ios/tvos/macos)"},
 			&cli.BoolFlag{Name: "skip-validation", Sources: cli.EnvVars("SKIP_VALIDATION"), Usage: "altool --skip-validation was used during upload"},
 			&cli.BoolFlag{Name: "submit-review", Sources: cli.EnvVars("SUBMIT_REVIEW"), Usage: "the upload was submitted for review"},
 			&cli.StringFlag{Name: "request-id", Sources: cli.EnvVars("REQUEST_ID"), Usage: "altool request-id returned for the upload"},

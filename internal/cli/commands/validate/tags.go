@@ -26,7 +26,6 @@ func tagGroup() *cli.Command {
 		Commands: []*cli.Command{
 			tagReleaseGuardCmd(),
 			tagFormatCmd(),
-			tagUniquenessCmd(),
 			tagCommitCmd(),
 			tagSignatureCmd(),
 		},
@@ -81,28 +80,6 @@ func tagFormatCmd() *cli.Command {
 		},
 		Action: func(_ context.Context, cmd *cli.Command) error {
 			return appvalidate.TagFormat(os.Stderr, appvalidate.TagFormatInput{Tag: cmd.String("tag")})
-		},
-	}
-}
-
-func tagUniquenessCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "uniqueness",
-		Usage: "fail when other tags point to the same commit (git-cliff guard)",
-		Description: `EXAMPLE:
-   forge-ci validate tag uniqueness --tag v1.2.3`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:     "tag",
-				Required: true,
-				Sources:  cienv.Tag(),
-				Usage:    "tag name (e.g. v1.2.3)",
-			},
-			commonflags.ReleasePolicy(),
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return appvalidate.TagUniqueness(ctx, git.New(), os.Stderr,
-				appvalidate.TagUniquenessInput{Tag: cmd.String("tag"), ReleasePolicy: cmd.String("release-policy")})
 		},
 	}
 }

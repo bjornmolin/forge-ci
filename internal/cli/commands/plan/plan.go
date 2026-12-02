@@ -32,7 +32,6 @@ func New() *cli.Command {
 			snapshotReleaseCmd(),
 			prCmd(),
 			gitlabBuildPipelineCmd(),
-			gitlabPublishPipelineCmd(),
 			gitlabReleasePipelineCmd(),
 			gitlabSnapshotPipelineCmd(),
 			writeCmd(),

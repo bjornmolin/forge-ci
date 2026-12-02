@@ -277,7 +277,6 @@ func TestGitlabPipelineCmds_RejectStalePlanVersion(t *testing.T) {
 		want string
 	}{
 		{verb: "gitlab-build-pipeline", want: "unsupported build-stage plan version"},
-		{verb: "gitlab-publish-pipeline", want: "unsupported publish-stage plan version"},
 	} {
 		err := plancmd.New().Run(context.Background(), []string{
 			"plan", tc.verb,
@@ -310,9 +309,7 @@ func TestGitlabPipelineCmds_RequireExplicitComponentCoordinate(t *testing.T) {
 		want string
 	}{
 		{verb: "gitlab-build-pipeline", args: []string{"--component-ref", "1.0.0"}, want: `Required flag "component-base" not set`},
-		{verb: "gitlab-publish-pipeline", args: []string{"--component-ref", "1.0.0"}, want: `Required flag "component-base" not set`},
 		{verb: "gitlab-build-pipeline", args: []string{"--component-base", "catalog.example/components"}, want: `Required flag "component-ref" not set`},
-		{verb: "gitlab-publish-pipeline", args: []string{"--component-base", "catalog.example/components"}, want: `Required flag "component-ref" not set`},
 	} {
 		err := plancmd.New().Run(context.Background(), append([]string{"plan", tc.verb}, tc.args...))
 		if err == nil {
@@ -343,8 +340,6 @@ func TestGitlabPipelineCmds_RejectUnknownAndTrailingContractJSON(t *testing.T) {
 	}{
 		{name: "build unknown", verb: "gitlab-build-pipeline", env: "BUILD_STAGE_PLAN_JSON", raw: `{"version":1,"stage":"build","future_semantic":true,"targets":{}}`},
 		{name: "build trailing", verb: "gitlab-build-pipeline", env: "BUILD_STAGE_PLAN_JSON", raw: `{"version":1,"stage":"build","targets":{}} {}`},
-		{name: "publish unknown", verb: "gitlab-publish-pipeline", env: "PUBLISH_STAGE_PLAN_JSON", raw: `{"version":1,"stage":"publish","targets":{},"future_semantic":true}`},
-		{name: "publish trailing", verb: "gitlab-publish-pipeline", env: "PUBLISH_STAGE_PLAN_JSON", raw: `{"version":1,"stage":"publish","targets":{}} {}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env.Setenv(tc.env, tc.raw)
@@ -400,7 +395,6 @@ func TestGitlabPipelineCmds_DoNotWriteZeroJobPipeline(t *testing.T) {
 		stage   string
 	}{
 		{verb: "gitlab-build-pipeline", envName: "BUILD_STAGE_PLAN_JSON", stage: "build"},
-		{verb: "gitlab-publish-pipeline", envName: "PUBLISH_STAGE_PLAN_JSON", stage: "publish"},
 	} {
 		t.Run(tc.verb, func(t *testing.T) {
 			env.Setenv(tc.envName, `{"version":1,"stage":"`+tc.stage+`","targets":{}}`)

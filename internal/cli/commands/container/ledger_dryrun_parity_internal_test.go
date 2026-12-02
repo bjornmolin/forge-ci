@@ -103,7 +103,7 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 		}
 	}
 
-	stage := imageledger.Stage{Name: "release", UseEntryReleaseTags: true}
+	stage := imageledger.Stage{Name: "release"}
 
 	// The dry run: promotion through the simulating registry, then cleanup
 	// through the same preview decorator, against a registry nothing may touch.
@@ -118,7 +118,7 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 		t.Fatalf("dry-run promote: %v", err)
 	}
 
-	if _, err := imageledger.Cleanup(t.Context(), simulated, entries, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil {
+	if _, err := imageledger.Cleanup(t.Context(), simulated, entries, "v1.2.3", imageledger.Stage{}); err != nil {
 		t.Fatalf("dry-run cleanup: %v", err)
 	}
 
@@ -134,7 +134,7 @@ func TestLedgerDryRun_PreviewsExactlyTheOperationsTheWetRunPerforms(t *testing.T
 		t.Fatalf("promote: %v", err)
 	}
 
-	if _, err := imageledger.Cleanup(t.Context(), auditDeleter{CleanupRegistry: registry, out: io.Discard}, entries, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}); err != nil {
+	if _, err := imageledger.Cleanup(t.Context(), auditDeleter{CleanupRegistry: registry, out: io.Discard}, entries, "v1.2.3", imageledger.Stage{}); err != nil {
 		t.Fatalf("cleanup: %v", err)
 	}
 

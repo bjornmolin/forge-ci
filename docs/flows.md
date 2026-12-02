@@ -71,12 +71,11 @@ checks that it agrees with the signed evidence but does not recompute it.
 The lifecycle is **add, merge, sign, promote, cleanup**, with **rollback**
 beside it.
 
-- **add**: the build job records one entry per image it pushed. `ledger add`
-  either resolves the digest with `--capture-digest` or accepts an explicit
-  `--ref`/`--digest` pair. Parallel build jobs can write the same file, and
-  adding an identical entry again changes nothing.
+- **add**: `release-images publish` records one entry per image it pushed,
+  with the digest the push returned. Recording an identical entry again
+  changes nothing.
 - **merge**: for multi-container releases, each container's job writes its own
-  small ledger and the promotion job joins them into one.
+  small ledger and release assembly joins them into one.
 - **sign**: the trust boundary. See below.
 - **promote**: retags the recorded image and checks the destinations. Never a
   rebuild. An immutable destination already serving the same digest is skipped;
@@ -126,8 +125,7 @@ tag (with `v` when the tag has one). Forge CI's release builds set the label;
 an image built elsewhere is held only if its build sets it too.
 
 The rule covers the `release` stage's aliases and channel tags, through
-`container release-images promote` and
-`container ledger promote --release-tags-from-ledger`. `stage-` environment
+`container release-images promote`. `stage-` environment
 tags can go back to an older release. It does not cover the forge's own
 "latest release" marker or the tags of the `forge-ci-runtime-*` images.
 

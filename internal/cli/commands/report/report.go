@@ -8,11 +8,11 @@
 //
 //   - kinds.go     — kind registry driving `build <ecosystem>` and
 //     `publish <target>`: pure "flags in → one summary block" writers
-//   - status.go    — `status <prerequisites|build-sbom|sbom-count|quality-check>`
-//     plus flat `stage-result` / `job-result` composers
+//   - status.go    — `status <prerequisites|build-sbom|sbom-count>`
+//     plus the flat `stage-result` composer
 //   - lifecycle.go — flat lifecycle: `release`, `snapshot-release`, `pr`
 //   - prcomment.go — `pr-comment`: the same text as a merge request comment
-//   - misc.go      — flat one-offs: `extracted-binaries`, `swift-lint`
+//   - misc.go      — flat one-off: `swift-lint`
 package report
 
 import (
@@ -29,9 +29,9 @@ func New() *cli.Command {
 		Name:  "report",
 		Usage: "write step-summary blocks (build, publish, status, lifecycle)",
 		Commands: slices.Concat(
-			cmdmeta.WithCategory("Build & lint", buildGroup(), extractedBinariesCmd(), swiftLintCmd()),
+			cmdmeta.WithCategory("Build & lint", buildGroup(), swiftLintCmd()),
 			cmdmeta.WithCategory("Publish & release", publishGroup(), releaseCmd(), snapshotReleaseCmd()),
-			cmdmeta.WithCategory("PR & status", prCmd(), prCommentCmd(), statusGroup(), stageResultCmd(), jobResultCmd()),
+			cmdmeta.WithCategory("PR & status", prCmd(), prCommentCmd(), statusGroup(), stageResultCmd()),
 		),
 	}
 }

@@ -6,8 +6,8 @@
 // The subcommand tree groups related operations:
 //
 //   - gpg.go         — `gpg <import|cleanup>` lifecycle of the release GPG key
-//   - resolve.go     — `resolve <artifact-name|metadata>` name/metadata helpers
-//   - attachments.go — `attachments <plan|upload>` release-attachment lifecycle
+//   - resolve.go     — `resolve metadata` release metadata helper
+//   - attachments.go — `attachments upload` release attachments
 //   - assemble.go    — `assemble` (canonical release file set)
 //   - artifacts.go   — `sign`, `download-artifacts`, `sbom-bundle` (bundle layered SBOMs)
 //   - checksums.go   — `checksums` (write the SHA256 manifest)

@@ -24,7 +24,7 @@ import (
 //
 // That difference is the whole design and neither half was tested. A
 // strict variant that had quietly become lenient would let
-// `version changelog-release` commit without the changelog it is named
+// `version commit-changelog-release` commit without the changelog it is named
 // for.
 
 func TestAddPathspecs_TheStrictAndLenientHalvesDiffer(t *testing.T) {

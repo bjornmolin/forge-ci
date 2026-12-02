@@ -169,22 +169,12 @@ func TestPipelines_RefusalsReturnNoPipeline(t *testing.T) {
 	t.Parallel()
 
 	good := pipeline.PlannedArtifact{Name: "web", ProjectType: projecttype.NPM}
-	app := func(xcode *config.XcodeIOSConfig) pipeline.TargetPlan[pipeline.PlannedArtifact] {
-		return runningTarget(pipeline.PlannedArtifact{Name: "ios", ProjectType: projecttype.XcodeIOS, XcodeIOS: xcode})
-	}
-
 	build := func(mutate func(*pipeline.ReleaseBuildTargets), opts gitlabpipeline.BuildPipelineOptions) func() (gitlabpipeline.ChildPipeline, error) {
 		targets := pipeline.ReleaseBuildTargets{NPM: runningTarget(good)}
 		mutate(&targets)
 
 		return func() (gitlabpipeline.ChildPipeline, error) {
 			return gitlabpipeline.BuildStagePipeline(pipeline.ReleaseBuildStagePlan{Targets: targets}, opts)
-		}
-	}
-
-	publish := func(targets pipeline.ReleasePublishTargets) func() (gitlabpipeline.ChildPipeline, error) {
-		return func() (gitlabpipeline.ChildPipeline, error) {
-			return gitlabpipeline.PublishStagePipeline(pipeline.ReleasePublishStagePlan{Targets: targets}, valuesOptions())
 		}
 	}
 
@@ -218,15 +208,6 @@ func TestPipelines_RefusalsReturnNoPipeline(t *testing.T) {
 		}, gitlabpipeline.BuildPipelineOptions{ComponentBase: valuesBase, ComponentRef: "2.0.1", RuntimeImages: gitlabpipeline.RuntimeImages{Node: testRuntimeImages.Node}}), errs.ErrUsage},
 		{"padded component base", build(none, gitlabpipeline.BuildPipelineOptions{ComponentBase: " " + valuesBase, ComponentRef: "2.0.1"}), errs.ErrUsage},
 		{"component ref with a tab", build(none, gitlabpipeline.BuildPipelineOptions{ComponentBase: valuesBase, ComponentRef: "2.0.1\t"}), errs.ErrUsage},
-		{"publish runs without items", publish(pipeline.ReleasePublishTargets{MavenCentral: pipeline.TargetPlan[pipeline.PlannedArtifact]{Runs: true}}), errs.ErrInvalidConfig},
-		{"publish containers", publish(pipeline.ReleasePublishTargets{Containers: pipeline.TargetPlan[pipeline.PlannedContainer]{Runs: true, Items: []pipeline.PlannedContainer{{Name: "img"}}}}), errs.ErrUnsupported},
-		{"publish cargo container-first", publish(pipeline.ReleasePublishTargets{CargoContainerFirst: runningTarget(pipeline.PlannedArtifact{Name: "rs", ProjectType: projecttype.Cargo})}), errs.ErrUnsupported},
-		{"publish go container-first", publish(pipeline.ReleasePublishTargets{GoContainerFirst: runningTarget(pipeline.PlannedArtifact{Name: "cli", ProjectType: projecttype.Go})}), errs.ErrUnsupported},
-		{"publish unsigned app store build", publish(pipeline.ReleasePublishTargets{XcodeIOS: app(&config.XcodeIOSConfig{EnableCodeSigning: new(false)})}), errs.ErrUnsupported},
-		{"publish app store review submission", publish(pipeline.ReleasePublishTargets{XcodeIOS: app(&config.XcodeIOSConfig{SubmitForReview: true})}), errs.ErrUnsupported},
-		{"publish padded component ref", func() (gitlabpipeline.ChildPipeline, error) {
-			return gitlabpipeline.PublishStagePipeline(pipeline.ReleasePublishStagePlan{}, gitlabpipeline.BuildPipelineOptions{ComponentBase: valuesBase, ComponentRef: " 2.0.1"})
-		}, errs.ErrUsage},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

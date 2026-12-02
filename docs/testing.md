@@ -445,7 +445,7 @@ their work; live resource cleanup uses the kit's separate cleanup context.
 Many older files still call `context.Background()` in the test body; change
 them to `t.Context()` when you touch them.
 
-Failure output reads like spec lines: `--- FAIL: TestApply_TagRules/raw_value_emits_literal`.
+Failure output reads like spec lines: `--- FAIL: TestRefTag_SanitizesToTheTagGrammar`.
 
 ## Fuzz tests on parsers
 
@@ -454,19 +454,12 @@ inputs. The target asserts what must hold for every input the parser accepts,
 not only that it does not panic:
 
 ```go
-func FuzzParseRules(f *testing.F) {
-    f.Add("type=raw,value=stable")
-    f.Add("type=banana,enable=true")
-    f.Fuzz(func(t *testing.T, input string) {
-        rules, err := container.ParseRules(input)
-        if err != nil {
-            return
-        }
-
-        for i, rule := range rules {
-            if rule.Priority() <= 0 {
-                t.Fatalf("rules[%d] has non-positive priority %d", i, rule.Priority())
-            }
+func FuzzRefTag(f *testing.F) {
+    f.Add("feat/x")
+    f.Add("a\xffb")
+    f.Fuzz(func(t *testing.T, ref string) {
+        if tag := container.RefTag(ref); tag != "" && !container.ValidOCITagComponent(tag) {
+            t.Fatalf("RefTag(%q) = %q, not a valid tag", ref, tag)
         }
     })
 }
@@ -510,7 +503,6 @@ call `defer cleanup()`.
 | `cliflags` | Reads urfave/cli flag metadata for the guards that audit the CLI surface |
 | `evidence` | Tool lookup that tallies what a run could not prove, plus the strict profile |
 | `fakegitserver` | In-memory transport (`Client()`) with route registration for the GitHub API (`New`) and the GitLab API (`NewGitLab`, preserves `%2F` in project paths); no listener |
-| `fakejobresultstore` | In-memory `ci.JobResultStore`; `Seed` preloads records from earlier jobs |
 | `fakemanifestsink` | In-memory `ci.ManifestSink` capturing stage JSON bodies |
 | `fakeoutputsink` | In-memory `ci.OutputSink` capturing scalar + multiline |
 | `fakeprovider` | In-memory `provider.Provider` with call recorder |
@@ -619,22 +611,18 @@ A use case takes its ports as parameters, so a test passes fakes for the ones
 the case under test reaches and nil for the rest.
 
 ```go
-package container_test
+package summary_test
 
-func TestComputeMetadata(t *testing.T) {
-    fp := fakeprovider.New(t).
-        WithEventContext(provider.EventContext{
-            RefType: provider.RefTypeTag, RefName: "v1.2.3",
-        })
-    fs := fakeoutputsink.New(t)
+func TestStageResult(t *testing.T) {
+    out, manifest := fakeoutputsink.New(t), fakemanifestsink.New(t)
 
-    _, err := container.ComputeMetadata(t.Context(), fp, nil, fs, nil,
-        container.ComputeMetadataInput{
-            ImageName: "ghcr.io/x/y",
-            TagRules:  "type=semver,pattern={{version}},enable=true",
+    _, err := appsummary.StageResult(t.Context(), out, manifest,
+        appsummary.StageResultInput{
+            StagePlanJSON: `{"version":1,"stage":"build","targets":{"npm":{"runs":true}}}`,
+            JobResultsMap: `{"npm":{"result":"success"}}`,
         })
     require.NoError(t, err)
-    require.Equal(t, []string{"ghcr.io/x/y:1.2.3"}, fs.Multiline("tags"))
+    require.Equal(t, "success", out.Single("stage-result"))
 }
 ```
 

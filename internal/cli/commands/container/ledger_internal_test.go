@@ -47,7 +47,7 @@ func TestLedgerCleanup_ReportsOnlyDeletedCandidates(t *testing.T) {
 
 			defer func() { os.Stderr = previous }()
 
-			if cleanupErr := runLedgerCleanup(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{UseEntryReleaseTags: true}, "ledger", false); cleanupErr != nil {
+			if cleanupErr := runLedgerCleanup(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{}, "ledger", false); cleanupErr != nil {
 				t.Fatal(cleanupErr)
 			}
 
@@ -169,33 +169,33 @@ func TestAuditDecorators_NarrateAndDelegate(t *testing.T) {
 	}
 }
 
-// TestLedgerMutatingVerbs_HaveDryRun is the guardrail: every destructive
-// registry verb must support --dry-run so operators can preview before
-// mutating. Grow `required` as --dry-run coverage expands to other verbs.
-func TestLedgerMutatingVerbs_HaveDryRun(t *testing.T) {
+// TestReleaseImageDeletingVerbs_HaveDryRun is the guardrail: every verb that
+// deletes registry tags must support --dry-run so operators can preview
+// before mutating. Grow `required` as --dry-run coverage expands.
+func TestReleaseImageDeletingVerbs_HaveDryRun(t *testing.T) {
 	t.Parallel()
 
-	required := map[string]bool{"promote": true, "cleanup": true}
+	required := map[string]bool{"cleanup": true, "rollback": true}
 
-	for _, sub := range ledgerGroup().Commands {
+	for _, sub := range releaseImagesGroup().Commands {
 		if !required[sub.Name] {
 			continue
 		}
 
 		if !hasFlag(sub, "dry-run") {
-			t.Errorf("ledger %q is a mutating verb and must expose --dry-run", sub.Name)
+			t.Errorf("release-images %q deletes tags and must expose --dry-run", sub.Name)
 		}
 
 		delete(required, sub.Name)
 	}
 
 	for name := range required {
-		t.Errorf("expected ledger subcommand %q not found", name)
+		t.Errorf("expected release-images subcommand %q not found", name)
 	}
 }
 
-// TestPromotionJournalVerbsExposeIt checks both ends of the journal: ledger
-// promote writes it and release-images rollback undoes a promotion from it,
+// TestPromotionJournalVerbsExposeIt checks both ends of the journal:
+// release-images promote writes it and release-images rollback undoes a promotion from it,
 // also as a --dry-run preview.
 func TestPromotionJournalVerbsExposeIt(t *testing.T) {
 	t.Parallel()
@@ -205,7 +205,7 @@ func TestPromotionJournalVerbsExposeIt(t *testing.T) {
 		verb  string
 		flags []string
 	}{
-		{ledgerGroup(), "promote", []string{"journal"}},
+		{releaseImagesGroup(), "promote", []string{"journal", "expected-image-repository"}},
 		{releaseImagesGroup(), "rollback", []string{"journal", "dry-run", "expected-image-repository"}},
 	} {
 		sub := tc.group.Command(tc.verb)
@@ -218,39 +218,6 @@ func TestPromotionJournalVerbsExposeIt(t *testing.T) {
 				t.Errorf("%s %s must expose --%s", tc.group.Name, tc.verb, flag)
 			}
 		}
-	}
-}
-
-func TestLedgerPromote_ExposesDigestRefFallback(t *testing.T) {
-	t.Parallel()
-
-	for _, sub := range ledgerGroup().Commands {
-		if sub.Name != "promote" {
-			continue
-		}
-
-		for _, flag := range []string{"allow-digest-ref-fallback", "expected-image-repository"} {
-			if !hasFlag(sub, flag) {
-				t.Errorf("ledger promote must expose --%s", flag)
-			}
-		}
-
-		return
-	}
-
-	t.Fatal("ledger promote command not found")
-}
-
-func TestLedgerCleanupExposesExpectedRepository(t *testing.T) {
-	t.Parallel()
-
-	sub := ledgerGroup().Command("cleanup")
-	if sub == nil {
-		t.Fatal("ledger cleanup command not found")
-	}
-
-	if !hasFlag(sub, "expected-image-repository") {
-		t.Error("ledger cleanup must expose --expected-image-repository")
 	}
 }
 
@@ -272,26 +239,6 @@ func TestLedgerValidate_ExposesAllowEmpty(t *testing.T) {
 	}
 
 	t.Fatal("ledger validate command not found")
-}
-
-func TestLedgerAdd_ExposesSBOMPinAndProvenanceFlags(t *testing.T) {
-	t.Parallel()
-
-	for _, sub := range ledgerGroup().Commands {
-		if sub.Name != "add" {
-			continue
-		}
-
-		for _, flag := range []string{"sbom-sha256", "provenance-json"} {
-			if !hasFlag(sub, flag) {
-				t.Errorf("ledger add missing --%s", flag)
-			}
-		}
-
-		return
-	}
-
-	t.Fatal("ledger add command not found")
 }
 
 func hasFlag(cmd *cli.Command, name string) bool {

@@ -24,7 +24,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/retry"
 )
 
-// The scan settings are those of `security scan container-json`: Trivy's
+// The scan settings are those of the release-image scan: Trivy's
 // vulnerability database download fails transiently, so a failed scan is run
 // again, three times in all with a linear backoff.
 const (
@@ -32,12 +32,6 @@ const (
 	imageEvidenceTrivyAttempts          = 3
 	defaultImageEvidenceTrivyRetryDelay = 20 * time.Second
 )
-
-// ImageEvidenceCopier copies one platform of a multi-platform OCI layout into
-// a single-platform OCI layout.
-type ImageEvidenceCopier interface {
-	CopyOCILayoutToOCILayout(ctx context.Context, sourceLayout, destLayout, osName, arch string) error
-}
 
 // ImageEvidenceTrivy is the Trivy surface needed for local OCI-layout evidence.
 type ImageEvidenceTrivy interface {
@@ -49,49 +43,28 @@ type ImageEvidenceSyft interface {
 	Generate(ctx context.Context, target string, outputs map[string]string, errOut io.Writer) error
 }
 
-// ImageEvidenceInput drives image evidence generation in one of two modes:
-// one OCILayout scanned into TrivyOutput (and SBOMOutput when set), or a
-// multi-platform ScanLayout split per Platforms and each platform scanned
-// into TrivyOutputTemplate.
+// ImageEvidenceInput is one OCILayout scanned into TrivyOutput, with a
+// CycloneDX SBOM in SBOMOutput when set.
 type ImageEvidenceInput struct {
-	OCILayout           string
-	TrivyOutput         string
-	SBOMOutput          string
-	ScanLayout          string
-	Platforms           []string
-	TrivyOutputTemplate string
+	OCILayout   string
+	TrivyOutput string
+	SBOMOutput  string
 	// TrivyRetryDelay is the base of the linear backoff between scan
 	// attempts. Zero takes the default.
 	TrivyRetryDelay time.Duration
-	// Gate, when set, judges each platform's own layout after its evidence is
-	// recorded, with the publication policy; its error fails the run. Nil
-	// records evidence only.
-	Gate func(ctx context.Context, layout, platform string) error
 }
 
 // imageEvidenceScan is how one Trivy scan runs: the backoff of the bounded
-// retry around it, and the platform it scans, os/arch, which is passed to
-// Trivy as --platform when the scan names one, as the scan gate does, so
-// Trivy reads that platform's image and no other.
+// retry around it.
 type imageEvidenceScan struct {
-	delay    time.Duration
-	platform string
-}
-
-// forPlatform is the scan of one platform's layout.
-func (scan imageEvidenceScan) forPlatform(platform imageEvidencePlatform) imageEvidenceScan {
-	scan.platform = platform.OS + "/" + platform.Arch
-
-	return scan
+	delay time.Duration
 }
 
 // imageEvidenceDeps is the collaborator set the evidence pipeline shares: the
-// copier that splits a multi-platform layout, the two scanners (trivy, syft),
-// and the two writers it narrates on. They thread down the scan tree; the
-// innermost trivy primitive (runImageEvidenceTrivy) keeps explicit parameters
-// so it is plain what it touches.
+// two scanners (trivy, syft) and the two writers it narrates on. They thread
+// down the scan tree; the innermost trivy primitive (runImageEvidenceTrivy)
+// keeps explicit parameters so it is plain what it touches.
 type imageEvidenceDeps struct {
-	copier ImageEvidenceCopier
 	trivy  ImageEvidenceTrivy
 	syft   ImageEvidenceSyft
 	out    io.Writer // progress, user-facing
@@ -99,17 +72,13 @@ type imageEvidenceDeps struct {
 }
 
 // ImageEvidence scans an OCI layout with Trivy and optionally writes a CycloneDX SBOM with Syft.
-func ImageEvidence(ctx context.Context, copier ImageEvidenceCopier, trivy ImageEvidenceTrivy, syft ImageEvidenceSyft, out, stderr io.Writer, in ImageEvidenceInput) error {
+func ImageEvidence(ctx context.Context, trivy ImageEvidenceTrivy, syft ImageEvidenceSyft, out, stderr io.Writer, in ImageEvidenceInput) error {
 	if err := validateImageEvidenceOutputPaths([]string{in.TrivyOutput, in.SBOMOutput}); err != nil {
 		return err
 	}
 
 	scan := imageEvidenceScan{delay: retry.Delay(in.TrivyRetryDelay, defaultImageEvidenceTrivyRetryDelay)}
-	deps := imageEvidenceDeps{copier: copier, trivy: trivy, syft: syft, out: out, stderr: stderr}
-
-	if imageEvidenceMultiArchRequested(in) {
-		return imageEvidenceMultiArch(ctx, deps, in, scan)
-	}
+	deps := imageEvidenceDeps{trivy: trivy, syft: syft, out: out, stderr: stderr}
 
 	if err := validateSingleImageEvidenceInput(in); err != nil {
 		return err
@@ -128,106 +97,6 @@ func validateSingleImageEvidenceInput(in ImageEvidenceInput) error {
 	}
 
 	return requireImageEvidenceDir(in.OCILayout, "oci layout")
-}
-
-func imageEvidenceMultiArchRequested(in ImageEvidenceInput) bool {
-	return in.ScanLayout != "" || len(in.Platforms) > 0 || in.TrivyOutputTemplate != ""
-}
-
-func imageEvidenceMultiArch(ctx context.Context, deps imageEvidenceDeps, in ImageEvidenceInput, scan imageEvidenceScan) error {
-	platforms, err := validateMultiArchImageEvidenceInput(in)
-	if err != nil {
-		return err
-	}
-
-	var firstScanErr error
-
-	for _, platform := range platforms {
-		scanErr, fatalErr := imageEvidenceScanOnePlatform(ctx, deps, in, scan, platform)
-		if fatalErr != nil {
-			return fatalErr
-		}
-
-		if scanErr != nil && firstScanErr == nil {
-			firstScanErr = scanErr
-		}
-	}
-
-	return firstScanErr
-}
-
-// imageEvidenceScanOnePlatform extracts one platform into a temp OCI layout
-// and scans it. The first return value is a non-fatal scan/cleanup error (the
-// caller keeps going); the second aborts the whole run.
-func imageEvidenceScanOnePlatform(ctx context.Context, deps imageEvidenceDeps, in ImageEvidenceInput, scan imageEvidenceScan, platform imageEvidencePlatform) (error, error) {
-	layout, err := os.MkdirTemp("", "image-evidence-"+platform.Arch+".*")
-	if err != nil {
-		return nil, fmt.Errorf("create image evidence temp layout: %w", err)
-	}
-
-	if err := deps.copier.CopyOCILayoutToOCILayout(ctx, in.ScanLayout, layout, platform.OS, platform.Arch); err != nil {
-		_ = os.RemoveAll(layout)
-
-		return nil, err
-	}
-
-	trivyOutput := renderImageEvidenceTemplate(in.TrivyOutputTemplate, platform)
-
-	var scanErr error
-	if err := scanImageEvidenceLayout(ctx, deps, layout, trivyOutput, "", scan.forPlatform(platform)); err != nil {
-		scanErr = err
-	} else if in.Gate != nil {
-		scanErr = in.Gate(ctx, layout, platform.OS+"/"+platform.Arch)
-	}
-
-	if err := os.RemoveAll(layout); err != nil && scanErr == nil {
-		scanErr = fmt.Errorf("remove image evidence temp layout: %w", err)
-	}
-
-	return scanErr, nil
-}
-
-func validateMultiArchImageEvidenceInput(in ImageEvidenceInput) ([]imageEvidencePlatform, error) {
-	if in.OCILayout != "" || in.TrivyOutput != "" || in.SBOMOutput != "" {
-		return nil, fmt.Errorf("multi-arch image evidence uses --scan-layout with --trivy-output-template, not single-image source/output flags: %w", errs.ErrUsage)
-	}
-
-	platforms, err := parseImageEvidencePlatforms(in.Platforms)
-	if err != nil {
-		return nil, err
-	}
-
-	if err := validateMultiArchImageEvidenceTemplate(in.TrivyOutputTemplate, platforms); err != nil {
-		return nil, err
-	}
-
-	if in.ScanLayout == "" {
-		return nil, fmt.Errorf("scan layout is required for multi-arch image evidence: %w", errs.ErrUsage)
-	}
-
-	if err := requireImageEvidenceDir(in.ScanLayout, "scan layout"); err != nil {
-		return nil, err
-	}
-
-	return platforms, nil
-}
-
-// validateMultiArchImageEvidenceTemplate checks the per-arch output template.
-func validateMultiArchImageEvidenceTemplate(tpl string, platforms []imageEvidencePlatform) error {
-	if tpl == "" {
-		return fmt.Errorf("trivy output template is required: %w", errs.ErrUsage)
-	}
-
-	if err := validateImageEvidenceOutputTemplate(tpl, "trivy output template", platforms); err != nil {
-		return err
-	}
-
-	paths := make([]string, 0, len(platforms))
-	for _, platform := range platforms {
-		paths = append(paths, renderImageEvidenceTemplate(tpl, platform))
-	}
-
-	return validateImageEvidenceOutputPaths(paths)
 }
 
 func validateImageEvidenceOutputPaths(paths []string) error {
@@ -409,7 +278,7 @@ func retryImageEvidenceTrivy(ctx context.Context, deps imageEvidenceDeps, layout
 			return retry.Permanent(fmt.Errorf("remove previous trivy output %s: %w", trivyOutput, err))
 		}
 
-		err := runImageEvidenceTrivy(ctx, deps.trivy, deps.out, deps.stderr, layout, trivyOutput, scan.platform)
+		err := runImageEvidenceTrivy(ctx, deps.trivy, deps.out, deps.stderr, layout, trivyOutput)
 		if err != nil && !errs.Retriable(err) {
 			return retry.Permanent(err)
 		}
@@ -420,10 +289,9 @@ func retryImageEvidenceTrivy(ctx context.Context, deps imageEvidenceDeps, layout
 	}))
 }
 
-// runImageEvidenceTrivy scans layout into trivyOutput, the image of platform
-// when one is named. Trivy runs outside the caller's directory, so both
-// paths are made absolute.
-func runImageEvidenceTrivy(ctx context.Context, trivy ImageEvidenceTrivy, out, stderr io.Writer, layout, trivyOutput, platform string) error {
+// runImageEvidenceTrivy scans layout into trivyOutput. Trivy runs outside the
+// caller's directory, so both paths are made absolute.
+func runImageEvidenceTrivy(ctx context.Context, trivy ImageEvidenceTrivy, out, stderr io.Writer, layout, trivyOutput string) error {
 	input, err := filepath.Abs(layout)
 	if err != nil {
 		return retry.Permanent(fmt.Errorf("resolve %s: %w", layout, err))
@@ -434,7 +302,7 @@ func runImageEvidenceTrivy(ctx context.Context, trivy ImageEvidenceTrivy, out, s
 		return retry.Permanent(fmt.Errorf("resolve %s: %w", trivyOutput, err))
 	}
 
-	args := []string{
+	args := append([]string{
 		"image",
 		"--input", input,
 		"--scanners", "vuln",
@@ -443,12 +311,7 @@ func runImageEvidenceTrivy(ctx context.Context, trivy ImageEvidenceTrivy, out, s
 		"--timeout", imageEvidenceTrivyTimeout,
 		"--format", "json",
 		"--output", output,
-	}
-	args = append(args, security.TrivyDBSourceArgs()...)
-
-	if platform != "" {
-		args = append(args, "--platform", platform)
-	}
+	}, security.TrivyDBSourceArgs()...)
 
 	var said bytes.Buffer
 

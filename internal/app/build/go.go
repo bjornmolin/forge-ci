@@ -251,7 +251,7 @@ func GoBuildBinaries(ctx context.Context, tool GoTool, out, stderr io.Writer, in
 	// A blanket RemoveAll(dist) would silently delete sibling artifacts
 	// the user (or another tool) staged in dist/ — e.g. tarballs,
 	// release notes, SBOMs. Targeted cleanup keeps the contract narrow:
-	// `build go compile` owns its own platform subdirectories.
+	// `build go run` owns its own platform subdirectories.
 	dist, dir, err := openPlatformDist(dir)
 	if err != nil {
 		return err

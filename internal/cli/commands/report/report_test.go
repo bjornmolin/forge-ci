@@ -41,22 +41,6 @@ func TestPRCmd_PrefersPathOverInlineJSON(t *testing.T) {
 	}
 }
 
-func TestQualityCheckStatusCmd_NoArgsStillRendersSummary(t *testing.T) {
-	env := ghaenv.Setup(t)
-
-	cmd := reportcmd.New()
-	if err := cmd.Run(context.Background(), []string{"report", "status", "quality-check"}); err != nil {
-		t.Fatal(err)
-	}
-
-	body := env.Summary()
-	for _, want := range []string{"Pull Request Check Status", "Quality Check Results"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("missing %q in %s", want, body)
-		}
-	}
-}
-
 // An --extra value may hold commas; split on them, the second half became a
 // pair without '=' and the command refused it.
 func TestStageResultCmd_KeepsCommasInAPairValue(t *testing.T) {

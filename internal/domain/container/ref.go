@@ -243,18 +243,6 @@ func CanonicalImageRef(ref string) (string, error) {
 	return repository + "@" + digest, nil
 }
 
-// ImageNameForRef returns the repository/name for a tag or digest ref.
-func ImageNameForRef(ref string) (string, error) {
-	canonical, err := CanonicalImageRef(ref)
-	if err != nil {
-		return "", err
-	}
-
-	name, _, _ := strings.Cut(canonical, "@")
-
-	return ImageNameWithoutTag(name)
-}
-
 // RegistryHost returns the registry authority from either an HTTP(S) URL, a
 // bare host, or a fully qualified OCI repository path.
 func RegistryHost(raw string) (string, error) {

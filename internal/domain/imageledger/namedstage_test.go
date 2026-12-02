@@ -52,19 +52,8 @@ func TestPlanReleasePromotionRollback_JournalsANamedStage(t *testing.T) {
 	staging.Name = "staging"
 	require.ErrorIs(t, imageledger.ValidatePromotionJournalIntent(records, []imageledger.Entry{entry}, "v1.2.3", staging), errs.ErrValidation)
 
-	release := imageledger.Stage{Name: "release", UseEntryReleaseTags: true, TargetRepo: "mirror.example"}
+	release := imageledger.Stage{Name: "release", TargetRepo: "mirror.example"}
 	require.ErrorIs(t, imageledger.ValidatePromotionJournalIntent(records, []imageledger.Entry{entry}, "v1.2.3", release), errs.ErrValidation)
-}
-
-func TestPlanReleasePromotionRollback_RefusesTheReleasePointerWithoutLedgerTags(t *testing.T) {
-	t.Parallel()
-
-	entry := candidateEntry()
-	reg := &fakePromotionRollbackRegistry{digests: map[string]string{entry.CandidateTag: goodDigest}}
-
-	_, err := imageledger.PlanReleasePromotionRollback(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release"})
-	require.ErrorIs(t, err, errs.ErrUsage)
-	require.Empty(t, reg.events)
 }
 
 // Rolling a named stage back restores its tag to the digest it held before,
@@ -157,7 +146,7 @@ func TestCleanup_RefusesAStageThatDoesNotKeepTheDigest(t *testing.T) {
 	for _, stage := range []imageledger.Stage{
 		{Name: "dev"},
 		{Name: "dev", TargetRepo: "mirror.example"},
-		{Name: "release", UseEntryReleaseTags: true, TargetRepo: "mirror.example"},
+		{Name: "release", TargetRepo: "mirror.example"},
 	} {
 		reg := &fakeCleanupRegistry{digests: map[string]string{
 			entry.CandidateTag:                         goodDigest,
@@ -174,7 +163,7 @@ func TestCleanup_RefusesAStageThatDoesNotKeepTheDigest(t *testing.T) {
 	}
 
 	reg := &fakeCleanupRegistry{digests: map[string]string{entry.CandidateTag: goodDigest, entry.FinalTag: goodDigest}}
-	result, err := imageledger.Cleanup(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release", UseEntryReleaseTags: true})
+	result, err := imageledger.Cleanup(t.Context(), reg, []imageledger.Entry{entry}, "v1.2.3", imageledger.Stage{Name: "release"})
 	require.NoError(t, err)
 	require.Equal(t, 1, result.Deleted)
 

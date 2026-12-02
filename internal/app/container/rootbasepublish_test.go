@@ -111,7 +111,7 @@ func (r *rootBaseRegistry) Labels(_ context.Context, ref string) (map[string]str
 	return r.images[ref].Labels, nil
 }
 
-func (r *rootBaseRegistry) MergeManifestWithDigest(_ context.Context, repository string, digests, tags []string) (string, error) {
+func (r *rootBaseRegistry) MergeManifest(_ context.Context, repository string, digests, tags []string) (string, error) {
 	r.onWrite()
 	// Assembly checks the served index digest; no registry server is started.
 	index := v1.IndexManifest{SchemaVersion: 2, MediaType: types.OCIImageIndex}

@@ -182,7 +182,7 @@ func TestPromoteLedger_MultiImagePartialEvidenceRetryPreservesJournal(t *testing
 func TestRollbackReleasePromotion_RetryAfterRestoreOrDeleteResponseLoss(t *testing.T) {
 	for _, operation := range []string{"restore", "delete"} {
 		t.Run(operation, func(t *testing.T) {
-			run, reg, bases := boundaryPromotion(t, imageledger.Stage{UseEntryReleaseTags: true})
+			run, reg, bases := boundaryPromotion(t, imageledger.Stage{})
 			// One final predates this transaction; the other is transaction-owned.
 			reg.tags[run.Entries[0].FinalTag] = run.Entries[0].Digest
 			before := maps.Clone(reg.tags)

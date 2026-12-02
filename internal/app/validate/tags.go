@@ -50,7 +50,7 @@ type gitOps interface {
 	TagSHA(ctx context.Context, tag string) (string, error)
 }
 
-// TagUniquenessInput drives `validate tag-uniqueness`.
+// TagUniquenessInput drives the tag-uniqueness check of `validate prerequisites`.
 type TagUniquenessInput struct {
 	Tag           string
 	IgnoreTag     string
@@ -109,7 +109,7 @@ func TagUniqueness(ctx context.Context, repo gitOps, out io.Writer, in TagUnique
 	return nil
 }
 
-// TagCommitInput drives `validate tag-commit`.
+// TagCommitInput drives `validate tag commit`.
 type TagCommitInput struct {
 	Tag         string
 	Branch      string // empty defaults to "main"
@@ -217,7 +217,7 @@ func TagCommit(ctx context.Context, repo gitOps, out io.Writer, in TagCommitInpu
 	return nil
 }
 
-// TagSignatureInput drives `validate tag-signature`.
+// TagSignatureInput drives `validate tag signature`.
 type TagSignatureInput struct {
 	Tag                 string
 	Repository          string // optional, used to render the docs URL on failure

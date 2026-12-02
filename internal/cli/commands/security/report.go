@@ -23,8 +23,7 @@ const (
 )
 
 // reportGroup wires `forge-ci security report <subcmd>` — every
-// subcommand here transforms or uploads an existing security report
-// produced by a prior `security scan ...` step.
+// subcommand here transforms or uploads an existing security report.
 func reportGroup() *cli.Command {
 	return &cli.Command{
 		Name:  "report",
@@ -32,7 +31,6 @@ func reportGroup() *cli.Command {
 		Commands: []*cli.Command{
 			reportEnrichSARIFCmd(),
 			reportUploadSARIFCmd(),
-			reportToGitLabContainerCmd(),
 			reportToGitLabSASTCmd(),
 		},
 	}
@@ -103,56 +101,6 @@ func reportUploadSARIFCmd() *cli.Command {
 					Category:   cmd.String("category"),
 				})
 			})
-		},
-	}
-}
-
-func reportToGitLabContainerCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "to-gitlab-container",
-		Usage: "convert Trivy JSON to a GitLab container-scanning report",
-		Description: `EXAMPLE:
-   forge-ci security report to-gitlab-container --input trivy.json --output gl-container-scanning.json`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:     flagInput,
-				Required: true,
-				Sources:  cli.EnvVars("INPUT_FILE"),
-				Usage:    "Trivy JSON report to convert",
-			},
-			&cli.StringFlag{
-				Name:     flagOutput,
-				Required: true,
-				Sources:  cli.EnvVars("OUTPUT_FILE"),
-				Usage:    "destination path for the GitLab container-scanning report",
-			},
-			&cli.StringFlag{
-				Name:    flagImageRef,
-				Sources: cli.EnvVars("IMAGE_REF"),
-				Usage:   "fully qualified image (registry/owner/name@sha256:…); falls back to ArtifactName from the Trivy JSON when empty",
-			},
-			&cli.StringFlag{
-				Name:    "trivy-version",
-				Sources: cli.EnvVars("TRIVY_VERSION"),
-				Usage:   "Trivy version embedded in scan.scanner.version of the GitLab report (default: unknown)",
-			},
-		},
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			out := cmd.String(flagOutput)
-
-			n, err := appsecurity.TrivyToGitLabContainer(appsecurity.TransformInput{
-				InputPath:    cmd.String(flagInput),
-				OutputPath:   out,
-				TrivyVersion: cmd.String("trivy-version"),
-				ImageRef:     cmd.String(flagImageRef),
-			})
-			if err != nil {
-				return err
-			}
-
-			_, _ = fmt.Fprintf(os.Stderr, "Wrote GitLab container-scanning report: %s (%d findings)\n", out, n)
-
-			return nil
 		},
 	}
 }

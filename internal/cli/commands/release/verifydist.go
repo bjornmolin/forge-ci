@@ -137,7 +137,7 @@ EXAMPLE:
 			case cmd.Bool("canonical-payload"):
 				err = apprelease.VerifyCanonicalPayload(dir, digest)
 			default:
-				err = apprelease.VerifyDistWithManifestRoot(dir, digest, cmd.String("manifest-root"))
+				err = apprelease.VerifyDist(dir, digest, cmd.String("manifest-root"))
 			}
 
 			if err != nil {

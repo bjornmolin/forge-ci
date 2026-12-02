@@ -79,8 +79,7 @@ as its own foldable "Summary" section. To keep it as a file too, set
 exists, and declare it under the job's `artifacts.paths`, as the build
 templates do. Use `artifacts.when: always` when failure summaries must also be
 uploaded. The CLI appends Markdown; the workflow owns publication and retention.
-`CI_OUTPUT` is the separate dotenv destination for scalar outputs. Structured
-job/stage records use the [file-based report handoff](workflows.md#file-based-report-handoff).
+`CI_OUTPUT` is the separate dotenv destination for scalar outputs.
 
 ## Installing `forge-ci`
 

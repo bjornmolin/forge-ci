@@ -49,7 +49,7 @@ type SignerImageTool interface {
 // An architecture artifact must name a single image, not a multi-platform index.
 type SignerManifestRegistry interface {
 	RawManifestRegistry
-	MergeManifestWithDigest(ctx context.Context, image string, digests, tags []string) (string, error)
+	MergeManifest(ctx context.Context, image string, digests, tags []string) (string, error)
 	ImagePlatform(ctx context.Context, ref string) (string, string, error)
 	Labels(ctx context.Context, ref string) (map[string]string, error)
 }
@@ -200,7 +200,7 @@ func (e *StagedLayoutEvidence) check(ctx context.Context, out io.Writer, inputs 
 	for idx, in := range inputs {
 		platform := platforms[idx]
 
-		err := ImageEvidence(ctx, nil, e.Trivy, e.Syft, out, e.Stderr, ImageEvidenceInput{
+		err := ImageEvidence(ctx, e.Trivy, e.Syft, out, e.Stderr, ImageEvidenceInput{
 			OCILayout:   in.Directory,
 			TrivyOutput: renderImageEvidenceTemplate(e.TrivyOutputTemplate, platform),
 			SBOMOutput:  renderImageEvidenceTemplate(e.SBOMOutputTemplate, platform),
@@ -485,7 +485,7 @@ func (s *StagedSignerImage) Publish(ctx context.Context, registry StagedSignerRe
 		return nil, err
 	}
 
-	if _, uploadErr := publishVerifiedImageLayouts(ctx, registry, out, s.inputs, s.digests, in.RetryAttempts, in.RetryDelay); uploadErr != nil {
+	if uploadErr := publishVerifiedImageLayouts(ctx, registry, out, s.inputs, s.digests, in.RetryAttempts, in.RetryDelay); uploadErr != nil {
 		return nil, uploadErr
 	}
 
@@ -586,7 +586,7 @@ func AssembleSignerImageManifest(ctx context.Context, registry SignerManifestReg
 	}
 
 	mergedDigest, err := retry.Do(ctx, out, retry.Attempts(in.RetryAttempts, DefaultSignerImageAttempts), retry.Delay(in.RetryDelay, DefaultSignerImageRetryDelay), func() (string, error) {
-		return registry.MergeManifestWithDigest(ctx, derived.ImageRepository, derived.Digests, []string{derived.ManifestTag})
+		return registry.MergeManifest(ctx, derived.ImageRepository, derived.Digests, []string{derived.ManifestTag})
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to push signer image manifest: %w", err)

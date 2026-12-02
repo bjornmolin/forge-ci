@@ -53,7 +53,7 @@ func TestPromotionTargets_RejectInvalidComposedReferences(t *testing.T) {
 				t.Parallel()
 
 				reg := &fakePromotionRollbackRegistry{digests: map[string]string{first.CandidateTag: first.Digest, second.CandidateTag: second.Digest}}
-				stage := imageledger.Stage{UseEntryReleaseTags: true, TargetRepo: prefix}
+				stage := imageledger.Stage{TargetRepo: prefix}
 
 				records, err := imageledger.PlanReleasePromotionRollback(t.Context(), reg, entries, "v1.2.3", stage)
 				if !errors.Is(err, errs.ErrValidation) || len(records) != 0 || len(reg.events) != 0 {
@@ -70,7 +70,7 @@ func TestPromotionTargets_RegistryAliasesCannotOwnTheSameTag(t *testing.T) {
 	first := promotionTargetEntry("docker.io/review/app", "go", goodDigest)
 	second := promotionTargetEntry("index.docker.io/review/app", "rust", otherDigest)
 	entries := []imageledger.Entry{first, second}
-	stage := imageledger.Stage{UseEntryReleaseTags: true}
+	stage := imageledger.Stage{}
 
 	if err := imageledger.ValidateAll(entries, "v1.2.3"); err != nil {
 		t.Fatal(err)

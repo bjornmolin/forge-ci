@@ -17,8 +17,8 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/version"
 )
 
-// LedgerPromotion carries the promote workflow's inputs; `ledger promote` and
-// `release-images promote` both build one and call PromoteLedger.
+// LedgerPromotion carries the inputs `release-images promote` hands to
+// PromoteLedger.
 type LedgerPromotion struct {
 	Registry        imageledger.Registry
 	SignatureCopier imageledger.SignatureCopier
@@ -36,7 +36,7 @@ type LedgerPromotion struct {
 // plan first (the rollback source of truth), promote every entry to the
 // stage, then report how many destination tags were copied.
 func PromoteLedger(ctx context.Context, run LedgerPromotion) error {
-	if parsed, ok := version.ParseSemverTag(run.ReleaseTag); ok && parsed.Prerelease != "" && (!run.Stage.IsRelease() || !run.Stage.UseEntryReleaseTags) {
+	if parsed, ok := version.ParseSemverTag(run.ReleaseTag); ok && parsed.Prerelease != "" && !run.Stage.IsRelease() {
 		return fmt.Errorf("prereleases publish version-specific image tags, not stage aliases: %w", errs.ErrValidation)
 	}
 

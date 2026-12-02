@@ -206,7 +206,7 @@ func gradleConfigurationOption(args []string, index int) ([]string, int, error) 
 
 // GradleSBOM applies the cyclonedx-gradle-plugin via a throwaway init
 // script and runs `cyclonedxBom` to produce build/reports/bom.json.
-// This is the Gradle build-SBOM implementation behind `forge-ci build gradle sbom`.
+// The Android release build calls it.
 //
 // Init-script cleanup is attempted before return regardless of success.
 // Removal errors are returned alongside any native Gradle failure.

@@ -4,7 +4,6 @@
 package container
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -14,64 +13,23 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 )
 
-func TestCaptureEntryDigest_PinsTheRefToADigestOrFails(t *testing.T) {
-	t.Parallel()
-
-	const dig = "sha256:" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-	// Staging flow: resolve from the candidate tag, rewrite Ref + Digest.
-	entry := imageledger.Entry{
-		CandidateTag: "forge.example/examplescope/repo:staging-v1.2.3",
-		FinalTag:     "forge.example/examplescope/repo:v1.2.3",
-	}
-	if err := captureEntryDigest(context.Background(), stubResolver{entry.CandidateTag: dig}, &entry); err != nil {
-		t.Fatal(err)
-	}
-
-	if entry.Digest != dig {
-		t.Errorf("Digest = %q", entry.Digest)
-	}
-
-	if entry.Ref != "forge.example/examplescope/repo@"+dig {
-		t.Errorf("Ref = %q (should be candidate's registry path + @digest)", entry.Ref)
-	}
-
-	// Direct push: no candidate → resolve from the final tag.
-	e2 := imageledger.Entry{FinalTag: "forge.example/examplescope/repo:v1.2.3"}
-	if err := captureEntryDigest(context.Background(), stubResolver{e2.FinalTag: dig}, &e2); err != nil {
-		t.Fatal(err)
-	}
-
-	if e2.Ref != "forge.example/examplescope/repo@"+dig {
-		t.Errorf("direct-push Ref = %q", e2.Ref)
-	}
-
-	// No tag to resolve → usage error.
-	if err := captureEntryDigest(context.Background(), stubResolver{}, &imageledger.Entry{}); !errors.Is(err, errs.ErrUsage) {
-		t.Errorf("no tag should be a usage error, got %v", err)
-	}
-}
-
-func TestLedgerAddEntryFromFlags_ShapesForgejoReleaseImageRecord(t *testing.T) {
+func TestLedgerEntryFromInput_ShapesReleaseImageRecord(t *testing.T) {
 	t.Parallel()
 
 	const dig = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-	entry, releaseTag, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
-		ReleaseTag:       "v1.2.3",
-		Role:             "flavor",
-		ImageKind:        string(imageledger.ImageKindRelease),
-		Flavor:           "rust",
-		ImageName:        "docker://forge.example/examplescope/myapp:ignored",
-		Digest:           dig,
-		FinalTagName:     "v1.2.3-rust",
-		CandidateTagName: "staging-v1.2.3-rust",
-		MovingTagName:    "rust",
-		BaseRef:          "forge.example/examplescope/myapp-base@" + dig,
-		BaseInputID:      "base-input",
-		DefaultSBOM:      true,
-		SourceSHA:        "0123456789abcdef0123456789abcdef01234567",
-		Platform:         "linux/arm64",
+	entry, releaseTag, err := ledgerEntryFromInput(AddLedgerEntryInput{
+		ReleaseTag:    "v1.2.3",
+		Role:          "flavor",
+		ImageKind:     string(imageledger.ImageKindRelease),
+		Flavor:        "rust",
+		ImageName:     "docker://forge.example/examplescope/myapp:ignored",
+		Digest:        dig,
+		FinalTagName:  "v1.2.3-rust",
+		MovingTagName: "rust",
+		BaseRef:       "forge.example/examplescope/myapp-base@" + dig,
+		BaseInputID:   "base-input",
+		SBOM:          "dist/rust-1.2.3-0123456-analyzed-container-linux-arm64-sbom.cyclonedx.json",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -99,92 +57,14 @@ func TestLedgerAddEntryFromFlags_ShapesForgejoReleaseImageRecord(t *testing.T) {
 	}
 }
 
-func TestLedgerAddEntryFromFlags_DirectPushDoesNotInventCandidate(t *testing.T) {
-	t.Parallel()
-
-	const dig = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-	entry, releaseTag, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
-		Role:         "distroless",
-		ImageName:    "forge.example/examplescope/myapp",
-		Digest:       dig,
-		FinalTagName: "v1.2.3",
-		SBOM:         "dist/image-sbom.cyclonedx.json",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if releaseTag != "v1.2.3" {
-		t.Fatalf("releaseTag = %q", releaseTag)
-	}
-
-	if entry.CandidateTag != "" {
-		t.Fatalf("CandidateTag = %q, want empty", entry.CandidateTag)
-	}
-
-	if entry.Ref != "forge.example/examplescope/myapp@"+dig {
-		t.Fatalf("Ref = %q", entry.Ref)
-	}
-}
-
-func TestLedgerAddEntryFromFlags_CanDeriveCandidateWhenRequested(t *testing.T) {
-	t.Parallel()
-
-	const dig = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-	entry, _, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
-		ReleaseTag:         "v1.2.3",
-		ImageName:          "forge.example/examplescope/myapp",
-		Digest:             dig,
-		FinalTagName:       "v1.2.3-alpine",
-		DeriveCandidateTag: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if entry.CandidateTag != "forge.example/examplescope/myapp:staging-v1.2.3-alpine" {
-		t.Fatalf("CandidateTag = %q", entry.CandidateTag)
-	}
-}
-
-func TestLedgerAddEntryFromFlags_KeepsLegacyImageNameMode(t *testing.T) {
-	t.Parallel()
-
-	const dig = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-	entry, releaseTag, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
-		ReleaseTag:          "v1.2.3",
-		ImageName:           "forge.example/owner/repo",
-		Digest:              dig,
-		LegacyImageNameMode: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if releaseTag != "v1.2.3" {
-		t.Fatalf("releaseTag = %q", releaseTag)
-	}
-
-	if entry.FinalTag != "forge.example/owner/repo:v1.2.3" {
-		t.Fatalf("FinalTag = %q", entry.FinalTag)
-	}
-
-	if entry.CandidateTag != "forge.example/owner/repo:staging-v1.2.3" {
-		t.Fatalf("CandidateTag = %q", entry.CandidateTag)
-	}
-}
-
-func TestLedgerAddEntryFromFlags_RecordsSBOMPinAndProvenanceExtras(t *testing.T) {
+func TestLedgerEntryFromInput_RecordsSBOMPinAndProvenanceExtras(t *testing.T) {
 	t.Parallel()
 
 	const dig = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 	pin := strings.Repeat("a", 64)
 
-	entry, _, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
+	entry, _, err := ledgerEntryFromInput(AddLedgerEntryInput{
 		Role:           "distroless",
 		ImageName:      "forge.example/examplescope/myapp",
 		Digest:         dig,
@@ -206,7 +86,7 @@ func TestLedgerAddEntryFromFlags_RecordsSBOMPinAndProvenanceExtras(t *testing.T)
 		t.Errorf("Provenance = %#v, want %#v", entry.Provenance, wantExtras)
 	}
 
-	// The domain accepts the shaped entry, so `ledger add` records it.
+	// The domain accepts the shaped entry, so publication records it.
 	if _, _, err := imageledger.Append([]byte("[]"), entry, "v1.2.3"); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
@@ -229,7 +109,7 @@ func TestLedgerAddEntryFromFlags_RecordsSBOMPinAndProvenanceExtras(t *testing.T)
 	}
 }
 
-func TestLedgerAddEntryFromFlags_RejectsMalformedProvenanceJSON(t *testing.T) {
+func TestLedgerEntryFromInput_RejectsMalformedProvenanceJSON(t *testing.T) {
 	t.Parallel()
 
 	const dig = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -241,7 +121,7 @@ func TestLedgerAddEntryFromFlags_RejectsMalformedProvenanceJSON(t *testing.T) {
 		"null":      `null`,
 		"truncated": `{"a":`,
 	} {
-		_, _, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
+		_, _, err := ledgerEntryFromInput(AddLedgerEntryInput{
 			Role:           "distroless",
 			ImageName:      "forge.example/examplescope/myapp",
 			Digest:         dig,
@@ -251,20 +131,5 @@ func TestLedgerAddEntryFromFlags_RejectsMalformedProvenanceJSON(t *testing.T) {
 		if !errors.Is(err, errs.ErrMalformedInput) {
 			t.Errorf("%s: err = %v, want ErrMalformedInput", name, err)
 		}
-	}
-}
-
-func TestLedgerAddEntryFromFlags_RejectsAmbiguousCandidateInputs(t *testing.T) {
-	t.Parallel()
-
-	_, _, err := ledgerAddEntryFromFlags(AddLedgerEntryInput{
-		ReleaseTag:         "v1.2.3",
-		ImageName:          "forge.example/owner/repo",
-		FinalTagName:       "v1.2.3",
-		DeriveCandidateTag: true,
-		CandidateTagName:   "staging-v1.2.3",
-	})
-	if !errors.Is(err, errs.ErrUsage) {
-		t.Fatalf("err = %v, want usage", err)
 	}
 }

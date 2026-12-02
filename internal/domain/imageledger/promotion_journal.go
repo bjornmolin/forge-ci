@@ -71,7 +71,7 @@ type PromotionRollbackRegistry interface {
 // from the ledger alone once the promotion has run, and a named stage, whose
 // one <base>:<stage> tag is recorded as a moving tag.
 func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entries []Entry, releaseTag string, stage Stage) ([]PromotionRecord, error) {
-	if err := validatePromotionJournalStage(stage); err != nil {
+	if err := stage.Validate(); err != nil {
 		return nil, err
 	}
 
@@ -86,10 +86,6 @@ func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entri
 	records := make([]PromotionRecord, 0, len(entries))
 
 	for idx, entry := range entries {
-		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
-			continue
-		}
-
 		record, err := planPromotionRecord(ctx, reg, entry, releaseTag, stage)
 		if err != nil {
 			return nil, fmt.Errorf("imageledger: entry %d: %w", idx, err)
@@ -106,7 +102,7 @@ func PlanReleasePromotionRollback(ctx context.Context, reg DigestResolver, entri
 }
 
 func planPromotionRecord(ctx context.Context, reg DigestResolver, entry Entry, releaseTag string, stage Stage) (PromotionRecord, error) {
-	source, err := promotionSource(ctx, reg, entry, stage.AllowDigestRefFallback)
+	source, err := promotionSource(ctx, reg, entry)
 	if err != nil {
 		return PromotionRecord{}, err
 	}
@@ -160,7 +156,7 @@ func planPromotionRecord(ctx context.Context, reg DigestResolver, entry Entry, r
 // recomputed: preserving those original values is the reason the journal is
 // reused instead of overwritten after a partial promotion.
 func ValidatePromotionJournalIntent(records []PromotionRecord, entries []Entry, releaseTag string, stage Stage) error {
-	if err := validatePromotionJournalStage(stage); err != nil {
+	if err := stage.Validate(); err != nil {
 		return err
 	}
 
@@ -171,10 +167,6 @@ func ValidatePromotionJournalIntent(records []PromotionRecord, entries []Entry, 
 	recordIdx := 0
 
 	for entryIdx, entry := range entries {
-		if entry.CandidateTag == "" && !stage.AllowDigestRefFallback {
-			continue
-		}
-
 		if recordIdx >= len(records) {
 			return fmt.Errorf("imageledger: promotion journal is missing entry %d: %w", entryIdx, errs.ErrValidation)
 		}
@@ -191,14 +183,6 @@ func ValidatePromotionJournalIntent(records []PromotionRecord, entries []Entry, 
 	}
 
 	return validateUniquePromotionTargets(records)
-}
-
-func validatePromotionJournalStage(stage Stage) error {
-	if stage.IsRelease() && !stage.UseEntryReleaseTags {
-		return fmt.Errorf("imageledger: a release-stage promotion journal requires ledger release tags: %w", errs.ErrUsage)
-	}
-
-	return stage.Validate()
 }
 
 // journalStage is the stage a record names: empty for the release stage, so
@@ -239,19 +223,15 @@ func validatePromotionJournalEntry(record PromotionRecord, entry Entry, releaseT
 		return err
 	}
 
-	if digest != entry.Digest || !journalSourceMatchesEntry(record.SourceRef, entry, stage.AllowDigestRefFallback) {
+	if digest != entry.Digest || !journalSourceMatchesEntry(record.SourceRef, entry) {
 		return fmt.Errorf("source differs: %w", errs.ErrValidation)
 	}
 
 	return nil
 }
 
-func journalSourceMatchesEntry(source string, entry Entry, allowDigestRefFallback bool) bool {
-	if entry.CandidateTag != "" && source == journalSourceRef(entry.CandidateTag, entry.Digest) {
-		return true
-	}
-
-	return allowDigestRefFallback && source == entry.Ref
+func journalSourceMatchesEntry(source string, entry Entry) bool {
+	return source == entry.Ref || (entry.CandidateTag != "" && source == journalSourceRef(entry.CandidateTag, entry.Digest))
 }
 
 // journalDestinationTags selects the promotion's final and moving tags from

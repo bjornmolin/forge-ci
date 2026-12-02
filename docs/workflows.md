@@ -176,16 +176,10 @@ with a status the CLI does not know, counts as a failure. The stage is
 failed, `skipped` (with `ran: false`) if nothing ran, and `success` otherwise.
 The reporter's exit code is not the verdict: a gate must read the result JSON.
 
-#### File-based report handoff
-
-`CI_RESULTS_DIR` (default `.ci-results`) is the local result store.
-`report job-result` writes `jobs/<name>.json` there; `report stage-result`,
-given no explicit results, collects those files and writes
-`<stage>-result.json`. Neither command moves files between jobs: the workflow
-uploads the records and restores them in the next job with its forge's
-artifact transport. Use a fresh directory for each run and stage, since a
-record names only the job and its result, and an old directory can carry an
-old success.
+`report stage-result` takes the job results from `--job-results` (the
+workflow's `toJson(needs)`) or from explicit `--result` pairs, and refuses to
+run with neither. It writes `<stage>-result.json` under `CI_RESULTS_DIR`
+(default `.ci-results`).
 
 ### Release Workflow Architecture
 

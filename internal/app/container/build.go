@@ -66,10 +66,9 @@ type BuildImageInput struct {
 // BuildImage builds one image. For push-by-digest it stages the build into an
 // OCI layout with buildah and pushes it TAGLESS by digest with ggcr (no daemon,
 // no GitHub action, no ephemeral tag to clean up), recording the digest on the
-// OutputSink so the downstream `container manifest merge` can reference it.
-// Load and local modes build in place and push nothing. OCI mode retains a fresh
-// layout without registry writes; `container layout record` binds its identity
-// for the dependent publication job after the configured scan succeeds.
+// OutputSink for the caller to assemble into a multi-platform index. Load and
+// local modes build in place and push nothing. OCI mode retains a fresh layout
+// without registry writes for the job that consumes it.
 func BuildImage(
 	ctx context.Context,
 	builder imageBuilder,

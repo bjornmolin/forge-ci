@@ -15,20 +15,16 @@ import (
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
 	"github.com/diggsweden/forge-ci/internal/cli/regflags"
-	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 )
 
-// manifestGroup wires `forge-ci container manifest <verb>` —
-// container manifest-list operations: merge per-platform digests
-// into a single manifest, or inspect an existing one.
+// manifestGroup wires `forge-ci container manifest <verb>`: read a
+// manifest's digest, or tag an existing manifest.
 func manifestGroup() *cli.Command {
 	return &cli.Command{
 		Name:  "manifest",
-		Usage: "inspect, digest, merge, and tag container manifests",
+		Usage: "digest and tag container manifests",
 		Commands: []*cli.Command{
 			manifestDigestCmd(),
-			manifestMergeCmd(),
-			manifestInspectCmd(),
 			manifestTagCmd(),
 		},
 	}
@@ -84,52 +80,6 @@ manifests and multi-platform indexes alike.`,
 				_, _ = fmt.Fprintln(os.Stdout, result.Digest)
 
 				return nil
-			})
-		},
-	}
-}
-
-func manifestMergeCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "merge",
-		Usage: "create a manifest list from digest marker files and tags",
-		Description: `EXAMPLE:
-   # Assemble a multi-arch index from per-arch digest markers and apply tags
-   forge-ci container manifest merge --image-name ghcr.io/owner/app \
-     --tags "v1.2.3" --digests-dir /tmp/digests`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: flagImageName, Sources: cli.EnvVars("IMAGE_NAME"), Usage: "base image name (without tag) the manifest list points to"},
-			&cli.StringFlag{Name: flagTags, Sources: cli.EnvVars("TAGS"), Usage: "newline-separated tags to publish for the manifest list"},
-			&cli.StringFlag{Name: "digests-dir", Value: domaincontainer.DefaultDigestsDir, Sources: cli.EnvVars("DIGESTS_DIR"), Usage: "directory holding the per-arch digest marker files"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return appcontainer.MergeManifest(ctx, ociregistry.New(), os.Stderr, appcontainer.MergeManifestInput{
-				ImageName:  cmd.String(flagImageName),
-				Tags:       cmd.String(flagTags),
-				DigestsDir: cmd.String("digests-dir"),
-			})
-		},
-	}
-}
-
-func manifestInspectCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "inspect",
-		Usage: "inspect a pushed manifest list and emit image/digest outputs",
-		Description: `EXAMPLE:
-   forge-ci container manifest inspect --image-ref ghcr.io/owner/app:v1.2.3`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: flagImageRef, Sources: cli.EnvVars("IMAGE_REF"), Usage: "fully-qualified image reference (registry/owner/name:tag) to inspect"},
-			&cli.StringFlag{Name: flagTags, Sources: cli.EnvVars("TAGS"), Usage: "newline-separated tags whose digest output is emitted to the sink"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				_, err := appcontainer.InspectManifest(ctx, ociregistry.New(), d.OutputSink, os.Stderr, appcontainer.InspectManifestInput{
-					Image: cmd.String("image-ref"),
-					Tags:  cmd.String(flagTags),
-				})
-
-				return err
 			})
 		},
 	}

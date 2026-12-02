@@ -37,7 +37,7 @@ func TestManifestPullDenial_ExplainsAccessMode(t *testing.T) {
 				adapter, err = WithRepositoryPullCredentials(repository, "reader", "fixture-secret", "")
 				require.NoError(t, err)
 				// Only this local HTTP fixture bypasses TLS; production scoped pulls require it.
-				adapter.explicitTLS = false
+				adapter.requireTLS = false
 			}
 
 			_, err := adapter.Manifest(t.Context(), repository+"@sha256:"+strings.Repeat("a", 64))

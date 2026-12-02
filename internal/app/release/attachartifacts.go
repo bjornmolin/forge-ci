@@ -3,57 +3,7 @@
 
 package release
 
-import (
-	"context"
-	"fmt"
-	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
-
-	"github.com/diggsweden/forge-ci/internal/domain/ci"
-	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
-)
-
-// AttachArtifactsInput drives `release attach-artifacts`.
-type AttachArtifactsInput struct {
-	UserAttach   string
-	BinariesDir  string
-	BinariesGlob string
-}
-
-// AttachArtifacts emits the effective release attachment glob list.
-func AttachArtifacts(ctx context.Context, sink ci.OutputSink, out io.Writer, in AttachArtifactsInput) (string, error) {
-	binariesDir := in.BinariesDir
-	if binariesDir == "" {
-		binariesDir = domainrelease.DefaultReleaseBinariesDir
-	}
-
-	binariesGlob := in.BinariesGlob
-	if binariesGlob == "" {
-		binariesGlob = domainrelease.DefaultReleaseBinariesGlob
-	}
-
-	patterns := splitAttachPatterns(in.UserAttach)
-	if hasFiles(binariesDir) {
-		if binariesGlob != "" && !slices.Contains(patterns, binariesGlob) {
-			patterns = append(patterns, binariesGlob)
-		}
-	}
-
-	effective := strings.Join(patterns, ",")
-	if err := sink.Set(ctx, "attach-artifacts", effective); err != nil {
-		return "", err
-	}
-
-	if out != nil {
-		_, _ = fmt.Fprintln(out, effective)
-	}
-
-	return effective, nil
-}
+import "strings"
 
 func splitAttachPatterns(value string) []string {
 	parts := strings.FieldsFunc(value, func(r rune) bool {
@@ -71,21 +21,4 @@ func splitAttachPatterns(value string) []string {
 	}
 
 	return out
-}
-
-func hasFiles(root string) bool {
-	found := false
-	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
-		// Skip per-entry errors (permissions, race-deleted files) and
-		// keep walking — `hasFiles` only needs to find one entry.
-		if err != nil || d == nil || d.IsDir() {
-			return nil //nolint:nilerr // skip unreadable entry, keep walking
-		}
-
-		found = true
-
-		return os.ErrExist
-	})
-
-	return found
 }

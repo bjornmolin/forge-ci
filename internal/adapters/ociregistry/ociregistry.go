@@ -62,12 +62,10 @@ const unknownPlatform = "unknown"
 // API. It satisfies imageledger.Registry and the manifest-helper registry
 // surface in internal/app/container.
 type Adapter struct {
-	AuthFile    string
-	boundAuth   authn.Authenticator
-	pullAuth    *repositoryPullAuth
-	anonymous   bool
-	insecure    bool
-	explicitTLS bool
+	AuthFile   string
+	pullAuth   *repositoryPullAuth
+	anonymous  bool
+	requireTLS bool // the parent-pull reader: never plain HTTP, loopback included
 }
 
 // New returns an Adapter authenticating from the default keychain.
@@ -105,53 +103,11 @@ func WithRepositoryPullCredentials(repository, username, password, authOrigin st
 		trusted = append(trusted, httpsAuthority(u))
 	}
 
-	return &Adapter{explicitTLS: true, pullAuth: &repositoryPullAuth{
+	return &Adapter{requireTLS: true, pullAuth: &repositoryPullAuth{
 		repository: ref.Name(),
 		auth:       &authn.Basic{Username: username, Password: password},
 		trusted:    trusted,
 	}}, nil
-}
-
-// ImagePublication binds one destination and resolves its credential before
-// a builder can replace the filesystem. Push and read-back never reopen the
-// auth file or rerun a credential helper.
-type ImagePublication struct {
-	registry *Adapter
-	imageRef string
-}
-
-// BindImagePublication resolves the credential for imageRef and binds it to
-// the returned publication.
-func BindImagePublication(authFile, imageRef string) (*ImagePublication, error) {
-	source := WithAuthFile(authFile)
-
-	ref, err := source.parse(imageRef)
-	if err != nil {
-		return nil, fmt.Errorf("parse publication reference: %w: %w", err, errs.ErrUsage)
-	}
-
-	auth, err := source.keychain().Resolve(ref.Context())
-	if err != nil {
-		return nil, err
-	}
-
-	return &ImagePublication{registry: &Adapter{boundAuth: auth}, imageRef: imageRef}, nil
-}
-
-// PushLayout pushes the layout to the bound destination and returns its digest.
-func (p *ImagePublication) PushLayout(ctx context.Context, layoutDir string) (string, error) {
-	return p.registry.PushLayout(ctx, layoutDir, p.imageRef)
-}
-
-// Manifest reads the bound destination back with the bound credential.
-func (p *ImagePublication) Manifest(ctx context.Context) ([]byte, error) {
-	return p.registry.Manifest(ctx, p.imageRef)
-}
-
-// WithAuthFileAndTLS preserves the push commands' explicit TLS choice for both
-// publication and read-back. Disabling verification also permits HTTP registries.
-func WithAuthFileAndTLS(path string, verify bool) *Adapter {
-	return &Adapter{AuthFile: path, insecure: !verify, explicitTLS: true}
 }
 
 // ResolveDigest returns the sha256 digest the registry currently serves for
@@ -515,15 +471,10 @@ func imageConfigMetadata(img v1.Image, ref string) (string, map[string]string, e
 // used, so verification (cosign / slsa-verifier / `imagetools inspect`) is the
 // same on GitHub, Forgejo and GitLab. The children already live in the
 // repository, so only the index manifest is written.
-func (a *Adapter) MergeManifest(ctx context.Context, image string, digests, tags []string) error {
-	_, err := a.MergeManifestWithDigest(ctx, image, digests, tags)
-
-	return err
-}
-
-// MergeManifestWithDigest also returns the digest of the index constructed from
-// the admitted sources, so callers can bind a registry read-back to those bytes.
-func (a *Adapter) MergeManifestWithDigest(ctx context.Context, image string, digests, tags []string) (string, error) {
+//
+// It returns the digest of the index constructed from the admitted sources, so
+// callers can bind a registry read-back to those bytes.
+func (a *Adapter) MergeManifest(ctx context.Context, image string, digests, tags []string) (string, error) {
 	if err := domaincontainer.ValidateManifestTags(image, tags); err != nil {
 		return "", err
 	}
@@ -971,7 +922,7 @@ func layoutImage(dir string) (v1.Image, error) {
 // parse allows HTTP for loopback only when verified TLS was not required.
 func (a *Adapter) parse(ref string) (name.Reference, error) {
 	var opts []name.Option
-	if a.insecure || !a.explicitTLS && loopbackRef(ref) {
+	if !a.requireTLS && loopbackRef(ref) {
 		opts = append(opts, name.Insecure)
 	}
 
@@ -986,13 +937,9 @@ func (a *Adapter) remoteOpts(ctx context.Context) []remote.Option {
 // insecure transport when every ref targets a loopback host.
 func (a *Adapter) craneOpts(ctx context.Context, refs ...string) []crane.Option {
 	opts := []crane.Option{crane.WithContext(ctx)}
-	if a.boundAuth != nil {
-		opts = append(opts, crane.WithAuth(a.boundAuth))
-	} else {
-		opts = append(opts, crane.WithAuthFromKeychain(a.keychain()))
-	}
+	opts = append(opts, crane.WithAuthFromKeychain(a.keychain()))
 
-	if a.explicitTLS && !a.insecure {
+	if a.requireTLS {
 		verified := verifiedRegistryTransport{base: remote.DefaultTransport}
 		if a.pullAuth != nil {
 			verified.trustedAuth = a.pullAuth.trusted
@@ -1001,7 +948,7 @@ func (a *Adapter) craneOpts(ctx context.Context, refs ...string) []crane.Option 
 		opts = append(opts, crane.WithTransport(verified))
 	}
 
-	if a.insecure || !a.explicitTLS && allLoopback(refs) {
+	if !a.requireTLS && allLoopback(refs) {
 		opts = append(opts, crane.Insecure)
 	}
 
@@ -1009,7 +956,7 @@ func (a *Adapter) craneOpts(ctx context.Context, refs ...string) []crane.Option 
 }
 
 // The name library normally permits HTTP fallback for loopback registries.
-// An explicit --tls-verify=true must not inherit that compatibility exception.
+// A reader that requires TLS must not inherit that compatibility exception.
 type verifiedRegistryTransport struct {
 	base        http.RoundTripper
 	trustedAuth []string // nil preserves the existing explicit-TLS-only policy

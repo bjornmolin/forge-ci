@@ -4,7 +4,6 @@
 package container_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -174,52 +173,6 @@ func TestLoginCmd_OnGitLabWithoutAnOutputFile_StillSucceeds(t *testing.T) {
 	want := base64.StdEncoding.EncodeToString([]byte("ci:s3cret"))
 	if !strings.Contains(string(data), want) {
 		t.Errorf("auth file does not carry the credential\ngot: %s", data)
-	}
-}
-
-// TestLedgerAddCmd_UnreadableLedgerIsNotOverwritten pins that `ledger add`
-// refuses a ledger it cannot read instead of treating it as empty: the
-// read-modify-write under the lock otherwise rewrote the file with the new
-// entry alone, silently dropping every image recorded before it.
-func TestLedgerAddCmd_UnreadableLedgerIsNotOverwritten(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root reads a mode-0200 file regardless of its mode")
-	}
-
-	fsys := testfs.NewReal(t)
-	path := fsys.Path("release-images.json")
-
-	add := func(hex, suffix string) error {
-		return containercmd.New().Run(context.Background(), []string{
-			"container", "ledger", "add",
-			"--ledger", path, "--tag", "v1.2.3", "--role", "role-" + suffix,
-			"--ref", "registry.example/owner/app@sha256:" + hex, "--digest", "sha256:" + hex,
-			"--final-tag", "registry.example/owner/app:v1.2.3-" + suffix,
-		})
-	}
-
-	if err := add(strings.Repeat("a", 64), "a"); err != nil {
-		t.Fatalf("first add: %v", err)
-	}
-
-	before := fsys.ReadFile("release-images.json")
-
-	if err := os.Chmod(path, 0o200); err != nil {
-		t.Fatal(err)
-	}
-
-	err := add(strings.Repeat("b", 64), "b")
-
-	if chmodErr := os.Chmod(path, 0o600); chmodErr != nil {
-		t.Fatal(chmodErr)
-	}
-
-	if err == nil {
-		t.Fatal("ledger add succeeded against a ledger it could not read")
-	}
-
-	if got := fsys.ReadFile("release-images.json"); !bytes.Equal(got, before) {
-		t.Errorf("ledger was rewritten although the read failed\nbefore: %s\nafter:  %s", before, got)
 	}
 }
 

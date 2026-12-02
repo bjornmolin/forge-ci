@@ -18,8 +18,8 @@ type BuildOutputMode string
 // Supported build output modes.
 const (
 	// BuildModePushByDigest pushes the per-arch image and returns its digest,
-	// with no human tag of its own — the multi-arch index and the real tags are
-	// applied later by ggcr `container manifest merge`. Mirrors build-push's
+	// with no human tag of its own — the caller assembles the multi-arch index
+	// and applies the real tags. Mirrors build-push's
 	// outputs=type=image,push-by-digest=true.
 	BuildModePushByDigest BuildOutputMode = "push-by-digest"
 	// BuildModeLoad builds into local container storage under a tag, for
@@ -48,7 +48,7 @@ type BuildRequest struct {
 
 	BuildArgs []string // "KEY=VALUE" pairs
 	Secrets   []string // "id=NAME,src=PATH" — private-file mounts passed straight through to buildah
-	Labels    []string // "key=value" OCI labels (from `container metadata`)
+	Labels    []string // "key=value" OCI labels
 
 	SourceDateEpoch string // unix seconds; empty disables the reproducibility timestamp clamp
 

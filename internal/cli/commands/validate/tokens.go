@@ -22,8 +22,7 @@ import (
 
 // authGroup wires `forge-ci validate auth <verb>` — release-flow
 // authentication checks: probe a release-bot token against the
-// platform API, probe the bot's repo/branch access, gate production
-// releases via the bot-permissions API, and presence-check the
+// platform API and presence-check the
 // container/package registry password before a publish step runs.
 func authGroup() *cli.Command {
 	return &cli.Command{
@@ -31,7 +30,6 @@ func authGroup() *cli.Command {
 		Usage: "validate one aspect of release-flow authentication",
 		Commands: []*cli.Command{
 			authTokenCmd(),
-			authBotPermissionsCmd(),
 			authRegistryCmd(),
 		},
 	}
@@ -52,7 +50,7 @@ func authTokenCmd() *cli.Command {
 			&cli.StringFlag{
 				Name:     "repository", //nolint:goconst // test fixture / generic identifier — extracting would explode setup boilerplate.
 				Required: true,
-				Usage:    "\"owner/repo\" on GitHub; \"group/project[/sub]\" on GitLab", //nolint:goconst // test fixture / generic identifier — extracting would explode setup boilerplate.
+				Usage:    "\"owner/repo\" on GitHub; \"group/project[/sub]\" on GitLab",
 				Sources:  cienv.Repository(),
 			},
 		},
@@ -74,35 +72,6 @@ func authTokenCmd() *cli.Command {
 
 				return appvalidate.Token(ctx, tv, os.Stderr, appvalidate.TokenInput{
 					Token:      token,
-					Repository: cmd.String("repository"),
-				})
-			})
-		},
-	}
-}
-
-func authBotPermissionsCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "bot-permissions",
-		Usage: "probe the configured release-bot token's repo, push and branch access",
-		Description: `EXAMPLE:
-   forge-ci validate auth bot-permissions --repository org/app`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:     "repository",
-				Required: true,
-				Sources:  cienv.Repository(),
-				Usage:    "\"owner/repo\" on GitHub; \"group/project[/sub]\" on GitLab",
-			},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				tv, err := d.RequireTokenValidator()
-				if err != nil {
-					return err
-				}
-
-				return appvalidate.BotPermissions(ctx, tv, os.Stderr, appvalidate.BotPermissionsInput{
 					Repository: cmd.String("repository"),
 				})
 			})

@@ -13,7 +13,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/commonflags"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
-	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 )
 
 // attachmentsGroup wires `forge-ci release attachments <verb>` —
@@ -25,33 +24,7 @@ func attachmentsGroup() *cli.Command {
 		Name:  "attachments",
 		Usage: "plan and upload release attachments",
 		Commands: []*cli.Command{
-			attachmentsPlanCmd(),
 			attachmentsUploadCmd(),
-		},
-	}
-}
-
-func attachmentsPlanCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "plan",
-		Usage: "emit effective release attachment globs including extracted binaries",
-		Description: `EXAMPLE:
-   forge-ci release attachments plan --user-attach "docs/*.pdf" --binaries-dir dist`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: "user-attach", Sources: cli.EnvVars("USER_ATTACH"), Usage: "comma-separated globs the workflow explicitly asks to attach"},
-			&cli.StringFlag{Name: "binaries-dir", Value: domainrelease.DefaultReleaseBinariesDir, Sources: cli.EnvVars("BINARIES_DIR"), Usage: "directory holding extracted multi-arch binaries (probed for presence)"},
-			&cli.StringFlag{Name: "binaries-glob", Value: domainrelease.DefaultReleaseBinariesGlob, Sources: cli.EnvVars("BINARIES_GLOB"), Usage: "glob auto-attached when binaries-dir is non-empty"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				_, err := apprelease.AttachArtifacts(ctx, d.OutputSink, os.Stderr, apprelease.AttachArtifactsInput{
-					UserAttach:   cmd.String("user-attach"),
-					BinariesDir:  cmd.String("binaries-dir"),
-					BinariesGlob: cmd.String("binaries-glob"),
-				})
-
-				return err
-			})
 		},
 	}
 }

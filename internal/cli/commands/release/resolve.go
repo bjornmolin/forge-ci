@@ -22,45 +22,7 @@ func resolveGroup() *cli.Command {
 		Name:  "resolve",
 		Usage: "compute canonical artifact names / release metadata",
 		Commands: []*cli.Command{
-			resolveArtifactNameCmd(),
 			resolveMetadataCmd(),
-		},
-	}
-}
-
-func resolveArtifactNameCmd() *cli.Command {
-	return &cli.Command{
-		Name:  flagArtifactName,
-		Usage: "print the canonical upload-artifact name pair for a project type",
-		Description: `EXAMPLE:
-   forge-ci release resolve artifact-name --project-type maven`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:     "project-type",
-				Required: true,
-				Sources:  cli.EnvVars("PROJECT_TYPE"),
-				Usage:    "ecosystem driving the artifact naming (maven/gradle/npm/go/cargo/…)",
-			},
-			&cli.StringFlag{
-				Name:    flagArtifactName,
-				Sources: cli.EnvVars("ARTIFACT_NAME"),
-				Usage:   "override (gradle / go / cargo only)",
-			},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			format, err := deps.OutputFormat(cmd)
-			if err != nil {
-				return err
-			}
-
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				return apprelease.ResolveArtifactNames(ctx, os.Stderr, apprelease.ResolveArtifactNamesInput{
-					ProjectType:  cmd.String("project-type"),
-					ArtifactName: cmd.String(flagArtifactName),
-					Format:       format,
-					Sink:         d.OutputSink,
-				})
-			})
 		},
 	}
 }

@@ -444,10 +444,6 @@ func TestParse_RejectsNonArray(t *testing.T) {
 			t.Errorf("content %q: Parse = %v, %v; want ErrMalformedInput and no entries", doc, entries, err)
 		}
 
-		if _, err := imageledger.Merge([][]byte{[]byte(doc)}); !errors.Is(err, errs.ErrMalformedInput) {
-			t.Errorf("content %q: Merge = %v, want ErrMalformedInput", doc, err)
-		}
-
 		if _, _, err := imageledger.Append([]byte(doc), validEntry(), "v1.2.3"); !errors.Is(err, errs.ErrMalformedInput) {
 			t.Errorf("content %q: Append = %v, want ErrMalformedInput", doc, err)
 		}
@@ -521,8 +517,8 @@ func TestAppend_IdempotentOnRetry(t *testing.T) {
 		t.Error("first append should report added=true")
 	}
 
-	// Re-running ledger add with the same entry (retried build job) must
-	// not grow the ledger, and must report added=false so the CLI can say
+	// Recording the same entry again (a retried publish job) must not grow
+	// the ledger, and must report added=false so the caller can say
 	// "already recorded" instead of falsely claiming an append.
 	second, added, err := imageledger.Append(first, entry, tag)
 	if err != nil {
@@ -560,10 +556,6 @@ func TestParse_RejectsDataAfterTheArray(t *testing.T) {
 		entries, err := imageledger.Parse([]byte(doc))
 		if !errors.Is(err, errs.ErrMalformedInput) || entries != nil {
 			t.Errorf("%s: Parse = %v, %v; want ErrMalformedInput and no entries", name, entries, err)
-		}
-
-		if _, mergeErr := imageledger.Merge([][]byte{[]byte(doc)}); !errors.Is(mergeErr, errs.ErrMalformedInput) {
-			t.Errorf("%s: Merge = %v, want ErrMalformedInput", name, mergeErr)
 		}
 	}
 

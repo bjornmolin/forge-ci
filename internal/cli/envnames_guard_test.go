@@ -57,7 +57,6 @@ func TestCommandEnvironment_UsesCanonicalNames(t *testing.T) {
 	// would not catch another stage accidentally dropping its env source.
 	for site, canonical := range map[string]string{
 		"forge-ci container login --registry-username":          "REGISTRY_USER",
-		"forge-ci container ledger add --ledger":                "RELEASE_IMAGES_PATH",
 		"forge-ci container ledger validate --ledger":           "RELEASE_IMAGES_PATH",
 		"forge-ci container release-images sign --ledger":       "RELEASE_IMAGES_PATH",
 		"forge-ci release assemble-dist --release-images-path":  "RELEASE_IMAGES_PATH",

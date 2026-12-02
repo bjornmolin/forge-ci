@@ -19,13 +19,6 @@ import (
 	"github.com/diggsweden/forge-ci/internal/testutil/testfs"
 )
 
-func TestResolveArtifactNameCmd_RequiresProjectTypeFlag(t *testing.T) {
-	cmd := releasecmd.New()
-
-	err := cmd.Run(context.Background(), []string{"release", "resolve", "artifact-name"})
-	assertMissingFlag(t, err, "project-type")
-}
-
 // assertMissingFlag pins a framework required-flag refusal: the message names
 // the flag, and the exit code the operator's shell sees is 2. urfave's own
 // error carries no sentinel until main.go classifies it, so the classification

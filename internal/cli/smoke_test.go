@@ -36,7 +36,7 @@ func TestAllCommands_HelpRenders(t *testing.T) {
 		names = append(names, strings.Join(path, " "))
 	}
 
-	for _, known := range []string{"build maven run", "container ledger merge", "sbom assemble", "version"} {
+	for _, known := range []string{"build maven run", "container ledger validate", "sbom assemble", "version"} {
 		require.Containsf(t, names, known, "the command walk did not reach %q", known)
 	}
 

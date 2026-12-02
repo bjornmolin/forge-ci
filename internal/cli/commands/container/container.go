@@ -7,9 +7,8 @@
 //
 //   - validate.go — `validate <artifacts|containerfile|namespace>`
 //   - image.go — `image usable-digest`
-//   - manifest.go — `manifest <digest|inspect|merge|tag>`
-//   - container.go (this file) — flat ops: platform-plan, metadata,
-//     write-digest-marker
+//   - manifest.go — `manifest <digest|tag>`
+//   - container.go (this file) — flat ops: login
 //   - refhelpers.go — `ref resolve`
 //   - binaries.go — `suffix-extracted-binaries`
 //
@@ -27,23 +26,18 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/diggsweden/forge-ci/internal/cliio"
 
 	"github.com/urfave/cli/v3"
 
-	gitadapter "github.com/diggsweden/forge-ci/internal/adapters/git"
 	appcontainer "github.com/diggsweden/forge-ci/internal/app/container"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/cmdmeta"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
-	"github.com/diggsweden/forge-ci/internal/cli/planfile"
 	"github.com/diggsweden/forge-ci/internal/cli/regflags"
-	domainbuild "github.com/diggsweden/forge-ci/internal/domain/build"
 	domaincontainer "github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
-	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
@@ -66,10 +60,10 @@ func New() *cli.Command {
 
 	return &cli.Command{
 		Name:  "container",
-		Usage: "container-image helpers (name resolution, manifests, namespace policy, tag/label metadata, …)",
+		Usage: "container-image helpers (build, sign, release promotion, name resolution, manifests, namespace policy, …)",
 		Commands: slices.Concat(
-			cmdmeta.WithCategory("Build & sign", setupImageBuilderCmd(), buildCmd(), imageGroup(), layoutGroup(), loginCmd(), signCmd(), attestCmd()),
-			cmdmeta.WithCategory("Image metadata & manifests", builderIdentityCmd(), refGroup(), metadataCmd(), manifestGroup(), writeDigestMarkerCmd()),
+			cmdmeta.WithCategory("Build & sign", setupImageBuilderCmd(), buildCmd(), imageGroup(), loginCmd(), attestCmd()),
+			cmdmeta.WithCategory("Image metadata & manifests", builderIdentityCmd(), refGroup(), manifestGroup()),
 			cmdmeta.WithCategory("Release promotion", ledgerGroup(), releaseImagesGroup(), snapshotImagesGroup(), bases, packageRetentionCmd(), runtimeImagesCmd()),
 			cmdmeta.WithCategory("Validation", validateGroup()),
 			cmdmeta.WithCategory("Workflow plumbing", prepareKanikoActionCmd(), suffixBinariesCmd()),
@@ -315,111 +309,4 @@ func registryLoginCredentials(cmd *cli.Command, registry, username, password str
 	}
 
 	return username, forgeToken, nil
-}
-
-func writeDigestMarkerCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "write-digest-marker",
-		Usage: "write a validated digest marker file for manifest merging",
-		Description: `Workflow-internal: each per-arch build job records its pushed digest here so
-` + "`container manifest merge`" + ` can assemble the multi-arch index.
-
-EXAMPLE:
-   DIGEST=sha256:abc... DIGESTS_DIR=/tmp/digests forge-ci container write-digest-marker`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: flagDigest, Sources: cli.EnvVars("DIGEST"), Usage: "sha256:… digest written into the per-arch marker file"},
-			&cli.StringFlag{Name: "digests-dir", Value: domaincontainer.DefaultDigestsDir, Sources: cli.EnvVars("DIGESTS_DIR"), Usage: "directory where the marker file is written"},
-		},
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			path, err := appcontainer.WriteDigestMarker(appcontainer.WriteDigestMarkerInput{
-				Digest:     cmd.String(flagDigest),
-				DigestsDir: cmd.String("digests-dir"),
-			})
-			if err != nil {
-				return err
-			}
-
-			_, _ = fmt.Fprintf(os.Stderr, "digest marker: %s\n", path)
-
-			return nil
-		},
-	}
-}
-
-// planScopeMetadata is the plan-file scope of `container metadata` in
-// $FORGE_CI_PLAN (flag > plan > env > default).
-const planScopeMetadata = "container metadata"
-
-func metadataCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "metadata",
-		Usage: "compute image tags + OCI labels from declarative tag rules",
-		Description: "Reads TAG_RULES (newline csv lines), evaluates them " +
-			"against the resolved provider event context, and writes tags/labels/version/json " +
-			"to the platform output sink. Every flag may also be fed from the " +
-			"$FORGE_CI_PLAN plan file under the \"container metadata\" scope " +
-			"(flag > plan > env > default).\n\n" +
-			"EXAMPLES:\n" +
-			"   # Semver tags + OCI labels from a tag rule\n" +
-			"   forge-ci container metadata --image-name ghcr.io/owner/app \\\n" +
-			"     --tag-rules \"type=semver,pattern={{version}}\" --emit-labels",
-		Flags: []cli.Flag{
-			&cli.StringFlag{Name: flagImageName, Required: true, Sources: planfile.Vars(planScopeMetadata, flagImageName, "IMAGE_NAME"),
-				Usage: "single base image ref, e.g. ghcr.io/owner/repo"},
-			&cli.StringFlag{Name: "tag-rules", Sources: planfile.Vars(planScopeMetadata, "tag-rules", "TAG_RULES"),
-				Usage: "newline-separated csv tag-rule lines"},
-			&cli.StringFlag{Name: flagFlavor, Sources: planfile.Vars(planScopeMetadata, flagFlavor, "FLAVOR"),
-				Usage: "only latest=false is honoured; other entries are refused"},
-			&cli.BoolFlag{Name: "emit-labels", Sources: planfile.Vars(planScopeMetadata, "emit-labels", "EMIT_LABELS"),
-				Usage: "also emit org.opencontainers.image.* labels"},
-			&cli.StringFlag{Name: "oci-description", Sources: planfile.Vars(planScopeMetadata, "oci-description", "OCI_DESCRIPTION"),
-				Usage: "override for org.opencontainers.image.description"},
-			&cli.StringFlag{Name: "oci-license", Sources: planfile.Vars(planScopeMetadata, "oci-license", "OCI_LICENSE"),
-				Usage: "override for org.opencontainers.image.licenses (SPDX id)"},
-			&cli.StringFlag{Name: "source-ref-name", Sources: planfile.Vars(planScopeMetadata, "source-ref-name", "SOURCE_REF_NAME"), Usage: "explicit source ref name for release metadata"},
-			&cli.StringFlag{Name: "source-ref-type", Sources: planfile.Vars(planScopeMetadata, "source-ref-type", "SOURCE_REF_TYPE"), Usage: "explicit source ref type (tag, branch, pr, other)"},
-			&cli.StringFlag{Name: "source-revision", Sources: planfile.Vars(planScopeMetadata, "source-revision", "SOURCE_REVISION"), Usage: "explicit released commit SHA"},
-			&cli.StringFlag{Name: "source-date-epoch", Sources: planfile.Vars(planScopeMetadata, "source-date-epoch", "SOURCE_DATE_EPOCH"), Usage: "Unix timestamp for deterministic OCI created labels; defaults to HEAD commit time"},
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(dep *deps.Deps) error {
-				createdAt, err := metadataCreatedAt(ctx, cmd.String("source-date-epoch"), cmd.Bool("emit-labels"))
-				if err != nil {
-					return err
-				}
-
-				_, err = appcontainer.ComputeMetadata(ctx, dep.Provider, dep.RepoMetadataFetcher(), dep.OutputSink, dep.ManifestSink, appcontainer.ComputeMetadataInput{
-					ImageName:      cmd.String(flagImageName),
-					TagRules:       cmd.String("tag-rules"),
-					Flavor:         cmd.String(flagFlavor),
-					EmitLabels:     cmd.Bool("emit-labels"),
-					Description:    cmd.String("oci-description"),
-					License:        cmd.String("oci-license"),
-					SourceRefName:  cmd.String("source-ref-name"),
-					SourceRefType:  provider.RefType(cmd.String("source-ref-type")),
-					SourceRevision: cmd.String("source-revision"),
-					Now:            createdAt,
-				})
-
-				return err
-			})
-		},
-	}
-}
-
-func metadataCreatedAt(ctx context.Context, raw string, needed bool) (time.Time, error) {
-	if !needed {
-		return time.Time{}, nil
-	}
-
-	if strings.TrimSpace(raw) == "" {
-		var err error
-
-		raw, err = gitadapter.New().CommitUnixTime(ctx, "HEAD")
-		if err != nil {
-			return time.Time{}, fmt.Errorf("derive OCI creation time from HEAD: %w", err)
-		}
-	}
-
-	return domainbuild.ParseSourceDateEpoch(strings.TrimSpace(raw))
 }

@@ -178,8 +178,6 @@ func sharedEnvSpellings() map[string]sharedEnvSpelling {
 		"IMAGE_REF": {Canonical: "image-ref", Why: imageRef, Sites: []string{
 			"forge-ci container manifest digest --ref",
 		}},
-		"JOB_STATUS": {Canonical: "job-status", Why: "the runner's job status",
-			Sites: []string{"forge-ci report job-result --status"}},
 		"NPM_REGISTRY": {Canonical: "registry", Why: "the npm registry URL",
 			Sites: []string{"forge-ci plan snapshot-release --npm-registry"}},
 		"RELEASE_ASSEMBLY": {Canonical: "assembly", Why: "the assembly document: assemble writes it, the rest read it",

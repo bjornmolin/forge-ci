@@ -128,8 +128,8 @@ instead. See the [examples](../examples/).
 
 ### Scan Report Lifecycle
 
-The engine's container scan commands (`security scan container` and
-`security scan container-json`) treat configured report paths as outputs of the
+The engine's container scan (run by `container release-images publish`) treats
+configured report paths as outputs of the
 **current invocation**, not a last-success cache.
 Refused engine configuration/path preflight leaves previous reports untouched. After preflight,
 previous configured reports are retired and the scanner writes into private
@@ -203,25 +203,19 @@ Consumers must honor the command outcome rather than infer success from those
 partial outputs. Snapshot-summary completion is announced only after its summary
 append succeeds. No cross-sink rollback is promised.
 
-The file-backed result store treats stage/job names as flat filename stems, not
+The file-backed result store treats stage names as flat filename stems, not
 paths. It rejects empty/whitespace-only names, dot/parent names, separators,
-controls and invalid UTF-8 before marshaling or filesystem effects. `job-result`
-also validates before calling its store, retaining its existing outer-whitespace
-trimming. Case, internal spaces, Unicode and safe punctuation are not sanitized.
+controls and invalid UTF-8 before marshaling or filesystem effects. Case, internal spaces, Unicode and safe punctuation are not sanitized.
 
 Writes use checked directory roots and single-record staging. Existing linked
 directory components, linked leaves and nonregular targets are refused. Regular
 replacement preserves permission bits without changing an unrelated hardlinked
-inode; new files use `0644` subject to the creation umask. Collection remains flat,
-treats a missing jobs directory as empty, and reads only nonlinked regular JSON
-files through the 64 MiB per-file reader. It returns no partial document list on
-failure. Hardlinked regular inputs remain accepted; there is no aggregate
-count/byte cap, hostile concurrent-leaf guarantee or whole-store transaction.
+inode; new files use `0644` subject to the creation umask. There is no hostile
+concurrent-leaf guarantee or whole-store transaction.
 
 Within a selected job-map value, the consumed `result` member may appear at most
-once. Stored job records apply the same rule to `version`, `job` and `result`,
-including case-insensitive aliases recognized by the typed JSON decoder. Equal
-duplicates and null-plus-value duplicates are ambiguous too. Repeated outer job
+once, including case-insensitive aliases recognized by the typed JSON decoder.
+Equal duplicates and null-plus-value duplicates are ambiguous too. Repeated outer job
 names remain separate records for conservative aggregation; additive unknown
 members and nested metadata are not recursively subjected to this singleton
 policy. Existing typed and status validation still applies.
@@ -864,7 +858,7 @@ all verifiable on **any** registry or forge (GitHub / Forgejo / GitLab) with the
 
 | Evidence | How it is produced | How to verify |
 | --- | --- | --- |
-| **Signature** (integrity + identity) | `forge-ci container sign` (cosign, `--recursive` over per-arch children) | `cosign verify` / `forge-ci validate container-signature` |
+| **Signature** (integrity + identity) | `forge-ci container release-images sign` (cosign, recursive over per-arch children) | `cosign verify` / `forge-ci validate container-signature` |
 | **SLSA v1.0 provenance** (how/where it was built) | `forge-ci container attest --type slsaprovenance1`, a **signed** in-toto attestation whose predicate is generated from the CI environment | `cosign verify-attestation --type slsaprovenance1` |
 | **SBOM** (what is inside) | `container attest --type cyclonedx`, a **signed** in-toto attestation, one per per-arch image digest (syft) | `cosign verify-attestation --type cyclonedx` |
 

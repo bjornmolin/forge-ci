@@ -59,7 +59,7 @@ func TestForgejoBehavior_ForgeCICLIContract(t *testing.T) {
 		text, known := help(verbs)
 
 		// A word after a command that has no subcommands is its argument, as in
-		// `container ledger merge ledgers`. A group lists COMMANDS, so a
+		// `docs flows`. A group lists COMMANDS, so a
 		// renamed verb under one still fails.
 		for cut := strings.LastIndex(verbs, " "); !known && cut > 0; cut = strings.LastIndex(verbs, " ") {
 			verbs = verbs[:cut]

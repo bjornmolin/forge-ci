@@ -29,19 +29,17 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 		entry Entry
 		want  []stageDest
 	}{
-		{"release zero-value", Stage{}, entry, []stageDest{{Ref: base + ":stage-release"}}},
-		{"release explicit", Stage{Name: "release"}, entry, []stageDest{{Ref: base + ":stage-release"}}},
 		{"dev", Stage{Name: "dev"}, entry, []stageDest{{Ref: base + ":v1.2.3", Immutable: true}, {Ref: base + ":stage-dev"}}},
 		{"stage", Stage{Name: "stage"}, entry, []stageDest{{Ref: base + ":v1.2.3", Immutable: true}, {Ref: base + ":stage-stage"}}},
 		{
 			"release with ledger tags → immutable final_tag + moving_tags",
-			Stage{Name: "release", UseEntryReleaseTags: true},
+			Stage{Name: "release"},
 			entry,
 			[]stageDest{{Ref: base + ":v1.2.3", Immutable: true}, {Ref: base + ":rust"}},
 		},
 		{
 			"cross-registry release with ledger tags preserves final and moving names",
-			Stage{Name: "release", TargetRepo: "forge.example", UseEntryReleaseTags: true},
+			Stage{Name: "release", TargetRepo: "forge.example"},
 			entry,
 			[]stageDest{{Ref: "forge.example/owner/repo:v1.2.3", Immutable: true}, {Ref: "forge.example/owner/repo:rust"}},
 		},
@@ -50,12 +48,6 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 			Stage{Name: "prod", TargetRepo: "forge.example/sovereign"},
 			entry,
 			[]stageDest{{Ref: "forge.example/sovereign/owner/repo:v1.2.3", Immutable: true}, {Ref: "forge.example/sovereign/owner/repo:stage-prod"}},
-		},
-		{
-			"cross-registry release → immutable :<version> + :release, source path preserved",
-			Stage{Name: "release", TargetRepo: "forge.example"},
-			entry,
-			[]stageDest{{Ref: "forge.example/owner/repo:v1.2.3", Immutable: true}, {Ref: "forge.example/owner/repo:stage-release"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,15 +66,15 @@ func TestStageDestinations_ResolvesTagsPerStage(t *testing.T) {
 func TestStageDestinations_MultiContainerSovereigntyNoCollision(t *testing.T) {
 	t.Parallel()
 
-	stage := Stage{Name: "release", TargetRepo: "forge.example/sovereign"}
+	stage := Stage{Name: "prod", TargetRepo: "forge.example/sovereign"}
 	apiEntry := Entry{FinalTag: "ghcr.io/org/api:v1.2.3"}
 	webEntry := Entry{FinalTag: "ghcr.io/org/web:v1.2.3"}
 
 	api := destRefs(stage.destinations(apiEntry, "v1.2.3"))
 	web := destRefs(stage.destinations(webEntry, "v1.2.3"))
 
-	wantAPI := []string{"forge.example/sovereign/org/api:v1.2.3", "forge.example/sovereign/org/api:stage-release"}
-	wantWeb := []string{"forge.example/sovereign/org/web:v1.2.3", "forge.example/sovereign/org/web:stage-release"}
+	wantAPI := []string{"forge.example/sovereign/org/api:v1.2.3", "forge.example/sovereign/org/api:stage-prod"}
+	wantWeb := []string{"forge.example/sovereign/org/web:v1.2.3", "forge.example/sovereign/org/web:stage-prod"}
 
 	if !slices.Equal(api, wantAPI) || !slices.Equal(web, wantWeb) {
 		t.Fatalf("collision-free mapping broken:\n api = %v (want %v)\n web = %v (want %v)", api, wantAPI, web, wantWeb)
@@ -123,20 +115,6 @@ func TestStageIsRelease_TreatsAnEmptyStageAsRelease(t *testing.T) {
 				t.Errorf("Stage{%q}.IsRelease() = %v, want %v", tc.name, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestStageValidate_RejectsEntryReleaseTagsOnNamedStage(t *testing.T) {
-	t.Parallel()
-
-	// UseEntryReleaseTags only has meaning on the release stage; on a named
-	// stage it is a caller error rather than a silently ignored field.
-	if err := (Stage{Name: "dev", UseEntryReleaseTags: true}).Validate(); err == nil {
-		t.Error("named stage with UseEntryReleaseTags should be rejected")
-	}
-
-	if err := (Stage{Name: "release", UseEntryReleaseTags: true}).Validate(); err != nil {
-		t.Errorf("release stage with UseEntryReleaseTags rejected: %v", err)
 	}
 }
 

@@ -31,7 +31,6 @@ func npmCmd() *cli.Command {
 			npmValidateTagCmd(),
 			npmValidateTarballCmd(),
 			npmValidateVersionCmd(),
-			npmFindTarballCmd(),
 			npmWriteNPMRCCmd(),
 		},
 	}
@@ -129,31 +128,6 @@ func npmWriteNPMRCCmd() *cli.Command {
 				Registry: cmd.String("registry"),
 				Scope:    cmd.String("scope"),
 				Output:   w,
-			})
-		},
-	}
-}
-
-func npmFindTarballCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "find-tarball",
-		Usage: "find a top-level npm tarball and emit tarball",
-		Description: `EXAMPLE:
-   forge-ci publish npm find-tarball --working-dir .`,
-		Flags: []cli.Flag{
-			commonflags.WorkingDir("directory scanned for the npm tarball (where 'npm pack' ran)"),
-		},
-		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return deps.FromCmd(ctx, cmd, func(d *deps.Deps) error {
-				annot := deps.Annotator(cmd)
-				_, err := apppublish.FindArtifact(ctx, d.OutputSink, os.Stderr, annot, apppublish.FindArtifactInput{
-					Dir:       cmd.String("working-dir"),
-					Exts:      []string{".tgz", ".tar.gz"},
-					OutputKey: "tarball",
-					Label:     "npm tarball",
-				})
-
-				return err
 			})
 		},
 	}

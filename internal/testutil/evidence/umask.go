@@ -6,6 +6,8 @@ package evidence
 import (
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -18,6 +20,32 @@ func UnderUmask(t *testing.T, pattern string) {
 	bin, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// A pattern that matches no test would pass without checking anything.
+	// -test.list sees top-level names only, so subtest patterns are refused.
+	if strings.Contains(pattern, "/") {
+		t.Fatalf("restrictive-umask pattern %q must name top-level tests", pattern)
+	}
+
+	var listErr Diagnostic
+
+	list := exec.CommandContext(t.Context(), bin, "-test.list", pattern) //nolint:gosec // G204: this test binary, caller-authored pattern.
+	list.Stderr = &listErr
+
+	listed, err := list.Output()
+	if err != nil {
+		t.Fatalf("list restrictive-umask tests: %v\n%s", err, listErr.Text(os.Environ()))
+	}
+
+	names := strings.Fields(string(listed))
+	if !slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, "Test") }) {
+		t.Fatalf("restrictive-umask pattern %q matches no test", pattern)
+	}
+
+	// The caller rerunning itself would recurse without end.
+	if slices.Contains(names, t.Name()) {
+		t.Fatalf("restrictive-umask pattern %q matches its own wrapper %s", pattern, t.Name())
 	}
 
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", `umask 077; exec "$@"`, "umask-regression", bin, "-test.run", pattern, "-test.count=1") //nolint:gosec // G204: reruns this test binary with a caller-authored test pattern, never external input.

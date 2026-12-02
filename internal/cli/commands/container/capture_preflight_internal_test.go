@@ -11,17 +11,11 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 )
 
-// `ledger add --capture-digest` used to contact the registry first and validate
-// the entry afterwards. Everything the operator got wrong in their flags — a
-// misspelled SBOM path, a final tag outside the release scope, a provenance
-// document that is not an object — was therefore reported only after a network
-// round-trip, and only if that round-trip succeeded. When it did not, the first
-// error they saw was the registry's: an auth failure or a timeout, pointing at
-// the wrong thing entirely.
-//
 // ValidateBeforeCapture checks everything that does not depend on the digest
-// the registry is about to hand back. The two fields it cannot check are the
-// two the capture supplies, and Validate still checks those afterwards.
+// a push is about to hand back, so release image planning reports a bad SBOM
+// path, a final tag outside the release scope or a provenance document that is
+// not an object before any build runs. The two fields it cannot check are the
+// two the push supplies, and Validate still checks those afterwards.
 
 func TestValidateBeforeCapture_CatchesWhatTheFlagsAlreadyDecided(t *testing.T) {
 	t.Parallel()
@@ -83,8 +77,7 @@ func TestValidateBeforeCapture_CatchesWhatTheFlagsAlreadyDecided(t *testing.T) {
 
 // The early pass must not claim more than it can know. Ref and digest come from
 // the capture, so an entry missing them passes here and is still checked by
-// Validate afterwards — otherwise moving the check earlier would have made
-// --capture-digest impossible to use at all.
+// Validate afterwards — otherwise no entry could be checked before its push.
 func TestValidateBeforeCapture_LeavesTheCapturedFieldsToValidate(t *testing.T) {
 	t.Parallel()
 

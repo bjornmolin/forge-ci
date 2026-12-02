@@ -66,7 +66,7 @@ func TestUnsignedManifestExtendsProducerEvidence_WithoutRediscovery(t *testing.T
 }
 
 func TestUnsignedManifestEvidenceRefusals_PreserveOriginal(t *testing.T) {
-	for _, scenario := range []string{"missing", "duplicate", "reclassify", "link", "outside", "signed-original", "signed-evidence", "provenance", "without-unsigned", "assets-json", "release-plan"} {
+	for _, scenario := range []string{"missing", "duplicate", "reclassify", "link", "outside", "signed-original", "signed-evidence", "provenance", "without-unsigned", "release-plan"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			writeUnsignedReleaseFilesFixture(t)
@@ -101,8 +101,6 @@ func TestUnsignedManifestEvidenceRefusals_PreserveOriginal(t *testing.T) {
 				writeReleaseFilesTestFile(t, "dist/slsa-provenance.intoto.json", "provenance\n")
 			case "without-unsigned":
 				in.Unsigned = false
-			case "assets-json":
-				in.AssetsJSONFile = "-"
 			case "release-plan":
 				writeReleaseFilesTestFile(t, "dist/release-plan.json", `{"version":1}`)
 

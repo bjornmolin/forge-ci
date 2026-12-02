@@ -5,10 +5,8 @@ package release
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -17,7 +15,6 @@ import (
 	apprelease "github.com/diggsweden/forge-ci/internal/app/release"
 	"github.com/diggsweden/forge-ci/internal/cli/cienv"
 	"github.com/diggsweden/forge-ci/internal/cli/deps"
-	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/pipeline"
 	domainrelease "github.com/diggsweden/forge-ci/internal/domain/release"
 )
@@ -31,13 +28,10 @@ prefix. Run manifest/asset operations from the workspace root, for example with
 --dist-dir dist and an asset path of dist/app.tar.gz.`,
 		Commands: []*cli.Command{
 			filesCompareCmd(),
-			filesCollectCmd(),
 			filesImportGoReleaserCmd(),
 			filesDeclareCmd(),
 			filesManifestCmd(),
 			filesValidateCmd(),
-			filesListCmd(),
-			filesChecksumFileCmd(),
 			filesValidateChecksumsCmd(),
 		},
 	}
@@ -70,24 +64,6 @@ func explicitValue(cmd *cli.Command, flag string) string {
 	}
 
 	return strings.TrimSpace(cmd.String(flag))
-}
-
-func filesCollectCmd() *cli.Command {
-	flags := append(releaseFilesFlags(), &cli.StringFlag{Name: flagOutput, Value: cliio.StdSentinel, Usage: "output JSON file ('-' for stdout)"})
-
-	return &cli.Command{
-		Name:  "collect",
-		Usage: "collect publishable release assets from GoReleaser metadata and signed sidecars",
-		Flags: flags,
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			assets, err := apprelease.CollectReleaseAssets(releaseFilesInput(cmd))
-			if err != nil {
-				return err
-			}
-
-			return writeJSON(cmd.String(flagOutput), assets)
-		},
-	}
 }
 
 // sbomBundleFlags name the SBOM bundle a hand-off's SBOMs are written into.
@@ -197,7 +173,6 @@ EXAMPLE:
 func filesManifestCmd() *cli.Command {
 	flags := append(releaseFilesFlags(),
 		&cli.StringFlag{Name: flagOutput, Usage: "output manifest file (defaults to --manifest; '-' for stdout)"},
-		&cli.StringFlag{Name: "assets-json", Usage: "release files collect JSON to reuse instead of re-collecting ('-' for stdin)"},
 		&cli.BoolFlag{Name: "unsigned", Usage: "extend an existing unsigned manifest with evidence without rediscovering producer metadata"},
 		&cli.StringSliceFlag{Name: flagEvidenceFile, Usage: "additional file to publish and sign as evidence; requires --unsigned (repeatable)"},
 		&cli.StringFlag{Name: "release-images-ledger", Usage: "write the image SBOMs this ledger pins into the SBOM bundle; requires --unsigned"},
@@ -216,9 +191,9 @@ func filesManifestCmd() *cli.Command {
 		Description: `With a manifest at --manifest, finalizes it after signing: the declared file
 set is kept and the provenance statement, its bundle and the <file>.bundle and
 <file>.sig of declared files are added. An evidence file without its bundle is
-refused. Without a manifest at the default path, or with --assets-json, writes
-a fresh manifest from GoReleaser discovery; a manifest named with --manifest
-must exist, so a fresh write to another path uses --output.
+refused. Without a manifest at the default path, writes a fresh manifest from
+GoReleaser discovery; a manifest named with --manifest must exist, so a fresh
+write to another path uses --output.
 
 With --unsigned, preserve the producer's existing file set and add explicit
 --evidence-file paths before signing. Refuses existing signatures, provenance,
@@ -247,11 +222,10 @@ bundle.`,
 		Flags: flags,
 		Action: func(_ context.Context, cmd *cli.Command) error {
 			input := apprelease.WriteReleaseFileManifestInput{
-				FilesInput:     releaseFilesInput(cmd),
-				OutputFile:     cmd.String(flagOutput),
-				AssetsJSONFile: cmd.String("assets-json"),
-				Unsigned:       cmd.Bool("unsigned"),
-				EvidenceFiles:  cmd.StringSlice(flagEvidenceFile),
+				FilesInput:    releaseFilesInput(cmd),
+				OutputFile:    cmd.String(flagOutput),
+				Unsigned:      cmd.Bool("unsigned"),
+				EvidenceFiles: cmd.StringSlice(flagEvidenceFile),
 				ReleaseImages: apprelease.ImageSBOMs{
 					Ledger:     cmd.String("release-images-ledger"),
 					Files:      cmd.StringSlice("image-sbom"),
@@ -322,60 +296,8 @@ it, named <artifact>-<version>[-<sha>]-build-sbom.cyclonedx.json.`,
 	}
 }
 
-func filesListCmd() *cli.Command {
-	flags := append(releaseFilesFlags(), &cli.StringFlag{Name: "section", Value: "assets", Usage: "manifest section to list: assets, checksums, sboms, evidence, provenance"})
-
-	return &cli.Command{
-		Name:  "list",
-		Usage: "print release file paths for a manifest section, falling back to discovery when no manifest exists",
-		Flags: flags,
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			paths, err := apprelease.ListReleaseFiles(apprelease.ListReleaseFilesInput{
-				FilesInput: releaseFilesInput(cmd),
-				Section:    cmd.String("section"),
-			})
-			if err != nil {
-				return err
-			}
-
-			if len(paths) == 0 {
-				return nil
-			}
-
-			_, _ = fmt.Fprintln(os.Stdout, strings.Join(paths, "\n"))
-
-			return nil
-		},
-	}
-}
-
-func filesChecksumFileCmd() *cli.Command {
-	return &cli.Command{
-		Name:  "checksum-file",
-		Usage: "print the single release checksums file path",
-		Description: `A standalone scripting helper: resolve the one checksums file through the
-release-file manifest without guessing its filename. It prints the path, not a
-digest, and does not write or sign anything. The delivery layers call higher-level
-verbs, but scripts can use this helper before passing the file to another tool.
-
-EXAMPLE:
-   forge-ci release files checksum-file --dist-dir dist`,
-		Flags: releaseFilesFlags(),
-		Action: func(_ context.Context, cmd *cli.Command) error {
-			path, err := apprelease.FindReleaseChecksumFile(releaseFilesInput(cmd))
-			if err != nil {
-				return err
-			}
-
-			_, _ = fmt.Fprintln(os.Stdout, path)
-
-			return nil
-		},
-	}
-}
-
 func filesValidateChecksumsCmd() *cli.Command {
-	flags := append(releaseFilesFlags(), &cli.StringFlag{Name: flagChecksumsFile, Sources: cli.EnvVars("CHECKSUMS_FILE"), Usage: "checksums file to validate (defaults to release files checksum-file)"})
+	flags := append(releaseFilesFlags(), &cli.StringFlag{Name: flagChecksumsFile, Sources: cli.EnvVars("CHECKSUMS_FILE"), Usage: "checksums file to validate (defaults to the single checksums file in the release files)"})
 
 	return &cli.Command{
 		Name:  "validate-checksums",
@@ -388,23 +310,6 @@ func filesValidateChecksumsCmd() *cli.Command {
 			})
 		},
 	}
-}
-
-func writeJSON(path string, value any) error {
-	body, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal JSON: %w", err)
-	}
-
-	body = append(body, '\n')
-
-	if path != cliio.StdSentinel {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // public release metadata under workspace.
-			return fmt.Errorf("create output directory: %w", err)
-		}
-	}
-
-	return cliio.WriteFile(path, body, 0o644)
 }
 
 func plannedNames(artifacts []pipeline.PlannedArtifact) []string {

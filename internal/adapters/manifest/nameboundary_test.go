@@ -18,7 +18,7 @@ import (
 func TestSink_NameBoundaryRefusesBeforeMarshalOrFilesystem(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []string{"Write", "WriteJSON", "WriteJob"} {
+	for _, kind := range []string{"Write", "WriteJSON"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
@@ -38,8 +38,8 @@ func TestSink_NameBoundaryRefusesBeforeMarshalOrFilesystem(t *testing.T) {
 						require.NoError(t, os.Mkdir(root, 0o700))
 
 						if existing {
-							require.NoError(t, os.MkdirAll(filepath.Join(results, "jobs"), 0o700))
-							require.NoError(t, os.WriteFile(filepath.Join(results, "jobs", "keep.json"), []byte("keep"), 0o600))
+							require.NoError(t, os.MkdirAll(results, 0o700))
+							require.NoError(t, os.WriteFile(filepath.Join(results, "keep-result.json"), []byte("keep"), 0o600))
 						}
 
 						for _, leaf := range []string{"canary.json", "canary-result.json"} {
@@ -69,7 +69,7 @@ func TestSink_NameBoundaryRefusesBeforeMarshalOrFilesystem(t *testing.T) {
 func TestSink_NameBoundaryPreservesDistinctFlatNamesAndReplacement(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []string{"Write", "WriteJSON", "WriteJob"} {
+	for _, kind := range []string{"Write", "WriteJSON"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
@@ -103,16 +103,6 @@ func TestSink_NameBoundaryPreservesDistinctFlatNamesAndReplacement(t *testing.T)
 			entries, err := os.ReadDir(dir)
 			require.NoError(t, err)
 			require.Len(t, entries, len(names), "no name collisions or leftover staging files")
-
-			if kind == "WriteJob" {
-				docs, err := sink.CollectJobs(t.Context())
-				require.NoError(t, err)
-				require.Len(t, docs, len(names), "same content at different paths is not a collision")
-
-				for _, doc := range docs {
-					require.Equal(t, resultBody(kind), string(doc))
-				}
-			}
 		})
 	}
 }
@@ -120,7 +110,7 @@ func TestSink_NameBoundaryPreservesDistinctFlatNamesAndReplacement(t *testing.T)
 func TestSink_NameBoundaryPreservesCaseInSeparateRoots(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []string{"Write", "WriteJSON", "WriteJob"} {
+	for _, kind := range []string{"Write", "WriteJSON"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
@@ -144,7 +134,7 @@ func TestSink_NameBoundaryPreservesCaseInSeparateRoots(t *testing.T) {
 func TestSink_NameBoundaryMarshalFailurePreservesCauseAndState(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []string{"Write", "WriteJSON", "WriteJob"} {
+	for _, kind := range []string{"Write", "WriteJSON"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
@@ -202,8 +192,6 @@ func writeBoundaryResult(t *testing.T, sink *manifest.Sink, kind, name string, b
 		return sink.Write(t.Context(), name, map[string]any{"body": body})
 	case "WriteJSON":
 		return sink.WriteJSON(t.Context(), name, body)
-	case "WriteJob":
-		return sink.WriteJob(t.Context(), name, body)
 	default:
 		t.Fatalf("unknown writer %q", kind)
 
@@ -211,11 +199,7 @@ func writeBoundaryResult(t *testing.T, sink *manifest.Sink, kind, name string, b
 	}
 }
 
-func resultFile(dir, kind, name string) string {
-	if kind == "WriteJob" {
-		return filepath.Join(dir, "jobs", name+".json")
-	}
-
+func resultFile(dir, _, name string) string {
 	return filepath.Join(dir, name+"-result.json")
 }
 

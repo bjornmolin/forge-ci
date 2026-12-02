@@ -41,7 +41,7 @@ func TestMergeManifest_RejectsLateTagsBeforeTransport(t *testing.T) {
 	}
 
 	for _, later := range []string{"registry.example/owner/app:bad tag", "registry.example/other/app:v2", "registry.example/owner/app:v1"} {
-		err := WithAuthFile(auth).MergeManifest(t.Context(), "registry.example/owner/app", []string{strings.Repeat("a", 64)}, []string{"registry.example/owner/app:v1", later})
+		_, err := WithAuthFile(auth).MergeManifest(t.Context(), "registry.example/owner/app", []string{strings.Repeat("a", 64)}, []string{"registry.example/owner/app:v1", later})
 		if !errors.Is(err, errs.ErrValidation) || calls != 0 {
 			t.Errorf("err=%v calls=%d, want validation before transport", err, calls)
 		}

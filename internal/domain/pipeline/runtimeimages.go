@@ -144,37 +144,27 @@ func runtimePromotionTags(in RuntimeImagesInput, branch string) ([]string, error
 			return nil, fmt.Errorf("unknown runtime alias policy: %w", errs.ErrInvalidConfig)
 		}
 
-		var err error
-
-		tags, err = githubRuntimeAliases(in, branch, tags[1:])
-		if err != nil {
-			return nil, err
-		}
+		tags = githubRuntimeAliases(in, branch, tags[1:])
 	}
 
 	return validateRuntimePromotionTags(tags, in.AliasPolicy == "github")
 }
 
-func githubRuntimeAliases(in RuntimeImagesInput, branch string, tags []string) ([]string, error) {
+func githubRuntimeAliases(in RuntimeImagesInput, branch string, tags []string) []string {
 	// GitHub release events never emitted a SHA tag.
 	if in.ReleaseTag != "" {
-		return tags, nil
+		return tags
 	}
 
-	branchTag, ok, err := domaincontainer.Apply(domaincontainer.Rule{Type: domaincontainer.RuleTypeRef, Event: domaincontainer.RefEventBranch, Enable: true}, domaincontainer.MetadataContext{RefName: branch, RefType: provider.RefTypeBranch})
-	if err != nil {
-		return nil, err
-	}
-
-	if ok {
-		tags = append(tags, branchTag.Tag)
+	if branchTag := domaincontainer.RefTag(branch); branchTag != "" {
+		tags = append(tags, branchTag)
 	}
 
 	if !in.Weekly {
 		tags = append(tags, "sha-"+provider.ShortSHA(in.SourceSHA))
 	}
 
-	return tags, nil
+	return tags
 }
 
 func validateRuntimePromotionTags(tags []string, coalesce bool) ([]string, error) {

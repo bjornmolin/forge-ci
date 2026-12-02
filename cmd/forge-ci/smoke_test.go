@@ -446,42 +446,6 @@ func TestBinary_ReleaseResolveMetadata_WritesGitHubOutput(t *testing.T) {
 	}
 }
 
-// TestBinary_SummaryQualityCheckStatus_WritesStepSummary passes concrete
-// records through argv, one per outcome, and compares the whole summary. It
-// ran with no arguments, which renders only the headers and the vacuous pass,
-// so a binary that ignored its records or mapped them wrongly passed.
-func TestBinary_SummaryQualityCheckStatus_WritesStepSummary(t *testing.T) {
-	env := testenv.New(t)
-	fsys := testfs.NewReal(t)
-	summaryPath := fsys.WriteFile("summary.md", nil)
-	env.Setenv("GITHUB_ACTIONS", "true")
-	env.Setenv("GITHUB_STEP_SUMMARY", summaryPath)
-
-	bin := buildBinary(t)
-
-	_, stderr, code := runBinary(t, bin, "report", "status", "quality-check",
-		"Lint|true|success", "SAST|false|skipped", "Dependencies|true|skipped", "Secrets|true|failure")
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0 (the collector never fails the job); stderr=%q", code, stderr)
-	}
-
-	const want = "## Pull Request Check Status\n\n" +
-		"### Quality Check Results\n" +
-		"| Check | Status |\n" +
-		"|-------|--------|\n" +
-		"| Lint | ✓ Pass |\n" +
-		"| SAST | 🔸 Disabled |\n" +
-		"| Dependencies | − Skipped |\n" +
-		"| Secrets | ✗ Fail |\n\n" +
-		"### ✗ Some checks failed\n" +
-		"Please review the failures above and fix any issues.\n" +
-		"Note: Individual linter failures are shown above. This status job always succeeds to provide summary.\n"
-
-	if body := string(fsys.ReadFile("summary.md")); !strings.HasPrefix(body, want) || strings.TrimSpace(strings.TrimPrefix(body, want)) != "" {
-		t.Errorf("summary =\n%s\nwant\n%s", body, want)
-	}
-}
-
 func TestBinary_ValidateAuthRegistry_MissingPasswordExitsNoPerm(t *testing.T) {
 	env := testenv.New(t)
 	env.Setenv("USE_CI_TOKEN", "false")

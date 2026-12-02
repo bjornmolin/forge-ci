@@ -203,15 +203,15 @@ func TestVerifyDist_AcceptsAndDetectsMismatch(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, digest, got)
 
-	if err := apprelease.VerifyDist(dist, digest); err != nil {
+	if err := apprelease.VerifyDist(dist, digest, ""); err != nil {
 		t.Fatalf("clean dist rejected: %v", err)
 	}
 
-	if err := apprelease.VerifyDist(dist, "0000"); !errors.Is(err, errs.ErrValidation) {
+	if err := apprelease.VerifyDist(dist, "0000", ""); !errors.Is(err, errs.ErrValidation) {
 		t.Errorf("digest mismatch should be a validation error, got %v", err)
 	}
 
-	if err := apprelease.VerifyDist(dist, ""); !errors.Is(err, errs.ErrUsage) {
+	if err := apprelease.VerifyDist(dist, "", ""); !errors.Is(err, errs.ErrUsage) {
 		t.Errorf("empty expected digest should be a usage error, got %v", err)
 	}
 }
@@ -234,7 +234,7 @@ func TestVerifyDist_ExplicitManifestPrefix(t *testing.T) {
 			got, err := apprelease.DistDigestWithManifestRoot(dist, testCase.manifestRoot)
 			require.NoError(t, err)
 			require.Equal(t, want, got)
-			require.NoError(t, apprelease.VerifyDistWithManifestRoot(dist, want, testCase.manifestRoot))
+			require.NoError(t, apprelease.VerifyDist(dist, want, testCase.manifestRoot))
 		})
 	}
 }
@@ -267,7 +267,7 @@ func TestVerifyDist_RootBoundaries(t *testing.T) {
 				want := distFixtureDigest(t, manifestRoot)
 				// The real root and symlink use the same manifest prefix. Dropping Lstat
 				// would therefore accept the link, not fail later on a path-sensitive digest.
-				require.NoError(t, apprelease.VerifyDistWithManifestRoot(dist, want, manifestRoot))
+				require.NoError(t, apprelease.VerifyDist(dist, want, manifestRoot))
 
 				if kind == "root_symlink" {
 					got, err := apprelease.DistDigestWithManifestRoot(candidate, manifestRoot)
@@ -277,9 +277,9 @@ func TestVerifyDist_RootBoundaries(t *testing.T) {
 
 				var err error
 				if explicit {
-					err = apprelease.VerifyDistWithManifestRoot(candidate, want, manifestRoot)
+					err = apprelease.VerifyDist(candidate, want, manifestRoot)
 				} else {
-					err = apprelease.VerifyDist(candidate, want)
+					err = apprelease.VerifyDist(candidate, want, "")
 				}
 
 				switch kind {
@@ -307,7 +307,7 @@ func TestVerifyDist_RootBoundaries(t *testing.T) {
 					require.ErrorIs(t, statErr, os.ErrNotExist)
 				}
 
-				require.NoError(t, apprelease.VerifyDistWithManifestRoot(dist, want, manifestRoot))
+				require.NoError(t, apprelease.VerifyDist(dist, want, manifestRoot))
 			})
 		}
 	}
@@ -318,7 +318,7 @@ func TestVerifyDist_RejectsSymlink(t *testing.T) {
 
 	dist := writeDist(t)
 	digest := distFixtureDigest(t, dist)
-	require.NoError(t, apprelease.VerifyDist(dist, digest))
+	require.NoError(t, apprelease.VerifyDist(dist, digest, ""))
 
 	target := filepath.Join(filepath.Dir(dist), "owned-target")
 	require.NoError(t, os.WriteFile(target, []byte("owned target\n"), 0o600))
@@ -326,7 +326,7 @@ func TestVerifyDist_RejectsSymlink(t *testing.T) {
 	got, err := apprelease.DistDigest(dist)
 	require.NoError(t, err)
 	require.Equal(t, digest, got)
-	err = apprelease.VerifyDist(dist, digest)
+	err = apprelease.VerifyDist(dist, digest, "")
 	require.ErrorIs(t, err, errs.ErrValidation)
 	require.ErrorContains(t, err, "contains a symlink: evil")
 }

@@ -18,7 +18,6 @@ import (
 func TestBuild_ManifestAndJobResultWiring(t *testing.T) {
 	const (
 		stageBody = `{"version":1,"stage":"build","result":"failure","ran":true,"targets":{"mobile":"failure"}}`
-		jobBody   = `{"version":1,"job":"mobile-job","result":"cancelled"}`
 	)
 
 	for _, mode := range []string{"default", "override"} {
@@ -48,33 +47,17 @@ func TestBuild_ManifestAndJobResultWiring(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, built.Close(ctx)) })
 			require.NotNil(t, built.ManifestSink)
-			require.NotNil(t, built.JobResultStore)
 			require.NoDirExists(t, selected, "construction must not create result storage")
 			require.NoError(t, built.ManifestSink.WriteJSON(ctx, "build", json.RawMessage(stageBody)))
-			require.NoError(t, built.JobResultStore.WriteJob(ctx, "mobile-job", json.RawMessage(jobBody)))
 
 			stage, err := os.ReadFile(filepath.Join(selected, "build-result.json"))
 			require.NoError(t, err)
 			require.True(t, bytes.Equal(stage, []byte(stageBody+"\n")), "stage bytes or trailing newline changed")
 
-			job, err := os.ReadFile(filepath.Join(selected, "jobs", "mobile-job.json"))
-			require.NoError(t, err)
-			require.True(t, bytes.Equal(job, []byte(jobBody+"\n")), "job bytes or trailing newline changed")
-
-			docs, err := built.JobResultStore.CollectJobs(ctx)
-			require.NoError(t, err)
-			require.Equal(t, [][]byte{[]byte(jobBody + "\n")}, docs, "collection must exclude the stage manifest")
-
 			entries, err := os.ReadDir(selected)
 			require.NoError(t, err)
-			require.Len(t, entries, 2)
-			require.Equal(t, "build-result.json", entries[0].Name())
-			require.Equal(t, "jobs", entries[1].Name())
-			require.True(t, entries[1].IsDir())
-			entries, err = os.ReadDir(filepath.Join(selected, "jobs"))
-			require.NoError(t, err)
 			require.Len(t, entries, 1)
-			require.Equal(t, "mobile-job.json", entries[0].Name())
+			require.Equal(t, "build-result.json", entries[0].Name())
 
 			entries, err = os.ReadDir(unused)
 			require.NoError(t, err)

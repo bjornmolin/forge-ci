@@ -26,17 +26,16 @@ type BuildAndScanInput struct {
 	ScanSeverity string
 	// TrivyVersion is embedded in the GitLab container-scanning report.
 	TrivyVersion string
-	// DeferScan exports an oci-mode layout unscanned: a later `security scan
-	// container --oci-layout` job, in the full runtime image that carries
-	// Trivy, scans it and gates publication. Refused in push-by-digest mode,
-	// where nothing stands between the scan and the push.
+	// DeferScan exports an oci-mode layout unscanned, leaving the scan to the
+	// job that consumes the layout. Refused in push-by-digest mode, where
+	// nothing stands between the scan and the push.
 	DeferScan bool
 }
 
 // BuildAndScan builds one platform, scans its exported layout, then publishes
 // those same bytes. Failed scans emit no digest and never reach the pusher.
-// The successful digest is emitted for the downstream cross-platform
-// `container manifest merge`, and the scan writes its SARIF + GitLab
+// The successful digest is emitted for the caller to assemble into a
+// multi-platform index, and the scan writes its SARIF + GitLab
 // container-scanning report at the default paths for the forge job to upload.
 //
 // This is the container sibling of the language `build <eco> run` consolidation:

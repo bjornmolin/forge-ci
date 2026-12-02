@@ -127,10 +127,10 @@ func (k ImageKind) Validate() error {
 	}
 }
 
-// DefaultBasename is the conventional release-image ledger filename. It is
-// what `ledger merge` looks for when handed a directory of downloaded
-// per-container ledger artifacts, and the name the CLI defaults --ledger to
-// under the dist directory.
+// DefaultBasename is the conventional release-image ledger filename: what
+// release assembly looks for in a directory of downloaded per-container
+// ledger artifacts, and the name the CLI defaults --ledger to under the dist
+// directory.
 const DefaultBasename = "release-images.json"
 
 // StagingTagPrefix is the candidate-tag prefix the trust boundary enforces:
@@ -246,18 +246,13 @@ func (e Entry) Validate(releaseTag string) error {
 }
 
 // ValidateBeforeCapture checks everything about an entry that does not depend
-// on the digest a registry is about to hand back.
+// on the digest a push is about to hand back. Release image planning calls it
+// so a bad SBOM path, an out-of-scope final tag or a malformed provenance
+// document is reported before any build runs.
 //
-// `ledger add --capture-digest` resolves the digest from a registry and only
-// then validates the entry, so a bad SBOM path, an out-of-scope final tag or a
-// malformed provenance document each cost a network round-trip before the
-// operator is told what is actually wrong. Worse, the failure they see first is
-// whatever the registry said — an auth error, a timeout — which points at the
-// wrong thing entirely.
-//
-// The fields excluded here are exactly the two the capture supplies: ref and
-// digest. Everything else is knowable from the flags alone, so it is checked
-// before anything external is contacted. Validate still runs afterwards and
+// The fields excluded here are exactly the two the push supplies: ref and
+// digest. Everything else is knowable from the plan, so it is checked before
+// anything external is contacted. Validate still runs afterwards and
 // still checks all of it; this does not replace that, it moves the part that
 // can be answered early.
 func (e Entry) ValidateBeforeCapture(releaseTag string) error {
@@ -649,7 +644,7 @@ func Marshal(entries []Entry) ([]byte, error) {
 // lands in the ledger.
 //
 // Append is idempotent: re-recording an entry that is already present
-// (e.g. a retried build job re-running `ledger add` against a persisted
+// (e.g. a retried publication against a persisted
 // dist/release-images.json) is a no-op — added is false and the document
 // is returned unchanged — rather than a duplicate. A genuinely different
 // image, even one sharing a final tag, is a distinct entry and is still

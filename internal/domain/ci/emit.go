@@ -49,7 +49,7 @@ func EmitMultiline(ctx context.Context, out OutputSink, manifest ManifestSink, s
 }
 
 // emitMultilineManifest writes every entry into one stage-result document so
-// a multi-key caller (e.g. container metadata's tags + labels) never
+// a multi-key caller (e.g. a command emitting tags + labels) never
 // overwrites its own earlier keys.
 func emitMultilineManifest(ctx context.Context, manifest ManifestSink, stage string, entries []MultilineEntry) error {
 	if manifest == nil {
