@@ -42,7 +42,7 @@ the table below summarizes the shipped families.
 
 | Image | Has everything in | Adds |
 |---|---|---|
-| `forge-ci-runtime-base` | `debian:13-slim` (Trixie) | `forge-ci`, `bash`, `ca-certificates`, `curl`, `git`, `gnupg`, `gzip`, `jq`, `openssh-client` (`ssh-keygen` verifies SSH-signed tags), `tar`, `unzip`, `xz`, `zip`, `yq`, `git-cliff`, `gh`, `glab`, `mise`, `publiccode-parser`, `cosign`, `syft`, `templates/`, bootstrap installers |
+| `forge-ci-runtime-base` | `debian:13-slim` (Trixie) | `forge-ci`, `bash`, `ca-certificates`, `curl`, `git`, `gnupg`, `gzip`, `jq`, `openssh-client` (`ssh-keygen` verifies SSH-signed tags), `libnss-wrapper` (`ssh` and `ssh-keygen` for a UID without a passwd entry), `tar`, `unzip`, `xz`, `zip`, `yq`, `git-cliff`, `gh`, `glab`, `mise`, `publiccode-parser`, `cosign`, `syft`, `templates/`, bootstrap installers |
 | `forge-ci-runtime` (full) | `runtime-base` | `trivy` |
 | `forge-ci-runtime-rust-stable` | `runtime-base` | Pinned Rust stable release + `cargo-cyclonedx` |
 | `forge-ci-runtime-go-1.27` | `runtime-base` | Go 1.27.4, `cyclonedx-gomod`, GCC, libc development headers and gettext |
@@ -96,25 +96,27 @@ on GitLab the check component's `job-user` and the release policy's
 read-only for that user, and every cache lives in the home of the user a job
 runs as, at each tool's default: `~/.cargo` (no `CARGO_HOME` is set),
 `~/go` (no `GOPATH`), `~/.cache/go-build`, `~/.m2`, `~/.gradle` and `~/.npm`.
-The images set no `HOME`; the container runtime takes it from `/etc/passwd`,
-and GitHub's `container:` jobs set `/github/home`.
+The images set `HOME=/home/nonroot` for every user (see
+[Running as an arbitrary UID](#running-as-an-arbitrary-uid)), root included,
+whose jobs had `/root` before; GitHub's `container:` jobs override it with
+`/github/home`.
 
 What a job installs itself goes to `/opt/job-tools/bin`, on `PATH` ahead of
-`/usr/local/bin` and writable for root and `nonroot`: `go install` through
-`GOBIN`, `cargo install` through `CARGO_INSTALL_ROOT` and `npm install -g`
-through `NPM_CONFIG_PREFIX`. A fixed directory rather than `~/go/bin` and
-`~/.cargo/bin` keeps the command found whatever `HOME` the job has. Other UIDs
-cannot write it. With `GOBIN` set, `go install` refuses to cross-compile; use
-`go build -o`. The smoke test of each image builds and installs with its
-toolchain as `nonroot`.
+`/usr/local/bin` and writable for root, `nonroot` and an arbitrary UID in
+group 0: `go install` through `GOBIN`, `cargo install` through
+`CARGO_INSTALL_ROOT` and `npm install -g` through `NPM_CONFIG_PREFIX`. A fixed
+directory rather than `~/go/bin` and `~/.cargo/bin` keeps the command found
+whatever `HOME` the job has. With `GOBIN` set, `go install` refuses to
+cross-compile; use `go build -o`. The smoke test of each image builds and
+installs with its toolchain as `nonroot` and as an arbitrary UID.
 
 Two toolchains install more of themselves on demand, so their homes belong to
 `nonroot` as well: rustup's `/usr/local/rustup` (`RUSTUP_HOME`) and the
 Android SDK's `/opt/android-sdk` (`ANDROID_HOME`). The toolchain, components
 and targets a `rust-toolchain.toml` pins, `rustup component add`, `rustup
 target add`, `sdkmanager --install` and the Android Gradle Plugin's download
-of a missing platform or build-tools work for root and `nonroot`; other UIDs
-cannot write them. Corepack is enabled in the Node image, with its `yarn` and
+of a missing platform or build-tools work for root, `nonroot` and an arbitrary
+UID in group 0. Corepack is enabled in the Node image, with its `yarn` and
 `pnpm` shims in the read-only `/usr/local/bin`, so a job need not run
 `corepack enable`; one that wants shims of its own runs `corepack enable
 --install-directory /opt/job-tools/bin`. The package managers Corepack fetches
@@ -129,6 +131,45 @@ fixed default.
 GitHub workflows and GitLab components take every runtime image as an input
 pinned by digest (`image@sha256:<64 hex>`), with no default, and refuse a tag
 before the job starts.
+
+### Running as an arbitrary UID
+
+A cluster that assigns the UID, such as OpenShift under its restricted SCCs or
+Kubernetes with a pod's `runAsUser`, runs the image as a UID the image does not
+know, usually in group 0. Whether that UID gets an `/etc/passwd` entry depends
+on the container runtime: CRI-O, which OpenShift uses, adds one whose home is
+the image's `HOME`; containerd and Docker add none, so without an image `HOME`
+the job's home is `/`. The images follow the OpenShift image guideline so both
+work: `/home/nonroot`, `/opt/job-tools`, the rustup home and the Android SDK
+are owned by `nonroot` and group 0, with the group's permissions equal to the
+owner's, and the images set `HOME=/home/nonroot`. They keep `/etc/passwd`
+read-only, which also leaves CRI-O's entry to CRI-O. The signer image does the same for
+`/home/signer` (mode 0770) with `HOME=/home/signer`. `ssh` and `ssh-keygen`
+stop without a passwd entry, so both images carry nss_wrapper
+(`libnss-wrapper`), which forge-ci preloads into those two programs alone with
+a private entry for the UID.
+
+The runtime smoke test enforces the stricter cases: run as root, it repeats
+the user checks as `nonroot` (65532:65532, as a pod's `runAsUser` would), and
+as UIDs 54321 (an arbitrary one, as OpenShift's restricted-v2 SCC assigns)
+and 1000 (as its restricted-v3 SCC assigns in a user namespace), both in
+group 0 with no `/etc/passwd` entry; it fails when either UID has one. The
+GitHub build runs the image once more as UID 54321, the way a cluster would:
+
+```shell
+podman run --rm -i --user 54321:0 --cap-drop=ALL \
+  --security-opt no-new-privileges --passwd=false \
+  IMAGE bash -s -- TARGET GO_VERSION <scripts/ci/runtime-smoke.sh
+```
+
+Each run checks that `HOME` and `/opt/job-tools/bin` are writable, that `git
+config --global` works, that `ssh-keygen` signs, under nss_wrapper where the
+UID has no entry, and that the toolchain writes its caches and installs
+as that user. Run as root, it also refuses a world-writable directory without
+the sticky bit outside `/tmp`, and a group- or world-writable file under
+`/usr/local` or `/opt` outside `/opt/job-tools`, the rustup home and the
+Android SDK: a job process could otherwise swap a tool later steps run. The
+signer image build checks its home and these permissions the same way.
 
 ## Workflow → image mapping
 

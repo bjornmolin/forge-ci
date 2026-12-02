@@ -4,6 +4,7 @@
 package workflowguard
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -900,22 +901,48 @@ func TestRuntimeContainerfileExternalFromImages_AreDigestPinned(t *testing.T) {
 // The runtime images run as root, which GitHub container jobs and kaniko
 // need, and carry the ordinary user nonroot (65532) a GitLab job may select.
 // A toolchain cache pinned to a root-owned directory would fail that user, so
-// none is set: each tool keeps its cache in the home of the job's user.
+// none is set: each tool keeps its cache in the home of the job's user. A UID
+// a cluster assigns has no /etc/passwd entry, so HOME is the one set, to
+// nonroot's home, which group 0 may write like its owner. It is the last
+// step of every published stage, so no build step, which runs as root, writes
+// to that home.
 func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
 	t.Parallel()
 
 	body := string(reporoot.ReadFile(t, "containers/runtime/Containerfile"))
 
-	if !strings.Contains(body, "useradd --uid 65532 --gid 65532 --home-dir /home/nonroot --create-home") {
-		t.Error("the base stage must create the user nonroot, 65532:65532, with its home")
+	for _, want := range []string{
+		"useradd --uid 65532 --gid 65532 --home-dir /home/nonroot --create-home",
+		"chgrp -R 0 /home/nonroot",
+		"chmod -R g=u /home/nonroot",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the base stage must give nonroot, 65532:65532, a home group 0 may write; it lacks %q", want)
+		}
 	}
+
+	var roster []struct {
+		Target string `json:"target"`
+	}
+	if err := json.Unmarshal(reporoot.ReadFile(t, "containers/runtime/images.json"), &roster); err != nil {
+		t.Fatal(err)
+	}
+
+	last, home := make(map[string]string), make(map[string]string)
+	stage := ""
 
 	// One instruction per entry, continuation lines joined.
 	for instruction := range strings.SplitSeq(strings.ReplaceAll(body, "\\\n", " "), "\n") {
 		fields := strings.Fields(instruction)
-		if len(fields) == 0 {
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
+
+		if strings.EqualFold(fields[0], "FROM") {
+			stage = fields[len(fields)-1]
+		}
+
+		last[stage] = strings.Join(fields, " ")
 
 		switch strings.ToUpper(fields[0]) {
 		case "USER":
@@ -923,10 +950,26 @@ func TestRuntimeContainerfile_KeepsRootAndAWorkingNonrootUser(t *testing.T) {
 		case "ENV":
 			for _, field := range fields[1:] {
 				name, _, _ := strings.Cut(field, "=")
-				if slices.Contains([]string{"HOME", "CARGO_HOME", "GOPATH", "GOMODCACHE", "GOCACHE", "GRADLE_USER_HOME", "MAVEN_CONFIG", "npm_config_cache"}, name) {
+				if name == "HOME" {
+					home[stage] = last[stage]
+				}
+
+				if slices.Contains([]string{"CARGO_HOME", "GOPATH", "GOMODCACHE", "GOCACHE", "GRADLE_USER_HOME", "MAVEN_CONFIG", "npm_config_cache"}, name) {
 					t.Errorf("ENV %s: the cache belongs in the job user's home, at the tool's default", name)
 				}
 			}
+		}
+	}
+
+	for _, image := range roster {
+		if last[image.Target] != "ENV HOME=/home/nonroot" {
+			t.Errorf("stage %s ends with %q, not ENV HOME=/home/nonroot", image.Target, last[image.Target])
+		}
+	}
+
+	for name, instruction := range home {
+		if instruction != last[name] {
+			t.Errorf("stage %s sets HOME before its last step: %q", name, instruction)
 		}
 	}
 }

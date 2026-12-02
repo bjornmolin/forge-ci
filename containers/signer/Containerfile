@@ -57,6 +57,7 @@ RUN set -eux; \
     git \
     gnupg \
     grep \
+    libnss-wrapper \
     openssh-client \
     sed \
     skopeo \
@@ -99,20 +100,55 @@ RUN set -eux; \
 
 # /workspace below is the WORKDIR and nothing else: the signer jobs stage
 # every file under a private /tmp directory they create and remove, so no
-# material is kept there. Its mode is 0777 so the WORKDIR stays usable
-# whatever UID the container runner starts the job as; restricting it to the
-# signer user would fail such a job before its first step and would protect
-# a directory that holds nothing. /home/signer, which does hold state, is
-# 0700 and owned by that user.
+# material is kept there. Its mode is 1777 so the WORKDIR stays usable
+# whatever UID the container runner starts the job as, and, sticky, no UID
+# removes another's files; restricting it to the signer user would fail such
+# a job before its first step and would protect a directory that holds
+# nothing. /home/signer, which does hold state, is
+# owned by that user and group 0, mode 0770: a cluster that assigns the UID,
+# such as OpenShift's restricted SCCs or a Kubernetes pod's runAsUser, runs
+# the image as a UID it does not know, in group 0, with no /etc/passwd entry,
+# and HOME above names the home that UID could not look up.
 RUN set -eux; \
   addgroup --system --gid 10001 signer; \
   adduser --system --uid 10001 --gid 10001 --home /home/signer --shell /usr/sbin/nologin signer; \
-  install -d -m 0700 -o signer -g signer /home/signer; \
-  install -d -m 0777 /workspace
+  install -d -m 0770 -o signer -g 0 /home/signer; \
+  install -d -m 1777 /workspace
 
+# The toolchain check, then the home as such a UID finds it: an arbitrary one,
+# as OpenShift's restricted-v2 SCC assigns, and 1000, as its restricted-v3 SCC
+# assigns in a user namespace, neither with an /etc/passwd entry, or the job
+# would get that account's home, and ssh-keygen signs under nss_wrapper, which
+# gives it a private passwd entry for the UID. setpriv drops every capability
+# with root, and the global Git configuration it writes is removed again.
+# Last, nothing a job could change that later steps rely on: no world-writable
+# directory without the sticky bit outside /tmp, no group- or world-writable
+# file under /usr/local or /opt.
 COPY .forgejo/scripts/verify-signer-toolchain.sh /usr/local/bin/verify-signer-toolchain
+# hadolint ignore=SC2016
 RUN chmod 0755 /usr/local/bin/verify-signer-toolchain \
-  && SIGNER_STRICT=1 /usr/local/bin/verify-signer-toolchain
+  && SIGNER_STRICT=1 /usr/local/bin/verify-signer-toolchain \
+  && for uid in 54321 1000; do \
+    if getent passwd "$uid" >/dev/null; then \
+      echo "UID $uid has an /etc/passwd entry: a cluster that assigns that UID would run the signer as that account, with its home in place of HOME. Give the account another UID." >&2; \
+      exit 1; \
+    fi; \
+    setpriv --reuid="$uid" --regid=0 --clear-groups \
+      sh -eu -c 'test -w "$HOME"; git config --global user.name check; rm -- "$HOME/.gitconfig"; \
+        d=$(mktemp -d); printf "job:x:%s:0::%s:/bin/sh\n" "$(id -u)" "$HOME" >"$d/passwd"; printf "job:x:0:\n" >"$d/group"; \
+        export LD_PRELOAD="$(echo /usr/lib/*/libnss_wrapper.so)" NSS_WRAPPER_PASSWD="$d/passwd" NSS_WRAPPER_GROUP="$d/group"; \
+        ssh-keygen -q -t ed25519 -N "" -f "$d/key"; echo check | ssh-keygen -Y sign -n git -f "$d/key" >/dev/null; rm -rf -- "$d"' || exit 1; \
+  done \
+  && open=$(find / -xdev -path /tmp -prune -o -type d -perm -0002 ! -perm -1000 -print) \
+  && if [ -n "$open" ]; then \
+    printf 'World-writable directories without the sticky bit:\n%s\nAny process of a job could replace or delete what another put there. Make them 0755, or 1777 for a shared scratch directory.\n' "$open" >&2; \
+    exit 1; \
+  fi \
+  && writable=$(find /usr/local /opt -xdev ! -type l -perm /022 -print) \
+  && if [ -n "$writable" ]; then \
+    printf 'Group- or world-writable toolchain files:\n%s\nA job process could swap a tool the signer runs. Build with umask 022 or chmod go-w them.\n' "$writable" >&2; \
+    exit 1; \
+  fi
 
 USER 10001:10001
 WORKDIR /workspace

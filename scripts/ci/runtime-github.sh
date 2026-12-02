@@ -46,6 +46,9 @@ build)
   image=$(podman pull --quiet "oci:$layout")
   go_version=$(sed -n 's/^ARG GOLANG_IMAGE=\([0-9][0-9.]*\)-.*/\1/p' containers/runtime/Containerfile)
   podman run --rm -i "$image" bash -s -- "$RUNTIME_TARGET" "$go_version" <scripts/ci/runtime-smoke.sh
+  # Again as a cluster that assigns the UID runs it: no /etc/passwd entry.
+  podman run --rm -i --user 54321:0 --cap-drop=ALL --security-opt no-new-privileges --passwd=false \
+    "$image" bash -s -- "$RUNTIME_TARGET" "$go_version" <scripts/ci/runtime-smoke.sh
   podman run --rm "$image" cat /usr/local/bin/forge-ci >"${RUNNER_TEMP:?}/baked-forge-ci"
   bash scripts/ci/engine-binary.sh verify "$RUNTIME_ARCH" "$RUNNER_TEMP/baked-forge-ci"
   mkdir -p runtime-smoke

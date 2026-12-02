@@ -54,6 +54,11 @@ RUN set -eux; \
   buildah --version
 
 ENV BUILDAH_ISOLATION=chroot
+# Root's home, named for a job that runs as another UID: a pool that assigns
+# an arbitrary non-root UID gives it no /etc/passwd entry and so no HOME, and
+# the job then stops at forge-ci's check that names the build pool instead of
+# at the first tool that looks for a home.
+ENV HOME=/root
 
 LABEL org.opencontainers.image.title="forge-ci buildah job image" \
       org.opencontainers.image.description="Job image for forge-ci container builds with Buildah"
