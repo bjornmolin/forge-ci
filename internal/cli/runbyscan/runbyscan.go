@@ -29,15 +29,17 @@ var Dirs = []string{
 	".forgejo/workflows",
 	".forgejo/actions",
 	".forgejo/bin",
+	".gitlab/bin",
 	"templates",
 }
 
-// invocation finds the binary at the start of a command: forge-ci, the
-// run_forge_ci wrapper the Forgejo actions use, or "${FORGE_CI_BIN}". A
+// invocation finds the binary at the start of a command: forge-ci, a shell
+// wrapper around it (run_forge_ci, rc_engine, snapshot_engine), or a
+// variable holding its path ("${FORGE_CI_BIN}", "${SIGNING_EXECUTABLE}"). A
 // path to the binary (./cli-prebuilt/forge-ci) counts; a repository
 // coordinate (diggsweden/forge-ci/.github/…) does not, since the character
 // after it is a slash, not a space.
-var invocation = regexp.MustCompile(`(?:^|[\s;&|(` + "`" + `"'=/])(?:run_forge_ci|forge-ci|\$\{?FORGE_CI_BIN\}?"?)[ \t]`)
+var invocation = regexp.MustCompile(`(?:^|[\s;&|(` + "`" + `"'=/])(?:run_forge_ci|rc_engine|snapshot_engine|forge-ci|\$\{?(?:FORGE_CI_BIN|SIGNING_EXECUTABLE)(?::\?)?\}?"?)[ \t]`)
 
 var word = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
