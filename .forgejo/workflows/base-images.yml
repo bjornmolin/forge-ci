@@ -184,16 +184,14 @@ jobs:
             exit 1
           fi
           # The build jobs start in the builder's job image, so it is checked
-          # here, before any of them starts. Buildah runs in the runner's own
-          # environment; setup-image-builder admits the kaniko image by its
-          # labels once it runs.
+          # here, before any of them starts. Buildah can use a pinned job
+          # image or fall back to the runner environment; kaniko needs an image.
           builder=${BUILDER_INPUT:-buildah}
-          builder_job_image=
+          builder_job_image=${BUILDER_JOB_IMAGE_INPUT:-}
           case "${builder}" in
             buildah) ;;
             kaniko)
-              builder_job_image=${BUILDER_JOB_IMAGE_INPUT}
-              if [[ ! "${builder_job_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+              if [[ -z "${builder_job_image}" ]]; then
                 echo "ERROR: CI_IMAGE_BUILDER=kaniko needs CI_IMAGE_BUILDER_JOB_IMAGE, the kaniko job image pinned by digest (<repository>@sha256:<64 hex>); got '${builder_job_image}'" >&2
                 exit 1
               fi
@@ -203,6 +201,10 @@ jobs:
               exit 1
               ;;
           esac
+          if [[ -n "${builder_job_image}" && ! "${builder_job_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+            echo 'ERROR: CI_IMAGE_BUILDER_JOB_IMAGE must be pinned by digest (<repository>@sha256:<64 hex>)' >&2
+            exit 1
+          fi
           {
             printf 'helpers_repository=%s\n' "${repository}"
             printf 'builder=%s\n' "${builder}"
@@ -310,8 +312,7 @@ jobs:
     # Each architecture builds on a runner of its own architecture: a build
     # runs the Containerfile's steps, and none may rely on CPU emulation.
     runs-on: ${{ fromJSON(inputs[format('build-runs-on-linux-{0}', matrix.arch)]) }}
-    # kaniko's job image, validated above; empty for Buildah, which runs in
-    # the runner's own environment.
+    # The validated builder image, or the runner default for native Buildah.
     container: ${{ needs.coordinates.outputs.builder_job_image }}
     timeout-minutes: 90
     strategy:

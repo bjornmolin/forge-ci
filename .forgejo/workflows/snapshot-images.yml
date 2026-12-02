@@ -144,15 +144,21 @@ jobs:
             ((10#${port} > 0 && 10#${port} < 65536))
           fi
           builder=${BUILDER_INPUT:-buildah}
-          builder_job_image=
+          builder_job_image=${BUILDER_JOB_IMAGE_INPUT:-}
           case "${builder}" in
             buildah) ;;
             kaniko)
-              builder_job_image=${BUILDER_JOB_IMAGE_INPUT:-}
-              [[ "${builder_job_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]
+              if [[ -z "${builder_job_image}" ]]; then
+                echo 'ERROR: kaniko requires CI_IMAGE_BUILDER_JOB_IMAGE pinned by digest' >&2
+                exit 1
+              fi
               ;;
             *) echo 'ERROR: CI_IMAGE_BUILDER must be buildah or kaniko' >&2; exit 1 ;;
           esac
+          if [[ -n "${builder_job_image}" && ! "${builder_job_image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+            echo 'ERROR: CI_IMAGE_BUILDER_JOB_IMAGE must be pinned by digest (<repository>@sha256:<64 hex>)' >&2
+            exit 1
+          fi
           for image in "${ARTIFACT_JOB_IMAGE_GO_INPUT:-}" "${ARTIFACT_JOB_IMAGE_JAVA_INPUT:-}" "${ARTIFACT_JOB_IMAGE_NODE_INPUT:-}" "${ARTIFACT_JOB_IMAGE_RUST_INPUT:-}"; do
             if [ -n "${image}" ] && [[ ! "${image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
               echo 'ERROR: snapshot artifact job images must be full digest-pinned OCI references' >&2

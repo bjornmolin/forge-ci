@@ -250,8 +250,18 @@ func TestBaseLifecycleCoordinatesAdmitStageFlavorsAndBothBuilders(t *testing.T) 
 // caller capturing builder-identity in this image must build in the same image.
 func TestBaseLifecyclePreservesNativeBuilderExecutionImage(t *testing.T) {
 	t.Parallel()
-	script := preflightScript(t, baseLifecycleWorkflow)
-	workflow := loadWorkflow(t, baseLifecycleWorkflow)
+	for _, file := range []string{baseLifecycleWorkflow, ".forgejo/workflows/base-images.yml", ".forgejo/workflows/release-images.yml"} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			checkNativeBuilderExecutionImage(t, file)
+		})
+	}
+}
+
+func checkNativeBuilderExecutionImage(t *testing.T, file string) {
+	t.Helper()
+	script := preflightScript(t, file)
+	workflow := loadWorkflow(t, file)
 	build := workflow.jobs["build"]
 
 	const selected = "${{ needs.coordinates.outputs.builder_job_image }}"
