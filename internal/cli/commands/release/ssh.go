@@ -19,6 +19,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/secret"
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
@@ -88,6 +89,18 @@ func sshSetupCmd() *cli.Command {
 			// not inherit it.
 			_ = os.Unsetenv("SSH_SIGNING_KEY")
 
+			// Before the key is on disk: an account ssh-keygen cannot run as
+			// is refused. The files beside the key live as long as it does;
+			// an earlier setup's are replaced.
+			if err := jobuser.RemoveSSHTools(sshAccountDir(keyPath)); err != nil {
+				return fmt.Errorf("ssh-signing: %w", err)
+			}
+
+			tools, err := jobuser.Current(ctx).SSHTools(sshAccountDir(keyPath), "")
+			if err != nil {
+				return fmt.Errorf("ssh-signing: %w", err)
+			}
+
 			writeKey := func(key []byte) (string, error) {
 				if mkErr := os.MkdirAll(filepath.Dir(keyPath), 0o700); mkErr != nil {
 					return "", fmt.Errorf("mkdir for ssh signing key: %w", mkErr)
@@ -106,6 +119,7 @@ func sshSetupCmd() *cli.Command {
 				AuthorEmail:     cmd.String("author-email"),
 				GitCommitSign:   cmd.Bool("git-commit-sign"),
 				GitConfigGlobal: cmd.Bool("git-config-global"),
+				SigningProgram:  tools.Keygen,
 			}, os.Stderr)
 		},
 	}
@@ -114,7 +128,7 @@ func sshSetupCmd() *cli.Command {
 func sshCleanupCmd() *cli.Command {
 	return &cli.Command{
 		Name:  commandCleanup,
-		Usage: "remove the selected SSH signing key file (a missing file is success)",
+		Usage: "remove the selected SSH signing key file and the account files setup wrote beside it (missing files are success)",
 		Description: `EXAMPLE:
    forge-ci release ssh cleanup --key-path /private/job/signing-key`,
 		Flags: []cli.Flag{
@@ -136,9 +150,19 @@ func sshCleanupCmd() *cli.Command {
 				return fmt.Errorf("remove ssh signing key: %w", err)
 			}
 
+			if err := jobuser.RemoveSSHTools(sshAccountDir(keyPath)); err != nil {
+				return fmt.Errorf("remove ssh signing account files: %w", err)
+			}
+
 			return nil
 		},
 	}
+}
+
+// sshAccountDir holds the passwd entry and ssh-keygen wrapper that setup
+// writes for an account without a passwd entry, beside the key.
+func sshAccountDir(keyPath string) string {
+	return keyPath + ".account"
 }
 
 // resolveSSHKeyPath binds setup and cleanup to an operator-selected path or CI

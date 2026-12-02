@@ -59,7 +59,8 @@ const fakeSSHKeyPath = "ssh-signing-key"
 // TestSSHSigningSetup_InstallsTheKeyAndPointsGitAtIt covers the whole setup:
 // the key is handed to the writer newline-terminated, because OpenSSH refuses
 // to read a private key whose last line is not, and git is then pointed at
-// exactly the settings that switch signing to SSH.
+// exactly the settings that switch signing to SSH, through the ssh-keygen
+// the job's account can run.
 //
 // The config is compared as a whole rather than key by key. These are writes
 // into git's configuration, so a stray extra key is the interesting failure
@@ -78,10 +79,11 @@ func TestSSHSigningSetup_InstallsTheKeyAndPointsGitAtIt(t *testing.T) {
 	}
 
 	err := apprelease.SSHSigningSetup(context.Background(), git, writeKey, apprelease.SSHSigningInput{
-		PrivateKey:    strings.TrimSuffix(sshkey.PrivateKey(t), "\n"), // no trailing newline on purpose
-		AuthorName:    "Release Bot",
-		AuthorEmail:   "bot@example.org",
-		GitCommitSign: true,
+		PrivateKey:     strings.TrimSuffix(sshkey.PrivateKey(t), "\n"), // no trailing newline on purpose
+		AuthorName:     "Release Bot",
+		AuthorEmail:    "bot@example.org",
+		GitCommitSign:  true,
+		SigningProgram: "/job/tmp/forge-ci-ssh-signing-key.account/ssh-keygen",
 	}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +99,7 @@ func TestSSHSigningSetup_InstallsTheKeyAndPointsGitAtIt(t *testing.T) {
 		"user.name":       "Release Bot",
 		"user.email":      "bot@example.org",
 		"commit.gpgsign":  "true",
+		"gpg.ssh.program": "/job/tmp/forge-ci-ssh-signing-key.account/ssh-keygen",
 	}
 	if !maps.Equal(git.local, want) {
 		t.Errorf("git config = %v\nwant %v", git.local, want)
@@ -164,6 +167,10 @@ func TestSSHSigningSetup_NoCommitSignOmitsGpgsign(t *testing.T) {
 
 	if _, set := git.local["commit.gpgsign"]; set {
 		t.Error("commit.gpgsign must not be written when GitCommitSign is false")
+	}
+
+	if _, set := git.local["gpg.ssh.program"]; set {
+		t.Error("gpg.ssh.program must be left to git's default without a SigningProgram")
 	}
 
 	if git.local["gpg.format"] != "ssh" {

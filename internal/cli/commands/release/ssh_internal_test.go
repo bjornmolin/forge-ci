@@ -205,3 +205,31 @@ func TestSSHCommands_RefuseBlankCITempSelection(t *testing.T) {
 		})
 	}
 }
+
+// The account directory beside the key holds what setup writes there for a
+// UID without a passwd entry; cleanup removes those files and the directory,
+// and nothing else an operator put in it.
+func TestSSHCleanup_RemovesOnlyTheAccountFilesSetupWrites(t *testing.T) {
+	testenv.New(t)
+
+	key := filepath.Join(t.TempDir(), "key")
+	account := sshAccountDir(key)
+	require.NoError(t, os.Mkdir(account, 0o700))
+
+	for _, name := range []string{"passwd", "group", "ssh", "ssh-keygen", "operator-file"} {
+		require.NoError(t, os.WriteFile(filepath.Join(account, name), nil, 0o600))
+	}
+
+	require.Error(t, sshCleanupCmd().Run(t.Context(), []string{"cleanup", "--key-path", key}))
+
+	entries, err := os.ReadDir(account)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "operator-file", entries[0].Name())
+
+	require.NoError(t, os.Remove(filepath.Join(account, "operator-file")))
+	require.NoError(t, sshCleanupCmd().Run(t.Context(), []string{"cleanup", "--key-path", key}))
+
+	_, err = os.Stat(account)
+	require.ErrorIs(t, err, os.ErrNotExist)
+}

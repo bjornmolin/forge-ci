@@ -4027,7 +4027,7 @@ refuse rather than using a shared OS temporary pathname.
 
 #### `forge-ci release ssh cleanup`
 
-remove the selected SSH signing key file (a missing file is success)
+remove the selected SSH signing key file and the account files setup wrote beside it (missing files are success)
 
 ```
 EXAMPLE:

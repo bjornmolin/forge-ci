@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 	gogit "github.com/go-git/go-git/v5"
 )
@@ -42,6 +43,9 @@ const (
 type Repo struct {
 	Dir    string
 	GitBin string // override `git` binary path; empty → exec.LookPath("git")
+	// SSHAccount is the account ssh-keygen verifies tags as; nil for the
+	// job's own, jobuser.Current.
+	SSHAccount *jobuser.Account
 
 	// gogitMu serialises every use of the memoised go-git repository,
 	// not just its open: go-git's object storage (pack index, object

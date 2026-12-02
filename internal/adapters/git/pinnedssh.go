@@ -19,6 +19,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	domaingit "github.com/diggsweden/forge-ci/internal/domain/git"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 )
 
@@ -34,6 +35,8 @@ type PinnedSSHInput struct {
 	// HostKeyFingerprint is the trust anchor: the host key the server
 	// presents must carry exactly this SHA256 fingerprint.
 	HostKeyFingerprint string
+	// Account is the job's account, which ssh and ssh-keygen run as.
+	Account jobuser.Account
 }
 
 // PinnedSSH is the prepared transport.
@@ -42,6 +45,9 @@ type PinnedSSH struct {
 	Command string
 	// SigningKeyPath is the private key file on disk, for git's SSH signing.
 	SigningKeyPath string
+	// SigningProgram is the ssh-keygen git signs with, for gpg.ssh.program;
+	// empty for git's default.
+	SigningProgram string
 }
 
 // SetupPinnedSSH prepares an isolated SSH setup (signing key, pinned
@@ -69,6 +75,14 @@ func SetupPinnedSSH(ctx context.Context, in PinnedSSHInput) (PinnedSSH, func(), 
 	}
 
 	cleanup := func() { _ = os.RemoveAll(dir) }
+
+	// Before the key is on disk: an account ssh cannot run as is refused.
+	tools, err := in.Account.SSHTools(filepath.Join(dir, "account"), "")
+	if err != nil {
+		cleanup()
+
+		return PinnedSSH{}, func() {}, fmt.Errorf("commit-changelog: %w", err)
+	}
 
 	keyPath := filepath.Join(dir, "signing_key")
 	if writeErr := os.WriteFile(keyPath, key.OpenSSH, 0o600); writeErr != nil {
@@ -114,7 +128,7 @@ func SetupPinnedSSH(ctx context.Context, in PinnedSSHInput) (PinnedSSH, func(), 
 		return PinnedSSH{}, func() {}, fmt.Errorf("commit-changelog: write SSH config: %w", writeErr)
 	}
 
-	return PinnedSSH{Command: "ssh -F " + quotedConfigPath, SigningKeyPath: keyPath}, cleanup, nil
+	return PinnedSSH{Command: tools.SSH + " -F " + quotedConfigPath, SigningKeyPath: keyPath, SigningProgram: tools.Keygen}, cleanup, nil
 }
 
 // sshUser is the account every forge serves Git over SSH as.

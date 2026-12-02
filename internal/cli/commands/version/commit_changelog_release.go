@@ -23,6 +23,7 @@ import (
 	"github.com/diggsweden/forge-ci/internal/cli/secret"
 	"github.com/diggsweden/forge-ci/internal/cliio"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 )
 
 func commitChangelogReleaseCmd() *cli.Command {
@@ -102,6 +103,7 @@ func commitChangelogReleaseCmd() *cli.Command {
 					Port:               gitEndpoint.Port,
 					HostKeyType:        cmd.String("host-key-type"),
 					HostKeyFingerprint: fingerprint,
+					Account:            jobuser.Current(ctx),
 				})
 				if err != nil {
 					return err
@@ -113,7 +115,7 @@ func commitChangelogReleaseCmd() *cli.Command {
 				if !in.DryRun {
 					defer cleanupCommitMessageFiles(cmd.String("commit-body-path"), cmd.String("commit-message-file"))
 
-					in.SigningKeyPath = ssh.SigningKeyPath
+					in.SigningKeyPath, in.SigningProgram = ssh.SigningKeyPath, ssh.SigningProgram
 				}
 
 				restoreSSHCommand, err := cienv.SetTemporarily("GIT_SSH_COMMAND", ssh.Command)

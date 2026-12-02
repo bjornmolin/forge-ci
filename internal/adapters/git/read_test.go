@@ -6,12 +6,15 @@ package git_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	adaptergit "github.com/diggsweden/forge-ci/internal/adapters/git"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 	"github.com/diggsweden/forge-ci/internal/testutil/mockbinary"
 )
@@ -130,6 +133,39 @@ printf 'Good "git" signature for release-request/v1.2.3\n'
 
 	if !ok || !strings.Contains(out, "Good") {
 		t.Fatalf("VerifyTagSSHAgainstAllowedSigners = (%v, %q), want ok output", ok, out)
+	}
+}
+
+// An account without a passwd entry verifies through the ssh-keygen wrapper,
+// whose entry has a scratch home: verifying needs no HOME of the job's.
+func TestVerifyTagSSHAgainstAllowedSigners_WrapsAnAccountWithoutAnEntry(t *testing.T) {
+	// No t.Parallel(): HOME and RUNNER_TEMP are set with t.Setenv.
+	t.Setenv("HOME", "/")
+	t.Setenv("RUNNER_TEMP", t.TempDir())
+
+	// git prints the passwd entry beside the signing program it was given.
+	mock := mockbinary.New(t)
+	mock.Add("git", `
+set -euo pipefail
+for arg in "$@"; do
+  case "$arg" in gpg.ssh.program=*) cat "$(dirname "${arg#gpg.ssh.program=}")/passwd" ;; esac
+done
+`)
+
+	repo := &adaptergit.Repo{GitBin: mock.Path("git"), SSHAccount: &jobuser.Account{UID: 1000680000, NSSWrapper: "/usr/lib/libnss_wrapper.so"}}
+
+	ok, out, err := repo.VerifyTagSSHAgainstAllowedSigners(t.Context(), "v1.2.3", "allowed_signers")
+	if err != nil || !ok {
+		t.Fatalf("VerifyTagSSHAgainstAllowedSigners = %v, %q, %v", ok, out, err)
+	}
+
+	scratch := filepath.Join(os.Getenv("RUNNER_TEMP"), "forge-ci-ssh.")
+	if !strings.HasPrefix(out, "forge-ci:x:1000680000:0:Forge CI job:"+scratch) {
+		t.Errorf("ssh-keygen ran with the entry %q, want one with a scratch home under %s", out, scratch)
+	}
+
+	if entries, _ := os.ReadDir(os.Getenv("RUNNER_TEMP")); len(entries) != 0 {
+		t.Errorf("verify left %v behind", entries)
 	}
 }
 

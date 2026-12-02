@@ -9,7 +9,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	domaingit "github.com/diggsweden/forge-ci/internal/domain/git"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/runcontext"
 	"github.com/diggsweden/forge-ci/internal/safeexec"
 )
@@ -955,11 +958,30 @@ func splitSignedTag(body []byte) ([]byte, []byte) {
 //     parsing. ErrPermissionDenied wraps the "not in allowed_signers"
 //     case so the prerequisites orchestrator can map it to exit 77.
 func (r *Repo) VerifyTagSSHAgainstAllowedSigners(ctx context.Context, tag, allowedSignersPath string) (bool, string, error) {
-	out, err := r.Run(ctx,
+	args := []string{
 		"-c", hooksDisabledConfig,
 		"-c", "gpg.format=ssh",
-		"-c", "gpg.ssh.allowedSignersFile="+allowedSignersPath,
-		"tag", "-v", tag)
+		"-c", "gpg.ssh.allowedSignersFile=" + allowedSignersPath,
+	}
+
+	// ssh-keygen verifies as the job's account; one without a passwd entry
+	// gets a private one, with a scratch home, as verifying reads none.
+	if account := r.sshAccount(ctx); !account.Listed {
+		dir, err := os.MkdirTemp(runcontext.TempRoot(os.Getenv), "forge-ci-ssh.")
+		if err != nil {
+			return false, "", fmt.Errorf("verify SSH signature of tag %q: create temp dir: %w", tag, err)
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+
+		tools, err := account.SSHTools(filepath.Join(dir, "account"), dir)
+		if err != nil {
+			return false, "", fmt.Errorf("verify SSH signature of tag %q: %w", tag, err)
+		}
+
+		args = append(args, "-c", "gpg.ssh.program="+tools.Keygen)
+	}
+
+	out, err := r.Run(ctx, append(args, "tag", "-v", tag)...)
 	if err == nil {
 		return true, out, nil
 	}
@@ -1220,4 +1242,13 @@ func (r *Repo) HasPathspecChanges(ctx context.Context, pathspecs []string) (bool
 	out, err := r.Run(ctx, append(args, pathspecs...)...)
 
 	return out != "", err
+}
+
+// sshAccount is the account ssh-keygen runs as.
+func (r *Repo) sshAccount(ctx context.Context) jobuser.Account {
+	if r.SSHAccount != nil {
+		return *r.SSHAccount
+	}
+
+	return jobuser.Current(ctx)
 }

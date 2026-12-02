@@ -161,13 +161,15 @@ func TestChangelogRelease_CommitsPushesTagsAndChecksOut(t *testing.T) {
 		AuthorName:     "Examplescope Release Bot",
 		AuthorEmail:    "release-bot@example.invalid",
 		SigningKeyPath: "/tmp/key",
+		SigningProgram: "/tmp/ssh/ssh-keygen",
 		TagSigned:      true,
 	})
 	if err != nil {
 		t.Fatalf("ChangelogRelease: %v", err)
 	}
 
-	if repo.cfg["gpg.format"] != "ssh" || repo.cfg["user.signingkey"] != "/tmp/key" || repo.cfg["commit.gpgsign"] != "true" {
+	if repo.cfg["gpg.format"] != "ssh" || repo.cfg["user.signingkey"] != "/tmp/key" || repo.cfg["commit.gpgsign"] != "true" ||
+		repo.cfg["gpg.ssh.program"] != "/tmp/ssh/ssh-keygen" {
 		t.Fatalf("git signing config = %#v", repo.cfg)
 	}
 

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/jobuser"
 	"github.com/diggsweden/forge-ci/internal/testutil/sshkey"
 )
 
@@ -88,6 +89,7 @@ func pinnedSSHInput(t *testing.T, port int, hostKey ssh.PublicKey) PinnedSSHInpu
 		Port:               port,
 		HostKeyType:        testHostKeyType,
 		HostKeyFingerprint: ssh.FingerprintSHA256(hostKey),
+		Account:            jobuser.Account{UID: 1000, Name: "build", Listed: true},
 	}
 }
 
@@ -249,6 +251,12 @@ func TestSetupPinnedSSH_PinsTheHostKey(t *testing.T) {
 			t.Errorf("GIT_SSH_COMMAND does not use the generated config: %q", setup.Command)
 		}
 
+		// An account with a passwd entry runs the installed ssh and git's
+		// own ssh-keygen.
+		if !strings.HasPrefix(setup.Command, "ssh -F ") || setup.SigningProgram != "" {
+			t.Errorf("a listed account got %q and signing program %q", setup.Command, setup.SigningProgram)
+		}
+
 		// And cleanup really removes the key.
 		cleanup()
 		assertNoLeftoverSSHDir(t, os.Getenv("RUNNER_TEMP"))
@@ -283,4 +291,54 @@ func assertNoLeftoverSSHDir(t *testing.T, base string) {
 			t.Errorf("ssh temp dir %q was left behind", e.Name())
 		}
 	}
+}
+
+// ssh stops with "No user exists for uid" in a job whose UID has no passwd
+// entry. Where nss_wrapper, which gives it one, is missing too, the setup
+// refuses before it reaches the host, and leaves no key behind.
+func TestSetupPinnedSSH_RefusesAnAccountSSHCannotRunAs(t *testing.T) {
+	// No t.Parallel(): RUNNER_TEMP is set with t.Setenv.
+	t.Setenv("RUNNER_TEMP", t.TempDir())
+
+	// Port 1 has no server: a refusal after the scan would name the host.
+	_, signer := sshkey.New(t)
+	in := pinnedSSHInput(t, 1, signer.PublicKey())
+	in.Account = jobuser.Account{UID: 1000680000}
+
+	_, cleanup, err := SetupPinnedSSH(t.Context(), in)
+	defer cleanup()
+
+	if !errors.Is(err, errs.ErrPrerequisite) || !strings.Contains(err.Error(), "nss_wrapper") {
+		t.Fatalf("err = %v, want the nss_wrapper refusal", err)
+	}
+
+	assertNoLeftoverSSHDir(t, os.Getenv("RUNNER_TEMP"))
+}
+
+// For an account without a passwd entry, the push runs the ssh wrapper and
+// git signs with the ssh-keygen wrapper, both under nss_wrapper; jobuser's
+// tests cover the wrappers themselves.
+func TestSetupPinnedSSH_WrapsAnAccountWithoutAnEntry(t *testing.T) {
+	// No t.Parallel(): HOME and RUNNER_TEMP are set with t.Setenv.
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("RUNNER_TEMP", t.TempDir())
+
+	port, hostKey := startSSHServer(t)
+	in := pinnedSSHInput(t, port, hostKey)
+	in.Account = jobuser.Account{UID: 1000680000, NSSWrapper: "/usr/lib/libnss_wrapper.so"}
+
+	setup, cleanup, err := SetupPinnedSSH(t.Context(), in)
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+
+	defer cleanup()
+
+	account := filepath.Join(filepath.Dir(setup.SigningKeyPath), "account")
+	if !strings.HasPrefix(setup.Command, filepath.Join(account, "ssh")+" -F ") || setup.SigningProgram != filepath.Join(account, "ssh-keygen") {
+		t.Errorf("command %q, signing program %q; want the wrappers in %s", setup.Command, setup.SigningProgram, account)
+	}
+
+	cleanup()
+	assertNoLeftoverSSHDir(t, os.Getenv("RUNNER_TEMP"))
 }

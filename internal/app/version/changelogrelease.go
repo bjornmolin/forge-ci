@@ -52,6 +52,7 @@ type ChangelogReleaseInput struct {
 	AuthorName        string   // required: git user.name for the release commit (no org default)
 	AuthorEmail       string   // required: git user.email for the release commit (no org default)
 	SigningKeyPath    string   // SSH private key path already written to a temp dir; optional in dry-run (the signing setup only serves the skipped push)
+	SigningProgram    string   // gpg.ssh.program, the ssh-keygen to sign with; empty for git's default
 	TagSigned         bool
 	Token             runcontext.Credential
 	DryRun            bool // preview: narrate the git config/commit/push/tag/checkout mutations instead of performing them
@@ -376,6 +377,10 @@ func configureChangelogReleaseGit(ctx context.Context, repo changelogReleaseOps,
 		{"user.signingkey", in.SigningKeyPath},
 		{"commit.gpgsign", "true"},
 	}
+	if in.SigningProgram != "" {
+		pairs = append(pairs, [2]string{"gpg.ssh.program", in.SigningProgram})
+	}
+
 	for _, pair := range pairs {
 		if err := repo.Config(ctx, pair[0], pair[1]); err != nil {
 			return fmt.Errorf("commit-changelog: set %s: %w", pair[0], err)

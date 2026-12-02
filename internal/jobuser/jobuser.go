@@ -10,7 +10,8 @@
 // container runtime: CRI-O adds one, containerd does not. Without an entry the
 // runtime sets HOME to / or leaves it unset, and ssh, ssh-keygen and rootless
 // Buildah refuse to start. The checks here say so before a tool fails with
-// its own, less helpful words.
+// its own, less helpful words, and SSHTools gives ssh and ssh-keygen an entry
+// of their own.
 package jobuser
 
 import (
@@ -35,41 +36,52 @@ import (
 // Account is the account the job's process runs as.
 type Account struct {
 	UID int
+	GID int
 	// Name is the account's name in its passwd entry; empty without one.
 	Name string
 	// Listed reports whether the system's account database has an entry for
 	// UID, which is what ssh, ssh-keygen and Buildah look the user up in.
 	Listed bool
+	// NSSWrapper is the installed nss_wrapper library, which SSHTools gives
+	// an account without an entry one with; empty when listed or missing.
+	NSSWrapper string
 }
 
 // Current looks the job's account up as ssh and Buildah do: in /etc/passwd,
 // and, where the job has getent, through every account source the system
 // is configured with, so that a directory service's user counts as listed.
 func Current(ctx context.Context) Account {
-	account := Account{UID: os.Getuid()}
-	uid := strconv.Itoa(account.UID)
+	account := Account{UID: os.Getuid(), GID: os.Getgid()}
 
+	account.Name, account.Listed = lookUp(ctx, strconv.Itoa(account.UID))
+	if !account.Listed {
+		account.NSSWrapper = findNSSWrapper()
+	}
+
+	return account
+}
+
+// lookUp returns the name of uid's entry, and whether it has one.
+func lookUp(ctx context.Context, uid string) (string, bool) {
 	if entry, err := user.LookupId(uid); err == nil {
-		account.Name, account.Listed = entry.Username, true
-
-		return account
+		return entry.Username, true
 	}
 
 	getent, err := exec.LookPath("getent")
 	if err != nil {
-		return account
+		return "", false
 	}
 
 	out, err := safeexec.Command(ctx, getent, "passwd", uid).Output()
 	if err != nil {
-		return account
+		return "", false
 	}
 
 	if name, _, ok := strings.Cut(strings.TrimSpace(string(out)), ":"); ok && name != "" {
-		account.Name, account.Listed = name, true
+		return name, true
 	}
 
-	return account
+	return "", false
 }
 
 // Home returns the job's home directory, where tools such as mise, gpg and

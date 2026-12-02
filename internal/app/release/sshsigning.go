@@ -28,6 +28,7 @@ type SSHSigningInput struct {
 	AuthorEmail     string // optional; written to user.email
 	GitCommitSign   bool   // also write commit.gpgsign=true (signs `git commit` without -S)
 	GitConfigGlobal bool   // use --global on the git config writes
+	SigningProgram  string // write gpg.ssh.program, the ssh-keygen git signs with; empty leaves git's default
 }
 
 // SSHSigningSetup configures git to sign commits and tags with an SSH key. It
@@ -108,6 +109,10 @@ func configureSSHSigning(ctx context.Context, gitr gitSigningOps, keyPath string
 
 	if in.GitCommitSign {
 		pairs = append(pairs, [2]string{"commit.gpgsign", "true"})
+	}
+
+	if in.SigningProgram != "" {
+		pairs = append(pairs, [2]string{"gpg.ssh.program", in.SigningProgram})
 	}
 
 	for _, p := range pairs {
