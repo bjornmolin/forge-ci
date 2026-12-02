@@ -19,7 +19,7 @@ spec:
       regex: '^[^[:space:]]+@sha256:[0-9a-f]{64}$'
     job-user:
       default: ''
-      description: UID or UID:GID the job runs as, such as 65532:65532 for the runtime images' nonroot user; empty keeps the image's own user.
+      description: UID or UID:GID the job runs as, such as 65532:65532 for the runtime images' nonroot user; empty keeps the image's own user. Leave it empty on a runner whose pods an OpenShift SCC governs, which picks the UID itself and refuses a fixed one outside the project's range.
       regex: '^$|^(0|[1-9][0-9]*)(:(0|[1-9][0-9]*))?$'
     job-name:
       default: check
@@ -73,6 +73,9 @@ spec:
     entrypoint: [""]
     docker:
       user: $RC_JOB_USER
+    # An empty job-user sets no runAsUser. Keep it empty where an OpenShift
+    # SCC governs the pods: the SCC picks the UID from the project's range
+    # and refuses a fixed one outside it.
     kubernetes:
       user: $RC_JOB_USER
   variables:

@@ -123,6 +123,12 @@ on:
         type: string
         required: false
         default: ''
+      prepare-image:
+        description: >-
+          Digest-pinned image the release commit and tag job runs in, <registry>/<repository>[:<tag>]@sha256:<digest>, such as forge-ci's base runtime image forge-ci-runtime-base, carrying bash, git, curl, sha256sum, gpg, ssh-keygen and jq. Empty, the default, runs that job in the runner's own environment, which must then bring those tools. Set it on a pool that runs jobs as an arbitrary non-root UID, whose default environment has neither the tools nor a way to install them.
+        type: string
+        required: false
+        default: ''
       runtime-image-java:
         description: >-
           Digest-pinned image of the java family, <registry>/<repository>[:<tag>]@sha256:<digest>, such as forge-ci-runtime-java-25, carrying bash, git, curl, sha256sum, a JDK and Maven. The plan's Maven projects are version-bumped in it, in a job that holds no secret. Empty, the default, when the plan has none; a planned family without its image stops the release before any version job.
@@ -161,6 +167,7 @@ jobs:
       signer_image: ${{ steps.validate.outputs.signer_image }}
       release_branch: ${{ steps.branch.outputs.release_branch }}
       artifacts_config: ${{ steps.plan-inputs.outputs.artifacts_config }}
+      prepare_image: ${{ steps.plan-inputs.outputs.prepare_image }}
       runtime_image_java: ${{ steps.plan-inputs.outputs.runtime_image_java }}
       runtime_image_node: ${{ steps.plan-inputs.outputs.runtime_image_node }}
       runtime_image_rust: ${{ steps.plan-inputs.outputs.runtime_image_rust }}
@@ -238,6 +245,7 @@ jobs:
         id: plan-inputs
         env:
           ARTIFACTS_CONFIG_INPUT: ${{ inputs['artifacts-config'] }}
+          PREPARE_IMAGE_INPUT: ${{ inputs['prepare-image'] }}
           RUNTIME_IMAGE_JAVA_INPUT: ${{ inputs['runtime-image-java'] }}
           RUNTIME_IMAGE_NODE_INPUT: ${{ inputs['runtime-image-node'] }}
           RUNTIME_IMAGE_RUST_INPUT: ${{ inputs['runtime-image-rust'] }}
@@ -249,18 +257,21 @@ jobs:
             echo "ERROR: artifacts-config must be a repository-relative path: ${config}" >&2
             exit 1
           fi
-          for family in java node rust; do
-            name="RUNTIME_IMAGE_${family^^}_INPUT"
+          for input in prepare-image runtime-image-java runtime-image-node runtime-image-rust; do
+            name="${input//-/_}"
+            name="${name^^}_INPUT"
             image=${!name}
             if [ -n "${image}" ] && [[ ! "${image}" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
-              echo "ERROR: runtime-image-${family} must be a complete OCI repository coordinate pinned by sha256 digest: <registry>/<repository>[:<tag>]@sha256:<64 hex>" >&2
+              echo "ERROR: ${input} must be a complete OCI repository coordinate pinned by sha256 digest: <registry>/<repository>[:<tag>]@sha256:<64 hex>" >&2
               exit 1
             fi
           done
           {
             printf 'artifacts_config=%s\n' "${config}"
             # An image is written only when given: the version job's container
-            # is an empty string, the runner default, for a family without one.
+            # is an empty string, the runner default, for a family without one,
+            # and so is the release commit job's without prepare-image.
+            if [ -n "${PREPARE_IMAGE_INPUT}" ]; then printf 'prepare_image=%s\n' "${PREPARE_IMAGE_INPUT}"; fi
             if [ -n "${RUNTIME_IMAGE_JAVA_INPUT}" ]; then printf 'runtime_image_java=%s\n' "${RUNTIME_IMAGE_JAVA_INPUT}"; fi
             if [ -n "${RUNTIME_IMAGE_NODE_INPUT}" ]; then printf 'runtime_image_node=%s\n' "${RUNTIME_IMAGE_NODE_INPUT}"; fi
             if [ -n "${RUNTIME_IMAGE_RUST_INPUT}" ]; then printf 'runtime_image_rust=%s\n' "${RUNTIME_IMAGE_RUST_INPUT}"; fi
@@ -802,6 +813,10 @@ jobs:
     needs: [coordinates, plan, render, version]
     if: ${{ needs.coordinates.result == 'success' && needs.plan.result == 'success' && needs.render.result == 'success' && needs.version.result == 'success' }}
     runs-on: ${{ fromJSON(inputs['runs-on']) }}
+    # The job signs with gpg or ssh-keygen and reads JSON with jq. The
+    # caller's prepare-image brings them, on a pool whose default
+    # environment does not; empty keeps the runner default.
+    container: ${{ format('{0}', needs.coordinates.outputs.prepare_image) }}
     timeout-minutes: 10
     outputs:
       release-tag: ${{ steps.prepare-release.outputs.release-tag }}

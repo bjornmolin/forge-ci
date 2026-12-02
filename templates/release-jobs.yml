@@ -154,6 +154,9 @@ stages: [check, prepare, build, images, sign, publish]
     entrypoint: [""]
     docker:
       user: $RC_JOB_USER
+    # An empty job-user sets no runAsUser. Keep it empty where an OpenShift
+    # SCC governs the pods: the SCC picks the UID from the project's range
+    # and refuses a fixed one outside it.
     kubernetes:
       user: $RC_JOB_USER
   # Every job not given its own tags below runs on runner-tags; the signer

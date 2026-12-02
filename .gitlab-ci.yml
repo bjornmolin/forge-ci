@@ -20,6 +20,9 @@ stages:
 self-build:
   stage: test
   # Administrator-selected native Go runtime, pinned by digest; see docs/testing.md.
+  # forge-ci's own runners set no job profile, so the pipeline runs the build
+  # as a non-root user itself; a profiled pool would pick the UID and refuse
+  # this one. Remove it once the runtime images are non-root by default.
   image:
     name: $FORGE_CI_SELF_BUILD_IMAGE
     docker:

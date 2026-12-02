@@ -343,10 +343,12 @@ func assertCoordinateConsumerJob(t *testing.T, relative string, contract coordin
 
 	// Container jobs run only the verified helper checkout, never an action
 	// resolved from another pin. A builder job runs the layer's own actions
-	// from that checkout.
+	// from that checkout, and so does prepare-release's release commit job
+	// from its own.
 	for _, step := range target.steps() {
 		uses := scalarString(mappingValue(step, "uses"))
-		ownAction := (contract.builder || relative == ".forgejo/workflows/base-image-lifecycle.yml" && name == "build") && strings.HasPrefix(uses, builderActions) && !strings.Contains(uses, "..")
+		ownAction := (contract.builder || relative == ".forgejo/workflows/base-image-lifecycle.yml" && name == "build") && strings.HasPrefix(uses, builderActions) && !strings.Contains(uses, "..") ||
+			releaseCommitJob(relative, name) && strings.HasPrefix(uses, prepareHelperActions) && !strings.Contains(uses, "..")
 
 		if uses != "" && !ownAction {
 			t.Errorf("%s: container job %s uses action %s", relative, name, uses)
@@ -390,6 +392,16 @@ func assertCoordinateConsumerJob(t *testing.T, relative string, contract coordin
 		return consumer, false
 	}
 
+	// prepare-release's release commit job runs in the caller's validated
+	// prepare-image, or the runner default without one.
+	if releaseCommitJob(relative, name) {
+		if image := target.containerImage(); image != prepareImage {
+			t.Errorf("%s: job %s runs container %q, want the validated %q", relative, name, image, prepareImage)
+		}
+
+		return consumer, false
+	}
+
 	// The one container job that is not a signer: prepare-release's version
 	// jobs, each in its family's validated runtime image, which run the
 	// project's version tool and therefore may not even name a secret.
@@ -408,6 +420,17 @@ func assertCoordinateConsumerJob(t *testing.T, relative string, contract coordin
 	}
 
 	return consumer, true
+}
+
+// prepareImage is the container of prepare-release's release commit job, and
+// prepareHelperActions the verified helper checkout its actions run from.
+const (
+	prepareImage         = "${{ format('{0}', needs.coordinates.outputs.prepare_image) }}"
+	prepareHelperActions = "./.forge-ci-helpers/.forgejo/actions/"
+)
+
+func releaseCommitJob(relative, job string) bool {
+	return relative == ".forgejo/workflows/prepare-release.yml" && job == "prepare"
 }
 
 // A version job's container is its family's validated runtime image, looked

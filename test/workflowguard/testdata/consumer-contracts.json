@@ -1165,6 +1165,11 @@
         "required": true,
         "type": "string"
       },
+      "prepare-image": {
+        "required": false,
+        "type": "string",
+        "default": ""
+      },
       "publish-containers": {
         "required": false,
         "type": "string",

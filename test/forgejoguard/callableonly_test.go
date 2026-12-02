@@ -125,10 +125,12 @@ func TestSelfBuild_IsTheOnlyUnprivilegedLocalEntryPoint(t *testing.T) {
 
 	jobs := loadWorkflow(t, selfBuildWorkflow).jobs
 
-	const runner = "${{ fromJSON(vars.CI_RUNNER_LABEL) }}"
-	if len(jobs) != 2 || jobs["go"].runsOn() != runner || jobs["blackbox"].runsOn() != runner {
-		t.Fatal("self-build must use the administrator's ordinary native runner")
+	// The build on the ordinary pool; the black-box suite, which runs
+	// Buildah, on the container runners when the installation names them.
+	if len(jobs) != 2 || jobs["go"].runsOn() != repositoryRunner || jobs["blackbox"].runsOn() != containerRunner {
+		t.Fatal("self-build must use the administrator's native runners: the pool for the build, the container runners for the black-box suite")
 	}
+
 	// The suite is optional and named by the administrator alone: a pull
 	// request cannot choose the repository, the commit or the image.
 	blackbox := jobs["blackbox"]

@@ -79,7 +79,10 @@ jobs:
   build:
     name: Build the kaniko job image (${{ matrix.arch }})
     needs: prepare
-    runs-on: ${{ fromJSON(vars[matrix.arch == 'arm64' && 'CI_RUNNER_LABEL_ARM64' || 'CI_RUNNER_LABEL']) }}
+    # kaniko runs as root, which a pool that assigns jobs a non-root UID
+    # refuses. The build runs on the runners an installation names for image
+    # builds, CI_RUNNER_LABEL_CONTAINER, and on the pool without them.
+    runs-on: ${{ fromJSON(vars[matrix.arch == 'arm64' && 'CI_RUNNER_LABEL_CONTAINER_ARM64' || 'CI_RUNNER_LABEL_CONTAINER'] || vars[matrix.arch == 'arm64' && 'CI_RUNNER_LABEL_ARM64' || 'CI_RUNNER_LABEL']) }}
     timeout-minutes: 30
     strategy:
       fail-fast: false

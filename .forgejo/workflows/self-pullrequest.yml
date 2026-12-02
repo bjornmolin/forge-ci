@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 30
     # Source bootstrap needs Node for checkout, not a previously released forge-ci.
     # Administrators may override this with an approved digest-pinned image.
+    # The image, the devcontainers Node image rather than a runtime image,
+    # starts as root, and forge-ci's own pools set no job profile, so the
+    # workflow runs the contributor's code as an ordinary user itself; a
+    # profiled pool would pick the UID and refuse this one.
     container:
       image: ${{ vars.FORGE_CI_SELF_BUILD_IMAGE || 'mcr.microsoft.com/devcontainers/javascript-node@sha256:375f1ba34dab874ae487acb0b2bb3e9fd1b67fe3ea6e80c16e35713487f47c6a' }}
       options: --user 65532:65532
@@ -72,8 +76,10 @@ jobs:
     # working Buildah. The job is given no release credentials, and without
     # the image it does not run: the change's code never runs on the bare
     # runner.
+    # The suite runs Buildah, so it runs on the runners that permit a nested
+    # container engine when the installation names them, as image builds do.
     if: forgejo.event_name == 'pull_request' && vars.FORGE_CI_TESTSUITE_REPOSITORY != '' && vars.FORGE_CI_TESTSUITE_IMAGE != ''
-    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 80
     container:
       image: ${{ vars.FORGE_CI_TESTSUITE_IMAGE }}

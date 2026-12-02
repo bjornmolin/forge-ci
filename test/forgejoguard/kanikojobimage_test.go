@@ -21,9 +21,10 @@ const (
 	kanikoBuildJob         = "build"
 	kanikoMergeJob         = "merge"
 
-	// signerBuildArchPoolRunner is the pool runner native to the matrix
-	// architecture: kaniko builds there, no container runner is needed.
-	signerBuildArchPoolRunner = "${{ fromJSON(vars[matrix.arch == 'arm64' && 'CI_RUNNER_LABEL_ARM64' || 'CI_RUNNER_LABEL']) }}"
+	// kanikoBuildArchRunner is the image-build runner native to the matrix
+	// architecture, the pool's when the installation names none: kaniko
+	// needs root, which a pool that assigns a non-root UID refuses.
+	kanikoBuildArchRunner = "${{ fromJSON(vars[matrix.arch == 'arm64' && 'CI_RUNNER_LABEL_CONTAINER_ARM64' || 'CI_RUNNER_LABEL_CONTAINER'] || vars[matrix.arch == 'arm64' && 'CI_RUNNER_LABEL_ARM64' || 'CI_RUNNER_LABEL']) }}"
 )
 
 // The kaniko job image is the one image kaniko jobs cannot build, so its
@@ -59,8 +60,8 @@ func TestKanikoJobImageExample_BootstrapsNativelyPerArchitectureThenMerges(t *te
 	build := parsed.jobs[kanikoBuildJob]
 	pinnedKaniko := regexp.MustCompile(`^ghcr\.io/osscontainertools/kaniko:v[0-9.]+-debug@sha256:[0-9a-f]{64}$`)
 
-	if got := build.runsOn(); got != signerBuildArchPoolRunner {
-		t.Errorf("build runs on %q, want the pool runner of its architecture %q", got, signerBuildArchPoolRunner)
+	if got := build.runsOn(); got != kanikoBuildArchRunner {
+		t.Errorf("build runs on %q, want the image-build runner of its architecture %q", got, kanikoBuildArchRunner)
 	}
 
 	// The image contains /kaniko, so the executor must work from another
