@@ -51,8 +51,9 @@ include:
       nanolinter-image: "ghcr.io/itiquette/nanolinter:core@sha256:PIN_DIGEST"
 
   # The consumer's own checks at the pipeline commit, one job per part, each
-  # in the Forge CI runtime image of its toolchain, as the images' ordinary
-  # user nonroot (65532:65532).
+  # in the Forge CI runtime image of its toolchain, as the user the runner
+  # gives the job: a pool that assigns one, as OpenShift's restricted SCCs
+  # do, refuses a fixed job-user.
   # check is checksum-bound: include it by the engine commit, never a version;
   # see Checksum-bound engine bootstrap in
   # https://gitlab.example.com/team/ci/forge-ci/-/blob/PIN_FORGE_CI_SHA/docs/gitlab.md.
@@ -62,7 +63,6 @@ include:
       server-url: https://gitlab.example.com
       job-name: Check backend
       job-image: ghcr.io/diggsweden/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST
-      job-user: "65532:65532"
       commands:
         - mvn --batch-mode --no-transfer-progress --file services/backend/pom.xml verify
   - component: gitlab.example.com/team/ci/forge-ci/check@PIN_FORGE_CI_SHA
@@ -71,7 +71,6 @@ include:
       server-url: https://gitlab.example.com
       job-name: Check frontend
       job-image: ghcr.io/diggsweden/forge-ci-runtime-node-24@sha256:PIN_NODE_IMAGE_DIGEST
-      job-user: "65532:65532"
       commands:
         - npm --prefix packages/frontend ci
         - npm --prefix packages/frontend test

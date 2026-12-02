@@ -54,7 +54,8 @@ func TestAndroidAARForgejoRelease_KeepsSDKBuildKeyFree(t *testing.T) {
 
 	container := build["container"].(map[string]any)
 	require.Equal(t, "${{ vars.CI_JOB_IMAGE_ANDROID }}", container["image"])
-	require.Equal(t, "--user 65532:65532", container["options"])
+	// The pool decides the job's user.
+	require.NotContains(t, container, "options")
 
 	prepare := workflow.Jobs["prepare"]
 	sign := workflow.Jobs["sign-and-publish"]

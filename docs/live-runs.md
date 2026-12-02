@@ -3524,7 +3524,9 @@ the default, the Buildah job image named by
 builds and saves it); under kaniko the kaniko job image named by
 `FORGE_CI_LIVE_KANIKO_JOB_IMAGE_ARCHIVE`. The build archive stays the
 consumer's build tools. A `job-user=65532:65532` setting runs the release's
-`job-image` jobs as the runtime images' `nonroot`. `just test-live-image kaniko-job` builds
+`job-image` jobs as the runtime images' `nonroot`, which the prepared GitLab
+cases set because Forge Lab's pools set no job profile; leave it out on a
+pool whose job profile picks the UID, which refuses a fixed one. `just test-live-image kaniko-job` builds
 `localhost/forge-ci-live-kaniko-job:<commit>`. A run admits a kaniko job image
 only when its source label names the engine project the layer runs from, a
 scratch project of each scenario's own, so the harness labels the image with

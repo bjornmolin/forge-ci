@@ -5,7 +5,7 @@
 # Merge-request gate through Forge CI's GitLab components: the nanolinter lint
 # gate and the project's own checks. Lint runs in a digest-pinned nanolinter
 # image, the checks in Forge CI's Android runtime image (linux/amd64 only) as
-# its nonroot user; neither job holds a release or signing credential.
+# the runner's user; neither job holds a release or signing credential.
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -26,7 +26,6 @@ include:
       server-url: $CI_SERVER_URL
       job-name: "Check: build and test"
       job-image: $CI_JOB_IMAGE
-      job-user: "65532:65532"
       # The unit tests, Android Lint and the release AAR, as the GitHub pull
       # request builds them.
       commands:

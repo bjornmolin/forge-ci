@@ -51,8 +51,9 @@ include:
       nanolinter-image: $CI_LINT_IMAGE
 
   # The consumer's own checks at the pipeline commit, one job per part, each
-  # in the Forge CI runtime image of its toolchain, as the images' ordinary
-  # user nonroot (65532:65532).
+  # in the Forge CI runtime image of its toolchain, as the user the runner
+  # gives the job: a pool that assigns one, as OpenShift's restricted SCCs
+  # do, refuses a fixed job-user.
   # check is checksum-bound: include it by the engine commit, never a version;
   # see Checksum-bound engine bootstrap in
   # https://$CI_SERVER_FQDN/itiquette/forge-ci/-/blob/2f4e845cee96973d1082bf00a5a18689c1482148/docs/gitlab.md.
@@ -62,7 +63,6 @@ include:
       server-url: $CI_SERVER_URL
       job-name: Check backend
       job-image: $CI_JOB_IMAGE
-      job-user: "65532:65532"
       commands:
         - mvn --batch-mode --no-transfer-progress --file services/backend/pom.xml verify
   - component: $CI_SERVER_FQDN/itiquette/forge-ci/check@2f4e845cee96973d1082bf00a5a18689c1482148
@@ -71,7 +71,6 @@ include:
       server-url: $CI_SERVER_URL
       job-name: Check frontend
       job-image: $CI_JOB_IMAGE_NODE
-      job-user: "65532:65532"
       commands:
         - npm --prefix packages/frontend ci
         - npm --prefix packages/frontend test

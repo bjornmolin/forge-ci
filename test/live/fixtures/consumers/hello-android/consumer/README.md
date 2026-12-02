@@ -22,8 +22,8 @@ build reads its path and passwords from `ANDROID_KEYSTORE_PATH`,
 No key is committed.
 
 On GitLab the merge-request gate lints in a nanolinter image and runs the
-same unsigned build and tests in the Android runtime image, as its nonroot
-user. That image is linux/amd64 only.
+same unsigned build and tests in the Android runtime image, as the user
+the runner gives it. That image is linux/amd64 only.
 
 Both forges lint in the Kotlin nanolinter flavour. The plan runs and gates
 `kotlin-ktlint` and `kotlin-detekt` alongside secrets checks, with SAST advisory.
@@ -34,7 +34,7 @@ the lint image.
 
 Forgejo pull requests run Kotlin lint in the digest-pinned `CI_JOB_IMAGE`
 and the unsigned build/tests in the separate digest-pinned Android SDK image,
-`CI_JOB_IMAGE_ANDROID`, as its nonroot user. Neither job receives a release
+`CI_JOB_IMAGE_ANDROID`, as the runner's user. Neither job receives a release
 or signing secret. The summary requires both jobs to pass.
 
 The demo has no release or development publishing. It does not publish to

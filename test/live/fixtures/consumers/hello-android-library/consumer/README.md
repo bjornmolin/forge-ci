@@ -16,7 +16,7 @@ GitHub pull requests run the Forge CI lint gate and a separate build and test
 job. A branch dispatch also calls Forge CI's Android builder with
 `library: true`, which uploads the AAR and a build SBOM. On GitLab the
 merge-request gate lints in a nanolinter image and runs the same build and
-tests in the Android runtime image, as its nonroot user. That image is
+tests in the Android runtime image, as the runner's user. That image is
 linux/amd64 only.
 
 Both forges lint in the Kotlin nanolinter flavour. The plan runs and gates
@@ -44,7 +44,7 @@ AAR as the workflow artifact `hello-android-library` and the publication as
 
 Forgejo pull requests run Kotlin lint in the digest-pinned `CI_JOB_IMAGE`
 and build/test the AAR in the separate digest-pinned Android SDK image,
-`CI_JOB_IMAGE_ANDROID`, as its nonroot user. Neither job receives release
+`CI_JOB_IMAGE_ANDROID`, as the runner's user. Neither job receives release
 or signing secrets. The summary requires both jobs to pass.
 
 The Forgejo release workflow builds signed AAR release files: it

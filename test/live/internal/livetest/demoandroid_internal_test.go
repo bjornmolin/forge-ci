@@ -101,7 +101,7 @@ func TestAndroidForgejoGates_SeparateLintAndSDKBuild(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal(body, &workflow))
 			require.Equal(t, "${{ vars.CI_JOB_IMAGE }}", workflow.Jobs["lint"].Container.Image)
 			require.Equal(t, "${{ vars.CI_JOB_IMAGE_ANDROID }}", workflow.Jobs["build"].Container.Image)
-			require.Equal(t, "--user 65532:65532", workflow.Jobs["build"].Container.Options)
+			require.Empty(t, workflow.Jobs["build"].Container.Options, "the pool decides the job's user")
 			require.Contains(t, workflow.Jobs["build"].Steps[1].Run, "./gradlew --no-daemon "+tasks)
 			require.ElementsMatch(t, []string{"lint", "build"}, workflow.Jobs["summary"].Needs)
 

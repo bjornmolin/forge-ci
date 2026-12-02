@@ -39,7 +39,6 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     container:
       image: ${{ vars.CI_JOB_IMAGE_ANDROID }}
-      options: --user 65532:65532
     timeout-minutes: 30
     env:
       GRADLE_USER_HOME: ${{ forgejo.workspace }}/.gradle

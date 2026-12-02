@@ -600,7 +600,10 @@ const (
 	gitLabLintArchiveEnv     = "FORGE_CI_LIVE_LINT_IMAGE_ARCHIVE"
 	gitLabConsumerArchiveEnv = "FORGE_CI_LIVE_CONSUMER_IMAGE_ARCHIVE"
 
-	// The user a release's and a lifecycle's job images run as.
+	// The user a release's and a lifecycle's job images run as. Forge Lab's
+	// GitLab pools set no job profile, so the trial picks a non-root user
+	// itself; a profiled pool picks the UID and would refuse it. Remove it
+	// once the runtime images are non-root by default.
 	gitLabReleaseJobUser = "65532:65532"
 )
 

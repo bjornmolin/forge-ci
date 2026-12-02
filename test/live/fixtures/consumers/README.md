@@ -23,10 +23,10 @@ workflows in `test/live/github/workflows`.
 
 On GitLab every demo runs in Forge CI's own images, built from this tree. Its
 checks and release jobs run in the runtime image of its toolchain (`just
-runtime-image-archive java|node|rust|go|android <directory>`) as the image's
-`nonroot` user (`job-user: "65532"` in the gate, `job-user=65532:65532` for
-the release). Its release images build in the Buildah job image (`just
-buildah-job-image-archive <directory>`). No demo carries an image of its own.
+runtime-image-archive java|node|rust|go|android <directory>`). The gates
+and the release leave the job's user to the runner. Its release images
+build in the Buildah job image (`just buildah-job-image-archive
+<directory>`). No demo carries an image of its own.
 A gate that builds with a component runs the engine of its job image, so the
 Go and Gradle demos take the candidate's runtime image with `just demo gitlab
 <name> job-archive=<archive>`. `hello-monorepo` checks its backend in the Java
