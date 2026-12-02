@@ -325,13 +325,15 @@ const unrunDigest = "00000000000000000000000000000000000000000000000000000000000
 //
 // The scenario uses the example itself and no copy, so the gate is held to
 // the workflow this repository tells consumers to start from. The workflow
-// is never run there, so the signer image and the key digest are well-formed
-// literals that name nothing.
+// is never run there, so the signer and Go runtime images and the key digest
+// are well-formed literals that name nothing.
 func (layer Layer) RenderReleaseExample(example string) (string, error) {
 	owner, _, _ := strings.Cut(layer.Repository, "/")
 
 	return layer.Render(example,
 		"OWNER/forge-ci-signer", layer.Repository+"-signer",
+		"OWNER/forge-ci-runtime-go-1.27", layer.Repository+"-runtime-go-1.27",
+		"PIN_GO_IMAGE_DIGEST", unrunDigest,
 		"OWNER/forge-ci", layer.Repository,
 		"PIN_SIGNER_IMAGE_DIGEST", unrunDigest,
 		"PIN_COSIGN_PUBLIC_KEY_SHA256", unrunDigest,

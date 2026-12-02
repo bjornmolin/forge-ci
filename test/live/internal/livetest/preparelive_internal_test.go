@@ -225,7 +225,9 @@ func TestPrepareLive_PreparesEveryImageUnderTheContractAccount(t *testing.T) {
 	}
 
 	facts := preparedLimits(t)
-	facts.targets = []string{"go", "android"}
+	// java is a GitLab lane's alone: archived, not published.
+	facts.targets = []string{"go", "android", "java"}
+	facts.published = []string{"android", "go"}
 	facts.public = map[string]string{"kotlin": "ghcr.io/x/nanolinter@sha256:2"}
 
 	if err := prepare.prepare(t.Context(), facts, &bytes.Buffer{}); err != nil {
@@ -241,8 +243,10 @@ func TestPrepareLive_PreparesEveryImageUnderTheContractAccount(t *testing.T) {
 		"FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE=/archives/buildah-job-image-archive.tar",
 		"FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_GO=/archives/runtime-go.tar",
 		"FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE=/archives/runtime-go.tar",
+		"RUNTIME_IMAGE_GO=lab.invalid/demo/forge-ci-runtime-go@sha256:1",
 		"FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_ANDROID=/archives/runtime-android.tar",
 		"RUNTIME_IMAGE_ANDROID=lab.invalid/demo/forge-ci-runtime-android@sha256:1",
+		"FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_JAVA=/archives/runtime-java.tar",
 		"JOB_IMAGE_KOTLIN=lab.invalid/demo/nanolinter-kotlin@sha256:1",
 		"LINT_IMAGE_ARCHIVE_KOTLIN=" + filepath.Join(images, "nanolinter-kotlin.tar"),
 		"PUBLIC_JOB_IMAGE_KOTLIN=ghcr.io/x/nanolinter@sha256:2",
@@ -260,8 +264,8 @@ func TestPrepareLive_PreparesEveryImageUnderTheContractAccount(t *testing.T) {
 		}
 	}
 
-	if !slices.Equal(accounts, []string{"demo", "demo", "demo"}) {
-		t.Errorf("published under %q, want the signer, Android and job images under demo", accounts)
+	if !slices.Equal(accounts, []string{"demo", "demo", "demo", "demo"}) {
+		t.Errorf("published under %q, want the signer, Go, Android and job images under demo", accounts)
 	}
 
 	for _, demo := range []string{"alpha", "beta"} {

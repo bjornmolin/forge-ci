@@ -33,14 +33,12 @@
 #                                 containers/signer/Containerfile
 #   PIN_COSIGN_PUBLIC_KEY_SHA256  output of `sha256sum cosign.pub` for your
 #                                 organization's Cosign public key
-#   PIN_MAVEN_IMAGE_DIGEST        sha256 digest of the image the build job
-#                                 runs in: bash, git, curl and the JDK your
-#                                 build targets. The Temurin JDK image has no
-#                                 git or curl; the official Maven image built
-#                                 on it carries both, and the Gradle wrapper
-#                                 needs nothing more. Keep the tag beside it
-#                                 so Renovate can update the pin, the digest
-#                                 decides the pull
+#   PIN_JAVA_IMAGE_DIGEST         sha256 digest of the Forge CI Java runtime
+#                                 image your organization publishes with
+#                                 forge-ci's runtime-images workflow, which the
+#                                 build job runs in as whatever user the pool
+#                                 gives it: bash, git, curl and the JDK; the
+#                                 Gradle wrapper needs nothing more
 #
 # Then:
 #
@@ -137,7 +135,7 @@ jobs:
     needs: prepare
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     container:
-      image: docker.io/library/maven:3.9-eclipse-temurin-25@sha256:PIN_MAVEN_IMAGE_DIGEST
+      image: FORGE_HOST/OWNER/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST
     timeout-minutes: 30
     env:
       # Your rootProject.name: it names the jars and the Build SBOM.

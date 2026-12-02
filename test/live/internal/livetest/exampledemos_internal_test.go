@@ -33,6 +33,15 @@ var exampleDemos = map[string]string{
 // the layer under test in its place, as it does for every demo.
 const exampleDemoPin = "2f4e845cee96973d1082bf00a5a18689c1482148"
 
+// forgejoDemoValues fill a Forgejo workflow's runtime images first, with the
+// images the trial prepares for the case's Runtime target, before the
+// owner's placeholders below take them apart.
+var forgejoDemoValues = strings.NewReplacer(
+	"FORGE_HOST/OWNER/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST", "${{ vars.CI_JOB_IMAGE_JAVA }}",
+	"FORGE_HOST/OWNER/forge-ci-runtime-go-1.27@sha256:PIN_GO_IMAGE_DIGEST", "${{ vars.CI_JOB_IMAGE_GO }}",
+	"FORGE_HOST/OWNER/forge-ci-runtime-node-24@sha256:PIN_NODE_IMAGE_DIGEST", "${{ vars.CI_JOB_IMAGE_NODE }}",
+)
+
 // exampleDemoValues fill an example's placeholders the way an adopter
 // would, longest first; the image inputs are the ones the GitLab gate trial
 // binds to its own images.
@@ -56,11 +65,6 @@ var exampleDemoValues = strings.NewReplacer(
 	"ghcr.io/itiquette/nanolinter:go@sha256:PIN_DIGEST", "codefloe.com/itiquette/nanolinter:go@sha256:"+unrunDigest,
 	"ghcr.io/itiquette/nanolinter:kotlin@sha256:PIN_DIGEST", "codefloe.com/itiquette/nanolinter:kotlin@sha256:"+unrunDigest,
 	"ghcr.io/itiquette/nanolinter:core@sha256:PIN_DIGEST", "codefloe.com/itiquette/nanolinter:core@sha256:"+unrunDigest,
-	// The Gradle release builds in the JDK image the Maven demos pin.
-	"docker.io/library/maven:3.9-eclipse-temurin-25@sha256:PIN_MAVEN_IMAGE_DIGEST", "docker.io/library/maven:3.9-eclipse-temurin-25@sha256:96f175708f766ea049ab6c794a85335d238894c75f8eb364bddd98086a5b7cfd",
-	// The monorepo's Forgejo release builds its frontend in the Node image the
-	// npm service fixture pins.
-	"docker.io/library/node:24.17.0-trixie@sha256:PIN_NODE_IMAGE_DIGEST", "docker.io/library/node:24.17.0-trixie@sha256:61db8992b5c481488fe236ea69fe94035ba73df76a474051ed2e9713f3a15e5a",
 	"registry.example.com/team/check-tools@sha256:PIN_IMAGE_DIGEST", gitlabJobPlaceholder,
 	// The monorepo checks and builds each part in its runtime image: Java in
 	// the trial's job image, Node in a further one.
@@ -184,6 +188,10 @@ func TestExampleDemos_AreTheirExamples(t *testing.T) {
 					// The GitHub trial pins each runtime image to the engine
 					// under test by digest; the unrun digest stands in for it.
 					text = githubRuntimeImagePin.ReplaceAllString(text, "${1}@sha256:"+unrunDigest)
+				}
+
+				if strings.HasPrefix(file, ".forgejo/") || strings.HasPrefix(file, ForgejoPackagesFixtures+"/.forgejo/") {
+					text = forgejoDemoValues.Replace(text)
 				}
 
 				want := exampleDemoValues.Replace(text)

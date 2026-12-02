@@ -31,11 +31,12 @@
 #                                 containers/signer/Containerfile
 #   PIN_COSIGN_PUBLIC_KEY_SHA256  output of `sha256sum cosign.pub` for your
 #                                 organization's Cosign public key
-#   PIN_MAVEN_IMAGE_DIGEST        sha256 digest of the Maven image the
-#                                 version bump runs in (bash, git, curl,
-#                                 sha256sum, the JDK your POM targets, Maven);
-#                                 keep the tag beside it so Renovate can
-#                                 update the pin, the digest decides the pull
+#   PIN_JAVA_IMAGE_DIGEST         sha256 digest of the Forge CI Java runtime
+#                                 image your organization publishes with
+#                                 forge-ci's runtime-images workflow, which the
+#                                 version bump runs in as whatever user the
+#                                 pool gives it: bash, git, curl, sha256sum,
+#                                 the JDK and Maven
 #
 # Then:
 #
@@ -111,7 +112,7 @@ jobs:
       verify-release-request-signature: "false"
       # The signed release commit carries the POMs' release version. The
       # plan's bump runs Maven in its own key-free job, in this image.
-      runtime-image-java: docker.io/library/maven:3.9-eclipse-temurin-25@sha256:PIN_MAVEN_IMAGE_DIGEST
+      runtime-image-java: FORGE_HOST/OWNER/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST
       # This jar-only starter has no distro packages or container ledger.
       sign-distro-packages: "false"
       publish-containers: "false"

@@ -36,8 +36,8 @@ type PreparedCase struct {
 	Runtime string
 	// NodeJobImage is the flavor of the nanolinter image a Forgejo gate
 	// checks a front end in beside its job image, as CI_JOB_IMAGE_NODE, and
-	// a Forgejo snapshot builds the producers of the node family in
-	// (ServiceSnapshotJobImageVariables): hello-monorepo's.
+	// a Forgejo snapshot (ServiceSnapshotJobImageVariables) and release
+	// build the producers of the node family in: hello-monorepo's.
 	NodeJobImage string
 	// Option is the release option the case releases with and is judged by
 	// (OptionDraft, OptionPrerelease, OptionRetention), the last element of
@@ -82,10 +82,17 @@ const (
 	SetFull   = "full"
 )
 
-// liveSetEnv names the run set of a prepared run; unset, the full one.
-// runtimeTargetAndroid is the runtime image target of the Android cases.
-const runtimeTargetAndroid = "android"
+// The runtime image targets a Forgejo case builds or bumps versions in:
+// the Android SDK for the Android cases, and Forge CI's Java and Go runtime
+// images for the releases of the Maven, Gradle and Go demos, which run as
+// whatever user the pool gives the job.
+const (
+	runtimeTargetAndroid = "android"
+	runtimeTargetJava    = "java"
+	runtimeTargetGo      = "go"
+)
 
+// liveSetEnv names the run set of a prepared run; unset, the full one.
 const liveSetEnv = "FORGE_CI_LIVE_SET"
 
 // ParseLiveSet is the run set that value names; none is the full one.
@@ -226,8 +233,8 @@ const (
 var ForgejoPreparedCases = []PreparedCase{
 	{Lane: LanePrivateAndroid, Demo: "hello-android", Event: TrialPullRequest, JobImage: flavorKotlin, Runtime: runtimeTargetAndroid, Builder: ImageBuilderKaniko, Set: SetMedium},
 	{Lane: LanePrivateAndroid, Demo: "hello-android-library", Event: TrialPullRequest, JobImage: flavorKotlin, Runtime: runtimeTargetAndroid, Builder: ImageBuilderKaniko, Set: SetMedium},
-	{Lane: LaneLifecycle, Demo: "hello-maven-service", Event: TrialLifecycle, JobImage: flavorJava, Builder: ImageBuilderBuildah, Platforms: nativePlatform, Set: SetFull},
-	{Lane: LaneLifecycle, Demo: "hello-maven-service", Event: TrialLifecycle, JobImage: flavorJava, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium, Half: visibilityPrivate},
+	{Lane: LaneLifecycle, Demo: "hello-maven-service", Event: TrialLifecycle, JobImage: flavorJava, Builder: ImageBuilderBuildah, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetFull},
+	{Lane: LaneLifecycle, Demo: "hello-maven-service", Event: TrialLifecycle, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetMedium, Half: visibilityPrivate},
 	{Lane: LaneLifecycle, Demo: "hello-cargo-container", Event: TrialLifecycle, JobImage: flavorRust, Builder: ImageBuilderBuildah, Platforms: nativePlatform, Set: SetFull},
 	{Lane: LaneLifecycle, Demo: "hello-cargo-container", Event: TrialLifecycle, JobImage: flavorRust, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium},
 	{Lane: LaneLifecycle, Demo: "hello-npm-service", Event: TrialLifecycle, JobImage: flavorJS, Builder: ImageBuilderBuildah, Platforms: nativePlatform, Set: SetMedium, Half: visibilityPrivate},
@@ -238,27 +245,27 @@ var ForgejoPreparedCases = []PreparedCase{
 	{Lane: LaneSnapshot, Demo: "hello-cargo-workspace", Event: TrialSnapshot, JobImage: flavorRust, Builder: ImageBuilderBuildah, Set: SetMedium},
 	// Two producers of two families, each built in its own image: the
 	// backend in the Java job image, the frontend in the Node one.
-	{Lane: LaneSnapshot, Demo: "hello-monorepo", Event: TrialSnapshot, JobImage: flavorJava, Builder: ImageBuilderBuildah, NodeJobImage: flavorJS, Set: SetMedium},
+	{Lane: LaneSnapshot, Demo: "hello-monorepo", Event: TrialSnapshot, JobImage: flavorJava, Builder: ImageBuilderBuildah, Runtime: runtimeTargetJava, NodeJobImage: flavorJS, Set: SetMedium},
 	// A service's snapshot alone, as on GitLab: the small set's development
 	// build, which hosted GitHub runs as the demo's own. Public below the
 	// full set, beside the private Buildah lifecycle of the demo.
 	{Lane: LaneSnapshot, Demo: "hello-go-service", Event: TrialSnapshot, JobImage: flavorGo, Builder: ImageBuilderBuildah, Set: SetSmall, Half: visibilityPublic},
 	// A declaration without a container: the snapshot keeps its files,
 	// through the demo's own snapshot-files caller (ForgejoSnapshotRoute).
-	{Lane: LaneSnapshot, Demo: "hello-go-cli", Event: TrialSnapshot, JobImage: flavorGo, Builder: ImageBuilderBuildah, Set: SetMedium},
+	{Lane: LaneSnapshot, Demo: "hello-go-cli", Event: TrialSnapshot, JobImage: flavorGo, Builder: ImageBuilderBuildah, Runtime: runtimeTargetGo, Set: SetMedium},
 	// The same for an npm package, whose bundle is its one packed tarball.
 	{Lane: LaneSnapshot, Demo: "hello-npm-package", Event: TrialSnapshot, JobImage: flavorJS, Builder: ImageBuilderBuildah, Set: SetMedium},
 	// The Build SBOM alone: the demo's variant declaration keeps the
 	// producer's Build SBOM and requests no other, so the image's retained
 	// evidence must hold its scan and no SBOM (SnapshotEvidenceFindings).
-	{Lane: LaneSnapshot, Demo: "hello-maven-service", Event: TrialSnapshot, JobImage: flavorJava, Builder: ImageBuilderBuildah, SnapshotDeclaration: mavenServiceBuildSBOMDeclaration, Set: SetMedium},
+	{Lane: LaneSnapshot, Demo: "hello-maven-service", Event: TrialSnapshot, JobImage: flavorJava, Builder: ImageBuilderBuildah, Runtime: runtimeTargetJava, SnapshotDeclaration: mavenServiceBuildSBOMDeclaration, Set: SetMedium},
 
-	{Lane: LaneReleaseVariants, Demo: "hello-go-cli", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderBuildah, NextVersion: "0.0.2", Platforms: nativePlatform, Set: SetFull},
+	{Lane: LaneReleaseVariants, Demo: "hello-go-cli", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderBuildah, Runtime: runtimeTargetGo, NextVersion: "0.0.2", Platforms: nativePlatform, Set: SetFull},
 	// The demo's two releases in a row are also its retention case: the
 	// second release trims the first, and is otherwise the release it was.
 	{Lane: LaneReleaseVariants, Demo: "hello-cargo-container", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderBuildah, Version: "0.2.0", NextVersion: "0.2.1", Platforms: nativePlatform, Option: OptionRetention, Set: SetMedium, Half: visibilityPrivate},
 	{Lane: LaneReleaseVariants, Demo: "hello-npm-package", Event: TrialRelease, JobImage: flavorJS, Builder: ImageBuilderBuildah, Version: "0.2.0", NextVersion: "0.2.1", Platforms: nativePlatform, Set: SetMedium, Half: visibilityPublic},
-	{Lane: LaneReleaseVariants, Demo: "hello-maven", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderBuildah, NextVersion: "0.0.2", Platforms: nativePlatform, Set: SetMedium, Half: visibilityPrivate},
+	{Lane: LaneReleaseVariants, Demo: "hello-maven", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderBuildah, Runtime: runtimeTargetJava, NextVersion: "0.0.2", Platforms: nativePlatform, Set: SetMedium, Half: visibilityPrivate},
 	{Lane: LaneReleaseVariants, Demo: "hello-go-service", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderBuildah, ReleaseImagesConfig: ".forge-ci/images.yml", Platforms: nativePlatform, Set: SetMedium, Half: visibilityPublic},
 	{Lane: LaneReleaseVariants, Demo: "hello-cargo-workspace", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderBuildah, Version: "0.2.0", ReleaseImagesConfig: ".forge-ci/release-images.yml", Platforms: nativePlatform, Set: SetMedium, Half: visibilityPublic},
 	// One release of files, a package and an image: the version is this
@@ -276,15 +283,15 @@ var ForgejoPreparedCases = []PreparedCase{
 	{Lane: LaneReleaseVariants, Demo: "hello-cargo-container", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderBuildah, Version: "0.3.0-rc.1", Platforms: nativePlatform, Option: OptionPrerelease, Set: SetMedium, Half: visibilityPrivate},
 
 	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialPullRequest, JobImage: flavorGo, Builder: ImageBuilderKaniko, Set: SetSmall},
-	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium},
+	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderKaniko, Runtime: runtimeTargetGo, Platforms: nativePlatform, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-go-service", Event: TrialPullRequest, JobImage: flavorGo, Builder: ImageBuilderKaniko, Set: SetFull},
 	{Lane: LanePrivate, Demo: "hello-go-service", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-maven-service", Event: TrialPullRequest, JobImage: flavorJava, Builder: ImageBuilderKaniko, Set: SetFull},
-	{Lane: LanePrivate, Demo: "hello-maven-service", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetSmall},
+	{Lane: LanePrivate, Demo: "hello-maven-service", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetSmall},
 	{Lane: LanePrivate, Demo: "hello-npm-service", Event: TrialPullRequest, JobImage: flavorJS, Builder: ImageBuilderKaniko, Set: SetFull},
 	{Lane: LanePrivate, Demo: "hello-npm-service", Event: TrialRelease, JobImage: flavorJS, Builder: ImageBuilderKaniko, Version: "0.2.0", Platforms: nativePlatform, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-maven", Event: TrialPullRequest, JobImage: flavorJava, Builder: ImageBuilderKaniko, Set: SetSmall},
-	{Lane: LanePrivate, Demo: "hello-maven", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium},
+	{Lane: LanePrivate, Demo: "hello-maven", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-cargo-container", Event: TrialPullRequest, JobImage: flavorRust, Builder: ImageBuilderKaniko, Set: SetFull},
 	{Lane: LanePrivate, Demo: "hello-cargo-container", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderKaniko, Version: "0.2.0", Platforms: nativePlatform, Set: SetFull},
 	{Lane: LanePrivate, Demo: "hello-cargo-workspace", Event: TrialPullRequest, JobImage: flavorRust, Builder: ImageBuilderKaniko, Set: SetMedium},
@@ -292,14 +299,15 @@ var ForgejoPreparedCases = []PreparedCase{
 	{Lane: LanePrivate, Demo: "hello-npm-package", Event: TrialPullRequest, JobImage: flavorJS, Builder: ImageBuilderKaniko, Set: SetSmall},
 	{Lane: LanePrivate, Demo: "hello-npm-package", Event: TrialRelease, JobImage: flavorJS, Builder: ImageBuilderKaniko, Version: "0.2.0", Platforms: nativePlatform, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-gradle", Event: TrialPullRequest, JobImage: flavorJava, Builder: ImageBuilderKaniko, Set: SetSmall},
-	{Lane: LanePrivate, Demo: "hello-gradle", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium},
+	{Lane: LanePrivate, Demo: "hello-gradle", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetMedium},
 	// The monorepo's gate checks its backend in the Java job image and its
-	// frontend in the Node one; its release bumps and builds in the images its
-	// workflow pins. The release is one version of both: the jar and the
+	// frontend in the Node one; its release bumps and builds the backend in
+	// the Java runtime and the frontend in that Node image, as the npm demos'
+	// releases do. The release is one version of both: the jar and the
 	// package as files, an image of each, and the package in the owner's
 	// registry, which takes a version once.
 	{Lane: LanePrivate, Demo: "hello-monorepo", Event: TrialPullRequest, JobImage: flavorJava, Builder: ImageBuilderKaniko, NodeJobImage: flavorJS, Set: SetMedium},
-	{Lane: LanePrivate, Demo: "hello-monorepo", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Version: "0.2.0", Platforms: nativePlatform, Set: SetMedium},
+	{Lane: LanePrivate, Demo: "hello-monorepo", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, NodeJobImage: flavorJS, Version: "0.2.0", Platforms: nativePlatform, Set: SetMedium},
 	// hello-meta builds nothing and needs no toolchain: any prepared flavor
 	// carries its checks, and the Rust one has run this set of them.
 	{Lane: LanePrivate, Demo: "hello-meta", Event: TrialPullRequest, JobImage: flavorRust, Builder: ImageBuilderKaniko, Set: SetSmall},
@@ -307,7 +315,7 @@ var ForgejoPreparedCases = []PreparedCase{
 	// A multi-module build declared once at its root: a Maven reactor. The npm
 	// workspace is hello-npm-package, whose root bundles its member.
 	{Lane: LanePrivate, Demo: "hello-maven-reactor", Event: TrialPullRequest, JobImage: flavorJava, Builder: ImageBuilderKaniko, Set: SetMedium},
-	{Lane: LanePrivate, Demo: "hello-maven-reactor", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Set: SetMedium},
+	{Lane: LanePrivate, Demo: "hello-maven-reactor", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetMedium},
 	// Cargo without a container: a command and the library crate it links,
 	// compiled by cargo in the build job.
 	{Lane: LanePrivate, Demo: "hello-cargo-cli", Event: TrialPullRequest, JobImage: flavorRust, Builder: ImageBuilderKaniko, Set: SetSmall},

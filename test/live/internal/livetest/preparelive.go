@@ -53,6 +53,7 @@ type preparedFacts struct {
 	buildArgs []string          // the podman build limits
 	public    map[string]string // each flavor's public digest reference, if any
 	targets   []string
+	published []string // the targets a Forgejo case runs in, which are published
 	account   string
 	arch      string
 	commit    string
@@ -181,7 +182,7 @@ func (p PrepareLive) facts(ctx context.Context, getenv func(string) string, stde
 	// The runtime targets are read before anything is built, so a lane whose
 	// case takes a nanolinter flavor not given costs no build. Every image is
 	// published under the contract's one account.
-	if facts.targets, err = PreparedRuntimeTargets(p.Repo, p.Lanes, p.Flavors); err != nil {
+	if facts.targets, facts.published, err = PreparedRuntimeTargets(p.Repo, p.Lanes, p.Flavors); err != nil {
 		return preparedFacts{}, err
 	}
 
@@ -310,8 +311,9 @@ func (p PrepareLive) checkOutDemos(ctx context.Context, env []string, stderr io.
 
 // runtimeImageEntries saves each runtime target's image, as
 // FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE_<TARGET>; the scenarios' go image is also
-// FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE. SDK builds and lint use different images,
-// so an Android target's runtime image is published too.
+// FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE. A target a Forgejo case of the prepared
+// lanes runs in beside its lint image, its Runtime, is published too, as
+// RUNTIME_IMAGE_<TARGET>.
 func runtimeImageEntries(facts preparedFacts, images string, recipe func(...string) (string, error), publish func(string, string) (string, error)) ([]string, error) {
 	var entries []string
 
@@ -330,7 +332,7 @@ func runtimeImageEntries(facts preparedFacts, images string, recipe func(...stri
 			entries = append(entries, "FORGE_CI_LIVE_JOB_IMAGE_ARCHIVE="+value)
 		}
 
-		if target == "android" {
+		if slices.Contains(facts.published, target) {
 			published, err := publish("forge-ci-runtime-"+target, "localhost/forge-ci-runtime-"+target+":"+facts.commit)
 			if err != nil {
 				return nil, err

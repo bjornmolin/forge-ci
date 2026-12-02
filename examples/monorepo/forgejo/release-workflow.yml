@@ -34,10 +34,14 @@
 #                                 containers/signer/Containerfile
 #   PIN_COSIGN_PUBLIC_KEY_SHA256  output of `sha256sum cosign.pub` for your
 #                                 organization's Cosign public key
-#   PIN_MAVEN_IMAGE_DIGEST        sha256 digests of the images the version
-#   PIN_NODE_IMAGE_DIGEST         bump and the build of each project run in,
-#                                 and the package job: bash, git and curl
-#                                 beside the JDK with Maven, and beside Node.
+#   PIN_JAVA_IMAGE_DIGEST         sha256 digests of the Forge CI Java and
+#   PIN_NODE_IMAGE_DIGEST         Node runtime images your organization
+#                                 publishes with forge-ci's runtime-images
+#                                 workflow, which the version bump, the build
+#                                 of each project and the package job run in
+#                                 as whatever user the pool gives them: bash,
+#                                 git and curl beside the JDK with Maven, and
+#                                 beside Node.
 #                                 They are literals of this reviewed file, not
 #                                 variables: a repository setting cannot
 #                                 change the image a release job runs in.
@@ -122,8 +126,8 @@ jobs:
       # The signed release commit carries both projects' release version. The
       # plan's bump runs each family's tool in its own key-free job, in the
       # image that project is built in below.
-      runtime-image-java: docker.io/library/maven:3.9-eclipse-temurin-25@sha256:PIN_MAVEN_IMAGE_DIGEST
-      runtime-image-node: docker.io/library/node:24.17.0-trixie@sha256:PIN_NODE_IMAGE_DIGEST
+      runtime-image-java: FORGE_HOST/OWNER/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST
+      runtime-image-node: FORGE_HOST/OWNER/forge-ci-runtime-node-24@sha256:PIN_NODE_IMAGE_DIGEST
       # No distro packages; two container images, so prepare requires the
       # registry token before it pushes anything.
       sign-distro-packages: "false"
@@ -155,7 +159,7 @@ jobs:
     needs: prepare
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     container:
-      image: docker.io/library/maven:3.9-eclipse-temurin-25@sha256:PIN_MAVEN_IMAGE_DIGEST
+      image: FORGE_HOST/OWNER/forge-ci-runtime-java-25@sha256:PIN_JAVA_IMAGE_DIGEST
     timeout-minutes: 30
     env:
       # The backend's artifactId. It names the jar and the Build SBOM.
@@ -203,7 +207,7 @@ jobs:
     needs: prepare
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     container:
-      image: docker.io/library/node:24.17.0-trixie@sha256:PIN_NODE_IMAGE_DIGEST
+      image: FORGE_HOST/OWNER/forge-ci-runtime-node-24@sha256:PIN_NODE_IMAGE_DIGEST
     timeout-minutes: 30
     env:
       # The frontend's name in artifacts.yml. It names the Build SBOM.
@@ -419,7 +423,7 @@ jobs:
     needs: sign-and-publish
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     container:
-      image: docker.io/library/node:24.17.0-trixie@sha256:PIN_NODE_IMAGE_DIGEST
+      image: FORGE_HOST/OWNER/forge-ci-runtime-node-24@sha256:PIN_NODE_IMAGE_DIGEST
     timeout-minutes: 15
     steps:
       - name: Set up forge-ci

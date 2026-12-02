@@ -24,6 +24,8 @@ var preparedImages = map[string]string{
 	"JOB_IMAGE_RUST":                  "registry.invalid/rust@sha256:" + strings.Repeat("4", 64),
 	"JOB_IMAGE_KOTLIN":                "registry.invalid/kotlin@sha256:" + strings.Repeat("6", 64),
 	"RUNTIME_IMAGE_ANDROID":           "registry.invalid/android@sha256:" + strings.Repeat("7", 64),
+	"RUNTIME_IMAGE_GO":                "registry.invalid/runtime-go@sha256:" + strings.Repeat("8", 64),
+	"RUNTIME_IMAGE_JAVA":              "registry.invalid/runtime-java@sha256:" + strings.Repeat("9", 64),
 	KanikoJobImageArchiveEnv:          "/c/kaniko.tar",
 }
 

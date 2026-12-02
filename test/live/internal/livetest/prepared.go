@@ -182,65 +182,69 @@ func CheckPreparedSource(dir, head, changes string) error {
 // image of the case's flavor or its Runtime, every $CI_JOB_IMAGE_<TARGET> the
 // gate of its demo checks in and, for a snapshot, which runs no gate, the
 // toolchain family of each producer its plan builds. A Forgejo lane takes
-// none. Each must be a target of containers/runtime/images.json. Every
+// the Runtime of each of its cases, and those alone are published, the
+// second list returned, as a
+// Forgejo job pulls its image from the registry. Each must be a target of
+// containers/runtime/images.json. Every
 // nanolinter image a case takes, a Forgejo case's job image and what a GitLab
 // gate lints in, must be of one of flavors, the job-image= flavors the
 // prepare publishes.
-func PreparedRuntimeTargets(root string, names, flavors []string) ([]string, error) {
+func PreparedRuntimeTargets(root string, names, flavors []string) ([]string, []string, error) {
 	if len(names) == 0 {
-		return nil, fmt.Errorf("name what to prepare for: forgejo, gitlab or a lane: %w", errs.ErrValidation)
+		return nil, nil, fmt.Errorf("name what to prepare for: forgejo, gitlab or a lane: %w", errs.ErrValidation)
 	}
 
 	for _, flavor := range flavors {
 		if !jobImageFlavor.MatchString(flavor) {
-			return nil, fmt.Errorf("a job image flavor is lowercase letters, digits and hyphens, got %q: %w", flavor, errs.ErrValidation)
+			return nil, nil, fmt.Errorf("a job image flavor is lowercase letters, digits and hyphens, got %q: %w", flavor, errs.ErrValidation)
 		}
 	}
 
 	body, err := os.ReadFile(filepath.Join(root, "containers", "runtime", "images.json")) //nolint:gosec // This repository's roster, read as data.
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var roster []struct {
 		Target string `json:"target"`
 	}
 	if err = json.Unmarshal(body, &roster); err != nil {
-		return nil, fmt.Errorf("containers/runtime/images.json: %w", err)
+		return nil, nil, fmt.Errorf("containers/runtime/images.json: %w", err)
 	}
 
-	targets := map[string]bool{}
+	needed, forgejo := map[string]bool{}, map[string]bool{}
 
 	for _, name := range names {
 		lanes := slices.DeleteFunc(slices.Clone(PreparedLanes), func(lane PreparedLane) bool { return name != lane.Forge && name != lane.Name })
 		if len(lanes) == 0 {
-			return nil, fmt.Errorf("want forgejo, gitlab or a lane of them, got %q: %w", name, errs.ErrValidation)
+			return nil, nil, fmt.Errorf("want forgejo, gitlab or a lane of them, got %q: %w", name, errs.ErrValidation)
 		}
 
 		for _, lane := range lanes {
-			if err := laneRuntimeTargets(root, lane, flavors, targets); err != nil {
-				return nil, err
+			if err := laneRuntimeTargets(root, lane, flavors, needed, forgejo); err != nil {
+				return nil, nil, err
 			}
 		}
 	}
 
-	for target := range targets {
+	for target := range needed {
 		if !slices.ContainsFunc(roster, func(image struct {
 			Target string `json:"target"`
 		}) bool {
 			return image.Target == target
 		}) {
-			return nil, fmt.Errorf("the lanes name the runtime target %q, which containers/runtime/images.json does not build: %w", target, errs.ErrValidation)
+			return nil, nil, fmt.Errorf("the lanes name the runtime target %q, which containers/runtime/images.json does not build: %w", target, errs.ErrValidation)
 		}
 	}
 
-	return slices.Sorted(maps.Keys(targets)), nil
+	return slices.Sorted(maps.Keys(needed)), slices.Sorted(maps.Keys(forgejo)), nil
 }
 
 // laneRuntimeTargets adds the runtime targets a lane needs, for its cases of
-// the table and its scenarios' (PreparedScenarioCase), and refuses a case
-// whose nanolinter image is of a flavor not among flavors.
-func laneRuntimeTargets(root string, lane PreparedLane, flavors []string, targets map[string]bool) error {
+// the table and its scenarios' (PreparedScenarioCase), to targets, and a
+// Forgejo lane's also to forgejo; it refuses a case whose nanolinter image is
+// of a flavor not among flavors.
+func laneRuntimeTargets(root string, lane PreparedLane, flavors []string, targets, forgejo map[string]bool) error {
 	if lane.Forge == forgeGitLab && len(lane.Scenarios) != 0 {
 		targets[scenarioRuntimeTarget] = true
 	}
@@ -265,6 +269,7 @@ func laneRuntimeTargets(root string, lane PreparedLane, flavors []string, target
 		if lane.Forge != forgeGitLab {
 			if trialCase.Runtime != "" {
 				targets[trialCase.Runtime] = true
+				forgejo[trialCase.Runtime] = true
 			}
 
 			continue

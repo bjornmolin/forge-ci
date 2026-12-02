@@ -65,7 +65,8 @@ func writeFile(t *testing.T, path, body string) string {
 
 // A prepare builds the runtime images the GitLab cases of its lanes run
 // in: each case's own, the scenarios' go image, the further job images of
-// the demos' gates and the producer families of the snapshots. A forge names
+// the demos' gates and the producer families of the snapshots, and the
+// Runtime of each Forgejo case. A forge names
 // every lane of it. A name that is no forge or lane, a target images.json
 // does not build and a nanolinter image of a flavor the prepare does not
 // publish are refused.
@@ -86,17 +87,32 @@ func TestPreparedRuntimeTargets_ComeFromTheLanesCasesAndTheirDemosGates(t *testi
 		// And the images of the scenarios' consumers, the Go CLI and the
 		// Maven service.
 		{[]string{"harness-inputs-gitlab"}, []string{"go", "java"}, []string{"go", "java"}},
-		// A Forgejo lane runs no GitLab gate and no GitLab scenario.
-		{[]string{"k3s-private-forgejo"}, flavors, nil},
-		{[]string{"forgejo"}, flavors, []string{"android"}},
+		// A Forgejo lane runs no GitLab gate and no GitLab scenario; its
+		// Maven, Gradle and Go releases run in the Java and Go runtimes.
+		{[]string{"k3s-private-forgejo"}, flavors, []string{"go", "java"}},
+		{[]string{"forgejo"}, flavors, []string{"android", "go", "java"}},
 		{[]string{"k3s-private-android-forgejo"}, []string{"kotlin"}, []string{"android"}},
-		{[]string{"k3s-private-forgejo", "lifecycle-gitlab"}, flavors, []string{"java", "node", "rust"}},
+		{[]string{"k3s-private-forgejo", "lifecycle-gitlab"}, flavors, []string{"go", "java", "node", "rust"}},
 		{[]string{"gitlab"}, flavors, []string{"android", "go", "java", "node", "rust"}},
 		// The Android gates build in the Android image and lint in the Kotlin flavor.
 		{[]string{"k3s-private-android-gitlab"}, []string{"kotlin"}, []string{"android"}},
 	} {
-		if targets, err := PreparedRuntimeTargets(repo, tc.names, tc.flavors); err != nil || !slices.Equal(targets, tc.want) {
+		if targets, _, err := PreparedRuntimeTargets(repo, tc.names, tc.flavors); err != nil || !slices.Equal(targets, tc.want) {
 			t.Errorf("%q: targets %q, %v; want %q", tc.names, targets, err, tc.want)
+		}
+	}
+
+	// Only a Forgejo lane's runtime targets are published: a GitLab job
+	// takes its image from an archive.
+	for _, tc := range []struct {
+		names, want []string
+	}{
+		{[]string{"gitlab"}, nil},
+		{[]string{"forgejo"}, []string{"android", "go", "java"}},
+		{[]string{"k3s-private-forgejo", "lifecycle-gitlab"}, []string{"go", "java"}},
+	} {
+		if _, published, err := PreparedRuntimeTargets(repo, tc.names, flavors); err != nil || !slices.Equal(published, tc.want) {
+			t.Errorf("%q: published %q, %v; want %q", tc.names, published, err, tc.want)
 		}
 	}
 
@@ -107,7 +123,7 @@ func TestPreparedRuntimeTargets_ComeFromTheLanesCasesAndTheirDemosGates(t *testi
 	writeFile(t, filepath.Join(root, "containers", "runtime", "images.json"), `[{"target":"android"},{"target":"node"}]`)
 	writeFile(t, filepath.Join(demoConsumerDir(root, "hello-android"), filepath.FromSlash(GitLabGateFile)), gate)
 
-	if targets, err := PreparedRuntimeTargets(root, []string{"k3s-private-android-gitlab"}, []string{"kotlin"}); err != nil || !slices.Equal(targets, []string{"android", "node"}) {
+	if targets, _, err := PreparedRuntimeTargets(root, []string{"k3s-private-android-gitlab"}, []string{"kotlin"}); err != nil || !slices.Equal(targets, []string{"android", "node"}) {
 		t.Errorf("a gate's further job image: targets %q, %v", targets, err)
 	}
 
@@ -132,7 +148,7 @@ func TestPreparedRuntimeTargets_ComeFromTheLanesCasesAndTheirDemosGates(t *testi
 		{repo, []string{"github"}, flavors, "want forgejo, gitlab or a lane"},
 		{repo, []string{"gitlab=lifecycle-gitlab"}, flavors, "want forgejo, gitlab or a lane"},
 	} {
-		if _, err := PreparedRuntimeTargets(tc.root, tc.names, tc.flavors); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), tc.want) {
+		if _, _, err := PreparedRuntimeTargets(tc.root, tc.names, tc.flavors); !errors.Is(err, errs.ErrValidation) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q with %q: got %v, want a validation error naming %q", tc.names, tc.flavors, err, tc.want)
 		}
 	}
@@ -145,13 +161,13 @@ func TestAndroidPreparedRuntime_IsExplicitlyOptedIn(t *testing.T) {
 	root := reporoot.Path(t)
 	base, android := "k3s-private-gitlab", "k3s-private-android-gitlab"
 	flavors := []string{"go", "java", "javascript-typescript", "rust", "kotlin"}
-	ordinary, err := PreparedRuntimeTargets(root, []string{base}, flavors)
+	ordinary, _, err := PreparedRuntimeTargets(root, []string{base}, flavors)
 
 	if err != nil || slices.Contains(ordinary, "android") {
 		t.Fatalf("the ordinary lane unexpectedly prepares Android: %q, %v", ordinary, err)
 	}
 
-	targets, err := PreparedRuntimeTargets(root, []string{base, android}, flavors)
+	targets, _, err := PreparedRuntimeTargets(root, []string{base, android}, flavors)
 	if want := []string{"android", "go", "java", "node", "rust"}; err != nil || !slices.Equal(targets, want) {
 		t.Fatalf("opt-in runtime targets: got %q, %v; want %q", targets, err, want)
 	}

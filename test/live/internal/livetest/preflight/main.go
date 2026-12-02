@@ -243,7 +243,7 @@ func prepared(mode string, args []string) error {
 			}
 		}
 
-		targets, err := livetest.PreparedRuntimeTargets(args[0], names, flavors)
+		targets, _, err := livetest.PreparedRuntimeTargets(args[0], names, flavors)
 		for _, target := range targets {
 			fmt.Println(target)
 		}

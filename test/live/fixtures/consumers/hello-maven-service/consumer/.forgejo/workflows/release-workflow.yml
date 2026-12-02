@@ -27,7 +27,7 @@ jobs:
       release-git-host-key-fingerprint: ${{ vars.RELEASE_GIT_HOST_KEY_FINGERPRINT }}
       verify-release-request-signature: 'true'
       # The plan of artifacts.yml bumps the Maven project in this image.
-      runtime-image-java: docker.io/library/maven@sha256:96f175708f766ea049ab6c794a85335d238894c75f8eb364bddd98086a5b7cfd
+      runtime-image-java: ${{ vars.CI_JOB_IMAGE_JAVA }}
       sign-distro-packages: 'false'
       publish-containers: 'true'
     secrets:

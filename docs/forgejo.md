@@ -466,7 +466,7 @@ organization provides:
 | Job | Image | Tools |
 |---|---|---|
 | Pull-request lint and build | `CI_JOB_IMAGE` | nanolinter with its check tools, and your toolchain. Nothing is installed. |
-| Release build | The runner's job image, with `setup-toolchain` | Go and the tools of the consumer's mise config, installed and verified. |
+| Release build | The Forge CI runtime image of the project's toolchain, such as `forge-ci-runtime-java-25` or `forge-ci-runtime-go-1.27`, which your organization publishes with forge-ci's runtime-images workflow, digest-pinned in the release workflow | The toolchain, and the tools of the consumer's mise config, installed and verified by `setup-toolchain`. |
 | `prepare-release.yml` | The runner's job image | Bash, Git, curl and `sha256sum`. |
 | `prepare-release.yml`, `Prepare: release commit and tag` job | `prepare-image`, digest-pinned, or the runner's default environment | Bash, Git, curl, `sha256sum`, `jq`, and `gpg` or `ssh-keygen` for the release's signing method. |
 | `prepare-release.yml`, `Prepare: version <family>` jobs | `runtime-image-java`, `-node`, `-rust`, digest-pinned | Bash, Git, curl, `sha256sum` and the family's version tool: a JDK and Maven, Node and npm, or Cargo. |

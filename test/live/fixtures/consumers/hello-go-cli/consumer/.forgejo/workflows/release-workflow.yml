@@ -28,6 +28,11 @@
 #                                 containers/signer/Containerfile
 #   1111111111111111111111111111111111111111111111111111111111111111  output of `sha256sum cosign.pub` for your
 #                                 organization's Cosign public key
+#   PIN_GO_IMAGE_DIGEST           sha256 digest of the Forge CI Go runtime
+#                                 image your organization publishes with
+#                                 forge-ci's runtime-images workflow, which the
+#                                 build job runs in as whatever user the pool
+#                                 gives it
 #
 # Then:
 #
@@ -121,6 +126,8 @@ jobs:
     name: "Build: release files"
     needs: prepare
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
+    container:
+      image: ${{ vars.CI_JOB_IMAGE_GO }}
     timeout-minutes: 30
     env:
       # FIXME: the name of your binary. It also names the Build SBOM.
@@ -145,9 +152,10 @@ jobs:
           set -euo pipefail
           forge-ci platform checkout --fetch-all-refs
 
-      # Go and the tools of your mise config; Go from go.mod when the mise
-      # config declares none. The build below brings its own cyclonedx-gomod
-      # for the Build SBOM.
+      # Go and the tools of your mise config. When the mise config declares
+      # no Go, the image's Go builds if it is the release go.mod names;
+      # otherwise setup-go installs that release, which needs Node.
+      # The build below brings its own cyclonedx-gomod for the Build SBOM.
       - name: Set up toolchain
         uses: https://codefloe.com/itiquette/forge-ci/.forgejo/actions/setup-toolchain@2f4e845cee96973d1082bf00a5a18689c1482148
         with:

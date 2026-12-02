@@ -2017,7 +2017,12 @@ FORGE_CI_LIVE_CONSUMER_VISIBILITY=private FORGE_CI_LIVE_ADMIN_REPRODUCIBLE_BUILD
 On Forgejo, preparation publishes the Android SDK runtime separately as
 `RUNTIME_IMAGE_ANDROID` in `prepared.env`; the case passes its digest pin as
 `CI_JOB_IMAGE_ANDROID`. Kotlin lint uses `CI_JOB_IMAGE`, never the SDK image.
-The build runs as nonroot and tests the unsigned APK/AAB or AAR. No release
+The Maven, Gradle and Go releases get the Java and Go runtimes the same way,
+as `RUNTIME_IMAGE_JAVA` and `RUNTIME_IMAGE_GO`, passed as `CI_JOB_IMAGE_JAVA`
+and `CI_JOB_IMAGE_GO`; the monorepo release builds its frontend in the
+Node lint image, `CI_JOB_IMAGE_NODE`, as the npm releases build in theirs.
+The build runs as the user the runner gives it and
+tests the unsigned APK/AAB or AAR. No release
 or signing credentials reach these jobs. Run its cases with:
 
 ```bash

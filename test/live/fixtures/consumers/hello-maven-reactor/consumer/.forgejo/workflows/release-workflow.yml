@@ -39,7 +39,7 @@ jobs:
       # The release commit carries the version artifacts.yml's plan bumps: a
       # key-free job runs `mvn versions:set` in this image and the signing
       # job checks and applies its patch.
-      runtime-image-java: docker.io/library/maven@sha256:96f175708f766ea049ab6c794a85335d238894c75f8eb364bddd98086a5b7cfd
+      runtime-image-java: ${{ vars.CI_JOB_IMAGE_JAVA }}
       sign-distro-packages: 'false'
       publish-containers: 'false'
     secrets:
@@ -59,7 +59,7 @@ jobs:
     needs: prepare
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     container:
-      image: docker.io/library/maven:3.9-eclipse-temurin-25@sha256:96f175708f766ea049ab6c794a85335d238894c75f8eb364bddd98086a5b7cfd
+      image: ${{ vars.CI_JOB_IMAGE_JAVA }}
     timeout-minutes: 30
     env:
       ARTIFACT_NAME: hello-maven-reactor
