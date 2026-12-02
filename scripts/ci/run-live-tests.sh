@@ -166,7 +166,10 @@ fi
 # write tens of GiB. Forge Lab owns the floor and which filesystems the
 # road's jobs write to, so Go asks it, before anything is built, and refuses
 # with each filesystem's free GiB and the floor when the host lacks them.
-(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight full-release-headroom)
+if ! (cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight full-release-headroom); then
+  printf 'FORGE_CI_LIVE_BLOCKED full-release-headroom\n' >&2
+  exit 2
+fi
 
 # A run of both forges owns live.lock exclusively. A run of one endpoint
 # (LAB_ENDPOINTS) takes it shared and the lock of its lab account on that

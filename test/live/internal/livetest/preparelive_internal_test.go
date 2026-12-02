@@ -150,6 +150,12 @@ save*) : >"${@: -2:1}" ;;
 *) exit 88 ;;
 esac`)
 	mock.Add("just", `case "$3" in
+kaniko-job-image-archive)
+  if [[ "${FAIL_AFTER_EXPORT:-}" == 1 ]]; then
+    touch "$4/partial.tar"
+    exit 17
+  fi
+  echo "/archives/$3.tar" ;;
 runtime-image-archive) echo "/archives/runtime-$4.tar" ;;
 *-archive) echo "/archives/$3.tar" ;;
 --working-directory) echo "lab.invalid/$7/$8@sha256:1" ;;
@@ -339,6 +345,30 @@ func TestPrepareLive_PassesTheBuildLimitsBeforeCompilation(t *testing.T) {
 
 	if body, err := os.ReadFile(sentinel); err != nil || string(body) != "preserve\n" || mock.Invocations("just") != nil {
 		t.Fatal("a refused prepare changed the directory or built")
+	}
+}
+
+func TestPrepareLive_CleansIncompleteImageArchives(t *testing.T) {
+	t.Setenv("FAIL_AFTER_EXPORT", "1")
+	preparedTools(t)
+	repo, dir := preparedRepo(t, "0"), t.TempDir()
+	prepare, err := ParsePrepareLive(repo, []string{forgeLabCheckout(t), dir, "forgejo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := preparedLimits(t)
+	facts.env = append(facts.env, "FAIL_AFTER_EXPORT=1")
+	var exit *exec.ExitError
+	if err := prepare.prepare(t.Context(), facts, &bytes.Buffer{}); !errors.As(err, &exit) || exit.ExitCode() != 17 {
+		t.Fatalf("got %v, want the archive export's status", err)
+	}
+	for _, name := range []string{"images", "prepared.env"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("incomplete %s was retained: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "demos", "alpha", "demo")); err != nil {
+		t.Fatalf("demo evidence was not retained: %v", err)
 	}
 }
 

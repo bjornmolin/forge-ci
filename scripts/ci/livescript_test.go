@@ -1051,7 +1051,8 @@ func TestRunLiveTests_FullReleaseHeadroomRefusalStopsFirst(t *testing.T) {
 	run := newLiveRun(t, "FAKE_HEADROOM_REFUSES=1")
 
 	_, stderr, status := run.exec(t, "full")
-	if status == 0 || !strings.Contains(stderr, "needs Forge Lab's full-release host check to pass") {
+	if status != 2 || !strings.Contains(stderr, "needs Forge Lab's full-release host check to pass") ||
+		!strings.Contains(stderr, "FORGE_CI_LIVE_BLOCKED full-release-headroom") {
 		t.Fatalf("status %d, stderr:\n%s", status, stderr)
 	}
 

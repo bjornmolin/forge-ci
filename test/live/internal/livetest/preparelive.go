@@ -207,7 +207,7 @@ func (p PrepareLive) facts(ctx context.Context, getenv func(string) string, stde
 	return facts, err
 }
 
-func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io.Writer) error {
+func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io.Writer) (err error) {
 	// Even small runs prepare the images up front. Check the publication
 	// road before building archives that could push the forge into eviction.
 	if _, err := verifyLabHeadroom(ctx, facts.road, "live image preparation", ""); err != nil {
@@ -222,11 +222,22 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 		return err
 	}
 
+	images := filepath.Join(p.Dir, "images")
+	// An incomplete prepare has no usable image inventory. Keep the demo
+	// checkouts for diagnosis, but don't leave gigabytes of failed exports
+	// competing with the next attempt. This does not touch registry packages.
+	defer func() {
+		if err != nil {
+			if cleanupErr := os.RemoveAll(images); cleanupErr != nil {
+				err = errors.Join(err, fmt.Errorf("remove incomplete image archives: %w", cleanupErr))
+			}
+		}
+	}()
+
 	if err := p.checkOutDemos(ctx, facts.env, stderr); err != nil {
 		return err
 	}
 
-	images := filepath.Join(p.Dir, "images")
 	recipe := func(args ...string) (string, error) {
 		return toolOutput(ctx, facts.env, stderr, "just", append([]string{"--justfile", filepath.Join(p.Repo, "justfile")}, args...)...)
 	}
