@@ -35,7 +35,7 @@ func TestEveryCommandGroup_HasALiveDisposition(t *testing.T) {
 		"artifact":  {scenario: "TestArtifact_WithAStore_FailsOnTheRuntimeNotTheCapability"},
 		"build":     {gap: "DEFERRED: domain/build -> domain/summary -> provider is package-level awareness; native build verbs still need a verb-level parity decision"},
 		"config":    {gap: "DEFERRED: config validation reaches domain/build and provider-backed summary types; no config CLI conformance invocation"},
-		"container": {scenario: "TestLedger_Cleanup_RemovesTheCandidateAndKeepsTheRelease"},
+		"container": {scenario: "TestLedger_Promote_AcrossRegistries_CarriesTheSignature"},
 		"docs":      {gap: "DEFERRED: prints pages embedded at build time; no forge API is involved, unit tests cover the page lookup"},
 		"doctor":    {scenario: "TestJSON_DoctorReport_HasTheSameShapeOnEveryForge"},
 		"initcmd":   {gap: "DEFERRED: init reads a mirror anonymously over git and writes local files; unit tests cover it against the repository's own examples, no forge API is involved"},

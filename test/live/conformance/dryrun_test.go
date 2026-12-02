@@ -8,8 +8,8 @@ package conformance_test
 
 // PAR-UX-2: --dry-run mutates nothing, on every destructive image verb.
 //
-// ledger promote, ledger cleanup and release-images rollback all move or
-// delete tags in a real registry, and
+// release-images promote, cleanup and rollback all move or delete tags in a
+// real registry, and
 // --dry-run is what a release engineer reaches for before letting any of them
 // run. Nothing has ever checked that the flag is honoured end to end: a fake
 // registry cannot, because the decorator that implements dry-run is exactly the
@@ -34,16 +34,17 @@ import (
 )
 
 const (
-	dryRunReleaseTag   = "v0.0.1"
+	dryRunReleaseTag   = ledgerReleaseTag
 	dryRunCandidateTag = "staging-" + dryRunReleaseTag
-	dryRunPromotedTag  = "release"
-	dryRunLedger       = "release-images.json"
+	// dryRunStage is a named stage: promotion moves its pointer and leaves
+	// the final tag, which the initial push already wrote, where it is.
+	dryRunStage = "dev"
 	// dryRunJournal is where promote records the tags it moves; rollback
 	// undoes a promotion from it and from nothing else.
 	dryRunJournal = "image-promotions.jsonl"
 )
 
-func TestDryRun_DestructiveLedgerVerbs_MutateNothing(t *testing.T) {
+func TestDryRun_DestructiveReleaseImageVerbs_MutateNothing(t *testing.T) {
 	livetest.RegisterLiveScenario(t)
 	// Each verb needs a registry state in which it would really act; a verb with
 	// nothing to do proves nothing about dry-run.
@@ -59,19 +60,22 @@ func TestDryRun_DestructiveLedgerVerbs_MutateNothing(t *testing.T) {
 		args func(*testing.T, ledgerFixture) []string
 	}{
 		{
-			verb: "ledger promote",
-			args: func(_ *testing.T, fixture ledgerFixture) []string {
-				return []string{"container", "ledger", "promote", "--ledger", dryRunLedger, "--stage", dryRunPromotedTag,
-					"--auth-file", fixture.authFile, "--tag", dryRunReleaseTag}
+			verb: "release-images promote",
+			args: func(t *testing.T, fixture ledgerFixture) []string {
+				t.Helper()
+
+				return fixture.releaseImages(t, "promote", dryRunReleaseTag,
+					"--stage", dryRunStage, "--journal", "image-promotions-"+dryRunStage+".jsonl")
 			},
 		},
 		{
 			// cleanup deletes the candidate once the final tag serves the
 			// digest, which it does from the initial push.
-			verb: "ledger cleanup",
-			args: func(_ *testing.T, fixture ledgerFixture) []string {
-				return []string{"container", "ledger", "cleanup", "--ledger", dryRunLedger,
-					"--auth-file", fixture.authFile, "--tag", dryRunReleaseTag}
+			verb: "release-images cleanup",
+			args: func(t *testing.T, fixture ledgerFixture) []string {
+				t.Helper()
+
+				return fixture.releaseImages(t, "cleanup", dryRunReleaseTag)
 			},
 		},
 		{
@@ -143,26 +147,18 @@ func TestDryRun_DestructiveLedgerVerbs_MutateNothing(t *testing.T) {
 func seedDryRunLedger(t *testing.T, fixture ledgerFixture, verb string, promoteFirst bool) {
 	t.Helper()
 
+	tags := []string{dryRunCandidateTag, dryRunReleaseTag}
 	if promoteFirst {
-		livetest.PushImageTags(t, fixture.target, fixture.repo, dryRunCandidateTag)
-	} else {
-		livetest.PushImageTags(t, fixture.target, fixture.repo, dryRunCandidateTag, dryRunReleaseTag)
+		tags = tags[:1]
 	}
 
-	fixture.mustRun(t, "ledger add",
-		"container", "ledger", "add",
-		"--ledger", dryRunLedger, "--auth-file", fixture.authFile, "--tag", dryRunReleaseTag,
-		"--role", "distroless",
-		"--candidate-tag", fixture.imagePath+":"+dryRunCandidateTag,
-		"--final-tag", fixture.imagePath+":"+dryRunReleaseTag,
-		"--sbom", writeSBOM(t, fixture.work, "dryrun-"+verb),
-		"--capture-digest",
-	)
+	pushed := livetest.PushImageTags(t, fixture.target, fixture.repo, tags...)
+
+	writeLedger(t, fixture.work, dryRunReleaseTag, releaseEntry(fixture.imagePath, pushed.Digest,
+		writeSBOM(t, fixture.work, "dryrun-"+verb)))
 
 	if promoteFirst {
-		fixture.mustRun(t, "ledger promote",
-			"container", "ledger", "promote",
-			"--ledger", dryRunLedger, "--auth-file", fixture.authFile, "--tag", dryRunReleaseTag,
-			"--stage", dryRunPromotedTag, "--release-tags-from-ledger", "--journal", dryRunJournal)
+		fixture.mustRun(t, "release-images promote", fixture.releaseImages(t, "promote", dryRunReleaseTag,
+			"--stage", "release", "--journal", dryRunJournal)...)
 	}
 }

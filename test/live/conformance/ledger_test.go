@@ -8,21 +8,21 @@ package conformance_test
 
 // PAR-REG-2: the image ledger against a real registry.
 //
-// The ledger's whole promise is that a digest recorded at build time is the
+// The ledger's whole promise is that a digest recorded at publication is the
 // digest served after promotion — that what a release publishes is what was
-// signed and scanned, not something that drifted in between. Capture, verify
-// and promote each read or write a real registry, so a fake one can only prove
-// the code calls itself correctly.
+// signed and scanned, not something that drifted in between. Promotion reads
+// and writes a real registry, so a fake one can only prove the code calls
+// itself correctly.
 //
-// The digest is the thread: captured from the registry at add, re-checked
-// offline at validate, and required to survive the tag copy at promote. A
-// promotion that lands a different manifest is the failure this exists to
-// catch, and it is most plausible for an index, which is why both shapes run.
+// The digest is the thread: recorded as the registry served it at push,
+// re-checked offline at validate, and required to survive the tag copy at
+// promote. A promotion that lands a different manifest is the failure this
+// exists to catch, and it is most plausible for an index, which is why both
+// shapes run.
 //
-// What promotion actually does is worth stating, because it is easy to assume
-// otherwise: it copies the candidate to the stage's *moving pointer*
-// (<base>:release), on the same digest. The immutable :<version> tag is applied
-// once at build and is never rewritten here.
+// The release stage copies the recorded digest to the entry's final tag and
+// its moving tags. Only the candidate exists beforehand, so every tag checked
+// afterwards is one the promotion wrote.
 
 import (
 	"encoding/json"
@@ -30,7 +30,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
@@ -59,7 +58,7 @@ func TestLedger_RecordVerifyPromote_PreservesTheDigest(t *testing.T) {
 				{name: "index", push: livetest.PushIndex},
 			} {
 				t.Run(shape.name, func(t *testing.T) {
-					recordVerifyPromote(t, forge, target, registry, shape.name, shape.push)
+					recordVerifyPromote(t, target, registry, shape.name, shape.push)
 				})
 			}
 		})
@@ -67,15 +66,14 @@ func TestLedger_RecordVerifyPromote_PreservesTheDigest(t *testing.T) {
 }
 
 // recordVerifyPromote is one shape's whole journey: record it, re-check it
-// offline, promote it, and require the promoted pointer to serve the manifest
-// the candidate did.
+// offline, promote it, and require the release tags to serve the manifest the
+// candidate did.
 //
 // A named function rather than a closure, so the test above reads as what it
 // selects — both shapes, on every forge with a registry — and this reads as the
 // claim being made about each.
 func recordVerifyPromote(
 	t *testing.T,
-	forge provider.ForgeAPI,
 	target livetest.Target,
 	registry, shapeName string,
 	push func(livetest.TB, livetest.Target, string, string) livetest.Image,
@@ -83,89 +81,37 @@ func recordVerifyPromote(
 	t.Helper()
 
 	const (
-		releaseTag   = "v0.0.1"
+		releaseTag   = ledgerReleaseTag
 		candidateTag = "staging-" + releaseTag
-		promotedTag  = "release"
+		movingTag    = "latest"
 	)
 
-	// A scratch repository per shape: promotion targets one moving pointer per
-	// repository, so sharing a repository would have the second shape overwrite
-	// the first's :release and make the assertion depend on ordering.
+	// A scratch repository per shape: promotion writes one set of release tags
+	// per repository, so sharing a repository would have the second shape
+	// overwrite the first's and make the assertion depend on ordering.
 	repo := livetest.NewScratchRepo(t, target, "ledger-"+shapeName)
-	imagePath := registry + "/" + target.Owner + "/" + repo
+	fixture := ledgerFixture{
+		target: target, repo: repo, imagePath: registry + "/" + target.Owner + "/" + repo,
+		work: t.TempDir(),
+	}
+	fixture.opts = livetest.RunOptions{Dir: fixture.work}
 
-	work := t.TempDir()
-	authFile := livetest.RegistryAuthFile(t, target, work)
-
-	// The ledger records paths a consumer resolves later, so it
-	// requires them relative — which only means something
-	// against a working directory. Running from the release
-	// tree is what a release job does too.
-	//
-	// Credentials go in as an explicit --auth-file rather than
-	// an ambient keychain: the closed environment the CLI runs
-	// in has no keychain by design, and a test that leaned on
-	// the operator's ~/.docker/config.json would pass or fail
-	// based on who ran it.
-	opts := livetest.RunOptions{Dir: work}
 	pushed := push(t, target, repo, candidateTag)
+	writeLedger(t, fixture.work, releaseTag, releaseEntry(fixture.imagePath, pushed.Digest,
+		writeSBOM(t, fixture.work, shapeName), movingTag))
 
-	ledger := "release-images.json"
-	sbom := writeSBOM(t, work, shapeName)
+	// validate is the offline trust-boundary check: every tag scoped to the
+	// release tag.
+	fixture.mustRun(t, "ledger validate", "container", "ledger", "validate", "--ledger", releaseLedger, "--tag", releaseTag)
 
-	// add --capture-digest reads the digest from the registry
-	// rather than trusting a value passed in, which is the
-	// property that removes the transcription gap between push
-	// and record.
-	add := livetest.CLIIn(t, target, repo, opts,
-		"container", "ledger", "add",
-		"--ledger", ledger,
-		"--auth-file", authFile,
-		"--tag", releaseTag,
-		"--role", "distroless",
-		"--candidate-tag", imagePath+":"+candidateTag,
-		"--final-tag", imagePath+":"+releaseTag,
-		"--sbom", sbom,
-		"--capture-digest",
-	)
-	if add.ExitCode != 0 {
-		t.Fatalf("%s ledger add exited %d\nstderr: %s", forge, add.ExitCode, add.Stderr)
-	}
+	fixture.mustRun(t, "release-images promote", fixture.releaseImages(t, "promote", releaseTag,
+		"--stage", "release", "--journal", "image-promotions.jsonl")...)
 
-	recorded := ledgerDigest(t, filepath.Join(work, ledger))
-	if recorded != pushed.Digest {
-		t.Fatalf("%s recorded %s but the registry serves %s — the capture is not reading the registry",
-			forge, recorded, pushed.Digest)
-	}
-
-	// validate is the offline trust-boundary check: every tag
-	// scoped to the release tag.
-	validate := livetest.CLIIn(t, target, repo, opts,
-		"container", "ledger", "validate",
-		"--ledger", ledger, "--tag", releaseTag)
-	if validate.ExitCode != 0 {
-		t.Fatalf("%s ledger validate exited %d\nstderr: %s", forge, validate.ExitCode, validate.Stderr)
-	}
-
-	promote := livetest.CLIIn(t, target, repo, opts,
-		"container", "ledger", "promote",
-		"--ledger", ledger, "--auth-file", authFile,
-		"--tag", releaseTag, "--stage", promotedTag)
-	if promote.ExitCode != 0 {
-		t.Fatalf("%s ledger promote exited %d\nstderr: %s", forge, promote.ExitCode, promote.Stderr)
-	}
-
-	// The claim, checked against the registry rather than the
-	// tool's own report: the moving pointer now serves exactly
-	// the manifest the candidate did.
-	served, found := livetest.ImageDigest(t, target, repo, promotedTag)
-	if !found {
-		t.Fatalf("%s: promotion reported success but %s:%s serves nothing", forge, imagePath, promotedTag)
-	}
-
-	if served != pushed.Digest {
-		t.Errorf("%s: %s:%s serves %s, want the promoted %s — the copy did not preserve the manifest",
-			forge, imagePath, promotedTag, served, pushed.Digest)
+	// The claim, checked against the registry rather than the tool's own
+	// report: each release tag now serves exactly the manifest the candidate
+	// did.
+	for _, tag := range []string{releaseTag, movingTag} {
+		fixture.assertServes(t, tag, pushed.Digest, "the copy did not preserve the manifest")
 	}
 }
 
@@ -184,9 +130,9 @@ func TestLedger_Cleanup_RemovesTheCandidateAndKeepsTheRelease(t *testing.T) {
 	livetest.RegisterLiveScenario(t)
 
 	const (
-		releaseTag   = "v0.0.1"
+		releaseTag   = ledgerReleaseTag
 		candidateTag = "staging-" + releaseTag
-		promotedTag  = "release"
+		movingTag    = "latest"
 	)
 
 	for _, forge := range forgesClaiming(t,
@@ -194,97 +140,49 @@ func TestLedger_Cleanup_RemovesTheCandidateAndKeepsTheRelease(t *testing.T) {
 		t.Run(string(forge), func(t *testing.T) {
 			t.Parallel()
 
-			target := livetest.Accept(t, forge)
+			fixture := newLedgerFixture(t, forge, "ledger-cleanup")
 
-			registry, err := livetest.RegistryHost(target)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			repo := livetest.NewScratchRepo(t, target, "ledger-cleanup")
-			imagePath := registry + "/" + target.Owner + "/" + repo
-
-			work := t.TempDir()
-			authFile := livetest.RegistryAuthFile(t, target, work)
-			opts := livetest.RunOptions{Dir: work}
-
-			// One manifest under both names, which is what a build leaves
-			// behind: the immutable version tag is written at build time and
+			// One manifest under both names, which is what publication leaves
+			// behind: the immutable version tag is written at publication and
 			// the candidate is its staging alias.
-			pushed := livetest.PushImageTags(t, target, repo, candidateTag, releaseTag)
+			pushed := livetest.PushImageTags(t, fixture.target, fixture.repo, candidateTag, releaseTag)
+			writeLedger(t, fixture.work, releaseTag, releaseEntry(fixture.imagePath, pushed.Digest,
+				writeSBOM(t, fixture.work, "cleanup"), movingTag))
 
-			ledger := "release-images.json"
+			fixture.mustRun(t, "release-images promote", fixture.releaseImages(t, "promote", releaseTag,
+				"--stage", "release", "--journal", "image-promotions.jsonl")...)
+			fixture.mustRun(t, "release-images cleanup", fixture.releaseImages(t, "cleanup", releaseTag)...)
 
-			add := livetest.CLIIn(t, target, repo, opts,
-				"container", "ledger", "add",
-				"--ledger", ledger,
-				"--auth-file", authFile,
-				"--tag", releaseTag,
-				"--role", "distroless",
-				"--candidate-tag", imagePath+":"+candidateTag,
-				"--final-tag", imagePath+":"+releaseTag,
-				"--sbom", writeSBOM(t, work, "cleanup"),
-				"--capture-digest",
-			)
-			if add.ExitCode != 0 {
-				t.Fatalf("%s ledger add exited %d\nstderr: %s", forge, add.ExitCode, add.Stderr)
-			}
-
-			promote := livetest.CLIIn(t, target, repo, opts,
-				"container", "ledger", "promote",
-				"--ledger", ledger, "--auth-file", authFile,
-				"--tag", releaseTag, "--stage", promotedTag)
-			if promote.ExitCode != 0 {
-				t.Fatalf("%s ledger promote exited %d\nstderr: %s", forge, promote.ExitCode, promote.Stderr)
-			}
-
-			cleanup := livetest.CLIIn(t, target, repo, opts,
-				"container", "ledger", "cleanup",
-				"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag)
-			if cleanup.ExitCode != 0 {
-				t.Fatalf("%s ledger cleanup exited %d\nstderr: %s", forge, cleanup.ExitCode, cleanup.Stderr)
-			}
-
-			if _, found := livetest.ImageDigest(t, target, repo, candidateTag); found {
-				t.Errorf("%s: %s:%s survived cleanup", forge, imagePath, candidateTag)
-			}
+			fixture.assertAbsent(t, candidateTag, "cleanup should delete the candidate")
 
 			// The safety property. Both release names must still resolve to the
 			// same manifest: a manifest-level delete would have removed the
 			// digest and taken these with it.
-			for _, surviving := range []string{releaseTag, promotedTag} {
-				served, found := livetest.ImageDigest(t, target, repo, surviving)
-				if !found {
-					t.Errorf("%s: cleanup destroyed %s:%s — the shared manifest went with the candidate",
-						forge, imagePath, surviving)
-
-					continue
-				}
-
-				if served != pushed.Digest {
-					t.Errorf("%s: %s:%s serves %s after cleanup, want %s",
-						forge, imagePath, surviving, served, pushed.Digest)
-				}
+			for _, surviving := range []string{releaseTag, movingTag} {
+				fixture.assertServes(t, surviving, pushed.Digest, "the shared manifest went with the candidate")
 			}
 		})
 	}
 }
 
 // A release is promoted onto another registry with --stage-repo, and what
-// arrives is the signed image: the same digest under the release pointer and
+// arrives is the signed image: the same digest under the stage pointer and
 // the version tag, with a signature the public key alone verifies there.
+// Promotion into another repository is a named stage's; the release stage
+// stays in the repository it was published to.
 //
 // The two lab registries stand for the two a sovereignty promotion crosses:
 // the image is pushed and signed on Forgejo's and promoted to GitLab's. The
 // source path is kept beneath the destination prefix, so a project of the same
 // name receives it. One credential file names both registries, as the release
-// job's two logins leave it.
+// job's two logins leave it, for the signer and the verifier; promotion logs in
+// to each registry itself.
 func TestLedger_Promote_AcrossRegistries_CarriesTheSignature(t *testing.T) {
 	livetest.RegisterLiveScenario(t)
 
 	const (
 		name         = "ledger-cross-registry"
-		releaseTag   = "v0.0.1"
+		releaseTag   = ledgerReleaseTag
 		candidateTag = "staging-" + releaseTag
 	)
 
@@ -318,41 +216,30 @@ func TestLedger_Promote_AcrossRegistries_CarriesTheSignature(t *testing.T) {
 
 	work := t.TempDir()
 	authDir := registryAuthConfigDir(t, work, source, destination)
-	authFile := filepath.Join(authDir, "config.json")
 	privateKey, publicKey := livetest.CosignKey(t, work)
 	opts := livetest.RunOptions{Dir: work, Env: livetest.CosignEnv(authDir)}
 
 	pushed := livetest.PushImageTags(t, source, repo, candidateTag, releaseTag)
 
-	const ledger = "dist/release-images.json"
-
 	sbom := writeSBOM(t, work, "cross-registry")
-
-	if run := livetest.CLIIn(t, source, repo, opts,
-		"container", "ledger", "add",
-		"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-		"--role", "distroless",
-		"--candidate-tag", sourcePath+":"+candidateTag,
-		"--final-tag", sourcePath+":"+releaseTag,
-		"--sbom", sbom,
-		"--capture-digest",
-	); run.ExitCode != 0 {
-		t.Fatalf("ledger add exited %d\nstderr: %s", run.ExitCode, run.Stderr)
-	}
+	writeLedger(t, work, releaseTag, releaseEntry(sourcePath, pushed.Digest, sbom))
 
 	if run := releaseImagesSign(t, source, repo, opts, sourcePath, sbom, privateKey); run.ExitCode != 0 {
 		t.Fatalf("release-images sign exited %d\nstderr: %s", run.ExitCode, run.Stderr)
 	}
 
-	if run := livetest.CLIIn(t, source, repo, opts,
-		"container", "ledger", "promote",
-		"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-		"--stage", "release", "--stage-repo", destinationRegistry,
-	); run.ExitCode != 0 {
-		t.Fatalf("ledger promote exited %d\nstderr: %s", run.ExitCode, run.Stderr)
+	const stage = "prod"
+
+	promote := append([]string{"container", "release-images", "promote", "--tag", releaseTag,
+		"--stage", stage, "--stage-repo", destinationRegistry, "--journal", "image-promotions-" + stage + ".jsonl",
+		"--stage-registry-username", destination.CredentialUsername,
+		"--stage-registry-password-file", writeToken(t, destination.Token),
+	}, releaseImagesFlags(t, source, repo, sourcePath)...)
+	if run := livetest.CLIIn(t, source, repo, opts, promote...); run.ExitCode != 0 {
+		t.Fatalf("release-images promote exited %d\nstderr: %s", run.ExitCode, run.Stderr)
 	}
 
-	for _, tag := range []string{"release", releaseTag} {
+	for _, tag := range []string{"stage-" + stage, releaseTag} {
 		served, found := livetest.ImageDigest(t, destination, repo, tag)
 		if !found {
 			t.Fatalf("%s:%s serves nothing after the promotion", destinationPath, tag)
@@ -410,31 +297,4 @@ func registryAuthConfigDir(t *testing.T, dir string, targets ...livetest.Target)
 	}
 
 	return configDir
-}
-
-// ledgerDigest reads back the digest the ledger recorded, so the assertion is
-// against the file the product wrote rather than against its stdout.
-func ledgerDigest(t *testing.T, path string) string {
-	t.Helper()
-
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read ledger: %v", err)
-	}
-
-	var entries []struct {
-		Digest string `json:"digest"`
-	}
-
-	if err := json.Unmarshal(content, &entries); err != nil {
-		// The ledger may be an object with an entries array depending on
-		// schema version; report the shape rather than guessing wrong.
-		t.Fatalf("decode ledger %s: %v\ncontent: %s", path, err, strings.TrimSpace(string(content)))
-	}
-
-	if len(entries) != 1 {
-		t.Fatalf("ledger holds %d entries, want exactly 1", len(entries))
-	}
-
-	return entries[0].Digest
 }

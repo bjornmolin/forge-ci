@@ -44,7 +44,7 @@ func TestRollback_FromJournal_RemovesAReleaseTagThePromotionCreated(t *testing.T
 	livetest.RegisterLiveScenario(t)
 
 	const (
-		releaseTag   = "v0.0.1"
+		releaseTag   = ledgerReleaseTag
 		candidateTag = "staging-" + releaseTag
 	)
 
@@ -58,25 +58,15 @@ func TestRollback_FromJournal_RemovesAReleaseTagThePromotionCreated(t *testing.T
 			// promotion will create, and therefore what rollback may remove.
 			pushed := livetest.PushImage(t, fixture.target, fixture.repo, candidateTag)
 
-			ledger := "release-images.json"
 			journal := filepath.Join(fixture.work, "promotion-journal.jsonl")
 
-			fixture.mustRun(t, "ledger add",
-				"container", "ledger", "add",
-				"--ledger", ledger, "--auth-file", fixture.authFile, "--tag", releaseTag,
-				"--role", "distroless",
-				"--candidate-tag", fixture.imagePath+":"+candidateTag,
-				"--final-tag", fixture.imagePath+":"+releaseTag,
-				"--sbom", writeSBOM(t, fixture.work, "rollback-journal"),
-				"--capture-digest",
-			)
+			writeLedger(t, fixture.work, releaseTag, releaseEntry(fixture.imagePath, pushed.Digest,
+				writeSBOM(t, fixture.work, "rollback-journal")))
 
-			// The journal is only defined for a release promotion using the
-			// ledger's own release tags — the sign-before-publish model.
-			fixture.mustRun(t, "ledger promote",
-				"container", "ledger", "promote",
-				"--ledger", ledger, "--auth-file", fixture.authFile, "--tag", releaseTag,
-				"--stage", "release", "--release-tags-from-ledger", "--journal", journal)
+			// The release stage promotes to the ledger's own release tags, the
+			// sign-before-publish model, and journals what it moves.
+			fixture.mustRun(t, "release-images promote",
+				fixture.releaseImages(t, "promote", releaseTag, "--stage", "release", "--journal", journal)...)
 
 			fixture.assertServes(t, releaseTag, pushed.Digest, "promotion should have published the release tag")
 
@@ -101,7 +91,7 @@ func TestRollback_FromJournal_RestoresAMovingTagToItsPreviousImage(t *testing.T)
 	livetest.RegisterLiveScenario(t)
 
 	const (
-		releaseTag   = "v0.0.1"
+		releaseTag   = ledgerReleaseTag
 		candidateTag = "staging-" + releaseTag
 		movingTag    = "stable"
 	)
@@ -131,24 +121,13 @@ func TestRollback_FromJournal_RestoresAMovingTagToItsPreviousImage(t *testing.T)
 				t.Fatal("fixture pushed identical images; the restore would be unobservable")
 			}
 
-			ledger := "release-images.json"
 			journal := filepath.Join(fixture.work, "promotion-journal.jsonl")
 
-			fixture.mustRun(t, "ledger add",
-				"container", "ledger", "add",
-				"--ledger", ledger, "--auth-file", fixture.authFile, "--tag", releaseTag,
-				"--role", "distroless",
-				"--candidate-tag", fixture.imagePath+":"+candidateTag,
-				"--final-tag", fixture.imagePath+":"+releaseTag,
-				"--moving-tag", fixture.imagePath+":"+movingTag,
-				"--sbom", writeSBOM(t, fixture.work, "rollback-moving"),
-				"--capture-digest",
-			)
+			writeLedger(t, fixture.work, releaseTag, releaseEntry(fixture.imagePath, candidate.Digest,
+				writeSBOM(t, fixture.work, "rollback-moving"), movingTag))
 
-			fixture.mustRun(t, "ledger promote",
-				"container", "ledger", "promote",
-				"--ledger", ledger, "--auth-file", fixture.authFile, "--tag", releaseTag,
-				"--stage", "release", "--release-tags-from-ledger", "--journal", journal)
+			fixture.mustRun(t, "release-images promote",
+				fixture.releaseImages(t, "promote", releaseTag, "--stage", "release", "--journal", journal)...)
 
 			fixture.assertServes(t, movingTag, candidate.Digest, "promotion should have moved the pointer to the candidate")
 

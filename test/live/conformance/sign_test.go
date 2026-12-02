@@ -40,7 +40,7 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 	livetest.RegisterLiveScenario(t)
 
 	const (
-		releaseTag   = "v0.0.1"
+		releaseTag   = ledgerReleaseTag
 		candidateTag = "staging-" + releaseTag
 	)
 
@@ -59,7 +59,6 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 			imagePath := registry + "/" + target.Owner + "/" + repo
 
 			work := t.TempDir()
-			authFile := livetest.RegistryAuthFile(t, target, work)
 			authDir := livetest.RegistryAuthConfigDir(t, target, work)
 			privateKey, publicKey := livetest.CosignKey(t, work)
 
@@ -70,22 +69,10 @@ func TestSign_LedgerImages_ProducesAVerifiableSignature(t *testing.T) {
 
 			pushed := livetest.PushImageTags(t, target, repo, candidateTag, releaseTag)
 
-			ledger := "dist/release-images.json"
 			sbom := writeSBOM(t, work, "sign")
-
-			add := livetest.CLIIn(t, target, repo, opts,
-				"container", "ledger", "add",
-				"--ledger", ledger, "--auth-file", authFile, "--tag", releaseTag,
-				"--role", "distroless",
-				"--candidate-tag", imagePath+":"+candidateTag,
-				"--final-tag", imagePath+":"+releaseTag,
-				"--sbom", sbom,
-				"--sbom-sha256", fileSHA256(t, filepath.Join(work, sbom)),
-				"--capture-digest",
-			)
-			if add.ExitCode != 0 {
-				t.Fatalf("%s ledger add exited %d\nstderr: %s", forge, add.ExitCode, add.Stderr)
-			}
+			entry := releaseEntry(imagePath, pushed.Digest, sbom)
+			entry.SBOMSHA256 = fileSHA256(t, filepath.Join(work, sbom))
+			writeLedger(t, work, releaseTag, entry)
 
 			sign := releaseImagesSign(t, target, repo, opts, imagePath, sbom, privateKey)
 			if sign.ExitCode != 0 {

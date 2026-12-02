@@ -16,12 +16,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
 
 // ledgerFixture is the setup every ledger scenario needs: a scratch repository,
-// a working directory the CLI runs in, and registry credentials. Each scenario
+// and a working directory the CLI runs in. Each scenario
 // pushes its own images, because what is in the registry beforehand is the
 // variable under test.
 //
@@ -33,7 +34,6 @@ type ledgerFixture struct {
 	repo      string
 	imagePath string
 	work      string
-	authFile  string
 	opts      livetest.RunOptions
 }
 
@@ -58,7 +58,6 @@ func newLedgerFixture(t *testing.T, forge provider.ForgeAPI, name string) ledger
 		repo:      repo,
 		imagePath: registry + "/" + target.Owner + "/" + repo,
 		work:      work,
-		authFile:  livetest.RegistryAuthFile(t, target, work),
 		opts:      livetest.RunOptions{Dir: work},
 	}
 }
@@ -125,13 +124,67 @@ func releaseImagesFlags(t *testing.T, target livetest.Target, repo, imageReposit
 	}
 }
 
+// releaseImages is one `container release-images` verb for the fixture's
+// repository and release tag, with the flags a person gives it outside CI.
+func (f ledgerFixture) releaseImages(t *testing.T, verb, tag string, args ...string) []string {
+	t.Helper()
+
+	return append(append([]string{"container", "release-images", verb, "--tag", tag}, args...),
+		releaseImagesFlags(t, f.target, f.repo, f.imagePath)...)
+}
+
 // releaseImagesRollback is `container release-images rollback` undoing the
 // promotion journal names, for the fixture's repository.
 func (f ledgerFixture) releaseImagesRollback(t *testing.T, journal, tag string) []string {
 	t.Helper()
 
-	return append([]string{"container", "release-images", "rollback", "--journal", journal, "--tag", tag},
-		releaseImagesFlags(t, f.target, f.repo, f.imagePath)...)
+	return f.releaseImages(t, "rollback", tag, "--journal", journal)
+}
+
+// releaseLedger is where the release-images verbs find the ledger by default.
+const releaseLedger = "dist/release-images.json"
+
+// ledgerReleaseTag is the release every ledger scenario promotes.
+const ledgerReleaseTag = "v0.0.1"
+
+// releaseEntry is what release-images publish records for one pushed image:
+// the digest the registry served, the staging candidate, the final tag and
+// the moving tags, all in imagePath, for ledgerReleaseTag.
+func releaseEntry(imagePath, digest, sbom string, moving ...string) imageledger.Entry {
+	entry := imageledger.Entry{
+		Role: "distroless", Ref: imagePath + "@" + digest, Digest: digest, SBOM: sbom,
+		CandidateTag: imagePath + ":staging-" + ledgerReleaseTag, FinalTag: imagePath + ":" + ledgerReleaseTag,
+	}
+	for _, tag := range moving {
+		entry.MovingTags = append(entry.MovingTags, imagePath+":"+tag)
+	}
+
+	return entry
+}
+
+// writeLedger writes the release ledger under dir as publication would, held
+// to the same validation, so a scenario starts where a release job's publish
+// step leaves off.
+func writeLedger(t *testing.T, dir, releaseTag string, entries ...imageledger.Entry) {
+	t.Helper()
+
+	body := []byte("[]")
+
+	for _, entry := range entries {
+		var err error
+		if body, _, err = imageledger.Append(body, entry, releaseTag); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	path := filepath.Join(dir, releaseLedger)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // writeSBOM produces a minimal CycloneDX document at a path the ledger's schema

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diggsweden/forge-ci/internal/domain/imageledger"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -47,13 +48,11 @@ func TestGitLabPromotion_NamedStageMultiImageRollback(t *testing.T) {
 		current.work = t.TempDir()
 		current.opts = livetest.RunOptions{Dir: current.work, Env: livetest.CosignEnv(authDir)}
 
+		entries := make([]imageledger.Entry, 0, 2)
+
 		for _, suffix := range []string{"go", "rust"} {
 			image := livetest.PushImageTags(t, fixture.target, fixture.repo, "staging-"+version+"-"+suffix, version+"-"+suffix)
-			entry := livetest.StageFixtureEntry(t, current.work, fixture.imagePath, version, suffix, image.Digest)
-			current.mustRun(t, "record stage image", "container", "ledger", "add", "--ledger", "dist/release-images.json", "--auth-file", fixture.authFile,
-				"--tag", version, "--role", entry.Role, "--candidate-tag", entry.CandidateTag,
-				"--final-tag", entry.FinalTag, "--sbom", entry.SBOM,
-				"--sbom-sha256", entry.SBOMSHA256, "--capture-digest")
+			entries = append(entries, livetest.StageFixtureEntry(t, current.work, fixture.imagePath, version, suffix, image.Digest))
 
 			if version == "v0.0.1" {
 				previous[destinationPath+":stage-qa-"+suffix] = image.Digest
@@ -62,13 +61,15 @@ func TestGitLabPromotion_NamedStageMultiImageRollback(t *testing.T) {
 			}
 		}
 
+		writeLedger(t, current.work, version, entries...)
+
 		if run := releaseImagesSignPattern(t, fixture.target, fixture.repo, current.opts, fixture.imagePath, livetest.StageFixtureSBOMPattern(version), privateKey, version); run.ExitCode != 0 {
 			t.Fatalf("sign stage fixtures: %d\n%s", run.ExitCode, run.Stderr)
 		}
 
 		journal := filepath.Join(current.work, "first-attempt.jsonl")
 
-		args := []string{"container", "ledger", "promote", "--ledger", "dist/release-images.json", "--auth-file", fixture.authFile, "--tag", version, "--stage", "qa", "--stage-repo", prefix, "--journal", journal}
+		args := current.releaseImages(t, "promote", version, "--stage", "qa", "--stage-repo", prefix, "--journal", journal)
 		if version == "v0.0.2" {
 			// Fail closed on mismatching release identity before any move, then
 			// retry the admitted identity. Do not call this a partial-write fault.
