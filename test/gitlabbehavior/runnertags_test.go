@@ -138,7 +138,8 @@ func TestGitLabJobs_TakeRunnerTagsOnlyFromInputs(t *testing.T) {
 }
 
 // Each component runs its jobs untagged by default and on exactly the runner
-// tags given: its one job, and for the lint component the comment job too.
+// tags given: its one job, for the lint component the comment job too, and
+// for the check component the restricted-profile job.
 func TestGitLabComponentJobs_RunOnTheirRunnerTags(t *testing.T) {
 	t.Parallel()
 
@@ -154,7 +155,7 @@ func TestGitLabComponentJobs_RunOnTheirRunnerTags(t *testing.T) {
 			}
 
 			wantJobs := 1
-			if path == "templates/nanolinter.yml" {
+			if path == "templates/nanolinter.yml" || path == "templates/check.yml" {
 				wantJobs = 2
 			}
 

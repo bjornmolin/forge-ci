@@ -51,7 +51,7 @@ validate-dist" recomputes a distribution digest.
 				prerequisitesCmd(), releaseAuthorCmd(), releaseProviderCmd(), eventContextCmd(), signingPrivacyCmd(), isolationCmd(), jobGraphCmd(), pinReachabilityCmd(), tagGroup(), workflowGroup(), changelogCmd(), allowedSignersCmd(), gpgKeysCmd()),
 			cmdmeta.WithCategory("Auth & secrets", authGroup()),
 			cmdmeta.WithCategory("Signature verification", artifactSignatureCmd(), containerSignatureCmd(), signingKeyCmd()),
-			cmdmeta.WithCategory("Ecosystem checks", cargoCmd(), jvmReproducibilityCmd()),
+			cmdmeta.WithCategory("Ecosystem checks", cargoCmd(), jvmReproducibilityCmd(), restrictedProfileCmd()),
 		),
 	}
 }

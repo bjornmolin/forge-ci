@@ -47,6 +47,11 @@ on:
         type: boolean
         required: false
         default: false
+      enforce-restricted-profile:
+        description: "Enforcement setting: false reports what an OpenShift restricted job profile refuses, as the Restricted job profile job of the quality stage finds it on every run, whatever the lint engine: workflow steps (container --user or privileges, sudo, and off the build pool package installs and nested container engines) and Containerfiles (a root or named USER, world write), without failing; the check still runs. Set it only in the administrator's entry point, since whoever writes this call can pass it; it is the administrator's only where that file is. See docs/admin-policy.md."
+        type: boolean
+        required: false
+        default: false
       # Project configuration
       project-type:
         description: "Project type: maven, npm, gradle, gradle-android, xcode-ios, cargo, python, go"
@@ -249,6 +254,7 @@ jobs:
       runs-on-darwin-arm64: ${{ inputs['runs-on-darwin-arm64'] }}
       enforce-lint: ${{ inputs['enforce-lint'] }}
       enforce-vulnerabilities: ${{ inputs['enforce-vulnerabilities'] }}
+      enforce-restricted-profile: ${{ inputs['enforce-restricted-profile'] }}
       pr-plan-json: ${{ needs.compose-pr-plan.outputs.pr-plan-json }}
       quality-stage-plan-json: ${{ needs.compose-pr-plan.outputs.quality-stage-plan-json }}
       runtime-image: ${{ inputs['runtime-image'] }}

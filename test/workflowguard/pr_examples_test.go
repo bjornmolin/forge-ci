@@ -58,6 +58,7 @@ func TestPullRequestExamples_UseConsistentLabels(t *testing.T) {
 			case "forgejo":
 				require.Equal(t, "Quality checks", example.Jobs["lint"].Name, path)
 				require.Equal(t, "Verify release isolation", example.Jobs["release-gate"].Name, path)
+				require.Equal(t, "Restricted job profile", example.Jobs["restricted-profile"].Name, path)
 				require.Equal(t, "PR check results", example.Jobs["summary"].Name, path)
 
 				if ownNames {

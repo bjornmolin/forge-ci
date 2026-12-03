@@ -36,6 +36,18 @@ func FindingsFor(out io.Writer, policy enforcement.Policy, check enforcement.Che
 	return findingsCountsFor(out, policy, check, count, count)
 }
 
+// FindingsCountsFor is FindingsCounts with an explicit policy value. A
+// check that found nothing reports outcome when one is given, such as
+// incomplete for one that could not read everything; see reportOutcome.
+func FindingsCountsFor(out io.Writer, policy enforcement.Policy, check enforcement.Check, total, eligible int, outcome string) error {
+	decision, err := policy.DecideCounts(check, total, eligible)
+	if err != nil {
+		return err
+	}
+
+	return reportOutcome(out, decision, outcome, "")
+}
+
 func findingsCountsFor(out io.Writer, policy enforcement.Policy, check enforcement.Check, total, eligible int) error {
 	decision, err := policy.DecideCounts(check, total, eligible)
 	if err != nil {

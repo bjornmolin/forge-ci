@@ -15,7 +15,7 @@
 #     > .forgejo/workflows/pullrequest-workflow.yml.new &&
 #   mv .forgejo/workflows/pullrequest-workflow.yml.new .forgejo/workflows/pullrequest-workflow.yml
 #
-# Three jobs, none of which receives a secret or installs anything:
+# Four jobs, none of which receives a secret or installs anything:
 #
 #   lint            the repository's nanolinter plan, with a floor of checks
 #                   its nanolinter.toml cannot switch off
@@ -24,6 +24,9 @@
 #                   but the prepare and signer calls holds a signing key, the
 #                   signer call site enumerates its secrets, and every forge-ci
 #                   ref carries one identical pin)
+#   restricted-profile
+#                   what an OpenShift restricted job profile refuses in the
+#                   workflow files and Containerfiles, read and never run
 #   build           the tests and a build, with the action the release uses
 #
 # lint and build run in the image named by the variable CI_JOB_IMAGE: a
@@ -88,6 +91,24 @@ jobs:
       - name: Verify release isolation boundaries
         uses: https://FORGE_HOST/OWNER/forge-ci/.forgejo/actions/check-l3-isolation@PIN_FORGE_CI_SHA
 
+  restricted-profile:
+    name: Restricted job profile
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
+    timeout-minutes: 10
+    steps:
+      - name: Set up forge-ci
+        uses: https://FORGE_HOST/OWNER/forge-ci/.forgejo/actions/setup-forge-ci@PIN_FORGE_CI_SHA
+
+      - name: Checkout repository
+        env:
+          FORGEJO_TOKEN: ${{ forgejo.token }}
+        run: |
+          set -euo pipefail
+          forge-ci platform checkout --depth 1
+
+      - name: Check for what a restricted job profile refuses
+        uses: https://FORGE_HOST/OWNER/forge-ci/.forgejo/actions/check-restricted-profile@PIN_FORGE_CI_SHA
+
   build:
     name: Build and test
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
@@ -121,7 +142,7 @@ jobs:
   summary:
     name: PR check results
     if: ${{ always() }}
-    needs: [lint, release-gate, build]
+    needs: [lint, release-gate, restricted-profile, build]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 5
     steps:
@@ -132,4 +153,5 @@ jobs:
           jobs: |
             Quality checks=${{ needs.lint.result }}
             Verify release isolation=${{ needs.release-gate.result }}
+            Restricted job profile=${{ needs.restricted-profile.result }}
             Build and test=${{ needs.build.result }}

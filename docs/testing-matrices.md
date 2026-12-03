@@ -245,6 +245,7 @@ Outside the live harness's scope, the trial's acceptance and not a product rule:
 |  | admin application-tests | 📝 lifecycle-forgejo | 📝 lifecycle-gitlab | ⬚ no lane |
 |  | admin reproducible-builds | 📝 lifecycle-forgejo | 📝 lifecycle-gitlab | ⬚ no lane |
 |  | admin swap-protection | 📝 lifecycle-forgejo | 📝 lifecycle-gitlab | ⬚ no lane |
+|  | admin restricted-profile | 📝 lifecycle-forgejo | 📝 lifecycle-gitlab | ⬚ no lane |
 |  | none enforced | 📝 lifecycle-forgejo | 📝 lifecycle-gitlab | ⬚ no lane |
 | architecture | amd64 | ✅ hello-cargo-container (2026-11-14) | ✅ hello-cargo-container (2026-11-14) | ✅ hello-cargo-container (2026-11-10, release run 42919737094) |
 |  | arm64 | — D-5 | — D-5 | — D-5 |

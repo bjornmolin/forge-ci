@@ -18,29 +18,30 @@ import (
 // classified before it ships, and the isolation rule refuses an action this
 // list does not name.
 var layerActions = map[string]bool{
-	"assemble-release-dist":  true,  // downloads artifacts, merges ledgers and digests them with the engine
-	"build-cargo":            false, // builds and tests the project
-	"build-go":               false, // builds and tests the project
-	"build-goreleaser":       false, // runs GoReleaser on the project's config and hooks
-	"build-maven":            false, // runs the project's Maven lifecycle
-	"check-l3-isolation":     true,  // the engine's validation of workflow files
-	"checkout-consumer":      false, // brings the project's code into the workspace
-	"generate-changelog":     false, // runs a changelog tool on the project's config, which can run commands
-	"guard-release-tag":      true,  // the engine's validation of a tag
-	"lint-nanolinter":        false, // runs linters, and the builds some of them need, over the project
-	"pr-check-results":       true,  // the engine's report of job results
-	"prepare-release":        false, // the prepare workflow's own step: changelog tooling and a release push
-	"prune-base-images":      true,  // the engine's attested retention pass
-	"publish-forge-packages": true,  // the engine's upload, except the mvn deploy path: see runsMavenDeploy
-	"registry-login":         true,  // the engine writes an auth file
-	"sbom-cargo":             false, // drives the project's toolchain over its manifests
-	"sbom-go":                false, // drives the project's toolchain over its manifests
-	"setup-buildah":          false, // installs the packages the caller names
-	"setup-forge-ci":         true,  // fetches the engine by its checksum
-	"setup-image-builder":    false, // installs the packages the caller names
-	"setup-toolchain":        false, // installs the tools the project's config names, with third-party actions
-	"upload-dist":            true,  // the engine digests and uploads the hand-off
-	"verify-forgejo-token":   true,  // the engine probes a token
+	"assemble-release-dist":    true,  // downloads artifacts, merges ledgers and digests them with the engine
+	"build-cargo":              false, // builds and tests the project
+	"build-go":                 false, // builds and tests the project
+	"build-goreleaser":         false, // runs GoReleaser on the project's config and hooks
+	"build-maven":              false, // runs the project's Maven lifecycle
+	"check-l3-isolation":       true,  // the engine's validation of workflow files
+	"check-restricted-profile": true,  // the engine's validation of workflow files and Containerfiles
+	"checkout-consumer":        false, // brings the project's code into the workspace
+	"generate-changelog":       false, // runs a changelog tool on the project's config, which can run commands
+	"guard-release-tag":        true,  // the engine's validation of a tag
+	"lint-nanolinter":          false, // runs linters, and the builds some of them need, over the project
+	"pr-check-results":         true,  // the engine's report of job results
+	"prepare-release":          false, // the prepare workflow's own step: changelog tooling and a release push
+	"prune-base-images":        true,  // the engine's attested retention pass
+	"publish-forge-packages":   true,  // the engine's upload, except the mvn deploy path: see runsMavenDeploy
+	"registry-login":           true,  // the engine writes an auth file
+	"sbom-cargo":               false, // drives the project's toolchain over its manifests
+	"sbom-go":                  false, // drives the project's toolchain over its manifests
+	"setup-buildah":            false, // installs the packages the caller names
+	"setup-forge-ci":           true,  // fetches the engine by its checksum
+	"setup-image-builder":      false, // installs the packages the caller names
+	"setup-toolchain":          false, // installs the tools the project's config names, with third-party actions
+	"upload-dist":              true,  // the engine digests and uploads the hand-off
+	"verify-forgejo-token":     true,  // the engine probes a token
 }
 
 // LayerActions returns the classification of the layer's actions: true for

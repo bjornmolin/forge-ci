@@ -33,7 +33,8 @@ runtime packages in the job image.
 A restricted pool runs every job as a non-root UID that the pool picks, not
 the image. OpenShift's `restricted-v2` security context constraint (SCC)
 assigns an arbitrary UID from the project's range. Its `restricted-v3` SCC
-runs the job as UID 1000 in a user namespace. Other Kubernetes or container
+requires a pod user namespace and defaults to UID 1000 within that namespace
+on OpenShift 4.22. Other Kubernetes or container
 pools can be set up the same way. Plain jobs run there; jobs that need root
 or a nested container engine belong on the build pool.
 
@@ -46,7 +47,7 @@ works.
 ### What a job gets
 
 - **An assigned UID in group 0.** The SCC picks the UID, from the project's
-  range under `restricted-v2` or 1000 in a user namespace under
+  range under `restricted-v2` or by default 1000 in a user namespace under
   `restricted-v3`, whatever the image's `USER` says, and the job's group is 0. Files
   the job must write belong to group 0 with group write, as in forge-ci's
   runtime images.
@@ -122,8 +123,10 @@ works.
   pool needs no `SETFCAP`. OpenShift's nested-container SCC gives it what
   it does need: its own user namespace (`hostUsers: false`), `SETUID` and
   `SETGID`, and privilege escalation allowed inside that namespace, which
-  the file capabilities need. `restricted-v2` pools refuse all three and
-  cannot build images; forge-ci sends image builds to the build pool. Name
+  the file capabilities need. `restricted-v2` does not require the user
+  namespace, and `restricted-v3` requires it without granting those
+  capabilities or privilege escalation. Neither is a nested build pool;
+  forge-ci sends image builds to the build pool. Name
   the pool in `CI_RUNNER_LABEL_CONTAINER` and
   `CI_RUNNER_LABEL_CONTAINER_ARM64` on Forgejo, the
   `build-runs-on-linux-<arch>` inputs on GitHub and the

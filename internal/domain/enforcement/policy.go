@@ -47,10 +47,25 @@ const (
 	// enforced, signing refuses. A runner without swap, or a job container
 	// whose memory.swap.max is 0, is no finding.
 	SwapProtection Check = "swap-protection"
+	// RestrictedProfile covers a pull request's workflow that asks a job for
+	// what an OpenShift restricted-v2 or restricted-v3 pool does not grant:
+	// container options that change the user or grant host access or
+	// privileges, sudo, and, off the build pool, package installs and nested
+	// container engines; and a Containerfile whose final stage runs as root
+	// or grants world write.
+	RestrictedProfile Check = "restricted-profile"
 )
 
+// checks lists every check class in the order the settings are documented,
+// as an array, so its length is a constant.
+var checks = [...]Check{Lint, Vulnerabilities, ApplicationTests, ReproducibleBuilds, SwapProtection, RestrictedProfile}
+
 // Checks lists every check class in the order the settings are documented.
-var Checks = []Check{Lint, Vulnerabilities, ApplicationTests, ReproducibleBuilds, SwapProtection}
+var Checks = checks[:]
+
+// Policy.admin holds one bit per check: a ninth check does not compile
+// until the field is widened.
+const _ uint8 = 1 << (len(checks) - 1)
 
 // Setting is the administrator setting name controlling check, for example
 // enforce-lint. It is also the engine's command-line flag name.
@@ -81,6 +96,10 @@ type Policy struct {
 	// EnforceSwapProtection refuses to sign with a decrypted key in
 	// memory that can be swapped out.
 	EnforceSwapProtection bool `json:"enforce-swap-protection"`
+	// EnforceRestrictedProfile fails the restricted-profile check, a job of
+	// its own, on workflow steps and Containerfiles a restricted job profile
+	// refuses.
+	EnforceRestrictedProfile bool `json:"enforce-restricted-profile"`
 
 	// admin marks the settings an administrator input replaced, one bit per
 	// entry of Checks.
@@ -316,6 +335,8 @@ func settingOf(policy *Policy, check Check) *bool {
 		return &policy.EnforceReproducibleBuilds
 	case SwapProtection:
 		return &policy.EnforceSwapProtection
+	case RestrictedProfile:
+		return &policy.EnforceRestrictedProfile
 	default:
 		return nil
 	}

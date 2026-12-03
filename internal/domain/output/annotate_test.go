@@ -147,6 +147,25 @@ func TestAnnotator_PlainFormats_KeepDataOnTheAnnotationLine(t *testing.T) {
 	}
 }
 
+// A file name comes from the repository, so it is as untrusted as the
+// message: one with a line break must not start a command line either.
+func TestAnnotator_FileNameCannotStartACommand(t *testing.T) {
+	t.Parallel()
+
+	file := "x\n::add-mask::evil\r\n.Dockerfile"
+
+	for format, want := range map[output.Format]string{
+		output.FormatGitHub:  "::warning file=x%0A%3A%3Aadd-mask%3A%3Aevil%0D%0A.Dockerfile,line=2::bad\n",
+		output.FormatForgejo: "Warning: x\n    ::add-mask::evil\n    .Dockerfile:2: bad\n",
+		output.FormatGitLab:  "Warning: x\n    ::add-mask::evil\n    .Dockerfile:2: bad\n",
+	} {
+		var buf bytes.Buffer
+
+		output.NewAnnotator(&buf, format).WarningAt(output.Annotation{File: file, Line: 2}, "bad")
+		require.Equal(t, want, buf.String(), "format %s", format)
+	}
+}
+
 func TestAnnotator_WarningAt_TitleOnly(t *testing.T) {
 	t.Parallel()
 

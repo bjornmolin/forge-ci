@@ -1,7 +1,7 @@
 # Administrator check enforcement
 
 Forge CI separates **running a check**, **reporting its findings**, and
-**blocking progression**. The administrator owns five settings, all `false`
+**blocking progression**. The administrator owns six settings, all `false`
 by default in the engine and every forge's public entry points:
 
 | Setting | Findings it decides |
@@ -11,6 +11,7 @@ by default in the engine and every forge's public entry points:
 | `enforce-application-tests` | Recognized application test assertion failures |
 | `enforce-reproducible-builds` | Missing declared reproducible-build settings |
 | `enforce-swap-protection` | A GPG signer whose memory can be swapped out while it holds the decrypted key (see [Swap policy](verification.md#swap-policy)); only the Forgejo layer's `sign-and-publish-release.yml` takes it as an input |
+| `enforce-restricted-profile` | Workflow steps and Containerfiles an OpenShift restricted job profile refuses, found by `forge-ci validate restricted-profile`, which each forge runs in a job of its own whatever the lint engine (see [Restricted job profiles](#restricted-job-profiles)) |
 
 For image vulnerabilities, `enforce-vulnerabilities: true` blocks at each
 container's `scan-severity` ([who decides what blocks](artifacts-reference.md#scan-severity)):
@@ -35,7 +36,8 @@ forge-ci policy nanolinter --enforce-lint=false --enforce-vulnerabilities=true -
 ```
 
 The flags `--enforce-lint`, `--enforce-vulnerabilities`,
-`--enforce-application-tests`, `--enforce-reproducible-builds` and `--enforce-swap-protection` are global,
+`--enforce-application-tests`, `--enforce-reproducible-builds`, `--enforce-swap-protection` and
+`--enforce-restricted-profile` are global,
 so every gate honours them. They take exactly `true` or `false`; any other
 spelling, an empty value or the same flag given twice is refused. A setting
 not given keeps the embedded default.
@@ -100,6 +102,7 @@ include:
       enforce-vulnerabilities: true
       enforce-application-tests: false
       enforce-reproducible-builds: true
+      enforce-restricted-profile: true
 ```
 
 An external CI configuration path that names the policy project's file is
@@ -354,6 +357,131 @@ plan covers every dependency, or that an arbitrary editable workflow executed
 the approved gates. Provider protection and source review remain the authority
 for those contracts. Unintegrated custom lint engines keep their own blocking
 behavior; these settings are not a generic `continue-on-error` switch.
+
+## Restricted job profiles
+
+An OpenShift `restricted-v2` or `restricted-v3` pool runs each job as a
+non-root UID the pool chooses, with no privileges, no added capabilities and
+no container engine; [Restricted pools](runners.md#restricted-pools) says
+what that means for a job. `forge-ci validate restricted-profile` reads the
+workflow files the forge runs and the final stage of each `Containerfile`,
+`Dockerfile`, `*.Containerfile` and `*.Dockerfile` (outside hidden,
+`node_modules`, `vendor` and `testdata` directories; a name such as
+`Dockerfile.prod` or `Containerfile.dev` is not read) and reports what such
+a pool refuses:
+
+- GitHub: `.github/workflows/*.yml` and `*.yaml`.
+- Forgejo: the first of `.forgejo/workflows`, `.gitea/workflows` and
+  `.github/workflows` that exists, subdirectories included, as Forgejo reads
+  them.
+- GitLab: `.gitlab-ci.yml`, every YAML document of it.
+- Run elsewhere: `.forgejo/workflows`, `.github/workflows` and
+  `.gitlab-ci.yml`.
+
+Each forge runs it in a job of its own, whatever the lint
+engine, and `true` blocks only where the forge requires the administrator's
+job:
+
+- GitHub: the `Restricted job profile` job of the pull-request quality stage,
+  beside the lint jobs, with `lint-engine: none` too. `true` is binding when
+  the organization ruleset's required workflow passes it.
+- GitLab: the `Restricted job profile` job of the `check` component, beside
+  the check job; several includes merge into one job. To make `true` binding,
+  include the component from a pipeline execution policy in inject mode
+  (`inject_policy`), whose jobs stay separate from the project's own, since a
+  consumer who writes the pipeline could otherwise leave the job out. Weaker:
+  the project's external CI configuration path naming the policy project's
+  file.
+- Forgejo: the `Restricted job profile` job of the pull-request examples,
+  which runs the `check-restricted-profile` action. To make `true` binding,
+  branch protection requires its status check (copy the exact name from a
+  test pull request's checks list) and code-owner review of
+  `.forgejo/workflows/`, since the pull request can edit that file.
+
+The pool's restricted SCC is the security boundary: it refuses root,
+privileges and container engines at runtime whatever this check says.
+`forge-ci validate restricted-profile` is early guidance and a compliance
+record; `true` makes it a merge gate only where the forge requires the
+administrator's job.
+
+A `--workspace` that cannot be opened fails the command.
+
+| Rule | Finding | Where |
+|---|---|---|
+| R1 | `container.options` or `services.*.options` with `--user` (or `-u`), `--privileged`, `--cap-add`, `--device`, `--security-opt` (not `no-new-privileges`), `--network`, `--net`, `--pid`, `--ipc`, `--uts` or `--userns` set to `host`, or `-v`, `--volume` or `--mount` with an absolute host source such as the Docker socket; a container or service `volumes:` entry with an absolute host source; a GitLab `image:` whose `docker: user:` or `kubernetes: user:` is `root` or `0`; a GitLab include that passes a non-empty `job-user`. On GitHub a `--user` that names the runner's user in group 0, `UID:0` with a UID other than 0 or `${{ vars.CI_CONTAINER_USER || 'UID:0' }}`, is not one: a job container needs it to write its workspace ([GitHub container jobs](runtime-images.md#github-container-jobs)) | every job |
+| R2 | `sudo` as a command | every job |
+| R3 | `apt-get`, `apt install`, `dnf`, `microdnf`, `yum`, `zypper`, `apk add` as a command, options before `install` or `add` included | jobs off the build pool |
+| R4 | `docker`, `podman`, `buildah`, `kaniko` or its executor, `unshare` as a command; a GitLab `services:` image whose name contains `dind` | jobs off the build pool |
+| C1 | `USER root` or `USER 0`: the image runs as root | final stage |
+| C2 | A `USER` that is a name, not a number; a warning: overridden on `restricted-v2`, refused on `nonroot-v2` and by `runAsNonRoot`, which cannot prove it is not root | final stage |
+| C3 | `chmod`, or `COPY`/`ADD --chmod`, granting world write (`777`, `00777`, `o+w`, `a+w`; not sticky `1777`) | final stage |
+| C4 | `chown` or `--chown` to a group other than 0 while the stage runs no `chgrp 0` and `chmod g=u`; a warning | final stage |
+| C5 | No `USER`: the image runs as the base image's user, root for most; a warning: overridden on `restricted-v2`, refused on `nonroot-v2` and by `runAsNonRoot` | final stage |
+
+A recognized builder selector is a whole `CI_RUNNER_LABEL_CONTAINER`
+expression (or its `_ARM64` variant), a GitLab `CI_RUNNER_TAG_CONTAINER`
+reference, or a supported `build-runs-on-linux-<arch>` or
+`build-runner-tags-linux-<arch>` input expression. Literal `kaniko-userns`
+allows Kaniko only; literal `nested-container` allows rootless Buildah or
+Podman. Neither label exempts Docker, DinD, or system package installation.
+A fallback or other
+unresolved runner expression gets advisory R3/R4 findings instead of a
+builder exemption. A GitLab job's
+tags count through `<<` merge keys, and a job without tags takes
+`default: tags` unless its `inherit: default` is `false` or a list without
+`tags`. A GitLab job that `extends` another and has no tags of its
+own runs on a pool the check cannot see, so R3 and R4 are advisory;
+R1 and R2 still apply. On GitHub a job on recognized standard GitHub-hosted
+labels only is not checked; a shared prefix is not enough. This also applies when its `runs-on`
+is `${{ matrix.<key> }}` and the matrix's literal list, with the values its
+`include` adds, names only such labels. On Forgejo such a label names a
+self-hosted runner and is checked. There are no exemptions.
+
+With the default `false` each finding is a warning and the job stays green;
+with `true` the same findings are listed and blocking ones fail the job.
+C2, C4, C5 and unresolved-route R3/R4 stay warnings. `restricted-v2`
+and `restricted-v3` assign the UID rather than relying on the image's `USER`.
+`restricted-v2` uses the project's UID range; `restricted-v3` requires a pod
+user namespace. Both keep CI jobs non-root and disallow privilege escalation.
+Each finding names the file, line, job (for a workflow), rule and the matched word, never
+the line it was found on or an environment value:
+
+```text
+Warning: .forgejo/workflows/release.yml:44: R3: Job "preflight" runs apt-get. OpenShift restricted-v2 selects a non-root UID from the project's range; restricted-v3 selects a non-root UID inside a required pod user namespace. Neither allows a job to install system packages as root. Bake the package into the job image; a non-root job cannot install one. See <docs>/runners.md#restricted-pools. Reported only: enforce-restricted-profile=false.
+Enforcement policy default-sha256:<digest>: restricted-profile result=findings count=1 enforcement=false source=embedded-default blocking-count=1
+```
+
+The check reads the text; it is not a shell parser. A command is a word at
+the start of a line, after `;`, `&`, `|`, `(`, `$(` or a backtick, or after a
+prefix such as `if`, `then`, `env` or `sudo`, also on the next line when a
+`\` continues the line there. Comment lines, a trailing `#` comment, words in
+quotes, the word after `command -v`, and a `case` pattern such as `podman)`
+are skipped. Of a key given twice the last counts, as GitLab reads it. It
+does not see a command inside quotes (`"$(docker ps)"`), behind a variable
+(`$SUDO`) or in a script file a step calls, and it reports a heredoc line
+that starts with a matched word. In a folded (`>`) script a finding after a
+folded line can name an earlier line. Of GitLab it reads `.gitlab-ci.yml`
+alone: includes, `extends` and hidden (`.name`) jobs are not expanded. For
+jobs without `extends`, the check applies inherited `default:` images,
+services, and before/after scripts unless the job overrides them. If a
+template can supply unchecked settings even without a `default:` block,
+so `extends` makes coverage incomplete. Explicit job fields are still checked.
+Nested script arrays are checked, and unresolved script
+`!reference` entries mark coverage incomplete. Repository-local actions are reported as
+uninspected, as are discovery errors and files that cannot be read or parsed.
+A file that cannot be read or parsed is named
+as not checked and the result is `incomplete`, not `clean`; it does not block,
+and the forge refuses to run such a workflow anyway. Of a
+Containerfile only the final stage counts, the instructions after its last
+`FROM`, with the `USER` of the stage it is built on when it sets none: a
+`USER $UID` build argument is not judged, and `chmod`, `chgrp` and `chown`
+are seen as the first word of a `RUN` command only, or after `sudo`, not in a script
+the `RUN` calls or in an earlier stage whose files it copies. C4 cannot tell
+which path a later `chgrp 0` covers: one `chgrp 0` and one `chmod g=u` in the
+stage silence it.
+
+At run time the steps that fail on such a pool say what, why and what to do
+themselves; this check is the warning before the job reaches one.
 
 ## Reproducible builds
 

@@ -516,7 +516,7 @@ func TestGitHubAdminWrapper_UsesItsEngineContract(t *testing.T) {
 	}
 
 	job := gitlabMappingValue(gitlabMappingValue(document.Content[0], "jobs"), "quality")
-	assertAdminBooleans(t, gitlabMappingValue(job, "with"), map[string]bool{"enforce-lint": false, "enforce-vulnerabilities": false})
+	assertAdminBooleans(t, gitlabMappingValue(job, "with"), map[string]bool{"enforce-lint": false, "enforce-vulnerabilities": false, "enforce-restricted-profile": false})
 }
 
 func TestGitLabAdminPolicy_KeepsEnforcementOutOfConsumerRendering(t *testing.T) {
@@ -549,6 +549,7 @@ func TestGitLabAdminPolicy_KeepsEnforcementOutOfConsumerRendering(t *testing.T) 
 
 	assertAdminBooleans(t, gitlabMappingValue(entries[0], "inputs"), map[string]bool{
 		"enforce-lint": false, "enforce-vulnerabilities": false, "enforce-application-tests": false, "enforce-reproducible-builds": true,
+		"enforce-restricted-profile": false,
 	})
 }
 

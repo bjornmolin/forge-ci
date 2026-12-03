@@ -35,8 +35,9 @@ var retriedJobs = map[string][]string{
 		"Images: plan", "Images: build (amd64)", "Images: build (arm64)", "Summary: release", "Summary: release failed",
 	},
 	"templates/snapshot-images.yml": {"Check: snapshot plan"},
-	// The single-job components: the check, the lints and the builds.
-	"templates/check.yml": componentJob, "templates/nanolinter.yml": {"$[[ inputs.job-name ]]", "$[[ inputs.pr-comment-job-name ]]"}, "templates/megalinter.yml": componentJob,
+	// The components: the check, the lints and the builds.
+	"templates/check.yml":      {"$[[ inputs.job-name ]]", "Restricted job profile"},
+	"templates/nanolinter.yml": {"$[[ inputs.job-name ]]", "$[[ inputs.pr-comment-job-name ]]"}, "templates/megalinter.yml": componentJob,
 	"templates/build-cargo.yml": componentJob, "templates/build-go.yml": componentJob, "templates/build-gradle.yml": componentJob,
 	"templates/build-gradle-android.yml": componentJob, "templates/build-maven.yml": componentJob, "templates/build-npm.yml": componentJob,
 	"templates/snapshot-image-jobs.yml": {

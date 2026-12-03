@@ -29,6 +29,7 @@ then the environment variables listed per flag, then the flag default.
 | `--enforce-application-tests` | enforcement setting, true or false (default: the engine's embedded policy); false reports application-tests findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
 | `--enforce-reproducible-builds` | enforcement setting, true or false (default: the engine's embedded policy); false reports reproducible-builds findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
 | `--enforce-swap-protection` | enforcement setting, true or false (default: the engine's embedded policy); false reports swap-protection findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
+| `--enforce-restricted-profile` | enforcement setting, true or false (default: the engine's embedded policy); false reports restricted-profile findings without blocking. Read only from the command line, never from the environment; the receipt names its source as flag | string | `""` | n/a |
 
 ## Commands to run directly
 
@@ -5258,7 +5259,7 @@ secrets: inherit, every actions/checkout step must set
 persist-credentials: false, every setup-toolchain step cache: false, and a
 job that references any secret but the job token and read-only DEPENDENCY_*
 credentials, in its steps, its env or the workflow env it inherits, may run
-only the subject's actions that run the engine alone (assemble-release-dist, check-l3-isolation, guard-release-tag, pr-check-results, prune-base-images, publish-forge-packages, registry-login, setup-forge-ci, upload-dist, verify-forgejo-token;
+only the subject's actions that run the engine alone (assemble-release-dist, check-l3-isolation, check-restricted-profile, guard-release-tag, pr-check-results, prune-base-images, publish-forge-packages, registry-login, setup-forge-ci, upload-dist, verify-forgejo-token;
 publish-forge-packages not as a Maven mvn deploy): no run: step, local
 action, checkout or other action, and none that runs the project's code or
 the caller's commands. A call
@@ -5318,7 +5319,7 @@ EXAMPLE:
 | `--single-pin-subject` | owner/repository of the engine, or its HTTPS repository URL: the workflows that call its release entry points are the release workflows, and its references must agree on one commit and one forge across the workflow directory (for example, example/forge-ci) (required) | string | `""` | n/a |
 | `--single-pin-input` | input of the subject's reusable workflows that repeats their commit pin; empty checks none | string | `"forge-ci-sha"` | n/a |
 | `--contract-root` | trusted checkout of --single-pin-subject at the caller's pin; reject undeclared action/workflow inputs against its YAML, without fetching anything | string | `""` | n/a |
-| `--literal-input` | input of the subject's reusable workflows that a caller must pass as a literal, as NAME or NAME=SHAPE with SHAPE sha256, image-digest or enum:VALUE/VALUE (repeatable; replaces the default list) | string | `"signer-image=image-digest", "cosign-public-key-sha256=sha256", "transparency-log=enum:none/public", "enforce-lint=enum:true/false", "enforce-vulnerabilities=enum:true/false", "enforce-application-tests=enum:true/false", "enforce-reproducible-builds=enum:true/false", "enforce-swap-protection=enum:true/false"` | n/a |
+| `--literal-input` | input of the subject's reusable workflows that a caller must pass as a literal, as NAME or NAME=SHAPE with SHAPE sha256, image-digest or enum:VALUE/VALUE (repeatable; replaces the default list) | string | `"signer-image=image-digest", "cosign-public-key-sha256=sha256", "transparency-log=enum:none/public", "enforce-lint=enum:true/false", "enforce-vulnerabilities=enum:true/false", "enforce-application-tests=enum:true/false", "enforce-reproducible-builds=enum:true/false", "enforce-swap-protection=enum:true/false", "enforce-restricted-profile=enum:true/false"` | n/a |
 | `--signing-secret` | signing secret name no job but a signer workflow call may reference (repeatable; replaces the layer's own names) | string | `"RELEASE_COSIGN_PRIVATE_KEY", "RELEASE_COSIGN_PASSPHRASE", "RELEASE_GPG_PRIVATE_KEY", "RELEASE_GPG_PASSPHRASE", "RELEASE_GPG_FINGERPRINT"` | n/a |
 
 ### `forge-ci validate job-graph`
@@ -5432,6 +5433,27 @@ refuse release workflows on provider instances their pinned actions do not suppo
 | Flag | Description | Type | Default | Env vars |
 |------|-------------|------|---------|----------|
 | `--server-url` | forge server URL supplied by the runner | string | `""` | `$CI_SERVER_URL`, `$FORGEJO_SERVER_URL`, `$FORGEJO_SERVER`, `$GITHUB_SERVER_URL` |
+
+### `forge-ci validate restricted-profile`
+
+report workflow steps and Containerfiles an OpenShift restricted job profile refuses
+
+```
+Reads the workflow files the forge runs (GitHub: .github/workflows; Forgejo:
+the first of .forgejo/workflows, .gitea/workflows and .github/workflows that
+exists; GitLab: .gitlab-ci.yml; on any other runner all of them) for what an
+OpenShift restricted job profile refuses: container options and volumes that
+change the user or grant host access or privileges, sudo, and, off the build
+pool, package installs and nested container engines; and the final stage of
+each Containerfile and Dockerfile for a root, named or missing USER,
+world-writable paths and paths owned by a group other than 0.
+enforce-restricted-profile decides whether they fail the command; every
+finding is listed first; unresolved runner routing is advisory.
+```
+
+| Flag | Description | Type | Default | Env vars |
+|------|-------------|------|---------|----------|
+| `--workspace` | the checkout whose workflow files and Containerfiles the check reads | string | `"."` | n/a |
 
 ### `forge-ci validate signing-key`
 

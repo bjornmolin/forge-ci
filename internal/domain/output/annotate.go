@@ -209,13 +209,14 @@ func plainData(msg string) string {
 }
 
 // plainLocationPrefix renders "<file>:<line>: " for the non-GitHub fallback,
-// omitting parts that are unset.
+// omitting parts that are unset. A file name is untrusted data too: a
+// repository can hold a file whose name has a line break.
 func plainLocationPrefix(loc Annotation) string {
 	switch {
 	case loc.File != "" && loc.Line > 0:
-		return fmt.Sprintf("%s:%d: ", loc.File, loc.Line)
+		return fmt.Sprintf("%s:%d: ", plainData(loc.File), loc.Line)
 	case loc.File != "":
-		return loc.File + ": "
+		return plainData(loc.File) + ": "
 	default:
 		return ""
 	}

@@ -58,8 +58,8 @@ func TestAdminPolicyHeaderProvenance(t *testing.T) {
 				}
 
 				policy := verdict.Run.AdminPolicy
-				if policy == nil || policy.DefaultPolicySHA256 != enforcement.Digest() || len(policy.Settings) != 5 {
-					t.Fatalf("missing five-setting policy evidence: %s", encoded)
+				if policy == nil || policy.DefaultPolicySHA256 != enforcement.Digest() || len(policy.Settings) != len(enforcement.Checks) {
+					t.Fatalf("missing per-setting policy evidence: %s", encoded)
 				}
 
 				for _, check := range enforcement.Checks {

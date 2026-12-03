@@ -292,7 +292,7 @@ func TestAdminSettings_AreAdmittedExactly(t *testing.T) {
 func TestEnvironmentNamedLikeASetting_IsRefused(t *testing.T) {
 	for _, name := range []string{
 		"ENFORCE_LINT", "enforce_lint", "FORGE_CI_ENFORCE_VULNERABILITIES", "RC_ENFORCE_APPLICATION_TESTS",
-		"ENFORCE_REPRODUCIBLE_BUILDS", "CI_ENFORCE_REPRODUCIBLE_BUILDS",
+		"ENFORCE_REPRODUCIBLE_BUILDS", "CI_ENFORCE_REPRODUCIBLE_BUILDS", "ENFORCE_RESTRICTED_PROFILE", "forge_ci_enforce_restricted_profile",
 	} {
 		if err := RefuseEnvironment([]string{"PATH=/bin", name + "=true"}); !errors.Is(err, errs.ErrUsage) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s was not refused: %v", name, err)

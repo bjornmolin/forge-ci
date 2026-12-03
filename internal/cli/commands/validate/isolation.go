@@ -136,6 +136,7 @@ var defaultLiteralInputs = []string{
 	"enforce-application-tests=enum:true/false",
 	"enforce-reproducible-builds=enum:true/false",
 	"enforce-swap-protection=enum:true/false",
+	"enforce-restricted-profile=enum:true/false",
 }
 
 // Keep the existing comma-list syntax for secret names, independently of the

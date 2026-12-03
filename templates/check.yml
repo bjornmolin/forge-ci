@@ -26,7 +26,7 @@ spec:
       description: Name of the generated check job.
     stage:
       default: test
-      description: Pipeline stage for the check job.
+      description: Pipeline stage for the check job and the restricted-profile job.
     commands:
       type: array
       description: Consumer check commands; their failures fail this job.
@@ -46,12 +46,16 @@ spec:
       type: boolean
       default: false
       description: Enforcement setting the job's forge-ci and FORGE_CI_BIN apply, set only in the administrator's entry point; false reports missing reproducible-build settings without failing.
+    enforce-restricted-profile:
+      type: boolean
+      default: false
+      description: Enforcement setting of the restricted-profile job, set only in the administrator's entry point; the job checks the change for workflow steps and Containerfiles an OpenShift restricted job profile refuses, whatever the lint engine, and false reports them without failing. The job is binding only where a pipeline execution policy in inject mode (inject_policy) includes this component, or, weaker, where the project's external CI configuration path names the policy project's file. See docs/admin-policy.md.
     runner-tags:
       type: array
       default: []
       description: Runner tags of the job, all of which one runner must carry; empty, the default, leaves it untagged. Name literal tags only, never a $VARIABLE, which a project variable could set.
 ---
-"$[[ inputs.job-name ]]":
+"$[[ inputs.job-name ]]": &forge-ci-check
   stage: $[[ inputs.stage ]]
   tags: $[[ inputs.runner-tags ]]
   rules:
@@ -211,3 +215,13 @@ spec:
         --fetch-base "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-${CI_DEFAULT_BRANCH:?}}"
       cd "${CI_PROJECT_DIR}"
   script: $[[ inputs.commands ]]
+
+# What an OpenShift restricted job profile refuses in the change's workflow
+# files and Containerfiles, whatever the lint engine. The merge key gives it
+# the check job's keys, so it starts as the check job does, and it runs one
+# engine call; its exit is the decision. The name is fixed, so several
+# includes of this component merge into one job.
+"Restricted job profile":
+  !!merge <<: *forge-ci-check
+  script:
+    - forge-ci validate restricted-profile --enforce-restricted-profile='$[[ inputs.enforce-restricted-profile ]]'

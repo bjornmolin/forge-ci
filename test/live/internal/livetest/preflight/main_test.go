@@ -62,7 +62,7 @@ func TestClassifyRunRetainsAdminPolicyProvenance(t *testing.T) {
 				}
 
 				policy := verdict.Run.AdminPolicy
-				if policy == nil || len(policy.Settings) != 5 || policy.DefaultPolicySHA256 != enforcement.Digest() {
+				if policy == nil || len(policy.Settings) != len(enforcement.Checks) || policy.DefaultPolicySHA256 != enforcement.Digest() {
 					t.Fatalf("policy lost in evidence: %s", body)
 				}
 

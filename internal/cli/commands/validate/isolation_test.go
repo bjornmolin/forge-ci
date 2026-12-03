@@ -447,8 +447,11 @@ func TestIsolationCmd_DefaultsAreTheLayers(t *testing.T) {
 		"a signer image from a variable":        {workflow: singlePinWorkflow(pin + "      signer-image: ${{ vars.IMAGE }}\n"), want: errs.ErrValidation},
 		"a transparency log from a variable":    {workflow: singlePinWorkflow(pin + "      transparency-log: ${{ vars.LOG }}\n"), want: errs.ErrValidation},
 		"an enforce setting from a variable":    {workflow: singlePinWorkflow(pin + "      enforce-lint: ${{ vars.LINT }}\n"), want: errs.ErrValidation},
+		"restricted profile from a variable":    {workflow: singlePinWorkflow(pin + "      enforce-restricted-profile: ${{ vars.PROFILE }}\n"), want: errs.ErrValidation},
 		"a literal-input list replaces them":    {workflow: singlePinWorkflow(pin + "      enforce-lint: ${{ vars.LINT }}\n"), flags: []string{"--literal-input", "other"}},
 		"the layer's literals written out pass": {workflow: singlePinWorkflow(pin + "      signer-image: " + literalImage + "\n      transparency-log: none\n      enforce-lint: 'true'\n")},
+		"the profile action from a variable":    {workflow: restrictedProfileStep("${{ vars.PROFILE }}"), want: errs.ErrValidation},
+		"the profile action written out passes": {workflow: restrictedProfileStep("'true'")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -459,6 +462,13 @@ func TestIsolationCmd_DefaultsAreTheLayers(t *testing.T) {
 			}
 		})
 	}
+}
+
+// restrictedProfileStep is a release workflow with a job that runs the
+// check-restricted-profile action with the given enforce-restricted-profile.
+func restrictedProfileStep(value string) string {
+	return "jobs:\n  restricted-profile:\n    steps:\n      - uses: " + singlePinSubject + "/.forgejo/actions/check-restricted-profile@" + singlePinCommit +
+		"\n        with:\n          enforce-restricted-profile: " + value + "\n" + releaseEntryJob
 }
 
 // The live case the uncalled-reusable exemption is for: a fork releases

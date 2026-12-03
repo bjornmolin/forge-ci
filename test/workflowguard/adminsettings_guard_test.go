@@ -19,7 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The administrator's four enforcement settings reach the engine only as its
+// The administrator's five enforcement settings reach the engine only as its
 // command-line flags, from the inputs of the workflow, action or component
 // that runs the gate. These guards hold every forge to that:
 //
@@ -37,7 +37,7 @@ import (
 // from: its administrator's repository variable is resolved to true or false
 // by one step (TestRuntimePublication_EnforcesOnlyOnItsAdministratorsWord).
 
-var adminSettings = []string{"lint", "vulnerabilities", "application-tests", "reproducible-builds"}
+var adminSettings = []string{"lint", "vulnerabilities", "application-tests", "reproducible-builds", "restricted-profile"}
 
 // adminGates are the engine commands that apply each setting.
 var adminGates = []struct {
@@ -45,6 +45,7 @@ var adminGates = []struct {
 	settings []string
 }{
 	{regexp.MustCompile(`\bpolicy nanolinter\b`), []string{"lint", "vulnerabilities"}},
+	{regexp.MustCompile(`\bvalidate restricted-profile\b`), []string{"restricted-profile"}},
 	{regexp.MustCompile(`\bpolicy tests\b`), []string{"application-tests"}},
 	{regexp.MustCompile(`\bbuild (go|maven|npm|cargo|gradle|gradle-android) run\b`), []string{"application-tests"}},
 	{regexp.MustCompile(`\blint swift (format-lint|swiftlint)\b`), []string{"lint"}},
@@ -214,9 +215,9 @@ func TestAdministratorSettings_ComeOnlyFromTheirInputs(t *testing.T) {
 		envName[setting] = "ADMIN_" + strings.ToUpper(strings.ReplaceAll(setting, "-", "_"))
 	}
 
-	binding := regexp.MustCompile(`^\s*(?:readonly\s+)?([A-Z0-9_]*ADMIN_(LINT|VULNERABILITIES|APPLICATION_TESTS|REPRODUCIBLE_BUILDS))[:=]\s*(.*)$`)
+	binding := regexp.MustCompile(`^\s*(?:readonly\s+)?([A-Z0-9_]*ADMIN_(LINT|VULNERABILITIES|APPLICATION_TESTS|REPRODUCIBLE_BUILDS|RESTRICTED_PROFILE))[:=]\s*(.*)$`)
 	flag := regexp.MustCompile(`--enforce-([a-z-]+)=`)
-	refused := regexp.MustCompile(`(?i)\b([a-z0-9_]*_)?enforce_(lint|vulnerabilities|application_tests|reproducible_builds)\b`)
+	refused := regexp.MustCompile(`(?i)\b([a-z0-9_]*_)?enforce_(lint|vulnerabilities|application_tests|reproducible_builds|restricted_profile)\b`)
 	variable := regexp.MustCompile(`(?i)vars(\.|\[)[^}\]]*enforce`)
 
 	var findings []string
@@ -436,7 +437,7 @@ func adminInputsOf(names []string) []string {
 
 // consumerSetting is an enforcement setting written anywhere: an input, a
 // flag, or a variable named like one.
-var consumerSetting = regexp.MustCompile(`(?i)enforce[-_](lint|vulnerabilities|application[-_]tests|reproducible[-_]builds)`)
+var consumerSetting = regexp.MustCompile(`(?i)enforce[-_](lint|vulnerabilities|application[-_]tests|reproducible[-_]builds|restricted[-_]profile)`)
 
 // What a consumer copies or is given never sets an enforcement setting: the
 // examples, which `forge-ci init` writes into a repository, the live demos

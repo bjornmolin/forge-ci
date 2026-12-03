@@ -173,6 +173,7 @@ images and pins, a validating regex. The inputs that are not obvious:
 | | `job-user` | UID or `UID:GID` the job runs as, for example `0:0` for a job that needs root. Empty, the default, keeps the image's user, `nonroot` (65532:0) in the runtime images. See [The job's user](#the-jobs-user). |
 | | `commands` | The consumer's check commands; a failure fails the job. `job-name` (default `check`) and `stage` (default `test`) name the job. |
 | | `enforce-lint`, `enforce-vulnerabilities`, `enforce-application-tests`, `enforce-reproducible-builds` | The administrator's [check enforcement](admin-policy.md) for the gates the commands run through `forge-ci`; default `false`. |
+| | `enforce-restricted-profile` | The administrator's [check enforcement](admin-policy.md#restricted-job-profiles) for the restricted-profile check, which runs in the component's own `Restricted job profile` job (see [Source-check component](#source-check-component)) whatever the lint engine; default `false`. To make `true` binding, include the component from a pipeline execution policy in inject mode (`inject_policy`), whose jobs stay separate from the project's own, since a consumer who writes the pipeline could otherwise leave the job out; weaker, the project's external CI configuration path naming the policy project's file. |
 | `release` | `forge-ci-repository`, `consumer-project` | The engine project, and the only project allowed to run this policy. |
 | | `server-url` | As for `check`. |
 | | `registry` | This instance's container registry as `CI_REGISTRY` reads, `host[:port]`, for example `registry.gitlab.example.com`, or empty when the project has none; required. GitLab configures it apart from the web host, so it is stated, not derived. Each job refuses to start when `CI_REGISTRY` differs; the project's image repository is derived from it. |
@@ -523,6 +524,13 @@ component's four [enforcement inputs](admin-policy.md) as flags, and prints
 the effective policy before the commands run. The settings are the
 administrator's only where the include is; see
 [Who sets them](admin-policy.md#gitlab).
+
+The component also adds the `Restricted job profile` job, in the same stage.
+It starts as the check job does and runs only
+[the restricted-profile check](admin-policy.md#restricted-job-profiles) under
+`enforce-restricted-profile`; the consumer's commands do not run in it. Its
+name is fixed, so several includes merge into one job and the change is
+checked once per pipeline.
 
 The component refuses known release secrets and `GITLAB_TOKEN` before
 checkout, and refuses an include by tag or branch. The caller still owns the

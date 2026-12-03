@@ -172,6 +172,7 @@
   "validate prerequisites": [".github/workflows/validate-release-prerequisites.yml"],
   "validate release-author": [".forgejo/workflows/prepare-release.yml",".github/workflows/validate-release-prerequisites.yml"],
   "validate release-provider": [".github/workflows/release-orchestrator.yml"],
+  "validate restricted-profile": [".forgejo/actions/check-restricted-profile",".github/workflows/pullrequest-quality-stage.yml","templates/check.yml"],
   "validate signing-key": [".forgejo/workflows/base-image-lifecycle.yml",".forgejo/workflows/runtime-images.yml",".forgejo/workflows/sign-and-publish-release.yml",".forgejo/workflows/sign-container-images.yml",".github/workflows/base-image-lifecycle.yml",".github/workflows/release-create-github.yml",".github/workflows/release-images-sign.yml",".gitlab/bin/release.sh"],
   "validate signing-privacy": [".github/workflows/base-image-lifecycle.yml",".github/workflows/slsa-attestor.yml"],
   "validate tag commit": [".forgejo/workflows/prepare-release.yml",".github/workflows/release-prepare-stage.yml",".gitlab/bin/release.sh"],

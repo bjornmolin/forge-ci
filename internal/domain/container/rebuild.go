@@ -130,16 +130,21 @@ func runInstructions(body string) []runInstruction {
 			continue
 		}
 
-		// Options such as --mount=type=cache stand before the command.
-		script := execFormScript(strings.Join(withoutOptions(ins.words), " "))
-		if strings.HasPrefix(script, "<<") {
-			script = ins.heredoc
-		}
-
-		runs = append(runs, runInstruction{line: ins.line, script: script})
+		runs = append(runs, runInstruction{line: ins.line, script: ins.runScript()})
 	}
 
 	return runs
+}
+
+// runScript is the shell script a RUN instruction executes.
+func (ins instruction) runScript() string {
+	// Options such as --mount=type=cache stand before the command.
+	script := execFormScript(strings.Join(withoutOptions(ins.words), " "))
+	if strings.HasPrefix(script, "<<") {
+		script = ins.heredoc
+	}
+
+	return script
 }
 
 // The Containerfile instructions the checks read.

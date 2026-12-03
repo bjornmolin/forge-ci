@@ -340,6 +340,7 @@ alone. Each `action.yml` documents its own inputs and outputs.
 |---|---|
 | `setup-forge-ci` | Downloads the layer's binary, verifies it against the recorded checksum and puts it on the job `PATH`. The first step of a consumer job that calls `forge-ci` itself. |
 | `check-l3-isolation` | The pull-request gate over the consumer's workflow directory, whose release workflows it finds itself: no signing secret in any job but the calls of the layer's signer workflows, a prepare job that calls `prepare-release.yml` with every secret the signer takes, its `release-tag`, `release-sha` and `artifacts-config` passed to the signer as bare `needs` expressions, the digest hand-off, one commit across every reference, and the signer image, the key digest and the transparency-log setting written out as literals. |
+| `check-restricted-profile` | The pull-request check for what an OpenShift restricted job profile refuses in the consumer's workflow files and Containerfiles, whatever the lint engine; see [Restricted job profiles](admin-policy.md#restricted-job-profiles). |
 | `checkout-consumer` | Checks the consumer out without Node and without persisted credentials. |
 | `setup-toolchain` | Installs the consumer's pinned tools with mise, verified and cache-aware. |
 | `lint-nanolinter` | The pull-request lint gate: the repository's nanolinter plan with a mandated floor. |
@@ -357,6 +358,7 @@ alone. Each `action.yml` documents its own inputs and outputs.
 | `verify-forgejo-token` | Checks a release token before it is needed. |
 
 The `lint-nanolinter` action takes `enforce-lint` and `enforce-vulnerabilities`,
+`check-restricted-profile` takes `enforce-restricted-profile`,
 and `build-go`, `build-cargo` and `build-maven` take `enforce-application-tests`:
 the administrator's [check enforcement](admin-policy.md), default `'false'`,
 passed to the engine as flags. They are the administrator's only in a
@@ -633,9 +635,9 @@ examples do with `upload-dist`.
 
 ## Pull-request gates and lint
 
-The pull-request jobs are the consumer's own, and the layer offers two steps
+The pull-request jobs are the consumer's own, and the layer offers three steps
 for them; every `pullrequest-workflow.yml` in the examples, such as
-[Go CLI](../examples/go-cli/forgejo/pullrequest-workflow.yml), wires both:
+[Go CLI](../examples/go-cli/forgejo/pullrequest-workflow.yml), wires all three:
 
 - **`lint-nanolinter`**: `nanolinter verify --require <floor>` against the
   repository's `nanolinter.toml`. The default floor is `secrets`, as on
@@ -661,6 +663,16 @@ for them; every `pullrequest-workflow.yml` in the examples, such as
   image, key digest, transparency-log setting and every `enforce-*` setting
   written out as literals.
   [Signing boundary](#signing-boundary) says what it does not check.
+- **`check-restricted-profile`**: in the `Restricted job profile` job, after
+  `setup-forge-ci` and `forge-ci platform checkout --depth 1`, with no job
+  container: what an OpenShift restricted job profile refuses in the
+  consumer's workflow files and Containerfiles, read and never run. A
+  blocking finding fails the job only under `enforce-restricted-profile:
+  'true'`. To make that binding, branch protection requires the job's status
+  check (copy the exact name from a test pull request's checks list) and
+  code-owner review of `.forgejo/workflows/`, since the pull request can edit
+  that file; see
+  [Restricted job profiles](admin-policy.md#restricted-job-profiles).
 
 The `enforce-*` inputs are the administrator's only where
 `.forgejo/workflows/` is on a protected branch whose changes need the
@@ -730,6 +742,7 @@ example shows the two workflows they add up to.
 |---|---|---|
 | Lint | `lint-nanolinter` | `nanolinter verify --require <floor>`, with `disable-checks` and `offline` for what another job or the runner's network decides. The default floor is `secrets`, as on the other forges. |
 | Release isolation | `check-l3-isolation` | `validate isolation` over the consumer's `.forgejo/workflows`, whose release workflows it finds. |
+| Restricted job profile | `check-restricted-profile` | `validate restricted-profile` over the checked-out workflow files and Containerfiles. |
 | Build, Go | `build-go` | `build go run`: `go mod download`, `go test ./...`, the Build SBOM, one binary per platform. |
 | Build, Cargo | `build-cargo` | `build cargo run`: `cargo fetch`, `cargo test --locked`, the Build SBOM, one binary per platform. |
 | Build, Maven | `build-maven` | `build maven run --expect-version`: `mvn install`, a refusal unless the POM declares the release version, the app or library lifecycle with its tests, the Build SBOM, all in `target/`. A library build (`build-type: lib`) then uploads the POMs and the built JARs as the run artifact `maven-build-artifacts`, as GitHub's workflow does. |
@@ -2100,7 +2113,7 @@ A job of a release workflow that holds any secret but the job token
 [the dependency token](#the-dependency-token-of-your-own-jobs), in any step,
 env level or `with:`, or through the workflow env, may run only the layer's
 actions that run the engine alone: `assemble-release-dist`,
-`check-l3-isolation`, `guard-release-tag`, `pr-check-results`,
+`check-l3-isolation`, `check-restricted-profile`, `guard-release-tag`, `pr-check-results`,
 `prune-base-images`, `publish-forge-packages` (not a Maven `mvn deploy`:
 publish the build's hand-off with `from-build: true`),
 `registry-login`, `setup-forge-ci`, `upload-dist`

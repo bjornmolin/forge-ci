@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+#
+# SPDX-License-Identifier: CC0-1.0
+
+name: 'Check restricted job profile'
+description: >-
+  Reads the checked-out repository's workflow files and Containerfiles and reports what an OpenShift restricted job profile refuses: workflow steps (container --user or privileges, sudo, and off the build pool package installs and nested container engines) and Containerfiles (a root or named USER, world write). Nothing of the change runs. The step's status is the engine's decision.
+inputs:
+  enforce-restricted-profile:
+    description: >-
+      Enforcement setting, true or false: false reports the findings without failing the step; the check still runs. Set it only in the administrator's entry point, since whoever writes this call can pass it; it is the administrator's only where that file is. See docs/admin-policy.md.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Check for what a restricted job profile refuses
+      shell: bash
+      env:
+        ADMIN_RESTRICTED_PROFILE: ${{ inputs.enforce-restricted-profile }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=.engine/bin/lib-forge-ci.sh
+        source "${GITHUB_ACTION_PATH}/../../../.engine/bin/lib-forge-ci.sh"
+        run_forge_ci validate restricted-profile \
+          --enforce-restricted-profile="${ADMIN_RESTRICTED_PROFILE:?enforce-restricted-profile is required}"

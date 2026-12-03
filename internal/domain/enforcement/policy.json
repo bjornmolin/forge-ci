@@ -3,5 +3,6 @@
   "enforce-vulnerabilities": false,
   "enforce-application-tests": false,
   "enforce-reproducible-builds": false,
-  "enforce-swap-protection": false
+  "enforce-swap-protection": false,
+  "enforce-restricted-profile": false
 }

@@ -747,7 +747,7 @@ so the run header records what ran. The other lanes fix nothing: unset
 visibility runs each case public and private.
 
 Administrator inputs are independent. Unset or empty overrides are omitted,
-preserving the pinned entry point's defaults (currently all five `false`). Explicit
+preserving the pinned entry point's defaults (currently all six `false`). Explicit
 overrides accept exactly `true` or `false`; an invalid value refuses preflight.
 Checks still run when their findings are nonblocking. An input reaches a check
 only where an orchestrator of the forge declares it, `enforce-<check>`, read

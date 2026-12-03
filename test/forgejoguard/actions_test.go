@@ -198,7 +198,7 @@ func TestPublishForgePackagesAction_GivesItsTokenToTheDeployAlone(t *testing.T) 
 // The pull-request examples are what a consumer copies for the event that
 // runs unreviewed code: each reads no secret anywhere, names no image of its
 // own (the job image is the consumer's variable), and its jobs are the lint
-// action, the isolation gate, its ecosystem's build (its build action, or
+// action, the isolation gate, the restricted-profile check, its ecosystem's build (its build action, or
 // the build tool where the layer has none) and the summary.
 func TestConsumerPRTemplate_IsTheLintGateAndBuild(t *testing.T) {
 	t.Parallel()
@@ -225,7 +225,7 @@ func checkConsumerPRTemplate(t *testing.T, kit consumerKit) {
 	requireWalkReaches(t, document, "vars.CI_RUNNER_LABEL", path)
 
 	// A per-project pull request has a check job for each project, not the
-	// four jobs below.
+	// five jobs below.
 	if kit.perProject {
 		return
 	}
@@ -251,10 +251,11 @@ func checkConsumerPRTemplate(t *testing.T, kit consumerKit) {
 		image   string
 		matches func(ast.Node) bool
 	}{
-		"lint":         {"lint-nanolinter", jobImage, usesAction("lint-nanolinter")},
-		"release-gate": {"check-l3-isolation", "", usesAction("check-l3-isolation")},
-		"build":        {buildName, jobImage, build},
-		"summary":      {"pr-check-results", "", usesAction("pr-check-results")},
+		"lint":               {"lint-nanolinter", jobImage, usesAction("lint-nanolinter")},
+		"release-gate":       {"check-l3-isolation", "", usesAction("check-l3-isolation")},
+		"restricted-profile": {"check-restricted-profile", "", usesAction("check-restricted-profile")},
+		"build":              {buildName, jobImage, build},
+		"summary":            {"pr-check-results", "", usesAction("pr-check-results")},
 	} {
 		entry, ok := parsed.jobs[name]
 		if !ok {
@@ -272,8 +273,8 @@ func checkConsumerPRTemplate(t *testing.T, kit consumerKit) {
 		}
 	}
 
-	if len(parsed.jobs) != 4 {
-		t.Errorf("%s has %d jobs, want the four above", path, len(parsed.jobs))
+	if len(parsed.jobs) != 5 {
+		t.Errorf("%s has %d jobs, want the five above", path, len(parsed.jobs))
 	}
 }
 

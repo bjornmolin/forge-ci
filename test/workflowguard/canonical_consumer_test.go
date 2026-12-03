@@ -308,10 +308,10 @@ func TestPullRequest_ReportsFromOneVerifiedJob(t *testing.T) {
 	stage := readCanonicalConsumerWorkflow(t, "pullrequest-quality-stage.yml")
 	require.NotContains(t, stage.Jobs, "quality-status")
 	report := stage.Jobs["summarize-quality-stage"]
-	require.ElementsMatch(t, []string{"resolve-bootstrap", "nanolinter", "megalinter", "swift"}, report.Needs)
+	require.ElementsMatch(t, []string{"resolve-bootstrap", "nanolinter", "megalinter", "swift", "restricted-profile"}, report.Needs)
 	require.Contains(t, report.If, "!cancelled()", "report after a failed check, not after cancellation")
 	require.Empty(t, report.Secrets)
-	require.Len(t, report.Steps, 7)
+	require.Len(t, report.Steps, 8)
 	require.Equal(t, "forge-ci report stage-result", report.Steps[3].Run)
 
 	// The commit list needs the change's history and nothing else of it: no
@@ -325,13 +325,17 @@ func TestPullRequest_ReportsFromOneVerifiedJob(t *testing.T) {
 	require.Contains(t, history.If, "steps.canonical-bootstrap.outputs.verified == 'true'", "after the engine, never before it")
 	require.Empty(t, history.Run)
 
-	require.Equal(t, "forge-ci report pr", report.Steps[5].Run)
-	require.Equal(t, "_pr_history", report.Steps[5].Env["PR_COMMITS_CHECKOUT"])
-	require.Contains(t, report.Steps[5].Env["QUALITY_STAGE_RESULT_PATH"], ".ci-results/pr-quality-result.json")
-	require.Contains(t, report.Steps[5].If, "steps.summary.outcome == 'failure'")
-	require.Contains(t, report.Steps[5].If, "steps.canonical-bootstrap.outputs.verified == 'true'")
-	require.Contains(t, report.Steps[6].If, "steps.summary.outcome == 'success'")
-	require.Equal(t, "ci-results-pr-quality", report.Steps[6].With["name"])
+	profile := report.Steps[5]
+	require.Equal(t, "${{ needs.restricted-profile.outputs.report || 'not reported' }}", profile.Env["PROFILE_REPORT"])
+	require.Contains(t, profile.If, "steps.canonical-bootstrap.outputs.verified == 'true'")
+	require.Contains(t, profile.Run, "$GITHUB_STEP_SUMMARY")
+	require.Equal(t, "forge-ci report pr", report.Steps[6].Run)
+	require.Equal(t, "_pr_history", report.Steps[6].Env["PR_COMMITS_CHECKOUT"])
+	require.Contains(t, report.Steps[6].Env["QUALITY_STAGE_RESULT_PATH"], ".ci-results/pr-quality-result.json")
+	require.Contains(t, report.Steps[6].If, "steps.summary.outcome == 'failure'")
+	require.Contains(t, report.Steps[6].If, "steps.canonical-bootstrap.outputs.verified == 'true'")
+	require.Contains(t, report.Steps[7].If, "steps.summary.outcome == 'success'")
+	require.Equal(t, "ci-results-pr-quality", report.Steps[7].With["name"])
 }
 
 func TestReleaseAcquisition_SeparatesSourceFromProducerInventory(t *testing.T) {

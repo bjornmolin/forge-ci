@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -253,5 +255,82 @@ func requireImageUserVariable(t *testing.T, job map[string]any, name, value stri
 	variables, _ := job["variables"].(map[string]any)
 	if got, _ := variables[name].(string); got != value {
 		t.Errorf("variable %s is %q, want %q", name, got, value)
+	}
+}
+
+// The restricted-profile job is the check job with one engine call for its
+// script: the same start, image, user, tags and rules, none of the
+// consumer's commands, and the call's exit for the job's.
+func TestRestrictedProfileJob_RunsTheOneCallAfterTheCheckJobsStart(t *testing.T) {
+	t.Parallel()
+
+	_, body, _ := strings.Cut(string(reporoot.ReadFile(t, "templates/check.yml")), "\n---\n")
+
+	var jobs map[string]map[string]any
+	if err := yaml.Unmarshal([]byte(body), &jobs); err != nil {
+		t.Fatal(err)
+	}
+
+	check, job := jobs["$[[ inputs.job-name ]]"], jobs["Restricted job profile"]
+	if len(jobs) != 2 || job == nil {
+		t.Fatalf("check.yml defines %d jobs, want the check job and the restricted-profile job", len(jobs))
+	}
+
+	const call = "forge-ci validate restricted-profile --enforce-restricted-profile='$[[ inputs.enforce-restricted-profile ]]'"
+	if script, _ := job["script"].([]any); len(script) != 1 || script[0] != call {
+		t.Fatalf("the job's script is %v, want only %q", job["script"], call)
+	}
+
+	for key, value := range check {
+		if key != "script" && !reflect.DeepEqual(job[key], value) {
+			t.Errorf("the job's %s is %v, not the check job's %v", key, job[key], value)
+		}
+	}
+
+	if len(job) != len(check) {
+		t.Errorf("the job has keys the check job lacks: %v", job)
+	}
+
+	segment := startSegment(t, "templates/check.yml", "forge_ci_admin_path ", "  script:")
+
+	for name, tc := range map[string]struct{ profile, want int }{"warning only": {0, 0}, "blocking": {1, 1}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			engine := filepath.Join(dir, "engine")
+			mockbinary.WriteExecutable(t, engine, []byte(`#!/bin/sh
+echo "engine $*"
+case "$*" in *"validate restricted-profile"*) exit "$PROFILE_EXIT" ;; esac
+`))
+
+			script := `set -euo pipefail
+source "$LIB"
+HELPERS_ENGINE_VERIFIED="$ENGINE"
+` + segment + "\n" + strings.ReplaceAll(call, "$[[ inputs.enforce-restricted-profile ]]", "true") + "\n"
+			command := exec.CommandContext(commandContext(t), componentBash(t), "--noprofile", "--norc", "-c", script)
+			command.Dir = dir
+			command.Env = []string{
+				"PATH=" + componentTools(t), "HOME=" + dir, "LIB=" + filepath.Join(reporoot.Path(t), ".engine/bin/lib-forge-ci.sh"),
+				"ENGINE=" + engine, "RC_HELPERS_DIR=" + filepath.Join(dir, "helpers"), "PROFILE_EXIT=" + strconv.Itoa(tc.profile),
+				"RC_ADMIN_LINT=false", "RC_ADMIN_VULNERABILITIES=false", "RC_ADMIN_APPLICATION_TESTS=false", "RC_ADMIN_REPRODUCIBLE_BUILDS=false",
+				"CI_PROJECT_DIR=" + dir, "RC_SERVER_URL=https://gitlab.invalid", "CI_PROJECT_PATH=team/app",
+				"CI_COMMIT_SHA=" + strings.Repeat("a", 40), "CI_DEFAULT_BRANCH=main", "consumer_object_format=sha1",
+			}
+
+			output, err := command.CombinedOutput()
+
+			got := 0
+			if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) {
+				got = exitErr.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+
+			ran := "engine --enforce-lint=false --enforce-vulnerabilities=false --enforce-application-tests=false --enforce-reproducible-builds=false validate restricted-profile --enforce-restricted-profile=true\n"
+			if got != tc.want || !strings.HasSuffix(string(output), ran) {
+				t.Fatalf("the job exited %d, want %d, after the one call %q:\n%s", got, tc.want, ran, output)
+			}
+		})
 	}
 }

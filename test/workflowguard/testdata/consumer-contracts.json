@@ -290,6 +290,18 @@
     "required_secrets": [],
     "outputs": {}
   },
+  ".forgejo/actions/check-restricted-profile/action.yml": {
+    "inputs": {
+      "enforce-restricted-profile": {
+        "required": false,
+        "type": "",
+        "default": "false"
+      }
+    },
+    "secrets": [],
+    "required_secrets": [],
+    "outputs": {}
+  },
   ".forgejo/actions/checkout-consumer/action.yml": {
     "inputs": {
       "fetch-base": {
@@ -1910,6 +1922,11 @@
         "type": "boolean",
         "default": false
       },
+      "enforce-restricted-profile": {
+        "required": false,
+        "type": "boolean",
+        "default": false
+      },
       "enforce-vulnerabilities": {
         "required": false,
         "type": "boolean",
@@ -2911,6 +2928,11 @@
         "default": false
       },
       "enforce-reproducible-builds": {
+        "required": false,
+        "type": "boolean",
+        "default": false
+      },
+      "enforce-restricted-profile": {
         "required": false,
         "type": "boolean",
         "default": false
