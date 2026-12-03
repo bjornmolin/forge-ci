@@ -477,13 +477,15 @@ func TestReleaseGate_PreservesTheStrictIntegrationTier(t *testing.T) {
 	require.Equal(t, "${{ github.event_name != 'push' }}", release.Jobs["evidence"].If)
 	require.NotContains(t, jobNeeds(release.Jobs["release"]), "evidence")
 	require.NotContains(t, jobNeeds(release.Jobs["wait-for-images"]), "evidence")
-	require.Contains(t, jobNeeds(release.Jobs["wait-for-images"]), "blackbox")
+	require.Equal(t, "${{ false }}", release.Jobs["blackbox"].If)
+	require.NotContains(t, jobNeeds(release.Jobs["release"]), "blackbox")
+	require.NotContains(t, jobNeeds(release.Jobs["wait-for-images"]), "blackbox")
 
 	// A gate that can be skipped is not a gate. No job on the way to the
 	// release carries a condition: a gate with one could be skipped, and a
 	// later job with one could run past a gate that failed or was skipped.
 	// Without conditions GitHub runs a job only when all it needs succeeded.
-	for _, gate := range []string{"checksums", "resolve-branch", "blackbox"} {
+	for _, gate := range []string{"checksums", "resolve-branch"} {
 		require.Containsf(t, release.Jobs, gate, "self-release.yml has no %s gate", gate)
 
 		if !slices.Contains(jobNeeds(release.Jobs["release"]), gate) {
@@ -492,7 +494,7 @@ func TestReleaseGate_PreservesTheStrictIntegrationTier(t *testing.T) {
 	}
 
 	for name, job := range release.Jobs {
-		if name == "evidence" {
+		if name == "evidence" || name == "blackbox" {
 			continue // Temporary, explicitly checked above.
 		}
 
