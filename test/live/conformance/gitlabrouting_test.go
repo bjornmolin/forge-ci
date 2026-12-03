@@ -188,6 +188,7 @@ func TestGitLabReleaseRunnerRoutingRequiresExactKanikoRegistration(t *testing.T)
 		if job.Name == "Images: build (amd64)" {
 			job.Runner.ID = id
 			require.NoError(t, validateGitLabReleaseRunnerRouting(jobs, expected))
+			require.ErrorContains(t, validateGitLabReleaseRunnerRouting(append(jobs, nil), expected), "null entry")
 			job.Runner.ID = 12
 			require.ErrorContains(t, validateGitLabReleaseRunnerRouting(jobs, expected), "want GitLab registration 11")
 			return

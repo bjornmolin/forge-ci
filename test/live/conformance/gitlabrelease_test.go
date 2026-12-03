@@ -1458,14 +1458,14 @@ func requireGitLabReleaseRunnerRouting(t *testing.T, ctx context.Context, client
 		t.Fatal("release runner routing requires a complete job listing")
 	}
 
+	if err := validateGitLabReleaseRunnerRouting(jobs, expected); err != nil {
+		t.Fatal(err)
+	}
+
 	for _, job := range jobs {
 		if job.Runner.ID != 0 {
 			t.Logf("release routing: job %q tags=%v runner=%d (%s)", job.Name, job.TagList, job.Runner.ID, job.Runner.Description)
 		}
-	}
-
-	if err := validateGitLabReleaseRunnerRouting(jobs, expected); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -1474,6 +1474,9 @@ func validateGitLabReleaseRunnerRouting(jobs []*gitlabapi.Job, expected map[stri
 	capableRunners := map[int64]bool{}
 
 	for _, job := range jobs {
+		if job == nil {
+			return errors.New("release routing job listing contains a null entry")
+		}
 		if want, routed := expected[job.Name]; routed {
 			if seen[job.Name] {
 				return fmt.Errorf("release routing lists duplicate planned job %q", job.Name)
