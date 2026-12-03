@@ -460,7 +460,7 @@ func TestReleaseGate_PreservesTheStrictIntegrationTier(t *testing.T) {
 	}
 
 	release := load("self-release.yml")
-	// The temporary conditions skip both tests on the only supported event.
+	// The internal evidence job still has a temporary waiver on tag pushes.
 	var triggers map[string]yaml.Node
 	require.NoError(t, release.On.Decode(&triggers))
 	require.Len(t, triggers, 1)
@@ -474,17 +474,16 @@ func TestReleaseGate_PreservesTheStrictIntegrationTier(t *testing.T) {
 	gates := jobsRunning(release, strictRecipe)
 	require.Equal(t, []string{"evidence"}, gates)
 
-	for _, waived := range []string{"evidence", "blackbox"} {
-		require.Equal(t, "${{ github.event_name != 'push' }}", release.Jobs[waived].If)
-		require.NotContains(t, jobNeeds(release.Jobs["release"]), waived)
-		require.NotContains(t, jobNeeds(release.Jobs["wait-for-images"]), waived)
-	}
+	require.Equal(t, "${{ github.event_name != 'push' }}", release.Jobs["evidence"].If)
+	require.NotContains(t, jobNeeds(release.Jobs["release"]), "evidence")
+	require.NotContains(t, jobNeeds(release.Jobs["wait-for-images"]), "evidence")
+	require.Contains(t, jobNeeds(release.Jobs["wait-for-images"]), "blackbox")
 
 	// A gate that can be skipped is not a gate. No job on the way to the
 	// release carries a condition: a gate with one could be skipped, and a
 	// later job with one could run past a gate that failed or was skipped.
 	// Without conditions GitHub runs a job only when all it needs succeeded.
-	for _, gate := range []string{"checksums", "resolve-branch"} {
+	for _, gate := range []string{"checksums", "resolve-branch", "blackbox"} {
 		require.Containsf(t, release.Jobs, gate, "self-release.yml has no %s gate", gate)
 
 		if !slices.Contains(jobNeeds(release.Jobs["release"]), gate) {
@@ -493,7 +492,7 @@ func TestReleaseGate_PreservesTheStrictIntegrationTier(t *testing.T) {
 	}
 
 	for name, job := range release.Jobs {
-		if name == "evidence" || name == "blackbox" {
+		if name == "evidence" {
 			continue // Temporary, explicitly checked above.
 		}
 

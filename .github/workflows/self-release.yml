@@ -72,9 +72,6 @@ jobs:
           } >>"$GITHUB_OUTPUT"
 
   blackbox:
-    # Temporary waiver for release-request pushes. Remove this condition and
-    # restore this job in both downstream needs lists to re-enable the gate.
-    if: ${{ github.event_name != 'push' }}
     # A release gate: it always runs, and the release needs it. No variable
     # or input skips it.
     name: Strict external black-box gate
@@ -91,7 +88,7 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           repository: ${{ vars.FORGE_CI_TESTSUITE_REPOSITORY || 'diggsweden/forge-ci-blackbox-tests' }}
-          ref: ab4e45d1c5ced9098c174ec00fe6fef3f9458b9c
+          ref: 9226957bbea7052a5c80a511f734d32d8cdcddab
           path: forge-ci-blackbox-tests
           persist-credentials: false
       - name: Set up Go
@@ -243,7 +240,7 @@ jobs:
     # appear. Check anonymously so a token cannot hide a private package.
     name: Wait for runtime images
     # No condition of its own: it runs only when every gate it needs passed.
-    needs: [resolve-branch, checksums]
+    needs: [resolve-branch, checksums, blackbox]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -306,7 +303,7 @@ jobs:
   release:
     # No condition of its own: a failed, cancelled or skipped gate skips the
     # release, since GitHub then requires every needed job to have succeeded.
-    needs: [resolve-branch, checksums, wait-for-images]
+    needs: [resolve-branch, checksums, blackbox, wait-for-images]
     uses: ./.github/workflows/release-orchestrator.yml
     permissions:
       contents: write
