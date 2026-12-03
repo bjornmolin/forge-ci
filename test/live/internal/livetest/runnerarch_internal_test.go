@@ -135,7 +135,7 @@ func TestGitLabKanikoUsesItsKubernetesProfile(t *testing.T) {
 		},
 	}}
 	probe := &recordingTB{}
-	if got := gitLabKanikoRunnerLabel(probe, target); got != "" || probe.fatal == "" || len(probe.skips) != 0 {
+	if got, profile := gitLabKanikoRunnerLabel(probe, target); got != "" || profile != "" || probe.fatal == "" || len(probe.skips) != 0 {
 		t.Fatalf("without kaniko profile: label %q, fatal %q, skips %v; want refusal, not privileged fallback or early preflight skip", got, probe.fatal, probe.skips)
 	}
 
@@ -143,7 +143,7 @@ func TestGitLabKanikoUsesItsKubernetesProfile(t *testing.T) {
 		Role: labcontract.RoleRestricted, Platform: "linux/amd64", JobBackend: labcontract.JobBackendKubernetes,
 		JobProfile: labcontract.JobProfileKanikoUserns, Tags: []string{"custom-kaniko"}, Exclusive: true,
 	})
-	if got := ChooseImageBuilder(t, target); got.Builder != ImageBuilderKaniko || !slices.Equal(got.RunnerLabels, []string{"custom-kaniko"}) {
+	if got := ChooseImageBuilder(t, target); got.Builder != ImageBuilderKaniko || got.JobProfile != labcontract.JobProfileKanikoUserns || !slices.Equal(got.RunnerLabels, []string{"custom-kaniko"}) {
 		t.Fatalf("Kaniko choice = %+v; want the tag advertised by kaniko-userns", got)
 	}
 }

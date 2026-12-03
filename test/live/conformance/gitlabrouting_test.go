@@ -167,6 +167,35 @@ func gitLabRoutingJobs(expected map[string]gitLabReleaseRunnerRole) []*gitlabapi
 	return append(jobs, &gitlabapi.Job{Name: "Sign: release", Status: "success", Runner: gitlabapi.JobRunner{ID: 3}})
 }
 
+func TestGitLabReleaseRunnerRoutingRequiresExactKanikoRegistration(t *testing.T) {
+	t.Parallel()
+
+	const registration = "lab-gitlab-runner-kaniko-userns"
+	listed := []*gitlabapi.Runner{{ID: 11, Description: registration}, {ID: 12, Description: "other-runner"}}
+	id, err := uniqueGitLabKanikoRegistration(listed)
+	require.NoError(t, err)
+	require.EqualValues(t, 11, id)
+	_, err = uniqueGitLabKanikoRegistration(append(listed, &gitlabapi.Runner{ID: 13, Description: registration}))
+	require.Error(t, err)
+	_, err = uniqueGitLabKanikoRegistration(listed[1:])
+	require.Error(t, err)
+
+	expected := map[string]gitLabReleaseRunnerRole{
+		"Images: build (amd64)": {tags: []string{"kaniko-userns"}, role: runners.Build, runnerID: id},
+	}
+	jobs := gitLabRoutingJobs(expected)
+	for _, job := range jobs {
+		if job.Name == "Images: build (amd64)" {
+			job.Runner.ID = id
+			require.NoError(t, validateGitLabReleaseRunnerRouting(jobs, expected))
+			job.Runner.ID = 12
+			require.ErrorContains(t, validateGitLabReleaseRunnerRouting(jobs, expected), "want GitLab registration 11")
+			return
+		}
+	}
+	t.Fatal("routing fixture omitted the Kaniko build")
+}
+
 func TestGitLabRelease_RunnerRoutingOracle(t *testing.T) {
 	t.Parallel()
 

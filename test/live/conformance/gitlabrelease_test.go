@@ -24,6 +24,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"github.com/google/go-containerregistry/pkg/name"
 	gitlabapi "gitlab.com/gitlab-org/api/client-go"
 	"gopkg.in/yaml.v3"
@@ -421,6 +422,7 @@ type gitlabReleaseRow struct {
 	settings     livetest.GitLabReleaseSettings
 	profile      gitlabConsumerProfile
 	buildLabel   string
+	buildProfile labcontract.JobProfile
 	archives     gitlabReleaseArchives
 	images       gitlabReleaseImages
 	pushed       livetest.JobImages
@@ -472,8 +474,10 @@ func runGitLabReleaseScenario(t *testing.T, consumerRoot string, scenario gitlab
 	// Resolve the tag once, before admission, and carry it into the policy.
 	// Kubernetes Kaniko uses its own profile, not the privileged-role builder.
 	var buildLabel string
+	var buildProfile labcontract.JobProfile
 	if profile.releaseImages || len(profile.export) != 0 || bases {
-		buildLabel = livetest.ChooseImageBuilder(t, target).RunnerLabels[0]
+		choice := livetest.ChooseImageBuilder(t, target)
+		buildLabel, buildProfile = choice.RunnerLabels[0], choice.JobProfile
 	} else {
 		buildLabel = livetest.PrivilegedRunnerLabel(t, target)
 	}
@@ -495,7 +499,8 @@ func runGitLabReleaseScenario(t *testing.T, consumerRoot string, scenario gitlab
 	pushed := livetest.JobImages{}
 	row := gitlabReleaseRow{
 		consumerRoot: consumerRoot, scenario: scenario, settings: settings, profile: profile, buildLabel: buildLabel,
-		archives: archives, images: pushGitLabReleaseImages(t, target, archives, pushed), pushed: pushed,
+		buildProfile: buildProfile, archives: archives,
+		images: pushGitLabReleaseImages(t, target, archives, pushed), pushed: pushed,
 	}
 
 	for _, visibility := range visibilities {
@@ -571,6 +576,14 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 
 	ctx, cancel := context.WithTimeout(livetest.Context(t), 75*time.Minute)
 	defer cancel()
+
+	var expectedBuildRunner int64
+	if row.buildProfile == labcontract.JobProfileKanikoUserns {
+		expectedBuildRunner, err = gitLabKanikoRegistration(ctx, client, project, row.buildLabel)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	keys := newReleaseKeys(t, target)
 	evidenceSecrets := map[string]string{
@@ -786,6 +799,12 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 		t.Fatal(err)
 	}
 
+	for name, route := range expectedRunners {
+		if route.role == runners.Build {
+			route.runnerID = expectedBuildRunner
+			expectedRunners[name] = route
+		}
+	}
 	requireGitLabReleaseRunnerRouting(t, ctx, client, project, child,
 		expectedRunners)
 
@@ -1348,8 +1367,41 @@ func gitLabReleaseRunnerPlan(t *testing.T, ctx context.Context, client *gitlabap
 // both the selected families and their exact job names: no prefix exemption
 // or second family table may turn an unexpected build into an ordinary job.
 type gitLabReleaseRunnerRole struct {
-	tags []string
-	role runners.Role
+	tags     []string
+	role     runners.Role
+	runnerID int64 // Zero when no exact registration is required.
+}
+
+func gitLabKanikoRegistration(ctx context.Context, client *gitlabapi.Client, project, tag string) (int64, error) {
+	tags := []string{tag}
+	listed, response, err := client.Runners.ListProjectRunners(project, &gitlabapi.ListProjectRunnersOptions{
+		PerPage: 100, TagList: &tags,
+	}, gitlabapi.WithContext(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("list GitLab project runners for Kaniko routing evidence: %w", err)
+	}
+	if response == nil || response.NextPage != 0 {
+		return 0, errors.New("Kaniko runner evidence requires a complete GitLab project runner listing")
+	}
+	return uniqueGitLabKanikoRegistration(listed)
+}
+
+func uniqueGitLabKanikoRegistration(listed []*gitlabapi.Runner) (int64, error) {
+	const registration = "lab-gitlab-runner-kaniko-userns"
+	var id int64
+	for _, candidate := range listed {
+		if candidate == nil || candidate.Description != registration {
+			continue
+		}
+		if id != 0 || candidate.ID <= 0 {
+			return 0, fmt.Errorf("GitLab did not identify one exact registration named %q", registration)
+		}
+		id = candidate.ID
+	}
+	if id == 0 {
+		return 0, fmt.Errorf("GitLab did not list registration %q for the project", registration)
+	}
+	return id, nil
 }
 
 func gitLabReleaseRunnerRoles(buildTags, runnerTags []string, images, exports bool, baseStages string, plans appconfig.ReleaseStagePlans) (map[string]gitLabReleaseRunnerRole, error) {
@@ -1429,6 +1481,9 @@ func validateGitLabReleaseRunnerRouting(jobs []*gitlabapi.Job, expected map[stri
 
 			if !slices.Equal(job.TagList, want.tags) || job.Runner.ID == 0 || job.Status != "success" {
 				return fmt.Errorf("job %q did not succeed with the requested tags %v", job.Name, want.tags)
+			}
+			if want.runnerID != 0 && job.Runner.ID != want.runnerID {
+				return fmt.Errorf("job %q ran on runner %d, want GitLab registration %d", job.Name, job.Runner.ID, want.runnerID)
 			}
 
 			seen[job.Name] = true

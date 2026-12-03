@@ -142,6 +142,8 @@ type ImageBuilderChoice struct {
 	// where kaniko uses the dedicated kaniko-userns profile. GitLab Compose
 	// keeps its existing tagged builder pool.
 	RunnerLabels []string
+	// JobProfile identifies the explicit profile selected for GitLab Kubernetes Kaniko.
+	JobProfile labcontract.JobProfile
 
 	kanikoArchive string
 }
@@ -165,8 +167,8 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 			return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{RunnerLabel(tb, target)}, kanikoArchive: archive}
 		}
 
-		label := gitLabKanikoRunnerLabel(tb, target)
-		return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{label}, kanikoArchive: archive}
+		label, profile := gitLabKanikoRunnerLabel(tb, target)
+		return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{label}, JobProfile: profile, kanikoArchive: archive}
 	}
 
 	label := PrivilegedRunnerLabel(tb, target)
@@ -177,29 +179,29 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 	return ImageBuilderChoice{Builder: ImageBuilderBuildah, RunnerLabels: []string{label}}
 }
 
-func gitLabKanikoRunnerLabel(tb TB, target Target) string {
+func gitLabKanikoRunnerLabel(tb TB, target Target) (string, labcontract.JobProfile) {
 	tb.Helper()
 	requireAcceptedTarget(tb, target)
 
 	ordinary, ok := ordinaryPool(target.endpoint)
 	if !ok {
 		NotCoveredf(tb, "GitLab Kaniko needs an ordinary runner pool on a single platform")
-		return ""
+		return "", ""
 	}
 	if ordinary.JobBackend == labcontract.JobBackendKubernetes {
 		key := labcontract.PoolKey{Role: labcontract.RoleRestricted, Platform: ordinary.Platform, JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileKanikoUserns}
 		if pool, found := target.endpoint.Runners.Lookup(key); found && len(pool.Tags) == 1 {
-			return pool.Tags[0]
+			return pool.Tags[0], pool.JobProfile
 		}
 		NotCoveredf(tb, "GitLab Kubernetes Kaniko needs a kaniko-userns runner pool with one tag on %s", ordinary.Platform)
-		return ""
+		return "", ""
 	}
 
 	label := PrivilegedRunnerLabel(tb, target)
 	if label == "" {
 		NotCoveredf(tb, "GitLab Kaniko needs a tagged builder pool on %s", ordinary.JobBackend)
 	}
-	return label
+	return label, ""
 }
 
 // ContainerRunnerLabel is the label of the contract's runner that permits
