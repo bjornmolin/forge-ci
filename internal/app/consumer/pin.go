@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	domain "github.com/diggsweden/forge-ci/internal/domain/consumer"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
@@ -48,8 +50,11 @@ type PinResult struct {
 // case as forges do. A commit is SHA-1 (40 hex) or SHA-256 (64 hex).
 const forgeCIUses = `uses:\s*["']?(?:[^\s"'@]*/)?(?i:%s)/[^\s"'@]*@([0-9a-f]{64}|[0-9a-f]{40})\b`
 
-// pinComment is a commit pin and the release comment after it.
-var pinComment = regexp.MustCompile(`@([0-9a-f]{64}|[0-9a-f]{40})\b([ \t]+#[ \t]*v?[0-9]+\.[0-9]+\.[0-9]+\S*)?`)
+// pinComment matches a pin at the end of a YAML line, including an optional
+// closing quote and release comment. Other pins are replaced without adding comments.
+var pinComment = regexp.MustCompile(`(?m)@(?:[0-9a-f]{64}|[0-9a-f]{40})["']?(?:[ \t]+#[ \t]*v?[0-9]+\.[0-9]+\.[0-9]+\S*)?[ \t]*\r?$`)
+
+var commitPin = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // Pin moves every pin of the repository's one forge-ci commit to the
 // commit the checkout resolves, with the release comment that commit's tag
@@ -75,7 +80,7 @@ func Pin(ctx context.Context, in PinInput) (PinResult, error) {
 	src.Tag, src.Commit = tag, commit
 	result := PinResult{Source: src}
 
-	if result.From, err = currentPin(in.Dir, src.Repository); err != nil {
+	if result.From, err = currentPin(in.Dir, src); err != nil {
 		return PinResult{}, err
 	}
 
@@ -89,8 +94,8 @@ func Pin(ctx context.Context, in PinInput) (PinResult, error) {
 }
 
 // currentPin is the one commit the CI files pin repository at.
-func currentPin(dir, repository string) (string, error) {
-	uses := regexp.MustCompile(fmt.Sprintf(forgeCIUses, regexp.QuoteMeta(repository)))
+func currentPin(dir string, src domain.Source) (string, error) {
+	uses := regexp.MustCompile(fmt.Sprintf(forgeCIUses, regexp.QuoteMeta(src.Repository)))
 
 	var pins []string
 
@@ -112,6 +117,7 @@ func currentPin(dir, repository string) (string, error) {
 		}
 	}
 
+	pins = append(pins, gitLabPins(dir, src)...)
 	slices.Sort(pins)
 	pins = slices.Compact(pins)
 
@@ -119,10 +125,62 @@ func currentPin(dir, repository string) (string, error) {
 	case 1:
 		return pins[0], nil
 	case 0:
-		return "", fmt.Errorf("no workflow pins %s at a commit; forge-ci init writes the first pin: %w", repository, errs.ErrValidation)
+		return "", fmt.Errorf("no workflow pins %s at a commit; forge-ci init writes the first pin: %w", src.Repository, errs.ErrValidation)
 	default:
-		return "", fmt.Errorf("the workflows pin %s at %s; pin one commit by hand first: %w", repository, strings.Join(pins, ", "), errs.ErrValidation)
+		return "", fmt.Errorf("the workflows pin %s at %s; pin one commit by hand first: %w", src.Repository, strings.Join(pins, ", "), errs.ErrValidation)
 	}
+}
+
+// gitLabPins reads literal includes of this fork from the consumer's pipeline.
+func gitLabPins(dir string, src domain.Source) []string {
+	body, err := os.ReadFile(filepath.Join(dir, ".gitlab-ci.yml")) //nolint:gosec // pipeline under the consumer's root.
+	if err != nil {
+		return nil
+	}
+
+	var pipeline struct {
+		Include yaml.Node `yaml:"include"`
+	}
+	if err := yaml.Unmarshal(body, &pipeline); err != nil {
+		return nil
+	}
+
+	entries := []*yaml.Node{&pipeline.Include}
+	if pipeline.Include.Kind == yaml.SequenceNode {
+		entries = pipeline.Include.Content
+	}
+
+	var pins []string
+
+	for _, entry := range entries {
+		if pin := gitLabIncludePin(entry, src); commitPin.MatchString(pin) {
+			pins = append(pins, pin)
+		}
+	}
+
+	return pins
+}
+
+func gitLabIncludePin(entry *yaml.Node, src domain.Source) string {
+	var include struct {
+		Component string `yaml:"component"`
+		Project   string `yaml:"project"`
+		Ref       string `yaml:"ref"`
+	}
+	if entry.Kind != yaml.MappingNode || entry.Decode(&include) != nil {
+		return ""
+	}
+
+	if strings.EqualFold(include.Project, src.Repository) {
+		return include.Ref
+	}
+
+	location, pin, _ := strings.Cut(include.Component, "@")
+	if i := strings.LastIndexByte(location, '/'); i >= 0 && strings.EqualFold(location[:i], src.Host+"/"+src.Repository) {
+		return pin
+	}
+
+	return ""
 }
 
 // rewritePins replaces from with to in every tracked text file but
@@ -165,11 +223,21 @@ func rewritePins(dir string, files []string, from, to, tag string) ([]string, er
 		}
 
 		text := pinComment.ReplaceAllStringFunc(string(body), func(m string) string {
-			if strings.HasPrefix(m, "@"+from) {
-				return "@" + to + comment
+			end := strings.IndexAny(m, "\"' \t\r")
+			if end < 0 {
+				end = len(m)
 			}
 
-			return m
+			if m[:end] != "@"+from {
+				return m
+			}
+
+			quote := ""
+			if end < len(m) && (m[end] == '"' || m[end] == '\'') {
+				quote = m[end : end+1]
+			}
+
+			return "@" + to + quote + comment + m[len(strings.TrimSuffix(m, "\r")):]
 		})
 
 		text = strings.ReplaceAll(text, from, to)

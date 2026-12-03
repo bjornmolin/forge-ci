@@ -96,6 +96,23 @@ func TestPin_MovesEveryTrackedPinButTheChangelog(t *testing.T) {
 	}
 }
 
+func TestPin_DiscoversGitLabPins(t *testing.T) {
+	t.Parallel()
+
+	for _, include := range []string{
+		"  component: forge.example/team/forge-ci/check@" + oldPin + "\n",
+		"  project: team/forge-ci\n  file: /templates/check.yml\n  ref: '" + oldPin + "'\n",
+	} {
+		dir, files := writeFiles(t, map[string]string{".gitlab-ci.yml": "include:\n" + include})
+		result, err := appconsumer.Pin(t.Context(), appconsumer.PinInput{
+			Checkout: fakeCheckout{tags: []string{"v0.2.0"}, origin: origin}, Ref: "v0.2.0", Dir: dir, Files: files,
+		})
+		if err != nil || result.From != oldPin || len(result.Changed) != 1 {
+			t.Errorf("include %s: result = %+v, error = %v", include, result, err)
+		}
+	}
+}
+
 func TestPin_RefusesTwoPinsOfTheFork(t *testing.T) {
 	t.Parallel()
 
