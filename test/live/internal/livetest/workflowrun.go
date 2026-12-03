@@ -822,7 +822,7 @@ func SetRepoVariable(tb TB, target Target, repo, name, value string) {
 // untagged and never asks.
 func RunnerLabel(tb TB, target Target) string {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	pool, _ := ordinaryPool(target.endpoint)
 	if len(pool.Tags) != 1 {
@@ -841,7 +841,7 @@ func RunnerLabel(tb TB, target Target) string {
 // has none.
 func PrivilegedRunnerLabel(tb TB, target Target) string {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	pool, published := privilegedPool(target.endpoint)
 	if !published {

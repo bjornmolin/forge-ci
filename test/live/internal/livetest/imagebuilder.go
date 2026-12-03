@@ -179,7 +179,7 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 
 func gitLabKanikoRunnerLabel(tb TB, target Target) string {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	ordinary, ok := ordinaryPool(target.endpoint)
 	if !ok {

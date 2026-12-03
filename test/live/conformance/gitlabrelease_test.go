@@ -420,6 +420,7 @@ type gitlabReleaseRow struct {
 	scenario     gitlabReleaseCase
 	settings     livetest.GitLabReleaseSettings
 	profile      gitlabConsumerProfile
+	buildLabel   string
 	archives     gitlabReleaseArchives
 	images       gitlabReleaseImages
 	pushed       livetest.JobImages
@@ -468,11 +469,15 @@ func runGitLabReleaseScenario(t *testing.T, consumerRoot string, scenario gitlab
 		t.Fatal("private-parent acceptance requires disposable scratch projects, not a retained demo")
 	}
 
+	// Resolve the tag once, before admission, and carry it into the policy.
+	// Kubernetes Kaniko uses its own profile, not the privileged-role builder.
+	var buildLabel string
 	if profile.releaseImages || len(profile.export) != 0 || bases {
-		livetest.ChooseImageBuilder(t, target)
+		buildLabel = livetest.ChooseImageBuilder(t, target).RunnerLabels[0]
+	} else {
+		buildLabel = livetest.PrivilegedRunnerLabel(t, target)
 	}
-
-	if livetest.PrivilegedRunnerLabel(t, target) == "" {
+	if buildLabel == "" {
 		livetest.NotCoveredf(t, "GitLab release requires the contract's tagged build pool")
 	}
 
@@ -489,7 +494,7 @@ func runGitLabReleaseScenario(t *testing.T, consumerRoot string, scenario gitlab
 
 	pushed := livetest.JobImages{}
 	row := gitlabReleaseRow{
-		consumerRoot: consumerRoot, scenario: scenario, settings: settings, profile: profile,
+		consumerRoot: consumerRoot, scenario: scenario, settings: settings, profile: profile, buildLabel: buildLabel,
 		archives: archives, images: pushGitLabReleaseImages(t, target, archives, pushed), pushed: pushed,
 	}
 
@@ -622,22 +627,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 		build = []string{profile.build}
 	}
 
-	// The consumer's checks and build commands, every planned family job, the
-	// final release-files invocation and the image and export jobs run on
-	// build-runner-tags-linux-amd64, which is never empty: the contract's
-	// privileged pool, whichever builder runs, since GitLab's restricted pool takes
-	// untagged jobs and has no tag to give. A lab that cannot run the
-	// selected builder reports the scenario not covered.
-	if profile.releaseImages || len(profile.export) != 0 || bases {
-		livetest.ChooseImageBuilder(t, target)
-	}
-
-	buildLabel := livetest.PrivilegedRunnerLabel(t, target)
-	if buildLabel == "" {
-		livetest.NotCoveredf(t, "a GitLab release's build jobs need a tag, and the contract publishes no privileged runner pool to take it from")
-	}
-
-	buildRunnerTags := []string{buildLabel}
+	buildRunnerTags := []string{row.buildLabel}
 
 	runnerTags := []string{}
 

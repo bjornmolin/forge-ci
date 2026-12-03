@@ -123,6 +123,7 @@ func TestKubernetesRunnerSelectionDoesNotFallBackToDinD(t *testing.T) {
 
 func TestGitLabKanikoUsesItsKubernetesProfile(t *testing.T) {
 	t.Setenv(liveProfileEnv, profileFull)
+	t.Setenv(livePreflightEnv, "1")
 	t.Setenv(GitLabImageBuilderEnv, ImageBuilderKaniko)
 	t.Setenv(KanikoJobImageArchiveEnv, "/prepared/kaniko.tar")
 
@@ -134,8 +135,8 @@ func TestGitLabKanikoUsesItsKubernetesProfile(t *testing.T) {
 		},
 	}}
 	probe := &recordingTB{}
-	if got := gitLabKanikoRunnerLabel(probe, target); got != "" || probe.fatal == "" {
-		t.Fatalf("without kaniko profile: label %q, fatal %q; want refusal, not privileged fallback", got, probe.fatal)
+	if got := gitLabKanikoRunnerLabel(probe, target); got != "" || probe.fatal == "" || len(probe.skips) != 0 {
+		t.Fatalf("without kaniko profile: label %q, fatal %q, skips %v; want refusal, not privileged fallback or early preflight skip", got, probe.fatal, probe.skips)
 	}
 
 	target.endpoint.Runners = append(target.endpoint.Runners, labcontract.RunnerPool{
