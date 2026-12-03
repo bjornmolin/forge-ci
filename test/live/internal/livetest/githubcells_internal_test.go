@@ -391,6 +391,22 @@ func TestGitHubCellRunsKeepTheRunsOneVisibility(t *testing.T) {
 			t.Errorf("%q: gave %v, want a usage refusal", words, err)
 		}
 	}
+
+	withoutIOS, err := GitHubCellRuns(root, SetMedium, append(githubTestRunWords(), "visibility=public", "exclude-demo=hello-ios"), release)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := slices.DeleteFunc(slices.Clone(runs), func(run string) bool { return strings.HasPrefix(run, "public\thello-ios\t") })
+	if len(want) >= len(runs) || !slices.Equal(withoutIOS, want) {
+		t.Fatal("exclude-demo should remove exactly the public iOS cells")
+	}
+
+	for _, words := range [][]string{{"exclude-demo="}, {"exclude-demo=typo"}, {"exclude-demo=hello-ios", "exclude-demo=hello-meta"}} {
+		if _, err := GitHubCellRuns(root, SetMedium, append(githubTestRunWords(), words...), release); !errors.Is(err, errs.ErrUsage) {
+			t.Errorf("%q: gave %v, want a usage refusal", words, err)
+		}
+	}
 }
 
 // The cells' kaniko job image is published as the organization's GHCR

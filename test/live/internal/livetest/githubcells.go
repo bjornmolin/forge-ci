@@ -179,6 +179,7 @@ func (cell GitHubCell) variant() bool {
 // visibility=<public|private> keeps that visibility of each cell alone, and
 // leaves out a cell without it, for an organization that cannot run the
 // other: one whose plan has no Actions minutes for private repositories.
+// exclude-demo=<demo> leaves out all hosted cells of one named demo.
 //
 // Everything a cell would be refused for later is refused here, before
 // anything runs: a setting its event does not take, a lint flavor the run
@@ -201,7 +202,7 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 		return nil, err
 	}
 
-	only, extra, err := githubCellRunVisibility(extra)
+	only, excluded, extra, err := githubCellSelection(extra)
 	if err != nil {
 		return nil, err
 	}
@@ -218,10 +219,10 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 
 	var runs []string
 
-	for _, cell := range GitHubCells {
-		visibilities := slices.DeleteFunc(cell.Visibilities(set, after), func(visibility string) bool {
-			return only != "" && visibility != only
-		})
+	cells := slices.DeleteFunc(slices.Clone(GitHubCells), func(cell GitHubCell) bool { return cell.Demo == excluded })
+
+	for _, cell := range cells {
+		visibilities := githubSelectedVisibilities(cell, set, after, only)
 		if len(visibilities) == 0 {
 			continue
 		}
@@ -245,6 +246,47 @@ func GitHubCellRuns(root, set string, extra []string, getenv func(string) string
 	}
 
 	return runs, nil
+}
+
+func githubSelectedVisibilities(cell GitHubCell, set, after, only string) []string {
+	return slices.DeleteFunc(cell.Visibilities(set, after), func(visibility string) bool {
+		return only != "" && visibility != only
+	})
+}
+
+func githubCellSelection(extra []string) (string, string, []string, error) {
+	only, extra, err := githubCellRunVisibility(extra)
+	if err != nil {
+		return "", "", nil, err
+	}
+
+	excluded, rest, err := githubCellExcludedDemo(extra)
+
+	return only, excluded, rest, err
+}
+
+func githubCellExcludedDemo(extra []string) (string, []string, error) {
+	var (
+		excluded string
+		rest     []string
+	)
+
+	for _, word := range extra {
+		demo, named := strings.CutPrefix(word, "exclude-demo=")
+		if !named {
+			rest = append(rest, word)
+
+			continue
+		}
+
+		if excluded != "" || !slices.ContainsFunc(GitHubCells, func(cell GitHubCell) bool { return cell.Demo == demo }) {
+			return "", nil, fmt.Errorf("setting %q: want one exclude-demo=<known hosted demo>: %w", word, errs.ErrUsage)
+		}
+
+		excluded = demo
+	}
+
+	return excluded, rest, nil
 }
 
 // githubCellWords are the settings one cell's trial is given, refused here

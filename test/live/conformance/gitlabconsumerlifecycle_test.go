@@ -150,6 +150,24 @@ func runGitLabConsumerLifecycle(t *testing.T, root string) {
 		livetest.NotCoveredf(t, "the snapshot and the release build images for %s only on tagged arm64 runners, which the lab has none of", platforms)
 	}
 
+	if livetest.PreflightRun() {
+		for _, archive := range []string{archives.job, archives.build, archives.buildah, archives.signer, archives.lint} {
+			if archive != "" {
+				livetest.CheckJobImageArchive(t, archive, false)
+			}
+		}
+
+		if archives.kaniko != "" {
+			livetest.CheckJobImageArchive(t, archives.kaniko, true)
+		}
+		// Mark only the selected leaves before the shared registry publication.
+		for _, visibility := range visibilities {
+			t.Run(visibility.Name, func(t *testing.T) { livetest.Admitted(t) })
+		}
+
+		return
+	}
+
 	pushed := livetest.JobImages{}
 	row := gitlabLifecycleRow{
 		consumerRoot: root, settings: settings, profile: profile,

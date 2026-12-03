@@ -128,6 +128,8 @@ func runForgejoConsumerLifecycle(t *testing.T, root string, private bool) {
 		t.Fatal(err)
 	}
 
+	livetest.Admitted(t)
+
 	keys := trialReleaseKeys(t, target, &facts)
 	route.apply(t, target)
 

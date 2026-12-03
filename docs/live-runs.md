@@ -1239,6 +1239,9 @@ fails naming both commits. `visibility=public` (or `private`) runs that
 visibility of each cell alone and leaves out a cell without it: for an
 organization whose plan has no Actions minutes for private repositories,
 whose private jobs GitHub never starts.
+Use `exclude-demo=hello-ios` when the run must omit all iOS cells, including
+native macOS builds. This filters the hosted plan and launcher alike without
+changing the visibility or runner settings of the remaining cells.
 
 | Set | Cells |
 |---|---|
