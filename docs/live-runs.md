@@ -2735,8 +2735,8 @@ layer as `demo-<name>-forge-ci`; GitLab's policy, publication and job-image
 projects are `demo-<name>-release-<role>`. It deletes nothing: the pull or
 merge request and its comments, the three runs, the tags, the release, the
 snapshot image, the packages and the bot's deploy key stay. The secrets and
-credential variables it set are deleted when the run ends, as the release
-demo's are, but GitLab's results-comment token: the lifecycle's merge request
+credential variables it set are deleted when the run ends, and GitLab's
+results-comment token is revoked. The lifecycle's merge request
 carries the gate's results comment, as the trial's does. The log prints
 `demo pull request: <url>` (GitLab `demo merge request: <url>`), `demo snapshot run: <url>` (GitLab `demo snapshot pipeline: <url>`),
 `demo snapshot image: <reference>` and `demo release: <url>`.
@@ -2747,11 +2747,8 @@ The consumer is `demo/demo-<name>` with its full history, its layer
 log prints `demo merge request: <url>`. The merge request keeps both of the
 trial's pipelines: the first fails on purpose, refusing an inert misplaced
 signing variable, and the second passes. When the run ends the variables are
-deleted, all but one: the results-comment project access token and its
-`PR_COMMENT_TOKEN` variable stay, so a rerun or a new merge request while the
-demo is shown still gets its comment. The token is the project's own,
-Reporter with the `api` scope, expires after 30 days, and goes with the
-project on `demo-delete`.
+deleted, including `PR_COMMENT_TOKEN`, and its project access token is revoked.
+Existing comments remain; a new run needs a fresh credential to post comments.
 
 On GitHub, `demo-list` and `demo-delete` run inside the same hosted session as
 `demo`, with `org=<id>`. Every demo repository is named `demo-<name>` on every
@@ -2767,7 +2764,7 @@ forge; trials never use the name.
 | Same name again | reset | reset | refused |
 | History | one parentless commit | one parentless commit | the consumer's history, then one commit of rendered pins |
 | Visibility | public and private | as the trial | public |
-| Repository secrets | gone with the repository | left in place | deleted when the run ends, but GitLab's results-comment token (`PR_COMMENT_TOKEN`), kept for 30 days so the merge request still comments |
+| Repository secrets | gone with the repository | left in place | deleted when the run ends; GitLab's results-comment token is revoked |
 
 The two accounts stay apart by construction: demo mode acts only as `demo`, and
 every other run of this tier refuses a `demo` contract, so no trial can reset a

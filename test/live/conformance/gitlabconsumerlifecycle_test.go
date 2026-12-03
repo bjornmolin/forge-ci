@@ -88,7 +88,7 @@ const gitlabMainPushRule = `$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_REF_NAME
 // run in the demo's kept projects, the consumer pushed with its history:
 // demo-<name>, its layer demo-<name>-forge-ci and its helpers
 // demo-<name>-release-<role>. Nothing is deleted. The credential variables
-// are deleted when the run ends, except the results comment token, and the
+// are removed and the results comment token revoked when the run ends. The
 // log names the merge request, the snapshot and the release to show.
 func TestGitLabLayer_ConsumerLifecycle(t *testing.T) {
 	livetest.RegisterLiveScenario(t, livetest.BuildsBases)

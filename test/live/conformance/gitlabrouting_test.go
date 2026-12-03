@@ -23,6 +23,47 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/runners"
 )
 
+func TestGitLabDemoCommentCredentialCleanup(t *testing.T) {
+	t.Setenv("FORGE_CI_LIVE_DEMO", "fixture")
+	requests := make(chan string, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Method + " " + r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "POST /api/v4/projects/42/access_tokens":
+			_, _ = io.WriteString(w, `{"id":7,"token":"fixture-comment-token"}`)
+		case "POST /api/v4/projects/42/variables":
+			_, _ = io.WriteString(w, `{"key":"PR_COMMENT_TOKEN"}`)
+		case "DELETE /api/v4/projects/42/access_tokens/7":
+			w.WriteHeader(http.StatusNoContent)
+		case "DELETE /api/v4/projects/42/variables/PR_COMMENT_TOKEN":
+			if scope := r.URL.Query().Get("filter[environment_scope]"); scope != "pr/comment" {
+				t.Errorf("unexpected variable deletion scope: %q", scope)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := gitlabapi.NewClient("fixture", gitlabapi.WithBaseURL(server.URL+"/api/v4/"), gitlabapi.WithHTTPClient(server.Client()))
+	require.NoError(t, err)
+	t.Run("install and clean up", func(t *testing.T) {
+		require.Equal(t, "fixture-comment-token", installGitLabResultsCommentToken(t, t.Context(), client, "42"))
+	})
+	close(requests)
+	var got []string
+	for request := range requests {
+		got = append(got, request)
+	}
+	require.Equal(t, []string{
+		"POST /api/v4/projects/42/access_tokens",
+		"POST /api/v4/projects/42/variables",
+		"DELETE /api/v4/projects/42/access_tokens/7",
+		"DELETE /api/v4/projects/42/variables/PR_COMMENT_TOKEN",
+	}, got)
+}
+
 func TestGitLabKanikoRegistration_UsesAdvertisedTag(t *testing.T) {
 	t.Parallel()
 

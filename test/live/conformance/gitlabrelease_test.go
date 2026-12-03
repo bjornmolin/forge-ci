@@ -610,8 +610,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 
 	protectGitLabReleaseTags(ctx, t, client, project, deploy.ID)
 
-	// A kept demo holds no key or token once the run is over, but for the
-	// results comment token (installGitLabResultsCommentToken).
+	// A kept demo holds no key or token once the run is over.
 	if livetest.DemoName() != "" {
 		livetest.DeleteSecretsAfter(t, target, repo, gitlabReleaseSecrets)
 	}

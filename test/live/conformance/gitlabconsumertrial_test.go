@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -119,8 +120,7 @@ func runGitLabConsumerTrial(t *testing.T, root string, private bool) {
 		canary   = "inert-signer-scope-canary"
 	)
 
-	// A kept demo holds no key once the run is over, and keeps the results
-	// comment token (installGitLabResultsCommentToken).
+	// The comment credential has its own scoped cleanup.
 	if demo != "" {
 		livetest.DeleteSecretsAfter(t, target, repo, []string{variable})
 	}
@@ -288,35 +288,49 @@ func gitlabConsumerPostsResultsComment(t *testing.T, root string, consumer livet
 // installGitLabResultsCommentToken does what docs/gitlab.md asks of a project
 // that sets pr-comment: a project access token with the api scope and the
 // Reporter role, as a masked variable only the pr/comment environment reads.
-// The token is the scratch project's and ends with it, or after a week. A
-// kept demo keeps it and its variable, the one credential a demo keeps, for
-// 30 days, so a rerun or a new merge request while the demo is shown still
-// gets its comment: it can only comment on that one project, and
-// `demo-delete` removes it with the project.
+// The token expires after a week at most. A kept demo revokes the token
+// and removes its scoped variable at the end of the run.
 func installGitLabResultsCommentToken(t *testing.T, ctx context.Context, client *gitlabapi.Client, project string) string {
 	t.Helper()
-
-	days := 7
-	if livetest.DemoName() != "" {
-		days = 30
-	}
 
 	token, _, err := client.ProjectAccessTokens.CreateProjectAccessToken(project, &gitlabapi.CreateProjectAccessTokenOptions{
 		Name:        new("pr-check-results-comment"),
 		Scopes:      new([]string{"api"}),
 		AccessLevel: new(gitlabapi.ReporterPermissions),
-		ExpiresAt:   new(gitlabapi.ISOTime(time.Now().AddDate(0, 0, days))),
+		ExpiresAt:   new(gitlabapi.ISOTime(time.Now().AddDate(0, 0, 7))),
 	}, gitlabapi.WithContext(ctx))
 	if err != nil {
 		t.Fatalf("create the results comment token: %v", err)
 	}
 
+	const scope = "pr/comment"
+	stored := false
+	if livetest.DemoName() != "" {
+		t.Cleanup(func() {
+			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			defer stop()
+
+			response, revokeErr := client.ProjectAccessTokens.RevokeProjectAccessToken(project, token.ID, gitlabapi.WithContext(cleanup))
+			if revokeErr != nil && (response == nil || response.StatusCode != http.StatusNotFound) {
+				t.Errorf("could not revoke GitLab results-comment token %d", token.ID)
+			}
+			if stored {
+				response, removeErr := client.ProjectVariables.RemoveVariable(project, gitlabResultsCommentVariable,
+					&gitlabapi.RemoveProjectVariableOptions{Filter: &gitlabapi.VariableFilter{EnvironmentScope: scope}}, gitlabapi.WithContext(cleanup))
+				if removeErr != nil && (response == nil || response.StatusCode != http.StatusNotFound) {
+					t.Error("could not remove GitLab results-comment variable from pr/comment")
+				}
+			}
+		})
+	}
+
 	if _, _, err = client.ProjectVariables.CreateVariable(project, &gitlabapi.CreateProjectVariableOptions{
 		Key: new(gitlabResultsCommentVariable), Value: new(token.Token),
-		Masked: new(true), Protected: new(false), EnvironmentScope: new("pr/comment"),
+		Masked: new(true), Protected: new(false), EnvironmentScope: new(scope),
 	}, gitlabapi.WithContext(ctx)); err != nil {
-		t.Fatalf("store the results comment token: %v", err)
+		t.Fatal("could not store the GitLab results-comment token")
 	}
+	stored = true
 
 	return token.Token
 }
