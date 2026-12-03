@@ -397,6 +397,10 @@ func TestPrepareLayerRepeatsExactPlanIdentityWithFixedCommitDates(t *testing.T) 
 	repo := ScratchRepo(LayerScenario(ConsumerTrial))
 	first := PrepareLayer(t, target, repo)
 
+	// This local-only preparation is part of the complete admission plan,
+	// not a lab effect. The preflight must see precisely the live identity.
+	t.Setenv(livePreflightEnv, "1")
+
 	second := PrepareLayer(t, target, repo)
 	if first.ServerURL != second.ServerURL || first.Repository != second.Repository || first.Commit != second.Commit || first.BinarySHA256 != second.BinarySHA256 {
 		t.Fatalf("preparation changed identity: first=%+v second=%+v", first, second)

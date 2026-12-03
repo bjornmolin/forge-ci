@@ -110,7 +110,7 @@ func TestInRunner_ForgePackages_NPMPublishReachesTheRegistry(t *testing.T) {
 					forge, name, version)
 			}
 
-			conclusion := livetest.RunWorkflow(t, target, repo, "forge-packages-npm",
+			conclusion := runNativeProbe(t, target, repo, "forge-packages-npm",
 				npmPublishProbe(target, assetURL, name, version))
 			if conclusion != "success" {
 				t.Fatalf("%s: the publish/consume job concluded %q — npm publication, exact-version installation, runtime content or dist-tag verification failed",
@@ -275,7 +275,7 @@ VERIFY
 	return `on: [push]
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     container:
       image: node:24
     steps:
@@ -497,7 +497,7 @@ func runMavenDeploy(t *testing.T, forge provider.ForgeAPI, tag, groupID, artifac
 			forge, name, version)
 	}
 
-	conclusion := livetest.RunWorkflow(t, target, repo, "forge-packages-maven",
+	conclusion := runNativeProbe(t, target, repo, "forge-packages-maven",
 		mavenDeployProbe(target, assetURL, groupID, artifactID, version, tag, snapshot))
 	if conclusion != "success" {
 		t.Fatalf("%s: the deploy job concluded %q — `publish forge-packages deploy --project-type maven` did not complete against this forge",
@@ -647,7 +647,7 @@ fi
 	return `on: [push]
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     container:
       image: maven:3.9-eclipse-temurin-21
     steps:

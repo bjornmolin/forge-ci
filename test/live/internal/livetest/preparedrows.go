@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
@@ -26,18 +28,37 @@ import (
 // (FORGE_CI_LIVE_AFTER) takes out what that set ran. A pattern whose rows
 // are all outside the set, or all ran in the set after, is refused: the
 // launcher would otherwise run their tests whole.
-func FocusedRowRuns(run string) ([]string, error) {
+//
+// A row whose runner pool the endpoint the run drives does not publish
+// (cellPools), whether of its job profile or of the build pool an ordinary
+// pool with a profile routes its image builds to, is left out, and returned
+// beside the patterns: it is neither run nor failed. A pattern whose every
+// row is left out is refused with the reasons.
+func FocusedRowRuns(run string) ([]string, []LeftOutRow, error) {
 	scope, err := liveScope()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	set, after, err := liveSetAndAfter()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	var rows []string
+	lab, err := currentLabContract()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	endpoints, err := liveEndpoints(lab)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var (
+		rows    []string
+		leftOut []LeftOutRow
+	)
 
 	selects := false
 
@@ -46,27 +67,123 @@ func FocusedRowRuns(run string) ([]string, error) {
 			continue
 		}
 
-		selected, err := preparedRowRuns(forge, run, set, after)
+		forgeRows, forgeLeftOut, err := focusedForgeRows(forge, run, set, after, endpoints)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
-		rows = append(rows, selected...)
+		rows, leftOut = append(rows, forgeRows...), append(leftOut, forgeLeftOut...)
 
 		if all, _ := preparedRowRuns(forge, run, SetFull, ""); len(all) != 0 {
 			selects = true
 		}
 
 		if err := noRowOfATable(forge, run); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
-	if selects && len(rows) == 0 {
-		return nil, fmt.Errorf("the run pattern %q selects no row of the %s: %w", run, setName(set, after), errs.ErrUsage)
+	if len(rows) != 0 {
+		return rows, leftOut, nil
 	}
 
-	return rows, nil
+	if err := emptyFocusedSelection(run, set, after, selects, leftOut); err != nil {
+		return nil, nil, err
+	}
+
+	return rows, leftOut, nil
+}
+
+func emptyFocusedSelection(run, set, after string, selects bool, leftOut []LeftOutRow) error {
+	if len(leftOut) != 0 {
+		reasons := make([]string, 0, len(leftOut))
+		for _, row := range leftOut {
+			reasons = append(reasons, row.Row+": "+row.Reason)
+		}
+
+		return fmt.Errorf("the run pattern %q selects only rows of the %s that this run leaves out, so nothing would run: %s: %w",
+			run, setName(set, after), strings.Join(reasons, "; "), errs.ErrUsage)
+	}
+
+	if selects {
+		return fmt.Errorf("the run pattern %q selects no row of the %s: %w", run, setName(set, after), errs.ErrUsage)
+	}
+
+	return nil
+}
+
+// focusedForgeRows are FocusedRowRuns's patterns of forge's table, and the
+// rows of it the run leaves out.
+func focusedForgeRows(forge, run, set, after string, endpoints map[provider.ForgeAPI]labcontract.Endpoint) ([]string, []LeftOutRow, error) {
+	cases, selected, err := preparedRowCases(forge, run, set, after)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var (
+		rows    []string
+		leftOut []LeftOutRow
+	)
+
+	for at, trialCase := range cases {
+		reason, err := poolGap(endpoints, forge, trialCase)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		if reason != "" {
+			leftOut = append(leftOut, LeftOutRow{Row: PreparedCaseTest(forge, trialCase.Event) + "/" + trialCase.Name(), Reason: reason})
+
+			continue
+		}
+
+		rows = append(rows, selected[at])
+	}
+
+	return rows, leftOut, nil
+}
+
+// poolGap reports missing scheduling pools for profiled GitLab trials and
+// Forgejo pull requests and releases. It leaves other rows unchanged.
+func poolGap(endpoints map[provider.ForgeAPI]labcontract.Endpoint, forge string, trialCase PreparedCase) (string, error) {
+	endpoint, driven := endpoints[provider.ForgeAPI(forge)]
+	if driven && forge == forgeGitLab && trialCase.Profile != "" {
+		switch trialCase.Event {
+		case TrialPullRequest:
+			_, reason, err := gitLabMRPool(endpoint, trialCase.Profile)
+
+			return reason, err
+		case TrialRelease:
+			_, reason, err := gitLabReleasePools(endpoint, trialCase.Builder == ImageBuilderKaniko, "", trialCase.Profile)
+
+			return reason, err
+		}
+	}
+
+	if forge != forgeForgejo || (trialCase.Event != TrialPullRequest && trialCase.Event != TrialRelease) || !driven {
+		return "", nil
+	}
+
+	_, reason, err := cellPools(endpoint, trialCase.Profile, trialCase.Builder, trialCase.Event != TrialPullRequest)
+
+	return reason, err
+}
+
+// LeftOutRow is a row of a table that a run leaves out, and why: the
+// endpoint it drives publishes no runner pool the row runs on.
+type LeftOutRow struct {
+	Row    string `json:"row"`
+	Reason string `json:"reason"`
+}
+
+// liveLeftOutPrefix opens the line of the run's log that records a row the
+// run left out, as LeftOutRow.String spells it.
+const liveLeftOutPrefix = "FORGE_CI_LIVE_LEFT_OUT "
+
+// String is the row's line in the run's log: the prefix, the row's test
+// name, a colon and the reason.
+func (row LeftOutRow) String() string {
+	return liveLeftOutPrefix + row.Row + ": " + row.Reason
 }
 
 // liveSetAndAfter are the run set of a prepared run and the set its delta
@@ -333,20 +450,31 @@ func noRowOfATable(forge, run string) error {
 // Only the cases of set are selected, each with its visibilities in the set
 // less those it ran with in the set after (PreparedCase.Visibilities).
 func preparedRowRuns(forge, run, set, after string) ([]string, error) {
+	_, rows, err := preparedRowCases(forge, run, set, after)
+
+	return rows, err
+}
+
+// preparedRowCases are preparedRowRuns's patterns and, at the same index,
+// the case of each.
+func preparedRowCases(forge, run, set, after string) ([]PreparedCase, []string, error) {
 	filters, err := runFilters(run)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	var rows []string
+	var (
+		cases []PreparedCase
+		rows  []string
+	)
 
-	for _, c := range PreparedCases(forge) {
-		visibilities := c.Visibilities(set, after)
+	for _, trialCase := range PreparedCases(forge) {
+		visibilities := trialCase.Visibilities(set, after)
 		if len(visibilities) == 0 {
 			continue
 		}
 
-		name := append([]string{PreparedCaseTest(forge, c.Event)}, strings.Split(c.Name(), "/")...)
+		name := append([]string{PreparedCaseTest(forge, trialCase.Event)}, strings.Split(trialCase.Name(), "/")...)
 
 		var alternatives []string
 
@@ -357,11 +485,12 @@ func preparedRowRuns(forge, run, set, after string) ([]string, error) {
 		}
 
 		if len(alternatives) != 0 {
+			cases = append(cases, trialCase)
 			rows = append(rows, strings.Join(alternatives, "|"))
 		}
 	}
 
-	return rows, nil
+	return cases, rows, nil
 }
 
 // runFilter is one alternative of a `go test -run` pattern: a regular
@@ -421,6 +550,23 @@ func runFilters(run string) ([]runFilter, error) {
 	}
 
 	return filters, level(len(run))
+}
+
+// SelectsPreparedCase distinguishes a selected case from a slash-delimited
+// prefix Go's test runner would enter while looking for deeper subtests.
+func SelectsPreparedCase(pattern, test string, c PreparedCase) (bool, error) {
+	filters, err := runFilters(pattern)
+	if err != nil {
+		return false, err
+	}
+
+	name := append(strings.Split(test, "/"), strings.Split(c.Name(), "/")...)
+
+	return slices.ContainsFunc(filters, func(filter runFilter) bool {
+		_, selected := filter.row(name, c.Visibilities(SetFull, ""))
+
+		return selected
+	}), nil
 }
 
 // row is the pattern that runs the case named name, <test>/<lane>/<demo>/

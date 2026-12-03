@@ -140,18 +140,42 @@ fi
 # A delta run (FORGE_CI_LIVE_AFTER) has the rows and scenarios of its set
 # that the set after did not run; of the full set, Go says which scenarios
 # to skip ($skipped).
+#
+# A row whose runner pool the endpoint does not publish, such as one of a job
+# profile the lab has not enabled, is left out: Go prints a
+# FORGE_CI_LIVE_LEFT_OUT line for each after the rows ($left_out), saying
+# why; the run's log records each, and the row neither runs nor fails. Its
+# test is still a table's, so the run of everything else leaves it out too.
 rows=()
 table_rows=()
+left_out=()
+table_left_out=()
 others=$scenario
 skipped=
-if [[ "$profile" == focused && -n "${FORGE_CI_LIVE_PREPARED:-}" && -z "${FORGE_CI_LIVE_CONSUMER:-}" && -z "$preflight" ]]; then
+# read_focused_rows <rows> <left-out> <output>: the row patterns and the
+# left-out lines of a focused-rows output, into the two named arrays.
+read_focused_rows() {
+  local -n patterns=$1 left=$2
+  local line
+  patterns=() left=()
+  while IFS= read -r line; do
+    case $line in
+    '') ;;
+    'FORGE_CI_LIVE_LEFT_OUT '*) left+=("$line") ;;
+    *) patterns+=("$line") ;;
+    esac
+  done <<<"$3"
+}
+if [[ "$profile" == focused && -n "${FORGE_CI_LIVE_PREPARED:-}" && -z "${FORGE_CI_LIVE_CONSUMER:-}" ]]; then
   # go run gives any refusal status 1; a pattern Go refuses is a usage error.
-  focused_rows=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight focused-rows "$scenario") || exit 2
-  [[ -z "$focused_rows" ]] || mapfile -t rows <<<"$focused_rows"
+  focused=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight focused-rows "$scenario") || exit 2
+  read_focused_rows rows left_out "$focused"
+  [[ ${#left_out[@]} -eq 0 ]] || printf '%s\n' "${left_out[@]}"
   table_rows=("${rows[@]}")
+  table_left_out=("${left_out[@]}")
   if [[ "${FORGE_CI_LIVE_SET:-full}" != full || -n "${FORGE_CI_LIVE_AFTER:-}" ]]; then
-    focused_rows=$(cd -- "$repo_root" && FORGE_CI_LIVE_SET=full FORGE_CI_LIVE_AFTER='' "$go_bin" run ./test/live/internal/livetest/preflight focused-rows "$scenario") || exit 2
-    [[ -z "$focused_rows" ]] || mapfile -t table_rows <<<"$focused_rows"
+    focused=$(cd -- "$repo_root" && FORGE_CI_LIVE_SET=full FORGE_CI_LIVE_AFTER='' "$go_bin" run ./test/live/internal/livetest/preflight focused-rows "$scenario") || exit 2
+    read_focused_rows table_rows table_left_out "$focused"
     others=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight focused-scenarios "$scenario") || exit 2
     skipped=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight focused-skip "$scenario") || exit 2
   fi
@@ -310,6 +334,7 @@ source_commit=$(git -C "$repo_root" rev-parse --verify HEAD 2>/dev/null || print
     [[ -z "${!input:-}" ]] || printf '%s=%q\n' "${input,,}" "${!input}"
   done
   printf '%s\n' "$preflight_report"
+  [[ ${#left_out[@]} -eq 0 ]] || printf '%s\n' "${left_out[@]}"
 } >"$log"
 
 filter=()
@@ -404,10 +429,15 @@ run_suite() {
 
 # The tests whose rows run a process each, as one pattern: the binary that
 # has such a test runs its rows, and the run of everything else the pattern
-# selects leaves these tests out.
+# selects leaves these tests out, a test whose rows are all left out too.
 row_tests=
 for row in "${table_rows[@]}"; do
   [[ "|$row_tests|" == *"|${row%%/*}|"* ]] || row_tests+=${row_tests:+|}${row%%/*}
+done
+for line in "${table_left_out[@]}"; do
+  row="${line#FORGE_CI_LIVE_LEFT_OUT }"
+  row="^${row%%/*}\$"
+  [[ "|$row_tests|" == *"|$row|"* ]] || row_tests+=${row_tests:+|}$row
 done
 rows_run=0
 
@@ -421,8 +451,8 @@ while IFS= read -r package; do
   [[ "$interrupted" -eq 0 ]] || break
   rest=("${filter[@]}")
   skip=$skipped
+  [[ -z "$row_tests" ]] || skip=$row_tests${skipped:+|$skipped}
   if [[ ${#rows[@]} -gt 0 ]]; then
-    skip=$row_tests${skipped:+|$skipped}
     package_tests=$(cd -- "$package" && "$state/tests/${package##*/}.test" -test.list "$row_tests" 6>&- 9>&- 8>&-)
     for row in "${rows[@]}"; do
       [[ "$interrupted" -eq 0 ]] || break
@@ -445,7 +475,7 @@ done <<<"$packages"
 # whole once its logger has ended (livetest.RerunRows); only a row this
 # invocation ran is run again, and a rerun never is. The rerun's process is
 # the row's result, and the log and verdict.json keep both attempts.
-if [[ "$interrupted" -eq 0 && ${#row_slot[@]} -gt 0 ]]; then
+if [[ -z "$preflight" && "$interrupted" -eq 0 && ${#row_slot[@]} -gt 0 ]]; then
   close_log
   rerun_rows=$(cd -- "$repo_root" && "$go_bin" run ./test/live/internal/livetest/preflight rerun-rows "$log" 6>&- 9>&-) || rerun_rows=
   open_log

@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	appvalidate "github.com/diggsweden/forge-ci/internal/app/validate"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
 
@@ -66,9 +67,31 @@ func (layer Layer) ValidateConsumerTrial(workflows map[string]string, facts Cons
 		facts.Secrets["RELEASE_GPG_PASSPHRASE"] = facts.Secrets["RELEASE_COSIGN_PASSPHRASE"]
 	}
 
-	_, err := layer.PlanConsumer(workflows, facts)
+	plan, err := layer.PlanConsumer(workflows, facts)
+	if err != nil || layer.admin == nil {
+		return err
+	}
 
-	return err
+	return layer.validateConsumerLayerInputs(workflows, plan)
+}
+
+// Isolation validates the whole rendered workflow directory even on a PR.
+// Check the same declarations from the exact candidate snapshot at admission.
+func (layer Layer) validateConsumerLayerInputs(workflows map[string]string, plan ConsumerPlan) error {
+	var findings []string
+
+	for _, name := range sortedKeys(workflows) {
+		text := plan.Render(workflows[name])
+		for _, v := range appvalidate.LayerInputViolations(layer.Repository, []byte(text), layer.admin.read) {
+			findings = append(findings, fmt.Sprintf("%s:%d: %s", name, v.Line, v.Msg))
+		}
+	}
+
+	if len(findings) > 0 {
+		return fmt.Errorf("consumer workflows do not match the candidate layer: %w\n%s", errs.ErrValidation, strings.Join(findings, "\n"))
+	}
+
+	return nil
 }
 
 // Follow local reusable calls even when a callee has no event trigger. Job

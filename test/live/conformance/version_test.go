@@ -46,6 +46,7 @@ func TestInRunner_VersionCommitsTheChangelogRelease(t *testing.T) {
 	}
 
 	target := livetest.Accept(t, provider.ForgeForgejo)
+	label := livetest.InRunnerProbeLabel(t, target)
 
 	gitURL, fingerprint, ok := livetest.SSHRoute(t, target, livetest.ScratchRepo(name))
 	if !ok {
@@ -76,8 +77,8 @@ func TestInRunner_VersionCommitsTheChangelogRelease(t *testing.T) {
 		Branch: layerMain, Message: "test: seed the version probe",
 		Files: map[string]string{
 			"CHANGELOG.md": "# Changelog\n",
-			".forgejo/workflows/" + versionDryRunWorkflow + ".yml":  versionWorkflow(prelude, release, command, true),
-			".forgejo/workflows/" + versionReleaseWorkflow + ".yml": versionWorkflow(prelude, release, command, false),
+			".forgejo/workflows/" + versionDryRunWorkflow + ".yml":  bindProbeRunner(versionWorkflow(prelude, release, command, true), label),
+			".forgejo/workflows/" + versionReleaseWorkflow + ".yml": bindProbeRunner(versionWorkflow(prelude, release, command, false), label),
 		},
 	})
 

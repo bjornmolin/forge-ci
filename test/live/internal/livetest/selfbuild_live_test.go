@@ -74,8 +74,25 @@ func TestForgeCI_SelfBuild(t *testing.T) {
 		t.Fatal("this bounded self-build trial requires a native amd64 runner")
 	}
 
-	consumer := OpenConsumer(t, target, root)
+	var pool labcontract.RunnerPool
+	if forge != provider.ForgeGitLab {
+		pool, err = forgejoNativeTrialPool(target.endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(pool.Tags) != 1 {
+			t.Fatalf("self-build needs one runner label, got %q", pool.Tags)
+		}
+
+		t.Logf("self-build selects %s/%s with label %s", pool.JobBackend, pool.JobProfile, pool.Tags[0])
+	}
+
+	// The checkout and pool are validated above. Opening the consumer uses a
+	// credentialed tool environment, which must stay behind admission.
 	Admitted(t)
+
+	consumer := OpenConsumer(t, target, root)
 
 	repo := NewBareScratchRepo(t, target, "self-build-"+strconv.FormatInt(time.Now().UnixNano(), 36), consumer.ObjectFormat, true)
 	if forge == provider.ForgeGitLab {
@@ -84,7 +101,7 @@ func TestForgeCI_SelfBuild(t *testing.T) {
 		return
 	}
 
-	labels, err := json.Marshal([]string{RunnerLabel(t, target)})
+	labels, err := json.Marshal(pool.Tags)
 	if err != nil {
 		t.Fatal(err)
 	}

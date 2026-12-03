@@ -33,6 +33,12 @@ import (
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
 
+func runNativeProbe(t *testing.T, target livetest.Target, repo, name, body string) string {
+	t.Helper()
+
+	return livetest.RunWorkflow(t, target, repo, name, bindProbeRunner(body, livetest.InRunnerProbeLabel(t, target)))
+}
+
 func TestInRunner_DetectsItsOwnRuntime(t *testing.T) {
 	livetest.RegisterLiveScenario(t)
 
@@ -48,7 +54,7 @@ func TestInRunner_DetectsItsOwnRuntime(t *testing.T) {
 			// held constant is the claim — each forge presents a runtime a
 			// detector can identify unambiguously — so the scenario is one
 			// assertion expressed in each dialect rather than two tests.
-			conclusion := livetest.RunWorkflow(t, target, repo, "detect-runtime", runtimeProbe(forge))
+			conclusion := runNativeProbe(t, target, repo, "detect-runtime", runtimeProbe(forge))
 			if conclusion != "success" {
 				t.Errorf("%s: the in-runner runtime check concluded %q — this forge no longer presents the runtime the detector assumes",
 					forge, conclusion)
@@ -83,7 +89,7 @@ func runtimeProbe(forge provider.ForgeAPI) string {
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: report the runtime this forge presents
         run: |
@@ -131,7 +137,7 @@ func TestInRunner_ProductDetectsItsRunner(t *testing.T) {
 			// result; the expected dialect is passed in rather than derived in
 			// the job, because what is under test is the product's answer, not
 			// the fixture's cleverness.
-			conclusion := livetest.RunWorkflow(t, target, repo, "detect-runner",
+			conclusion := runNativeProbe(t, target, repo, "detect-runner",
 				productProbe(target, assetURL, expectedRunner(forge)))
 			if conclusion != "success" {
 				t.Errorf("%s: the product's runner detection concluded %q inside a real job — it is reporting the wrong runtime, so annotations and step summaries go to the wrong place",
@@ -167,7 +173,7 @@ func productProbe(target livetest.Target, assetURL, want string) string {
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: the product reports its own runner
         run: |
@@ -208,7 +214,7 @@ func TestInRunner_NoGitHubAnnotationsOnOtherForges(t *testing.T) {
 
 			assetURL := livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci")
 
-			conclusion := livetest.RunWorkflow(t, target, repo, "annotation-dialect",
+			conclusion := runNativeProbe(t, target, repo, "annotation-dialect",
 				annotationProbe(target.Forge, livetest.ProbePrelude(target, assetURL)))
 			if conclusion != "success" {
 				t.Errorf("%s: run concluded %q — the product emitted GitHub workflow commands on a runner that does not render them, so its diagnostics reach the log as literal text",
@@ -246,7 +252,7 @@ func TestInRunner_StepSummaryReachesAReader(t *testing.T) {
 
 			assetURL := livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci")
 
-			conclusion := livetest.RunWorkflow(t, target, repo, "step-summary",
+			conclusion := runNativeProbe(t, target, repo, "step-summary",
 				summaryProbe(target, assetURL))
 			if conclusion != "success" {
 				t.Errorf("%s: run concluded %q — the step summary reached no reader, so a job that reported one produced nothing anybody sees",
@@ -293,7 +299,7 @@ func TestInRunner_NativeStepSummary(t *testing.T) {
 
 			assetURL := livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci")
 
-			conclusion := livetest.RunWorkflow(t, target, repo, "native-step-summary",
+			conclusion := runNativeProbe(t, target, repo, "native-step-summary",
 				nativeSummaryWorkflow(livetest.ProbePrelude(target, assetURL)))
 			if conclusion != "success" {
 				t.Errorf("%s: run concluded %q — the step summary did not reach FORGEJO_STEP_SUMMARY alone", forge, conclusion)
@@ -349,7 +355,7 @@ func TestInRunner_StepOutputsReachTheRunnersOutputFile(t *testing.T) {
 
 			assetURL := livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci")
 
-			conclusion := livetest.RunWorkflow(t, target, repo, "step-outputs",
+			conclusion := runNativeProbe(t, target, repo, "step-outputs",
 				outputFileProbe(target.Forge, livetest.ProbePrelude(target, assetURL)))
 			if conclusion != "success" {
 				t.Errorf("%s: run concluded %q — step outputs did not reach the file this runner reads, so a later step sees an empty value and silently uses its default",

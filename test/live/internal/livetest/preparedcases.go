@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
 	"github.com/diggsweden/forge-ci/internal/domain/enforcement"
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 )
@@ -60,6 +62,11 @@ type PreparedCase struct {
 	// Half is the one visibility the case runs with in a set below the full
 	// one; empty, both. A private lane's cases run private in every set.
 	Half string
+	// Profile is the job profile of the runner pool the case's jobs run on,
+	// the last element of its name; empty, the ordinary pool. Its image builds
+	// run on the pool of their builder's build profile (cellPools). A run
+	// leaves the case out where the endpoint publishes no such pool.
+	Profile labcontract.JobProfile
 }
 
 // The run sets, each within the next: the small one for the loop after a
@@ -316,6 +323,16 @@ var ForgejoPreparedCases = []PreparedCase{
 	// workspace is hello-npm-package, whose root bundles its member.
 	{Lane: LanePrivate, Demo: "hello-maven-reactor", Event: TrialPullRequest, JobImage: flavorJava, Builder: ImageBuilderKaniko, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-maven-reactor", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Runtime: runtimeTargetJava, Platforms: nativePlatform, Set: SetMedium},
+	// The Go demos again on the pools of OpenShift's default job profiles:
+	// every job runs as the profile's user, and a release's kaniko builds run
+	// on the kaniko-userns build pool. restricted-v2, the lab's default, has
+	// a pull request in the small set and a release, signing included, in
+	// the medium set; restricted-v3 and nonroot-v2 the pull request in the
+	// full set.
+	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialPullRequest, JobImage: flavorGo, Builder: ImageBuilderKaniko, Profile: labcontract.JobProfileRestrictedV2, Set: SetSmall},
+	{Lane: LanePrivate, Demo: "hello-go-service", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderKaniko, Platforms: nativePlatform, Profile: labcontract.JobProfileRestrictedV2, Set: SetMedium},
+	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialPullRequest, JobImage: flavorGo, Builder: ImageBuilderKaniko, Profile: labcontract.JobProfileRestrictedV3, Set: SetFull},
+	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialPullRequest, JobImage: flavorGo, Builder: ImageBuilderKaniko, Profile: labcontract.JobProfileNonrootV2, Set: SetFull},
 	// Cargo without a container: a command and the library crate it links,
 	// compiled by cargo in the build job.
 	{Lane: LanePrivate, Demo: "hello-cargo-cli", Event: TrialPullRequest, JobImage: flavorRust, Builder: ImageBuilderKaniko, Set: SetSmall},
@@ -334,6 +351,11 @@ var ForgejoPreparedCases = []PreparedCase{
 	// its base-image cache.
 	{Lane: LaneBaseGraph, Demo: "hello-base-images", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderBuildah, Set: SetMedium},
 	{Lane: LaneBaseGraph, Demo: "hello-base-images", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderKaniko, Set: SetMedium},
+	// The graph on restricted-v2, its stages signed there and built on each
+	// builder's build pool: kaniko on kaniko-userns, Buildah on
+	// nested-container.
+	{Lane: LaneBaseGraph, Demo: "hello-base-images", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderKaniko, Profile: labcontract.JobProfileRestrictedV2, Set: SetFull},
+	{Lane: LaneBaseGraph, Demo: "hello-base-images", Event: TrialRelease, JobImage: flavorGo, Builder: ImageBuilderBuildah, Profile: labcontract.JobProfileRestrictedV2, Set: SetFull},
 
 	// The Go CLI released with the example's GoReleaser alternative, which
 	// the demo keeps as fixtures: archives and a .deb, .rpm and .apk package
@@ -359,6 +381,7 @@ var ForgejoPreparedCases = []PreparedCase{
 // runtime images' nonroot user. A lifecycle and a snapshot run with either
 // builder, a case each.
 var GitLabPreparedCases = []PreparedCase{
+	{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialPullRequest, JobImage: flavorGo, Builder: ImageBuilderKaniko, Profile: labcontract.JobProfileRestrictedV2, Set: SetSmall},
 	{Lane: LaneLifecycle, Demo: "hello-maven-service", Event: TrialLifecycle, JobImage: flavorJava, Builder: ImageBuilderBuildah, Version: "0.2.0", Set: SetFull},
 	{Lane: LaneLifecycle, Demo: "hello-maven-service", Event: TrialLifecycle, JobImage: flavorJava, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium, Half: visibilityPublic},
 	{Lane: LaneLifecycle, Demo: "hello-cargo-container", Event: TrialLifecycle, JobImage: flavorRust, Builder: ImageBuilderBuildah, Version: "0.2.0", Set: SetMedium, Half: visibilityPublic},
@@ -395,6 +418,7 @@ var GitLabPreparedCases = []PreparedCase{
 	{Lane: LanePrivate, Demo: "hello-maven", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-npm-service", Event: TrialRelease, JobImage: flavorJS, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-maven-service", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetSmall},
+	{Lane: LanePrivate, Demo: "hello-maven-service", Event: TrialRelease, JobImage: flavorJava, Builder: ImageBuilderKaniko, Version: "0.2.0", Profile: labcontract.JobProfileRestrictedV2, Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-cargo-container", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-cargo-workspace", Event: TrialRelease, JobImage: flavorRust, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium},
 	{Lane: LanePrivate, Demo: "hello-npm-package", Event: TrialRelease, JobImage: flavorJS, Builder: ImageBuilderKaniko, Version: "0.2.0", Set: SetMedium},
@@ -486,14 +510,19 @@ func PreparedCaseTest(forge, event string) string {
 }
 
 // Name is the case's subtest name, <lane>/<demo>/<event>/<builder> and, for
-// a case with a release option, /<option>, one per case. `-run` matches it
-// element by element, so a pattern that ends at the builder also selects the
-// option cases of that demo and builder; one that goes on to the visibility
-// selects the case without an option alone.
+// a case with a release option, /<option>, and for a case with a job profile,
+// /<profile>, one per case. `-run` matches it element by element, so a
+// pattern that ends at the builder also selects the option and profile cases
+// of that demo and builder; one that goes on to the visibility selects the
+// case without either alone.
 func (c PreparedCase) Name() string {
 	elements := []string{c.Lane, c.Demo, c.Event, c.Builder}
 	if c.Option != "" {
 		elements = append(elements, c.Option)
+	}
+
+	if c.Profile != "" {
+		elements = append(elements, string(c.Profile))
 	}
 
 	return strings.Join(elements, "/")
@@ -551,32 +580,15 @@ func (c PreparedCase) Settings(prepared map[string]string) ([]string, error) {
 		return nil, c.notPrepared(KanikoJobImageArchiveEnv)
 	}
 
-	if c.Version != "" {
-		settings = append(settings, settingVersion+"="+c.Version)
-	}
-
-	if c.NextVersion != "" {
-		settings = append(settings, settingNextVersion+"="+c.NextVersion)
-	}
-
-	if c.ReleaseImagesConfig != "" {
-		settings = append(settings, settingReleaseImagesConfig+"="+c.ReleaseImagesConfig)
-	}
-
-	if c.Platforms != "" {
-		settings = append(settings, "RELEASE_PLATFORMS="+c.Platforms)
-	}
-
-	if c.Option != "" {
-		settings = append(settings, settingReleaseOption+"="+c.Option)
-	}
-
-	if c.Fixtures != "" {
-		settings = append(settings, settingFixtures+"="+c.Fixtures)
-	}
-
-	if c.SnapshotDeclaration != "" {
-		settings = append(settings, settingSnapshotDeclaration+"="+c.SnapshotDeclaration)
+	// The case's own settings, each left out when empty.
+	for _, setting := range [][2]string{
+		{settingVersion, c.Version}, {settingNextVersion, c.NextVersion}, {settingReleaseImagesConfig, c.ReleaseImagesConfig},
+		{releasePlatformsVariable, c.Platforms}, {settingReleaseOption, c.Option}, {settingFixtures, c.Fixtures},
+		{settingSnapshotDeclaration, c.SnapshotDeclaration}, {settingJobProfile, string(c.Profile)},
+	} {
+		if setting[1] != "" {
+			settings = append(settings, setting[0]+"="+setting[1])
+		}
 	}
 
 	return settings, nil
@@ -615,12 +627,16 @@ var gitLabRuntimeTarget = map[string]string{flavorGo: "go", flavorJava: "java", 
 
 // GitLabSettings are the trial's settings of the case on GitLab, one
 // key=value each: a release's and a lifecycle's version, a
-// snapshot's declaration where the case names one, and none for a merge
-// request, which takes its images alone. A release names no scenario, so it
+// snapshot's declaration where the case names one, and a merge request's or
+// release's job profile when the case requires one. A release names no scenario, so it
 // is the consumer release trial (GitLabConsumerReleaseScenario); it adds its
 // second version, its release option and its fixtures, each left out when
 // empty.
 func (c PreparedCase) GitLabSettings() []string {
+	if c.Event == TrialPullRequest && c.Profile != "" {
+		return []string{settingJobProfile + "=" + string(c.Profile)}
+	}
+
 	if c.Event == TrialSnapshot && c.SnapshotDeclaration != "" {
 		return []string{settingSnapshotDeclaration + "=" + c.SnapshotDeclaration}
 	}
@@ -630,6 +646,9 @@ func (c PreparedCase) GitLabSettings() []string {
 	}
 
 	settings := []string{settingVersion + "=" + c.Version}
+	if c.Event == TrialRelease && c.Profile != "" {
+		settings = append(settings, settingJobProfile+"="+string(c.Profile))
+	}
 
 	if c.NextVersion != "" {
 		settings = append(settings, settingNextVersion+"="+c.NextVersion)

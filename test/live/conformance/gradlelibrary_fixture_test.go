@@ -135,7 +135,7 @@ done
 	return `on: [push]
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     container:
       image: maven:3.9-eclipse-temurin-21
     steps:

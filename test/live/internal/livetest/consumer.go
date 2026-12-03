@@ -188,6 +188,9 @@ type TrialSettings struct {
 	// of its release that the consumer keeps beside the one it runs, since
 	// two release workflows would both run on one release-request tag.
 	Fixtures string
+	// JobProfile is the job profile of the runner pool a pull request's or a
+	// release's jobs run on (TrialCellPools); empty, the ordinary pool.
+	JobProfile labcontract.JobProfile
 }
 
 // The release options a trial gives a release and judges the effect of.
@@ -226,6 +229,7 @@ const (
 	settingSnapshotDeclaration = "snapshot-declaration"
 	settingReleaseOption       = "release-option"
 	settingFixtures            = "fixtures"
+	settingJobProfile          = "job-profile"
 
 	trialPullRequestWorkflow = "pullrequest-workflow.yml"
 	trialReleaseWorkflow     = "release-workflow.yml"
@@ -233,15 +237,16 @@ const (
 
 // ParseTrialSettings reads the words after the checkout and the event. Each
 // is key=value. A lowercase key is one of the trial's own settings, workflow,
-// version, next-version, token, image, interrupt-after, release-option and
-// fixtures; any other key is the name of a repository variable, in capitals
-// as Forgejo stores it.
+// version, next-version, token, image, interrupt-after, release-option,
+// fixtures and job-profile; any other key is the name of a repository
+// variable, in capitals as Forgejo stores it.
 //
 // A lifecycle's three workflows are fixed, so it takes no workflow=; it
 // requests one release, so it takes version= and image= but no next-version=
 // or interrupt-after=. A snapshot's one workflow is the harness's and it
 // releases nothing, so it takes none of these; it alone takes
-// snapshot-declaration=, the declaration it is taken from.
+// snapshot-declaration=, the declaration it is taken from. A pull request
+// and a release take job-profile=, the profile of the pool their jobs run on.
 //
 // No word carries a secret. A caller can ask for the lab account's token, by
 // naming the repository secret that receives it, and for a token from one of
@@ -270,6 +275,7 @@ func ParseTrialSettings(event string, words []string) (TrialSettings, error) {
 				settingSnapshotDeclaration+"=<relative declaration> (snapshot only), "+
 				settingReleaseOption+"=<"+OptionDraft+"|"+OptionPrerelease+"|"+OptionRetention+"> (release only), "+
 				settingFixtures+"=<relative directory> (release only), "+
+				settingJobProfile+"=<job profile> (pull request or release), "+
 				"%s=<registry>/<repository>[:<tag>] (release or lifecycle), %s=<job name> (release only) or <VARIABLE_NAME>=<value>, "+
 				"each name once, where a value starting with @ is %s or %s: %w",
 				word, settingWorkflow, settingVersion, settingNextVersion, settingToken, settingImage, settingInterrupt, trialLayerCommit, trialRequestCommit, errs.ErrValidation)
@@ -405,9 +411,20 @@ func (settings *TrialSettings) set(key, value string) bool {
 		settings.ReleaseOption = value
 
 		return settings.Event == TrialRelease && !known && slices.Contains([]string{OptionDraft, OptionPrerelease, OptionRetention}, value)
+	case settingJobProfile:
+		return settings.setJobProfile(value)
 	}
 
 	return settings.setVariable(key, value)
+}
+
+// setJobProfile takes the job profile of the pool a pull request's or a
+// release's jobs run on, once, naming a published profile.
+func (settings *TrialSettings) setJobProfile(value string) bool {
+	known := settings.JobProfile != ""
+	settings.JobProfile = labcontract.JobProfile(value)
+
+	return (settings.Event == TrialPullRequest || settings.Event == TrialRelease) && !known && settings.JobProfile.Valid()
 }
 
 // setWorkflow takes the workflow a trial runs, unless its event runs fixed
@@ -1068,11 +1085,7 @@ func OpenConsumer(tb TB, target Target, root string) Consumer {
 	tb.Helper()
 	requireAcceptedTarget(tb, target)
 
-	gitBase := strings.TrimSuffix(target.endpoint.GitURL(), "/")
-	git := layerGit{
-		target: target,
-		env:    ToolEnvironment(tb, target, layerGitEnvironment(gitBase, target.CredentialUsername, target.Token)),
-	}
+	git := layerGit{target: target, env: consumerGitEnvironment(tb, target)}
 
 	stage, err := os.MkdirTemp("", "livetest-consumer-")
 	if err != nil {
@@ -1092,6 +1105,32 @@ func OpenConsumer(tb TB, target Target, root string) Consumer {
 	consumer.target = target
 
 	return consumer
+}
+
+// Checking a checkout and staging its gate are local admission steps. Do not
+// give Git lab credentials or any transport in preflight; live publishing
+// still uses the credential containment environment.
+func consumerGitEnvironment(tb TB, target Target) []string {
+	tb.Helper()
+
+	if !PreflightRun() {
+		gitBase := strings.TrimSuffix(target.endpoint.GitURL(), "/")
+
+		return ToolEnvironment(tb, target, layerGitEnvironment(gitBase, target.CredentialUsername, target.Token))
+	}
+
+	return localTrialGitEnvironment()
+}
+
+// localTrialGitEnvironment stages trial objects without credentials, hooks,
+// or any Git transport. Publishing must use its own effect-bound environment.
+func localTrialGitEnvironment() []string {
+	env := githubStageGit().env
+	for name, value := range layerGitIdentityEnvironment() {
+		env = append(env, name+"="+value)
+	}
+
+	return append(env, "GIT_ALLOW_PROTOCOL=")
 }
 
 func openConsumer(ctx context.Context, git layerGit, root, stage string) (Consumer, error) {

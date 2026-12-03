@@ -75,10 +75,23 @@ func ParsePrepareLive(repo string, args []string) (PrepareLive, error) {
 		return PrepareLive{}, usage
 	}
 
-	prepare := PrepareLive{Repo: repo, ForgeLab: args[0], Dir: args[1], JobImages: map[string]string{}}
+	prepare, err := ParsePreparedReuse(repo, args[1:])
+	prepare.ForgeLab = args[0]
 
-	for _, argument := range args[2:] {
-		if key, _, _ := strings.Cut(argument, "="); strings.HasPrefix(key, "build-") || key == "compiler-jobs" {
+	return prepare, err
+}
+
+// ParsePreparedReuse takes the preparation directory and the same lane and
+// job-image arguments as prepare, without a Forge Lab checkout to execute.
+func ParsePreparedReuse(repo string, args []string) (PrepareLive, error) {
+	if len(args) < 2 || !filepath.IsAbs(args[0]) {
+		return PrepareLive{}, fmt.Errorf("want <absolute prepared dir> <forgejo|gitlab|lane>... [job-image=<flavor>:<local image>...]: %w", errs.ErrUsage)
+	}
+
+	prepare := PrepareLive{Repo: repo, Dir: filepath.Clean(args[0]), JobImages: map[string]string{}}
+
+	for _, argument := range args[1:] {
+		if key, _, assignment := strings.Cut(argument, "="); assignment && (strings.HasPrefix(key, "build-") || key == "compiler-jobs") {
 			prepare.Resources = append(prepare.Resources, argument)
 
 			continue
@@ -133,7 +146,31 @@ func (p PrepareLive) Run(ctx context.Context, getenv func(string) string, stderr
 		return err
 	}
 
-	return p.prepare(ctx, facts, stderr)
+	inputs, receiptErr := p.reuseInputs(ctx)
+	if receiptErr == nil && inputs.Commit != facts.commit {
+		receiptErr = fmt.Errorf("checkout changed while reading preparation inputs: %w", errs.ErrValidation)
+	}
+
+	if err := p.prepare(ctx, facts, stderr); err != nil {
+		return err
+	}
+
+	if receiptErr == nil {
+		var after reuseInputs
+		if after, receiptErr = p.reuseInputs(ctx); receiptErr == nil {
+			if !inputs.equal(after) {
+				receiptErr = fmt.Errorf("inputs changed during preparation: %w", errs.ErrValidation)
+			} else {
+				receiptErr = p.writeReuseReceipt(ctx, inputs)
+			}
+		}
+	}
+
+	if receiptErr != nil {
+		_, _ = fmt.Fprintf(stderr, "prepare-live: prepared for dispatch, but not eligible for verified reuse: %v\n", receiptErr)
+	}
+
+	return nil
 }
 
 func (p PrepareLive) facts(ctx context.Context, getenv func(string) string, stderr io.Writer) (preparedFacts, error) {
@@ -222,7 +259,7 @@ func (p PrepareLive) prepare(ctx context.Context, facts preparedFacts, stderr io
 		return err
 	}
 
-	images := filepath.Join(p.Dir, "images")
+	images := filepath.Join(p.Dir, preparedImagesDir)
 	// An incomplete prepare has no usable image inventory. Keep the demo
 	// checkouts for diagnosis, but don't leave gigabytes of failed exports
 	// competing with the next attempt. This does not touch registry packages.
@@ -302,13 +339,13 @@ func (p PrepareLive) resetDir() error {
 		return fmt.Errorf("%s is neither empty nor an earlier prepared directory: %w", p.Dir, errs.ErrValidation)
 	}
 
-	for _, path := range []string{"prepared.env", "demos", "images"} {
+	for _, path := range []string{reuseReceiptFile, PreparedEnvFile, "demos", preparedImagesDir} {
 		if err := os.RemoveAll(filepath.Join(p.Dir, path)); err != nil {
 			return err
 		}
 	}
 
-	for _, path := range []string{p.Dir, filepath.Join(p.Dir, "demos"), filepath.Join(p.Dir, "images")} {
+	for _, path := range []string{p.Dir, filepath.Join(p.Dir, "demos"), filepath.Join(p.Dir, preparedImagesDir)} {
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			return err
 		}

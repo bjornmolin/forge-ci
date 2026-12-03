@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
+	"github.com/diggsweden/forge-ci/internal/domain/container"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -80,8 +83,14 @@ func runForgejoSnapshot(t *testing.T, root string, private bool) {
 	}
 
 	containerLabel := livetest.RunnerLabel(t, target)
+
+	var buildProfile labcontract.JobProfile
+
 	if builder == livetest.ImageBuilderBuildah {
-		containerLabel = livetest.ContainerRunnerLabel(t, target, "the snapshot builds images with Buildah")
+		containerLabel, buildProfile = livetest.PrivilegedRunnerRoute(t, target)
+		if containerLabel == "" {
+			livetest.NotCoveredf(t, "the snapshot builds images with Buildah and needs a privileged runner pool")
+		}
 	}
 
 	// The declaration the consumer's release builds its images from, unless
@@ -107,6 +116,22 @@ func runForgejoSnapshot(t *testing.T, root string, private bool) {
 	// snapshot is given no registry.
 	files := len(livetest.SnapshotFileOutputs(livetest.Context(t), t, consumer)) != 0
 
+	buildahArchive := ""
+
+	builderImage := settings.Variables["CI_IMAGE_BUILDER_JOB_IMAGE"]
+	if builderImage != "" && !container.ValidDigestReference(builderImage) {
+		t.Fatal("CI_IMAGE_BUILDER_JOB_IMAGE must be a complete digest-pinned image reference")
+	}
+
+	if !files && buildProfile == labcontract.JobProfileNestedContainer && builderImage == "" {
+		buildahArchive = os.Getenv(livetest.BuildahJobImageArchiveEnv)
+		if buildahArchive == "" {
+			livetest.NotCoveredf(t, "nested-container Buildah needs %s or a digest-pinned CI_IMAGE_BUILDER_JOB_IMAGE", livetest.BuildahJobImageArchiveEnv)
+		}
+
+		livetest.CheckJobImageArchive(t, buildahArchive, false)
+	}
+
 	facts := livetest.ConsumerFacts{Inputs: map[string]string{}, Secrets: map[string]string{}}
 	if !files {
 		useLabRegistry(t, target, livetest.ScratchRepo(name), nil, &facts)
@@ -123,14 +148,10 @@ func runForgejoSnapshot(t *testing.T, root string, private bool) {
 		t.Fatalf("the consumer has no workflow %s", workflow)
 	}
 
-	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
-	scenario.layer = newConsumerLayer(t, target, livetest.ConsumerTrial)
-	scenario.repo = newConsumerRepo(t, target, consumer, name, private)
-	repo := scenario.repo
+	layer := livetest.PrepareLayer(t, target, livetest.ScratchRepo(livetest.LayerScenario(livetest.ConsumerTrial)))
+	facts.Inputs["forge-ci-repository"] = layer.Repository
 
-	facts.Inputs["forge-ci-repository"] = scenario.layer.Repository
-
-	plan, err := scenario.layer.PlanConsumer(map[string]string{workflow: caller}, facts)
+	plan, err := layer.PlanConsumer(map[string]string{workflow: caller}, facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +160,18 @@ func runForgejoSnapshot(t *testing.T, root string, private bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	livetest.Admitted(t)
+
+	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
+	scenario.layer = newConsumerLayer(t, target, livetest.ConsumerTrial)
+
+	if scenario.layer.Commit != layer.Commit || scenario.layer.Repository != layer.Repository || scenario.layer.BinarySHA256 != layer.BinarySHA256 {
+		t.Fatal("served layer differs from the admitted snapshot layer")
+	}
+
+	scenario.repo = newConsumerRepo(t, target, consumer, name, private)
+	repo := scenario.repo
 
 	image := registry + "/" + strings.ToLower(livetest.RepoSlug(target, repo))
 
@@ -157,6 +190,12 @@ func runForgejoSnapshot(t *testing.T, root string, private bool) {
 	if !files {
 		trialRuntime["SERVICE_IMAGE_REPOSITORY"] = image
 		trialRuntime["DEVELOPMENT_REGISTRY_USERNAME"] = target.CredentialUsername
+	}
+
+	if buildahArchive != "" {
+		builderRepo := livetest.ScratchRepo("snapshot-buildah-job-image")
+		livetest.SweepPackagesAfter(t, target, builderRepo)
+		trialRuntime["CI_IMAGE_BUILDER_JOB_IMAGE"] = livetest.PushJobImage(t, target, builderRepo, buildahArchive)
 	}
 
 	runtime, err := livetest.MergeConsumerVariables(plan.Variables, trialRuntime)

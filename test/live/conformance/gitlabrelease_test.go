@@ -214,7 +214,7 @@ func gitlabConsumerSettings(t *testing.T, consumerRoot string) livetest.GitLabRe
 		t.Fatal(err)
 	}
 
-	if consumerRoot == "" && (len(settings.Variables) != 0 || settings.Version != "" || settings.NextVersion != "" || settings.Fixtures != "") {
+	if consumerRoot == "" && (len(settings.Variables) != 0 || settings.Version != "" || settings.NextVersion != "" || settings.Fixtures != "" || settings.JobProfile != "") {
 		t.Fatal("consumer settings require a consumer release trial")
 	}
 
@@ -421,15 +421,14 @@ type gitlabReleaseRow struct {
 	scenario     gitlabReleaseCase
 	settings     livetest.GitLabReleaseSettings
 	profile      gitlabConsumerProfile
-	buildLabel   string
-	buildProfile labcontract.JobProfile
 	archives     gitlabReleaseArchives
 	images       gitlabReleaseImages
 	pushed       livetest.JobImages
+	pools        livetest.CellPools
 }
 
 // runGitLabReleaseScenario runs the release once for each visibility. The
-// job images are pushed once, before them: no run changes them, and every
+// job images are pushed once, on the first selected visibility: no run changes them, and every
 // visibility reads them from public projects. Each visibility serves a layer
 // of its own, and pushes beside it the kaniko job image, which is labelled
 // with that layer.
@@ -471,40 +470,35 @@ func runGitLabReleaseScenario(t *testing.T, consumerRoot string, scenario gitlab
 		t.Fatal("private-parent acceptance requires disposable scratch projects, not a retained demo")
 	}
 
-	// Resolve the tag once, before admission, and carry it into the policy.
-	// Kubernetes Kaniko uses its own profile, not the privileged-role builder.
-	var buildLabel string
-	var buildProfile labcontract.JobProfile
-	if profile.releaseImages || len(profile.export) != 0 || bases {
-		choice := livetest.ChooseImageBuilder(t, target)
-		buildLabel, buildProfile = choice.RunnerLabels[0], choice.JobProfile
-	} else {
-		buildLabel = livetest.PrivilegedRunnerLabel(t, target)
-	}
-	if buildLabel == "" {
-		livetest.NotCoveredf(t, "GitLab release requires the contract's tagged build pool")
-	}
-
 	if (profile.releaseImages || len(profile.export) != 0) && settings.Variables["RELEASE_PLATFORMS"] != "linux/amd64" {
 		livetest.NotCoveredf(t, "native arm64 GitLab release runner admission remains unavailable")
 	}
 
-	if consumerRoot != "" {
-		_ = livetest.OpenConsumer(t, target, consumerRoot)
-	}
-
-	gitlabBaseRoute(t, target, bases)
-	livetest.Admitted(t)
-
-	pushed := livetest.JobImages{}
 	row := gitlabReleaseRow{
-		consumerRoot: consumerRoot, scenario: scenario, settings: settings, profile: profile, buildLabel: buildLabel,
-		buildProfile: buildProfile, archives: archives,
-		images: pushGitLabReleaseImages(t, target, archives, pushed), pushed: pushed,
+		consumerRoot: consumerRoot, scenario: scenario, settings: settings, profile: profile,
+		archives: archives, pushed: livetest.JobImages{},
 	}
+
+	imagesReady := false
 
 	for _, visibility := range visibilities {
 		t.Run(visibility.Name, func(t *testing.T) {
+			// A -run pattern can enter a shorter row name while looking for
+			// descendants. Only a selected visibility may admit or write.
+			row.pools = livetest.GitLabReleasePools(t, target, profile.kaniko && (profile.releaseImages || len(profile.export) != 0 || bases), settings)
+			if consumerRoot != "" {
+				consumer := livetest.OpenConsumer(t, target, consumerRoot)
+				t.Logf("GitLab release consumer commit %s", consumer.Commit)
+			}
+
+			gitlabBaseRoute(t, target, bases)
+			livetest.Admitted(t)
+
+			if !imagesReady {
+				row.images = pushGitLabReleaseImages(t, target, archives, row.pushed)
+				imagesReady = true
+			}
+
 			runGitLabReleaseVisibility(t, row, visibility.Private)
 		})
 	}
@@ -578,8 +572,8 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 	defer cancel()
 
 	var expectedBuildRunner int64
-	if row.buildProfile == labcontract.JobProfileKanikoUserns {
-		expectedBuildRunner, err = gitLabKanikoRegistration(ctx, client, project, row.buildLabel)
+	if row.pools.Builds.JobProfile == labcontract.JobProfileKanikoUserns {
+		expectedBuildRunner, err = gitLabKanikoRegistration(ctx, client, project, row.pools.BuildLabel())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -640,7 +634,11 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 		build = []string{profile.build}
 	}
 
-	buildRunnerTags := []string{row.buildLabel}
+	// The consumer's checks and build commands, every planned family job, the
+	// final release-files invocation and the image and export jobs run on
+	// build-runner-tags-linux-amd64: the contract's Kaniko pool on profiled
+	// Kubernetes lanes, or the legacy privileged build pool otherwise.
+	buildRunnerTags := []string{row.pools.BuildLabel()}
 
 	runnerTags := []string{}
 
@@ -805,6 +803,7 @@ func runGitLabReleaseVisibility(t *testing.T, row gitlabReleaseRow, private bool
 			expectedRunners[name] = route
 		}
 	}
+
 	requireGitLabReleaseRunnerRouting(t, ctx, client, project, child,
 		expectedRunners)
 
@@ -1369,38 +1368,47 @@ func gitLabReleaseRunnerPlan(t *testing.T, ctx context.Context, client *gitlabap
 type gitLabReleaseRunnerRole struct {
 	tags     []string
 	role     runners.Role
-	runnerID int64 // Zero when no exact registration is required.
+	runnerID int64 // Zero when the run does not require a specific registration.
 }
 
 func gitLabKanikoRegistration(ctx context.Context, client *gitlabapi.Client, project, tag string) (int64, error) {
 	tags := []string{tag}
+
 	listed, response, err := client.Runners.ListProjectRunners(project, &gitlabapi.ListProjectRunnersOptions{
 		PerPage: 100, TagList: &tags,
 	}, gitlabapi.WithContext(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("list GitLab project runners for Kaniko routing evidence: %w", err)
 	}
+
 	if response == nil || response.NextPage != 0 {
 		return 0, errors.New("Kaniko runner evidence requires a complete GitLab project runner listing")
 	}
+
 	return uniqueGitLabKanikoRegistration(listed)
 }
 
 func uniqueGitLabKanikoRegistration(listed []*gitlabapi.Runner) (int64, error) {
 	const registration = "lab-gitlab-runner-kaniko-userns"
+
 	var id int64
+
 	for _, candidate := range listed {
 		if candidate == nil || candidate.Description != registration {
 			continue
 		}
+
 		if id != 0 || candidate.ID <= 0 {
 			return 0, fmt.Errorf("GitLab did not identify one exact registration named %q", registration)
 		}
+
 		id = candidate.ID
 	}
+
 	if id == 0 {
 		return 0, fmt.Errorf("GitLab did not list registration %q for the project", registration)
 	}
+
 	return id, nil
 }
 
@@ -1432,7 +1440,7 @@ func gitLabReleaseRunnerRoles(buildTags, runnerTags []string, images, exports bo
 		expected["Build: export (amd64)"] = build
 	}
 
-	// A base stage's amd64 build runs on the privileged pool, as the amd64 image
+	// A base stage's amd64 build runs on the selected build pool, as the amd64 image
 	// build does; its other jobs, which run no Containerfile, do not.
 	stages, err := gitlabpipeline.ParseBaseStages(baseStages)
 	if err != nil {

@@ -40,7 +40,6 @@ var repositoryCreators = map[string]bool{
 // ContainerRunnerLabel, whichever the builder.
 var privilegedDirect = map[string]string{
 	livetestTree + "/imagebuilder.go":                         "ChooseImageBuilder, the shared builder selection",
-	"test/live/conformance/gitlabrelease_test.go":             "the Go CLI fixture's checks are Buildah's own integration tests, its subject",
 	"test/live/conformance/gitlabconsumerdevelopment_test.go": "the Buildah branch of its own GitLabKaniko selection",
 	"test/live/conformance/layerconsumertrial_test.go":        "Maven Testcontainers need user namespaces to run containers, and the Buildah branch of the trial's CI_IMAGE_BUILDER",
 }

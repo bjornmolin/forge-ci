@@ -94,6 +94,12 @@ type LiveRunVerdict struct {
 	// dependency and was run again, once. A run with a rerun did not pass
 	// at the first attempt, whatever its verdict.
 	Reruns []LiveRowRerun `json:"reruns,omitempty"`
+	// LeftOut are the rows the run left out because the endpoint it drove
+	// publishes no runner pool they run on; they neither ran nor failed.
+	LeftOut []LeftOutRow `json:"left_out,omitempty"`
+	// RunnerPools are the runner pools each consumer trial ran its jobs and
+	// its image builds on, as its FORGE_CI_LIVE_RUNNER_POOLS line says.
+	RunnerPools []LiveRunnerPools `json:"runner_pools,omitempty"`
 	// Admitted are the scenarios a preflight run admitted.
 	Admitted       []string                    `json:"admitted,omitempty"`
 	Infrastructure []LiveInfrastructureFailure `json:"infrastructure,omitempty"`
@@ -203,6 +209,18 @@ type LiveRowAttempt struct {
 	Cause    string           `json:"cause,omitempty"`
 	Log      string           `json:"log"`
 	Tests    []LeafTestResult `json:"tests,omitempty"`
+}
+
+// LiveRunnerPools are the job backend and job profile of the pools one test
+// ran its jobs on, and of the pool its image builds ran on when it routed
+// them to another; a profile is "none" on a pool that names none.
+type LiveRunnerPools struct {
+	Test            string `json:"test"`
+	Package         string `json:"package"`
+	JobBackend      string `json:"job_backend"`
+	JobProfile      string `json:"job_profile"`
+	BuildJobBackend string `json:"build_job_backend,omitempty"`
+	BuildJobProfile string `json:"build_job_profile,omitempty"`
 }
 
 // LiveInfrastructureFailure is one FORGE_CI_LIVE_INFRASTRUCTURE line.
@@ -394,14 +412,18 @@ func (scan *liveRunScan) classifyFailedExit(exitCode int) (int, string) {
 	}
 }
 
-// classifyPreflight passes a clean preflight run when it registered a
-// scenario and every scenario it registered reached its admission.
+// classifyPreflight passes a clean run when every selected row registered
+// a scenario and every registered scenario reached its admission.
 func (scan *liveRunScan) classifyPreflight() (int, string) {
 	registered := 0
 
 	for _, segment := range scan.segments {
 		if segment.replaced {
 			continue
+		}
+
+		if segment.row != "" && len(segment.admissions) == 0 {
+			return 1, verdictUnadmitted
 		}
 
 		for _, admitted := range segment.admissions {
@@ -432,7 +454,20 @@ func (scan *liveRunScan) reachedAdmission(name string) bool {
 
 	for run := range scan.runs {
 		child, isChild := strings.CutPrefix(run, name+"/")
-		if !isChild || strings.Contains(child, "/") {
+		if !isChild {
+			continue
+		}
+		// A single t.Run can include slashes in its name. Only an ancestor
+		// that actually ran owns the admission checks for that subtree.
+		for i := strings.LastIndexByte(child, '/'); i >= 0; i = strings.LastIndexByte(child[:i], '/') {
+			if scan.runs[name+"/"+child[:i]] {
+				isChild = false
+
+				break
+			}
+		}
+
+		if !isChild {
 			continue
 		}
 
@@ -538,6 +573,7 @@ type liveSegment struct {
 	pkg         string
 	began, last int
 	tests       []LeafTestResult
+	pools       []LiveRunnerPools
 	failures    []LeafTestResult
 	admissions  []bool
 
@@ -606,9 +642,47 @@ func (scan *liveRunScan) consume(line string) {
 		}
 	case strings.HasPrefix(line, liveRowPrefix):
 		scan.row = true
+	case strings.HasPrefix(line, liveLeftOutPrefix), strings.HasPrefix(line, liveRunnerPoolsPrefix):
+		scan.consumePoolRecord(line)
 	default:
 		scan.consumeTestRecord(line)
 	}
+}
+
+// consumePoolRecord records a row the run left out, or a test's runner pools
+// in the open process: the test, then key=value pairs.
+func (scan *liveRunScan) consumePoolRecord(line string) {
+	if record, leftOut := strings.CutPrefix(line, liveLeftOutPrefix); leftOut {
+		if row, reason, ok := strings.Cut(record, ": "); ok {
+			scan.verdict.LeftOut = append(scan.verdict.LeftOut, LeftOutRow{Row: row, Reason: reason})
+		}
+
+		return
+	}
+
+	words := strings.Fields(strings.TrimPrefix(line, liveRunnerPoolsPrefix))
+	if len(words) == 0 || scan.segment == nil {
+		return
+	}
+
+	pools := LiveRunnerPools{Test: words[0], Package: scan.active}
+
+	for _, word := range words[1:] {
+		key, value, _ := strings.Cut(word, "=")
+
+		switch key {
+		case "job_backend":
+			pools.JobBackend = value
+		case "job_profile":
+			pools.JobProfile = value
+		case "build_job_backend":
+			pools.BuildJobBackend = value
+		case "build_job_profile":
+			pools.BuildJobProfile = value
+		}
+	}
+
+	scan.segment.pools = append(scan.segment.pools, pools)
 }
 
 // consumeRowRecord records what the launcher says of the open process of a
@@ -751,6 +825,7 @@ func (scan *liveRunScan) settle() {
 
 		scan.passed, scan.failed, scan.uncovered = scan.passed || segment.passed, scan.failed || segment.failed, scan.uncovered || segment.uncovered
 		scan.verdict.Tests = append(scan.verdict.Tests, segment.tests...)
+		scan.verdict.RunnerPools = append(scan.verdict.RunnerPools, segment.pools...)
 		scan.failures = append(scan.failures, segment.failures...)
 	}
 }

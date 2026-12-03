@@ -39,14 +39,40 @@ func TestSelfBuildJobs_UseTheSameExistingCommands(t *testing.T) {
 			Jobs map[string]struct {
 				Steps     []step `yaml:"steps"`
 				Container struct {
+					Image   string `yaml:"image"`
 					Options string `yaml:"options"`
 				} `yaml:"container"`
 			} `yaml:"jobs"`
 		}
 		loadYAML(t, file, &workflow)
 
-		if strings.HasPrefix(file, ".forgejo/") && workflow.Jobs["go"].Container.Options != "--user 65532:65532" {
-			t.Fatal("the native Go gate must run contributor code without root privileges")
+		if file == forgejoFile {
+			job := workflow.Jobs["go"]
+
+			if job.Container.Options != "" || job.Container.Image != "${{ vars.FORGE_CI_SELF_BUILD_IMAGE }}" {
+				t.Fatal("the native Go gate must use the configured image without forcing a UID")
+			}
+
+			if len(job.Steps) == 0 || job.Steps[0].If != "" || job.Steps[0].Env["SELF_BUILD_IMAGE"] != job.Container.Image {
+				t.Fatal("the native Go gate must refuse root before checking out contributor code")
+			}
+
+			pinned := "registry.example.test/self-build@sha256:" + strings.Repeat("a", 64)
+			for _, check := range []struct{ image, uid, want string }{
+				{"", "1000", "Set FORGE_CI_SELF_BUILD_IMAGE"},
+				{"registry.example.test/self-build:latest", "1000", "Set FORGE_CI_SELF_BUILD_IMAGE"},
+				{pinned, "0", "requires a non-root job user"},
+				{pinned, "1000", ""},
+				{pinned, "65532", ""},
+			} {
+				cmd := exec.CommandContext(t.Context(), "bash", "-c", "id() { printf '%s\\n' \"$TEST_UID\"; }\n"+job.Steps[0].Run)
+				cmd.Env = []string{"SELF_BUILD_IMAGE=" + check.image, "TEST_UID=" + check.uid}
+				output, err := cmd.CombinedOutput()
+
+				if (err != nil) != (check.want != "") || !strings.Contains(string(output), check.want) {
+					t.Fatalf("self-build image %q UID %s: %v: %s", check.image, check.uid, err, output)
+				}
+			}
 		}
 
 		var got []string

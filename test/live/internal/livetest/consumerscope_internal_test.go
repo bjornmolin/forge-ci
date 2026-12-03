@@ -67,6 +67,35 @@ func TestConsumerTrialAdmissionScopesAdminToEventAndReusableGraph(t *testing.T) 
 	}
 }
 
+func TestConsumerTrialAdmissionRejectsIncompatibleInactiveReleaseCall(t *testing.T) {
+	layer := sampleLayer()
+	layer.admin = &workflowAdmin{commit: layer.Commit, read: func(name string) ([]byte, error) {
+		if name != ".forgejo/workflows/base-image-lifecycle.yml" {
+			t.Fatalf("read unexpected declaration %s", name)
+		}
+
+		return []byte("on:\n  workflow_call:\n    inputs:\n      flavors: {type: string, required: true}\n"), nil
+	}}
+	workflows := map[string]string{
+		"pr.yml": "on: pull_request\njobs: {}\n",
+		"release.yml": "on: push\njobs:\n  base:\n" +
+			"    uses: owner/forge-ci/.forgejo/workflows/base-image-lifecycle.yml@" + consumerPinned + "\n" +
+			"    with: {flavor: rust}\n",
+	}
+	facts := ConsumerFacts{AdminRoots: []string{"pr.yml"}}
+
+	err := layer.ValidateConsumerTrial(workflows, facts, false)
+	if err == nil || !strings.Contains(err.Error(), `undeclared input "flavor"`) ||
+		!strings.Contains(err.Error(), `required input "flavors"`) || !strings.Contains(err.Error(), "release.yml:") {
+		t.Fatalf("expected the release ABI mismatch before PR admission, got %v", err)
+	}
+
+	workflows["release.yml"] = strings.Replace(workflows["release.yml"], "{flavor:", "{flavors:", 1)
+	if err := layer.ValidateConsumerTrial(workflows, facts, false); err != nil {
+		t.Fatalf("compatible consumer should admit: %v", err)
+	}
+}
+
 func TestConsumerTrialAdmissionChecksDeferredKeyBindings(t *testing.T) {
 	layer := sampleLayer()
 

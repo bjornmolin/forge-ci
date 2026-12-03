@@ -166,7 +166,7 @@ func TestInRunner_ArtifactRoundTripsThroughTheStore(t *testing.T) {
 
 			assetURL := livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci")
 
-			conclusion := livetest.RunWorkflow(t, target, repo, "artifact-roundtrip",
+			conclusion := runNativeProbe(t, target, repo, "artifact-roundtrip",
 				artifactRoundTripProbe(target, assetURL))
 			if conclusion != "success" {
 				t.Errorf("%s: the artifact round-trip concluded %q inside a real job — this forge reports RunArtifacts, but a file uploaded from a job did not come back intact",
@@ -183,7 +183,7 @@ func artifactRoundTripProbe(target livetest.Target, assetURL string) string {
 	return `on: [push]
 jobs:
   roundtrip:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: upload an artifact and read it back
         run: |

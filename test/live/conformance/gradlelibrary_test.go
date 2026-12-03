@@ -84,7 +84,7 @@ func TestInRunner_ForgePackages_GradleLibraryReachesAFreshConsumer(t *testing.T)
 	})
 
 	prelude := livetest.ProbePrelude(target, livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci"))
-	if conclusion := livetest.RunWorkflow(t, target, repo, "forge-packages-gradle",
+	if conclusion := runNativeProbe(t, target, repo, "forge-packages-gradle",
 		gradleLibraryProbe(target, prelude, repo, fixture, version, tag)); conclusion != "success" {
 		t.Fatalf("the publish/consume job concluded %q: the Gradle export, the upload, or the fresh consumer's resolution, output or resolved bytes failed", conclusion)
 	}

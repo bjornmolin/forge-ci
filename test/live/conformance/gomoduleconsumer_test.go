@@ -62,7 +62,7 @@ func TestForgejoLayer_GoModuleReleaseReachesAFreshConsumer(t *testing.T) {
 
 	consumer := livetest.NewPublicScratchRepo(t, target, "go-module-consumer", "it runs a downstream module's job, which holds no credential and no code under test")
 
-	if conclusion := livetest.RunWorkflow(t, target, consumer, "go-module-consumer",
+	if conclusion := runNativeProbe(t, target, consumer, "go-module-consumer",
 		goModuleConsumerProbe(livetest.TrustLabCA(target), target.Host, path, releaseFinalTag, release)); conclusion != "success" {
 		t.Fatalf("the downstream module's job concluded %q: Go did not resolve %s@%s from the forge at the release commit %s, or did not run the library's code",
 			conclusion, path, releaseFinalTag, release)

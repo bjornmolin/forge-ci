@@ -129,11 +129,14 @@ works.
   `build-runs-on-linux-<arch>` inputs on GitHub and the
   `build-runner-tags-linux-<arch>` inputs on GitLab.
 
-  For Forgejo image workflows on that pool, build and publish
-  `containers/buildah-job/Containerfile` and set `CI_IMAGE_BUILDER_JOB_IMAGE`
-  to its digest reference. The pool sets the UID, but the job image must
-  provide the matching user and subordinate ID mappings. Leave the variable
-  unset only when the runner's default environment already supports Buildah.
+  Select the build image separately from the pool. For Forgejo, publish the
+  image from `containers/buildah-job/Containerfile` and set
+  `CI_IMAGE_BUILDER_JOB_IMAGE` to its digest reference on repositories using
+  the `nested-container` pool. The node must be able to pull it before the
+  job starts. The image provides the `build` account, its home and subordinate
+  IDs; a generic job image may lack them even when the pool runs as UID 1000.
+  Leave the UID and security context to the pool. Do not patch `/etc/passwd`
+  or add an in-job `--user` override.
 
   Further reading, with build examples:
 

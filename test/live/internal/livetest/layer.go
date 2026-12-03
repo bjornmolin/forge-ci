@@ -115,9 +115,8 @@ type Layer struct {
 // repositories or packages are created. PushLayer uses the same preparation.
 func PrepareLayer(tb TB, target Target, repo string) Layer {
 	tb.Helper()
-	requireAccepted(tb, target)
-	git := layerGit{target: target, env: ToolEnvironment(tb, target,
-		layerGitEnvironment(strings.TrimSuffix(target.endpoint.GitURL(), "/"), "", ""))}
+	requireAcceptedTarget(tb, target)
+	git := layerGit{target: target, env: localTrialGitEnvironment()}
 
 	root, err := git.run(Context(tb), "", gitRevParse, "--show-toplevel")
 	if err != nil {
@@ -365,21 +364,26 @@ func (layer Layer) workflowBase() string { return layer.Repository + "/" }
 // The credential travels in the environment and not in the remote URL or an
 // argument, so it reaches neither a process listing nor git's own messages.
 func layerGitEnvironment(gitBase, username, token string) map[string]string {
+	basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + token))
+	env := layerGitIdentityEnvironment()
+	env["GIT_CONFIG_NOSYSTEM"] = "1"
+	env["GIT_CONFIG_GLOBAL"] = os.DevNull
+	env["GIT_TERMINAL_PROMPT"] = "0"
+	env["GIT_CONFIG_COUNT"] = "1"
+	env["GIT_CONFIG_KEY_0"] = "http." + gitBase + "/.extraHeader"
+	env["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + basic
+
+	return env
+}
+
+func layerGitIdentityEnvironment() map[string]string {
 	const (
 		identity = "livetest"
 		email    = "livetest@localhost"
 		date     = "2000-01-01T00:00:00Z"
 	)
 
-	basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + token))
-
 	return map[string]string{
-		"GIT_CONFIG_NOSYSTEM": "1",
-		"GIT_CONFIG_GLOBAL":   os.DevNull,
-		"GIT_TERMINAL_PROMPT": "0",
-		"GIT_CONFIG_COUNT":    "1",
-		"GIT_CONFIG_KEY_0":    "http." + gitBase + "/.extraHeader",
-		"GIT_CONFIG_VALUE_0":  "Authorization: Basic " + basic,
 		"GIT_AUTHOR_NAME":     identity,
 		"GIT_AUTHOR_EMAIL":    email,
 		"GIT_AUTHOR_DATE":     date,

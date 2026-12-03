@@ -7,7 +7,53 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 )
+
+func TestPreflightRun_ReadsRunnerLabelsAndReleaseSSHRoute(t *testing.T) {
+	t.Setenv(livePreflightEnv, "1")
+
+	ordinary := profilePool(labcontract.JobProfileRestrictedV2)
+	ordinary.Exclusive = false
+	target := Target{Host: "forgejo.k3s.forgelab", Owner: "forgeci", accepted: true, endpoint: labcontract.Endpoint{
+		Name: labcontract.ForgejoEndpoint, Forge: labcontract.Forgejo,
+		Runners: labcontract.Runners{ordinary, profilePool(labcontract.JobProfileNestedContainer)},
+		SSH:     &labcontract.SSH{HostKeyFingerprint: "SHA256:fixture"},
+	}}
+
+	checked := 0
+
+	t.Run("runner labels", func(t *testing.T) {
+		if got := RunnerLabel(t, target); got != "restricted-v2" {
+			t.Errorf("ordinary label = %q", got)
+		}
+
+		if got := ContainerRunnerLabel(t, target, "snapshot builds with Buildah"); got != "nested-container" {
+			t.Errorf("container label = %q", got)
+		}
+
+		target.endpoint.Runners[1].Tags = []string{"site-builder"}
+		if label, profile := PrivilegedRunnerRoute(t, target); label != "site-builder" || profile != labcontract.JobProfileNestedContainer {
+			t.Errorf("privileged route = %q, %q", label, profile)
+		}
+
+		checked++
+	})
+
+	t.Run("release SSH route", func(t *testing.T) {
+		url, fingerprint, ok := SSHRoute(t, target, "fci-release")
+		if !ok || !strings.HasSuffix(url, "/forgeci/fci-release.git") || fingerprint != "SHA256:fixture" {
+			t.Fatalf("release route = %q, %q, %t", url, fingerprint, ok)
+		}
+
+		checked++
+	})
+
+	if checked != 2 {
+		t.Fatalf("finished %d of 2 contract checks; did a preflight guard skip one?", checked)
+	}
+}
 
 // A preflight run passes when every scenario that ran was admitted and none
 // failed; a scenario that skipped before its boundary, as one that declares
@@ -29,7 +75,10 @@ func TestRead_LivePreflightRun(t *testing.T) {
 	}{
 		{"admitted", livePackageLog("one", admitted), "admitted", 0, 0},
 		{"admitted in a subtest", livePackageLog("one", subtest), "admitted", 0, 0},
+		{"admitted in a slash-named subtest", livePackageLog("one", strings.ReplaceAll(subtest, "TestTrial/gitlab", "TestTrial/private/demo/gitlab")), "admitted", 0, 0},
+		{"one slash-named visibility did not admit", livePackageLog("one", strings.ReplaceAll(oneOfTwo, "TestTrial/", "TestTrial/demo/")), "unadmitted:", 0, 1},
 		{"subtest followed by an empty package", livePackageLog("one", subtest) + livePackageLog("two", "testing: warning: no tests to run"), "admitted", 0, 0},
+		{"selected row registered nothing", livePackageLog("one", subtest) + livePackageLog("one", "testing: warning: no tests to run\nFORGE_CI_LIVE_ROW passed 0m00s ^TestOther$/^private$"), "unadmitted:", 0, 1},
 		{"same name in another package is not admitted", livePackageLog("one", admitted) + livePackageLog("two", "=== RUN   TestTrial\nFORGE_CI_LIVE_SCENARIO TestTrial\n--- SKIP: TestTrial (0s)"), "unadmitted:", 0, 1},
 		{"one visibility of two admitted", livePackageLog("one", oneOfTwo), "unadmitted:", 0, 1},
 		{"a scenario without a boundary", livePackageLog("one", admitted+"\n"+unbounded), "unadmitted:", 0, 1},

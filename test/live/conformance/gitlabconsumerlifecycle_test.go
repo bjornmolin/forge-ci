@@ -144,7 +144,7 @@ func runGitLabConsumerLifecycle(t *testing.T, root string) {
 	}
 
 	target := livetest.Accept(t, provider.ForgeGitLab)
-	builder := livetest.ChooseImageBuilder(t, target)
+	builder := livetest.ChooseGitLabSnapshotBuilder(t, target, settings.JobUser)
 
 	if platforms := settings.Variables["RELEASE_PLATFORMS"]; platforms != "linux/amd64" {
 		livetest.NotCoveredf(t, "the snapshot and the release build images for %s only on tagged arm64 runners, which the lab has none of", platforms)

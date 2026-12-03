@@ -322,3 +322,28 @@ func TestLiveRunHeaderFrom_TakesOnlyTheRecordedInputs(t *testing.T) {
 		t.Fatalf("header %+v, want %+v", got, want)
 	}
 }
+
+// The rows the run left out and each trial's runner pools reach the verdict
+// from the log; a left-out row changes no verdict.
+func TestReadLiveRun_RecordsLeftOutRowsAndRunnerPools(t *testing.T) {
+	t.Parallel()
+
+	leftOut := LeftOutRow{Row: "TestTrial/private/demo/pull-request/kaniko/restricted-v2", Reason: "endpoint forgejo publishes no restricted runner pool with job profile restricted-v2 on linux/amd64"}
+	log := leftOut.String() + "\n" + livePackageLog("./pkg", "=== RUN   TestTrial\nFORGE_CI_LIVE_SCENARIO TestTrial\n=== RUN   TestTrial/public\n"+
+		liveRunnerPoolsPrefix+"TestTrial/public job_backend=kubernetes job_profile=restricted-v2 build_job_backend=kubernetes build_job_profile=kaniko-userns\n"+
+		"    --- PASS: TestTrial/public (1.00s)\n--- PASS: TestTrial (1.00s)")
+
+	verdict, err := ReadLiveRun(strings.NewReader(log), 0)
+	if err != nil || verdict.Verdict != verdictPassed {
+		t.Fatalf("verdict %q, %v", verdict.Verdict, err)
+	}
+
+	if !reflect.DeepEqual(verdict.LeftOut, []LeftOutRow{leftOut}) {
+		t.Errorf("left out %+v", verdict.LeftOut)
+	}
+
+	want := []LiveRunnerPools{{Test: "TestTrial/public", Package: "./pkg", JobBackend: "kubernetes", JobProfile: "restricted-v2", BuildJobBackend: "kubernetes", BuildJobProfile: "kaniko-userns"}}
+	if !reflect.DeepEqual(verdict.RunnerPools, want) {
+		t.Errorf("runner pools %+v", verdict.RunnerPools)
+	}
+}

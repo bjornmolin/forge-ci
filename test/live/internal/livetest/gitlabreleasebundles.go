@@ -109,12 +109,10 @@ func VerifyGitLabReleaseEvidence(ctx context.Context, binary string, producerZIP
 		return result, err
 	}
 
-	checksumPath, err := run(signer, append([]string{"checksum-file"}, flags...)...)
-	if err != nil {
-		return result, err
-	}
-
-	checksum := strings.TrimSpace(string(checksumPath))
+	// Native validation requires exactly one checksums entry, and the
+	// manifest was checked against native finalization of the producer's
+	// declaration. Use that path; there is no checksum-file CLI subcommand.
+	checksum := finalized.Checksums[0].Path
 
 	result.ChecksumName = filepath.Base(checksum)
 	if err := stagePublishedEvidence(signer, published, result.ChecksumName, names, finalized, download); err != nil {

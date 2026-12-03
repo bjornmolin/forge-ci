@@ -6,6 +6,9 @@
 package conformance_test
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"testing/fstest"
 
@@ -19,6 +22,55 @@ import (
 	"github.com/diggsweden/forge-ci/internal/domain/projecttype"
 	"github.com/diggsweden/forge-ci/internal/domain/runners"
 )
+
+func TestGitLabKanikoRegistration_UsesAdvertisedTag(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v4/projects/42/runners" || r.URL.Query().Get("tag_list") != "lab-builder" {
+			t.Errorf("unexpected registration lookup: %s %s", r.Method, r.URL)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `[{"id":7,"description":"lab-gitlab-runner-kaniko-userns"}]`)
+	}))
+	t.Cleanup(server.Close)
+	client, err := gitlabapi.NewClient("fixture", gitlabapi.WithBaseURL(server.URL+"/api/v4/"), gitlabapi.WithHTTPClient(server.Client()))
+	require.NoError(t, err)
+	id, err := gitLabKanikoRegistration(t.Context(), client, "42", "lab-builder")
+	require.NoError(t, err)
+	require.EqualValues(t, 7, id)
+}
+
+func TestGitLabKanikoRegistration_RequiresOneManagedID(t *testing.T) {
+	t.Parallel()
+
+	managed := &gitlabapi.Runner{ID: 7, Description: "lab-gitlab-runner-kaniko-userns"}
+	other := &gitlabapi.Runner{ID: 8, Description: "other-runner"}
+	id, err := uniqueGitLabKanikoRegistration([]*gitlabapi.Runner{other, managed})
+	require.NoError(t, err)
+	require.EqualValues(t, 7, id)
+
+	_, err = uniqueGitLabKanikoRegistration([]*gitlabapi.Runner{other})
+	require.Error(t, err)
+	_, err = uniqueGitLabKanikoRegistration([]*gitlabapi.Runner{managed, managed})
+	require.Error(t, err)
+}
+
+func TestGitLabReleaseRunnerRouting_RejectsWrongRegistrationWithRightTag(t *testing.T) {
+	t.Parallel()
+
+	name := "Images: build (amd64)"
+	tags := []string{"kaniko-userns"}
+	expected := map[string]gitLabReleaseRunnerRole{name: {tags: tags, role: runners.Build, runnerID: 7}}
+	job := &gitlabapi.Job{Name: name, TagList: tags, Status: "success", Runner: gitlabapi.JobRunner{ID: 8}}
+	require.ErrorContains(t, validateGitLabReleaseRunnerRouting([]*gitlabapi.Job{job}, expected), "want GitLab registration 7")
+	job.Runner.ID = 7
+	require.NoError(t, validateGitLabReleaseRunnerRouting([]*gitlabapi.Job{job}, expected))
+}
 
 // Pure fixtures use the same declaration-to-plan owner as Check: release plan.
 // They never accept a target or invoke a provider, even with the live tag.

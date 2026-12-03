@@ -9,7 +9,6 @@ import (
 	"os"
 	"strings"
 
-	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"gopkg.in/yaml.v3"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -35,6 +34,10 @@ const ForgejoImageBuilderEnv = "FORGE_CI_LIVE_FORGEJO_IMAGE_BUILDER"
 // and labels with the layer it runs from when the run selects kaniko.
 const KanikoJobImageArchiveEnv = "FORGE_CI_LIVE_KANIKO_JOB_IMAGE_ARCHIVE"
 
+// BuildahJobImageArchiveEnv names the saved Buildah job image for builds
+// whose runner default does not carry the rootless builder account and tools.
+const BuildahJobImageArchiveEnv = "FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE"
+
 // GitLabSnapshotBuilderArchiveEnv names the saved job image required by the
 // snapshot's selected builder. The caller must validate the builder selection.
 func GitLabSnapshotBuilderArchiveEnv(builder string) string {
@@ -42,7 +45,7 @@ func GitLabSnapshotBuilderArchiveEnv(builder string) string {
 		return KanikoJobImageArchiveEnv
 	}
 
-	return "FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE"
+	return BuildahJobImageArchiveEnv
 }
 
 // The image builders a scenario can select.
@@ -142,8 +145,6 @@ type ImageBuilderChoice struct {
 	// where kaniko uses the dedicated kaniko-userns profile. GitLab Compose
 	// keeps its existing tagged builder pool.
 	RunnerLabels []string
-	// JobProfile identifies the explicit profile selected for GitLab Kubernetes Kaniko.
-	JobProfile labcontract.JobProfile
 
 	kanikoArchive string
 }
@@ -167,8 +168,14 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 			return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{RunnerLabel(tb, target)}, kanikoArchive: archive}
 		}
 
-		label, profile := gitLabKanikoRunnerLabel(tb, target)
-		return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{label}, JobProfile: profile, kanikoArchive: archive}
+		pool, gap, err := gitLabReleasePools(target.endpoint, true, "", "")
+		if err != nil {
+			tb.Fatalf("livetest: %v", err)
+		}
+		if gap != "" {
+			NotCoveredf(tb, "%s", gap)
+		}
+		return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{pool.BuildLabel()}, kanikoArchive: archive}
 	}
 
 	label := PrivilegedRunnerLabel(tb, target)
@@ -179,29 +186,29 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 	return ImageBuilderChoice{Builder: ImageBuilderBuildah, RunnerLabels: []string{label}}
 }
 
-func gitLabKanikoRunnerLabel(tb TB, target Target) (string, labcontract.JobProfile) {
+// ChooseGitLabSnapshotBuilder routes GitLab snapshot and lifecycle image
+// jobs. These scenarios build images but do not use the builder pool to
+// launch service containers. Other trials keep their existing selector.
+func ChooseGitLabSnapshotBuilder(tb interface {
+	TB
+	Name() string
+}, target Target, jobUser string,
+) ImageBuilderChoice {
 	tb.Helper()
-	requireAcceptedTarget(tb, target)
 
-	ordinary, ok := ordinaryPool(target.endpoint)
-	if !ok {
-		NotCoveredf(tb, "GitLab Kaniko needs an ordinary runner pool on a single platform")
-		return "", ""
-	}
-	if ordinary.JobBackend == labcontract.JobBackendKubernetes {
-		key := labcontract.PoolKey{Role: labcontract.RoleRestricted, Platform: ordinary.Platform, JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileKanikoUserns}
-		if pool, found := target.endpoint.Runners.Lookup(key); found && len(pool.Tags) == 1 {
-			return pool.Tags[0], pool.JobProfile
+	builder := SelectedImageBuilder(tb, target.Forge)
+
+	var archive string
+	if builder == ImageBuilderKaniko {
+		archive = os.Getenv(KanikoJobImageArchiveEnv)
+		if archive == "" {
+			NotCoveredf(tb, "GitLab Kaniko image builds need %s, a saved Kaniko job image", KanikoJobImageArchiveEnv)
 		}
-		NotCoveredf(tb, "GitLab Kubernetes Kaniko needs a kaniko-userns runner pool with one tag on %s", ordinary.Platform)
-		return "", ""
 	}
 
-	label := PrivilegedRunnerLabel(tb, target)
-	if label == "" {
-		NotCoveredf(tb, "GitLab Kaniko needs a tagged builder pool on %s", ordinary.JobBackend)
-	}
-	return label, ""
+	tag := GitLabReleaseBuildTag(tb, target, builder == ImageBuilderKaniko, jobUser)
+
+	return ImageBuilderChoice{Builder: builder, RunnerLabels: []string{tag}, kanikoArchive: archive}
 }
 
 // ContainerRunnerLabel is the label of the contract's runner that permits

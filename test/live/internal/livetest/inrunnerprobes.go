@@ -35,11 +35,33 @@ var tokenFetchForgejoTemplate string
 //go:embed probes/keyless-sign.sh.tmpl
 var keylessSignTemplate string
 
+// InRunnerProbeLabel selects the admitted pool before any scratch repository
+// is created. GitLab deliberately leaves these jobs untagged.
+func InRunnerProbeLabel(tb TB, target Target) string {
+	tb.Helper()
+	requireAccepted(tb, target)
+
+	if target.Forge == provider.ForgeGitLab {
+		return ""
+	}
+
+	pool, err := forgejoNativeTrialPool(target.endpoint)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	if err := (CellPools{Jobs: pool}).oneTagEach(target.endpoint); err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	return poolLabel(pool)
+}
+
 // RegistryAuthProbe returns the in-runner registry credential probe without
 // embedding or printing any credential value or registry auth file. The job
 // images carry no jq, so the stored credential is read by the probe-json
 // asset, digest-checked like every other asset.
-func RegistryAuthProbe(target Target, assetURL string, proxy, probeJSON ProbeAsset) string {
+func RegistryAuthProbe(target Target, assetURL string, proxy, probeJSON ProbeAsset, label string) string {
 	verify := registryAuthVerify(target, proxy)
 
 	registryExtractStored := strings.NewReplacer(
@@ -64,7 +86,7 @@ func RegistryAuthProbe(target Target, assetURL string, proxy, probeJSON ProbeAss
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: ` + strconv.Quote(label) + `
     container:
       image: ` + ProbeImage + `
     steps:
@@ -118,7 +140,7 @@ func credentialAuthorityGuard(authorities []string, variable string, allowPaths 
 // KeylessSignProbe returns a keyless signing workflow whose token-bearing
 // network phase runs behind the credential proxy, so it reaches only Forge Lab
 // hosts and never a public Sigstore service.
-func KeylessSignProbe(target Target, assetURL string, proxy, cosign, probeJSON ProbeAsset, fulcioURL, oidcIssuer string) string {
+func KeylessSignProbe(target Target, assetURL string, proxy, cosign, probeJSON ProbeAsset, fulcioURL, oidcIssuer, label string) string {
 	body := keylessSignScript(target, assetURL, proxy, cosign, probeJSON, fulcioURL, oidcIssuer)
 
 	if target.Forge == provider.ForgeGitLab {
@@ -137,7 +159,7 @@ func KeylessSignProbe(target Target, assetURL string, proxy, cosign, probeJSON P
 enable-openid-connect: true
 jobs:
   sign:
-    runs-on: ubuntu-latest
+    runs-on: ` + strconv.Quote(label) + `
     container:
       image: ` + ProbeImage + `
     steps:

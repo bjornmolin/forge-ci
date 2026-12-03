@@ -1098,6 +1098,34 @@ func TestConsumer_TheChangeUnderReviewIsOneSignedCommitAConsumerCanLint(t *testi
 	}
 }
 
+func TestOpenConsumer_PreflightUsesOnlyLocalGit(t *testing.T) {
+	t.Setenv(livePreflightEnv, "1")
+	t.Setenv("GIT_ALLOW_PROTOCOL", "https")
+	t.Setenv("HTTPS_PROXY", "http://proxy.invalid")
+	_, root := newConsumerCheckout(t, consumerSHA1)
+
+	const token = "not-a-real-credential"
+
+	consumer := OpenConsumer(t, Target{accepted: true, Token: token}, root)
+	if consumer.Commit == "" {
+		t.Fatal("preflight did not inspect the checkout")
+	}
+
+	if !slices.Contains(consumer.git.env, "GIT_ALLOW_PROTOCOL=") {
+		t.Fatal("preflight Git must block all transports")
+	}
+
+	for _, entry := range consumer.git.env {
+		if strings.Contains(entry, token) || strings.Contains(entry, "extraHeader") || strings.HasPrefix(entry, "HTTPS_PROXY=") {
+			t.Fatal("preflight Git received a credential or proxy setting")
+		}
+	}
+
+	if _, err := consumer.commit(t.Context(), "preflight staging"); err != nil {
+		t.Fatalf("preflight must be able to stage the gate locally: %v", err)
+	}
+}
+
 func TestOpenConsumer_RefusesWhatIsNotACleanCheckoutTop(t *testing.T) {
 	t.Parallel()
 

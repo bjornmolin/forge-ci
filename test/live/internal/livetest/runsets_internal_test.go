@@ -84,7 +84,7 @@ func TestRun_SetNarrowsTheRowsOfAPattern(t *testing.T) {
 	for set, refused := range map[string]bool{SetSmall: true, SetMedium: false, "": false, "tiny": true} {
 		t.Setenv(liveSetEnv, set)
 
-		if _, err := FocusedRowRuns(lane); errors.Is(err, errs.ErrUsage) != refused {
+		if _, _, err := FocusedRowRuns(lane); errors.Is(err, errs.ErrUsage) != refused {
 			t.Errorf("set %q: the lifecycle lane gave %v, refused %t wanted", set, err, refused)
 		}
 	}
@@ -135,7 +135,7 @@ func TestRunSet_SelectsScenariosBesideTheRows(t *testing.T) {
 		t.Setenv(labcontract.EndpointsEnv, test.forge)
 		t.Setenv(liveSetEnv, test.set)
 
-		if rows, err := FocusedRowRuns(test.run); err != nil || (len(rows) != 0) != test.rows {
+		if rows, _, err := FocusedRowRuns(test.run); err != nil || (len(rows) != 0) != test.rows {
 			t.Errorf("%s %s: %q selects rows %q, %v", test.forge, test.set, test.run, rows, err)
 		}
 
@@ -322,7 +322,7 @@ func TestDeltaRun_RefusesASetAfterNotBelowItsSet(t *testing.T) {
 		t.Setenv(liveSetEnv, test.set)
 		t.Setenv(liveAfterEnv, test.after)
 
-		_, err := FocusedRowRuns("^TestForgejoLayer_")
+		_, _, err := FocusedRowRuns("^TestForgejoLayer_")
 		_, cellsErr := GitHubCellRuns(reporoot.Path(t), test.set, githubTestRunWords(), func(name string) string {
 			switch name {
 			case liveAfterEnv:
@@ -341,9 +341,11 @@ func TestDeltaRun_RefusesASetAfterNotBelowItsSet(t *testing.T) {
 }
 
 // A pattern whose every row ran in the set after is refused: the medium
-// set after small has nothing of a small case with both visibilities.
+// set after small has nothing of a small case with both visibilities. The
+// pattern names the visibilities, so it selects no option or profile case
+// whose name goes on where this one ends.
 func TestDeltaRun_RefusesRowsItsSetAfterRan(t *testing.T) {
-	index := slices.IndexFunc(ForgejoPreparedCases, func(c PreparedCase) bool { return c.Set == SetSmall && c.Half == "" })
+	index := slices.IndexFunc(ForgejoPreparedCases, func(c PreparedCase) bool { return c.Set == SetSmall && c.Half == "" && c.Profile == "" })
 	c := ForgejoPreparedCases[index]
 
 	elements := []string{"^" + PreparedCaseTest(forgeForgejo, c.Event) + "$"}
@@ -351,19 +353,21 @@ func TestDeltaRun_RefusesRowsItsSetAfterRan(t *testing.T) {
 		elements = append(elements, "^"+regexp.QuoteMeta(element)+"$")
 	}
 
+	elements = append(elements, "^(public|private)$")
+
 	pattern := strings.Join(elements, "/")
 
 	arrangeArbinelContract(t)
 	t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
 	t.Setenv(liveSetEnv, SetMedium)
 
-	if rows, err := FocusedRowRuns(pattern); err != nil || len(rows) != 1 {
+	if rows, _, err := FocusedRowRuns(pattern); err != nil || len(rows) != 1 {
 		t.Fatalf("the medium set: %q selects %q, %v; want its one row", pattern, rows, err)
 	}
 
 	t.Setenv(liveAfterEnv, SetSmall)
 
-	if rows, err := FocusedRowRuns(pattern); !errors.Is(err, errs.ErrUsage) {
+	if rows, _, err := FocusedRowRuns(pattern); !errors.Is(err, errs.ErrUsage) {
 		t.Errorf("medium after small: %q selects %q, %v; want it refused", pattern, rows, err)
 	}
 }

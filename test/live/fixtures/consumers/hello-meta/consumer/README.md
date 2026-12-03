@@ -4,8 +4,8 @@ A shell installer, a script library and a hidden configuration file,
 distributed through Git: run `sh install.sh`. There is nothing to compile, no
 container, no version file and no generated SBOM.
 
-Its CI files are the [no-build example](../../../../../../examples/no-build/)
-filled in. They name Forge CI where it is published, at a placeholder commit;
+Its CI files are based on Forge CI's `examples/no-build` example. They name
+Forge CI where it is published, at a placeholder commit;
 the live tier puts the Forge CI under test in its place.
 
 The project declares `project-type: meta`, so no forge builds or bumps

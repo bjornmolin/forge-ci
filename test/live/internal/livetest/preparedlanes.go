@@ -180,7 +180,7 @@ func PreparedScenarioCase(forge, scenario string) (PreparedCase, bool) {
 	cases := PreparedCases(forge)
 
 	at := slices.IndexFunc(cases, func(c PreparedCase) bool {
-		return c.Lane == LanePrivate && c.Demo == demo && c.Event == TrialRelease
+		return c.Lane == LanePrivate && c.Demo == demo && c.Event == TrialRelease && c.Profile == ""
 	})
 	if at < 0 {
 		return PreparedCase{}, false

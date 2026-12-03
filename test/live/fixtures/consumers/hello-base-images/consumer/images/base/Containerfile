@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
 # SPDX-License-Identifier: CC0-1.0
 #
-# The root of the graph: it starts from nothing and names no parent.
-FROM scratch
+# The root has no parent in this graph. Use a digest-pinned base with a
+# shell so the live build also exercises RUN in the builder's namespace.
+FROM docker.io/library/debian:13.7-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 COPY base.txt /usr/share/hello/base.txt
+RUN test -s /usr/share/hello/base.txt

@@ -1530,6 +1530,13 @@ test-live-gitlab-interrupted-job:
 test-live-prepare forge_lab dir +lanes:
     @exec go run ./test/live/internal/livetest/preflight prepare "$@"
 
+# Verify an existing local preparation with the same lane and job-image
+# arguments. This neither prepares on a mismatch nor admits a live run.
+[doc('Live; verify preparation in place without building or dispatching')]
+[group('live')]
+test-live-verify-prepared dir +lanes:
+    @exec go run ./test/live/internal/livetest/preflight verify-prepared "$@"
+
 # Run cases of the Go tables (livetest.ForgejoPreparedCases,
 # GitLabPreparedCases) on the demos and images of a prepared directory. A
 # case is the subtest <test>/<lane>/<demo>/<event>/<builder>/<visibility>, so

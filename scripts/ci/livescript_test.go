@@ -749,8 +749,9 @@ func TestRunLiveTests_ARunSetLeavesTheTestsOfItsOtherRowsOut(t *testing.T) {
 	}
 
 	const (
-		row   = "^TestTrial$/^one$"
-		flags = " -test.paniconexit0 -test.count=1 -test.timeout=3h -test.v -test.run "
+		row     = "^TestTrial$/^one$/^(private)$"
+		android = "^TestTrial$/^private-android$/^hello-android$/^pull-request$/^kaniko$/^(private)$"
+		flags   = " -test.paniconexit0 -test.count=1 -test.timeout=3h -test.v -test.run "
 	)
 
 	for others, want := range map[string][]string{
@@ -758,22 +759,68 @@ func TestRunLiveTests_ARunSetLeavesTheTestsOfItsOtherRowsOut(t *testing.T) {
 			"suite second" + flags + "^TestScenario$ -test.skip ^TestTrial$|^TestElsewhere$"},
 		"": {"suite first" + flags + row},
 	} {
-		run := newLiveRun(t, "FORGE_CI_LIVE_PREPARED="+preparedDir(t), "FORGE_CI_LIVE_SET=small", "FAKE_GO_PACKAGE="+first+"\n"+second,
-			"FAKE_GO_SECOND_PACKAGE="+second, "FAKE_FOCUSED_ROWS="+row, "FAKE_FOCUSED_ROWS_FULL="+row+"\n^TestElsewhere$/^two$",
-			"FAKE_FOCUSED_SCENARIOS="+others, "FAKE_GO_SUITE="+fakeRowSuite)
+		for _, preflight := range []string{"", "1"} {
+			run := newLiveRun(t, "FORGE_CI_LIVE_PREPARED="+preparedDir(t), "FORGE_CI_LIVE_SET=small", "FORGE_CI_LIVE_PREFLIGHT="+preflight,
+				"FAKE_GO_PACKAGE="+first+"\n"+second, "FAKE_GO_SECOND_PACKAGE="+second, "FAKE_FOCUSED_ROWS="+row,
+				"FAKE_FOCUSED_ROWS_FULL="+strings.Join([]string{row, android, "^TestElsewhere$/^two$"}, "\n"),
+				"FAKE_FOCUSED_SCENARIOS="+others, "FAKE_GO_SUITE="+fakeRowSuite)
 
-		stdout, stderr, status := run.exec(t, "focused", "Test")
-		if status != 0 {
-			t.Fatalf("others %q: status %d\n%s%s", others, status, stdout, stderr)
-		}
+			stdout, stderr, status := run.exec(t, "focused", "Test")
+			if status != 0 {
+				t.Fatalf("preflight %q, others %q: status %d\n%s%s", preflight, others, status, stdout, stderr)
+			}
 
-		if suites := slices.DeleteFunc(run.goCalls(t), func(call string) bool { return !strings.HasPrefix(call, "suite ") }); !slices.Equal(suites, want) {
-			t.Errorf("others %q: the suite ran as\n%s\nwant\n%s", others, strings.Join(suites, "\n"), strings.Join(want, "\n"))
-		}
+			calls := run.goCalls(t)
+			if preflight != "" && slices.ContainsFunc(calls, func(call string) bool { return strings.Contains(call, " rerun-rows ") }) {
+				t.Error("preflight entered the live failure retry path")
+			}
 
-		if _, log := run.logFile(t); !strings.Contains(log, "forge_ci_live_set=small\n") {
-			t.Errorf("the log's header does not record the run set:\n%s", log)
+			if suites := slices.DeleteFunc(calls, func(call string) bool { return !strings.HasPrefix(call, "suite ") }); !slices.Equal(suites, want) {
+				t.Errorf("preflight %q, others %q: the suite ran as\n%s\nwant\n%s", preflight, others, strings.Join(suites, "\n"), strings.Join(want, "\n"))
+			}
+
+			if _, log := run.logFile(t); !strings.Contains(log, "forge_ci_live_set=small\n") {
+				t.Errorf("the log's header does not record the run set:\n%s", log)
+			}
 		}
+	}
+}
+
+// A row Go leaves out is printed and logged, and runs nowhere: its test is a
+// table's, so the run of everything else skips it, even when Go left out
+// every row of that test.
+func TestRunLiveTests_ARowLeftOutRunsNowhere(t *testing.T) {
+	packages := filepath.Join(t.TempDir(), "packages")
+	first, second := filepath.Join(packages, "first"), filepath.Join(packages, "second")
+
+	for _, dir := range []string{first, second} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const (
+		row     = "^TestTrial$/^one$"
+		leftOut = "FORGE_CI_LIVE_LEFT_OUT TestElsewhere/private/demo/release/buildah/restricted-v2: endpoint forgejo publishes no pool on linux/amd64"
+		flags   = " -test.paniconexit0 -test.count=1 -test.timeout=3h -test.v -test.run "
+	)
+
+	run := newLiveRun(t, "FORGE_CI_LIVE_PREPARED="+preparedDir(t), "FAKE_GO_PACKAGE="+first+"\n"+second,
+		"FAKE_GO_SECOND_PACKAGE="+second, "FAKE_FOCUSED_ROWS="+row+"\n"+leftOut, "FAKE_GO_SUITE="+fakeRowSuite)
+
+	stdout, stderr, status := run.exec(t, "focused", "Test")
+	if status != 0 {
+		t.Fatalf("status %d\n%s%s", status, stdout, stderr)
+	}
+
+	want := []string{"suite first" + flags + row, "suite first" + flags + "Test -test.skip ^TestTrial$|^TestElsewhere$",
+		"suite second" + flags + "Test -test.skip ^TestTrial$|^TestElsewhere$"}
+	if suites := slices.DeleteFunc(run.goCalls(t), func(call string) bool { return !strings.HasPrefix(call, "suite ") }); !slices.Equal(suites, want) {
+		t.Errorf("the suite ran as\n%s\nwant\n%s", strings.Join(suites, "\n"), strings.Join(want, "\n"))
+	}
+
+	if _, log := run.logFile(t); !strings.Contains(stdout+stderr, leftOut+"\n") || !strings.Contains(log, leftOut+"\n") {
+		t.Errorf("the left-out row is not printed and logged:\n%s%s\n%s", stdout, stderr, log)
 	}
 }
 

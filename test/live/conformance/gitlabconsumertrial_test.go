@@ -51,9 +51,25 @@ func runGitLabConsumerTrial(t *testing.T, root string, private bool) {
 	}
 
 	target := livetest.Accept(t, provider.ForgeGitLab)
+
+	if words := consumerSettingsWords(); len(words) != 0 {
+		settings, err := livetest.ParseTrialSettings(livetest.TrialPullRequest, words)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if settings.JobProfile == "" || len(words) != 1 {
+			t.Fatal("the GitLab merge-request trial accepts only job-profile, for its untagged ordinary pool")
+		}
+
+		livetest.GitLabMRPool(t, target, settings.JobProfile)
+	}
+
 	demo := livetest.DemoName()
 
 	consumer := livetest.OpenConsumer(t, target, root)
+
+	sourceCommit := consumer.Commit
 	if gate := os.Getenv("FORGE_CI_LIVE_GITLAB_GATE_SOURCE"); gate != "" {
 		consumer = consumer.WithGitLabGateFromSource(t, gate)
 	}
@@ -62,6 +78,7 @@ func runGitLabConsumerTrial(t *testing.T, root string, private bool) {
 		consumer = consumer.WithHistory()
 	}
 
+	t.Logf("GitLab MR consumer: source=%s staged=%s private=%t", sourceCommit, consumer.Commit, private)
 	livetest.Admitted(t)
 
 	engineRepo := gitlabTrialLayerRepo(t, target)

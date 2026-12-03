@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/test/live/internal/livetest"
 )
@@ -219,12 +220,34 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 		t.Fatalf("workflow %s: %v", settings.Workflow, err)
 	}
 
+	// Resolve the ordinary or explicitly requested pool before checking what
+	// its jobs support. A trial whose pool the lab does not publish skips.
+	pools := livetest.TrialCellPools(t, target, settings, trialBuilder)
+	if err := pools.ValidateWorkflows(workflows); err != nil {
+		t.Fatal(err)
+	}
+
+	buildahArchive := ""
+
+	if trialBuilder == livetest.ImageBuilderBuildah && pools.HasBuilds && pools.Builds.JobProfile == labcontract.JobProfileNestedContainer && settings.Variables["CI_IMAGE_BUILDER_JOB_IMAGE"] == "" {
+		name := livetest.BuildahJobImageArchiveEnv
+
+		buildahArchive = os.Getenv(name)
+		if buildahArchive == "" {
+			livetest.NotCoveredf(t, "nested-container Buildah needs its own job image: set %s to the saved Buildah job image, or pass CI_IMAGE_BUILDER_JOB_IMAGE with a digest", name)
+		}
+
+		if !filepath.IsAbs(buildahArchive) {
+			t.Fatalf("%s must be an absolute archive path", name)
+		}
+	}
+
 	// A workflow that routes its image builds to the container runner falls
 	// back to the ordinary one when neither the contract nor the caller names
 	// one, and that runner may deny the user namespaces Buildah needs. Report
 	// it before anything is created, as livetest.ChooseImageBuilder does.
-	if trialBuilder != livetest.ImageBuilderKaniko && strings.Contains(workflows[settings.Workflow], "vars."+containerRunnerVariable) &&
-		settings.Variables[containerRunnerVariable] == "" && livetest.PrivilegedRunnerLabel(t, target) == "" {
+	if trialBuilder != livetest.ImageBuilderKaniko && pools.Jobs.JobProfile == "" && !pools.HasBuilds &&
+		strings.Contains(workflows[settings.Workflow], "vars."+containerRunnerVariable) && settings.Variables[containerRunnerVariable] == "" {
 		livetest.NotCoveredf(t, "workflow %s builds images with Buildah on the runner %s names, which needs the contract's privileged runner pool, whose runners permit user namespaces, and the lab publishes none; select kaniko with %s=kaniko",
 			settings.Workflow, containerRunnerVariable, livetest.ForgejoImageBuilderEnv)
 	}
@@ -273,7 +296,7 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 		refuseColdBase(t, "a pull-request trial builds none")
 	}
 
-	scenario := layerScenario{target: target, label: livetest.RunnerLabel(t, target)}
+	scenario := layerScenario{target: target, label: pools.Label()}
 	lifetime := readBaseLifetime(t, target, repoName, facts.Inputs["base-repository"])
 
 	layerRepo := livetest.ScratchRepo(livetest.LayerScenario(name))
@@ -366,10 +389,19 @@ func runForgejoConsumerTrial(t *testing.T, root string, releaseCase forgejoRelea
 		variables["NPM_APPLICATION_REGISTRY"] = strings.TrimRight(target.BaseURL(), "/") + "/api/packages/" + target.Owner + "/npm/"
 	}
 
-	// Buildah's image builds go to the contract's runner that permits user
-	// namespaces; kaniko's stay on the ordinary runner, which may deny them.
-	if privileged := livetest.PrivilegedRunnerLabel(t, target); privileged != "" && trialBuilder != livetest.ImageBuilderKaniko {
-		variables[containerRunnerVariable] = runnerLabelsJSON(t, privileged)
+	// Without a job profile, Buildah's image builds go to the contract's
+	// runner that permits user namespaces and kaniko's stay on the ordinary
+	// runner, which may deny them; with one, each builder's to its build pool.
+	if label := pools.BuildLabel(); label != "" {
+		variables[containerRunnerVariable] = runnerLabelsJSON(t, label)
+	}
+
+	if buildahArchive != "" {
+		// The pod pulls before any job credentials exist. Publish this image
+		// independently of the consumer's visibility and build output.
+		builderRepo := livetest.ScratchRepo("buildah-job-image")
+		livetest.SweepPackagesAfter(t, target, builderRepo)
+		variables["CI_IMAGE_BUILDER_JOB_IMAGE"] = livetest.PushJobImage(t, target, builderRepo, buildahArchive)
 	}
 
 	if release {

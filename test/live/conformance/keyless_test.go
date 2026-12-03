@@ -46,6 +46,7 @@ func TestInRunner_KeylessSigningAgainstTheLabCA(t *testing.T) {
 			t.Parallel()
 
 			target := livetest.Accept(t, forge)
+			label := livetest.InRunnerProbeLabel(t, target)
 			fulcioURL, oidcIssuer := livetest.FulcioConfig(t, target)
 			// A fresh path per run: GitLab will not issue an ID token for a
 			// repository path that has been used and deleted before.
@@ -60,7 +61,7 @@ func TestInRunner_KeylessSigningAgainstTheLabCA(t *testing.T) {
 			}
 
 			conclusion := livetest.RunWorkflow(t, target, repo, "keyless-sign",
-				livetest.KeylessSignProbe(target, assetURL, asset("credential-proxy"), asset("cosign.gz"), asset("probe-json"), fulcioURL, oidcIssuer))
+				livetest.KeylessSignProbe(target, assetURL, asset("credential-proxy"), asset("cosign.gz"), asset("probe-json"), fulcioURL, oidcIssuer, label))
 			if conclusion != "success" {
 				t.Errorf("%s: keyless signing concluded %q — this forge mints OIDC tokens, but one did not produce a signing certificate from the lab CA",
 					forge, conclusion)

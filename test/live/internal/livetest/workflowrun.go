@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/retry"
@@ -813,20 +815,25 @@ func SetRepoVariable(tb TB, target Target, repo, name, value string) {
 }
 
 // RunnerLabel is the tag the contract says a job carries to reach this
-// endpoint's restricted runner pool.
+// endpoint's ordinary runner pool: its only restricted pool, which may be
+// exclusive, or else the one restricted pool that is not, which an untagged
+// or default job reaches.
 //
-// The probes of this tier name `ubuntu-latest` themselves and bring their own
-// image. A workflow of the layer runs in the image the tag selects, so the
-// tag is the environment's to state. GitLab's restricted pool takes untagged
+// Workflows use the label published for their environment. GitLab's
+// restricted pool takes untagged
 // jobs and has none to name: a GitLab scenario leaves its restricted jobs
 // untagged and never asks.
 func RunnerLabel(tb TB, target Target) string {
 	tb.Helper()
 	requireAcceptedTarget(tb, target)
 
-	pool, _ := ordinaryPool(target.endpoint)
+	pool, err := ordinaryPool(target.endpoint)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
 	if len(pool.Tags) != 1 {
-		tb.Fatalf("livetest: the contract publishes the tags %q for the restricted runner pool of endpoint %q, and a workflow of the layer schedules on one",
+		tb.Fatalf("livetest: the contract publishes the tags %q for the ordinary runner pool of endpoint %q, and a workflow of the layer schedules on one",
 			pool.Tags, target.endpoint.Name)
 	}
 
@@ -835,17 +842,30 @@ func RunnerLabel(tb TB, target Target) string {
 
 // PrivilegedRunnerLabel is the tag the contract says a job carries to reach
 // this endpoint's privileged pool, whose runners permit user namespaces, or ""
-// when it publishes none. Rootless Buildah needs them, and the runner under
-// RunnerLabel may deny them. A GitLab build job is tagged with it whichever
-// builder it runs: the product asks for a build tag, and the restricted pool
-// has none.
+// when it publishes none; privilegedPool says which pool of several. Rootless
+// Buildah needs them, and the runner under RunnerLabel may deny them. A GitLab
+// build job is tagged with it whichever builder it runs: the product asks for
+// a build tag, and the restricted pool has none.
 func PrivilegedRunnerLabel(tb TB, target Target) string {
+	tb.Helper()
+	label, _ := PrivilegedRunnerRoute(tb, target)
+
+	return label
+}
+
+// PrivilegedRunnerRoute returns the advertised label and profile of the same
+// privileged pool, so a caller can select its image independently of the tag.
+func PrivilegedRunnerRoute(tb TB, target Target) (string, labcontract.JobProfile) {
 	tb.Helper()
 	requireAcceptedTarget(tb, target)
 
-	pool, published := privilegedPool(target.endpoint)
+	pool, published, err := privilegedPool(target.endpoint)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
 	if !published {
-		return ""
+		return "", ""
 	}
 
 	if len(pool.Tags) != 1 {
@@ -853,7 +873,7 @@ func PrivilegedRunnerLabel(tb TB, target Target) string {
 			pool.Tags, target.endpoint.Name)
 	}
 
-	return pool.Tags[0]
+	return pool.Tags[0], pool.JobProfile
 }
 
 // readActions decodes one Actions API answer of the scratch repository.

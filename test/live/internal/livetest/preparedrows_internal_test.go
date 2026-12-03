@@ -12,7 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
+	"github.com/diggsweden/forge-ci/internal/domain/provider"
 )
 
 const preparedRowsFixtureEnv = "FORGE_CI_TEST_PREPARED_ROWS_FIXTURE"
@@ -231,5 +234,140 @@ func TestLiveTest_PreparedRowsFixture(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// A row whose runner pool the endpoint the run drives does not publish is
+// left out with the reason, and the rest of what the pattern selects runs;
+// a pattern of left-out rows alone is refused with the reasons. A delta run
+// leaves out only rows of its own delta. Once the endpoint publishes the
+// pool, the row runs.
+func TestPoolGap_GitLabMediumReleaseNeedsBothProfiles(t *testing.T) {
+	t.Parallel()
+
+	i := slices.IndexFunc(GitLabPreparedCases, func(c PreparedCase) bool {
+		return c.Event == TrialRelease && c.Set == SetMedium && c.Profile == labcontract.JobProfileRestrictedV2
+	})
+	if i < 0 {
+		t.Fatal("no profiled GitLab release in the medium set")
+	}
+
+	row := GitLabPreparedCases[i]
+	ordinary := profilePool(labcontract.JobProfileRestrictedV2)
+	ordinary.Tags, ordinary.Exclusive = nil, false
+	baseline := ordinary
+	baseline.JobProfile = labcontract.JobProfileBaseline
+
+	kaniko := profilePool(labcontract.JobProfileKanikoUserns)
+	for _, test := range []struct {
+		pools labcontract.Runners
+		gap   string
+	}{
+		{labcontract.Runners{baseline, kaniko}, "not restricted-v2"},
+		{labcontract.Runners{ordinary}, "job profile kaniko-userns"},
+		{labcontract.Runners{ordinary, kaniko}, ""},
+	} {
+		endpoints := map[provider.ForgeAPI]labcontract.Endpoint{provider.ForgeGitLab: {
+			Name: labcontract.GitLabEndpoint, Forge: labcontract.GitLab, Runners: test.pools,
+		}}
+
+		gap, err := poolGap(endpoints, forgeGitLab, row)
+		if err != nil || !strings.Contains(gap, test.gap) || (test.gap == "" && gap != "") {
+			t.Errorf("pool gap = %q, %v; want %q", gap, err, test.gap)
+		}
+	}
+}
+
+func TestFocusedRowRuns_LeaveOutRowsWhosePoolTheLabDoesNotPublish(t *testing.T) {
+	const (
+		pattern = "^TestForgejoLayer_ConsumerTrial$/^private$/^hello-go-cli$/^pull-request$/^kaniko$"
+		row     = "TestForgejoLayer_ConsumerTrial/private/hello-go-cli/pull-request/kaniko/restricted-v2"
+	)
+
+	arrangeArbinelContract(t)
+	t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
+	t.Setenv(liveSetEnv, SetSmall)
+	t.Setenv(liveAfterEnv, "")
+
+	rows, leftOut, err := FocusedRowRuns(pattern)
+	if err != nil || len(rows) != 1 || strings.Contains(rows[0], "restricted-v2") {
+		t.Fatalf("rows %q, %v; want the ordinary row alone", rows, err)
+	}
+
+	if len(leftOut) != 1 || leftOut[0].Row != row ||
+		!strings.Contains(leftOut[0].Reason, "endpoint forgejo publishes no restricted runner pool with job profile restricted-v2") ||
+		!strings.Contains(leftOut[0].Reason, "K3S_FORGEJO_JOB_PROFILES") {
+		t.Fatalf("left out %+v", leftOut)
+	}
+
+	if got := leftOut[0].String(); !strings.HasPrefix(got, liveLeftOutPrefix+row+": endpoint forgejo") {
+		t.Errorf("the log line %q", got)
+	}
+
+	if _, _, err := FocusedRowRuns(pattern + "/^restricted-v2$"); !errors.Is(err, errs.ErrUsage) || !strings.Contains(err.Error(), row+": endpoint forgejo") {
+		t.Errorf("a pattern of the left-out row alone: %v, want it refused with the reason", err)
+	}
+
+	t.Setenv(liveSetEnv, SetMedium)
+	t.Setenv(liveAfterEnv, SetSmall)
+
+	if _, leftOut, err := FocusedRowRuns("^TestForgejoLayer_ConsumerTrial$/^private$/^hello-go-cli$"); err != nil || len(leftOut) != 0 {
+		t.Errorf("medium after small leaves out %+v, %v; the small set's row is not its", leftOut, err)
+	}
+
+	published := replaceInFixture(t, composeFixtureBody(t),
+		`{"role": "privileged", "platform": "linux/amd64", "job_backend": "podman", "tags": ["privileged"], "exclusive": true}`,
+		`{"role": "privileged", "platform": "linux/amd64", "job_backend": "podman", "tags": ["privileged"], "exclusive": true},
+        {"role": "restricted", "platform": "linux/amd64", "job_backend": "kubernetes", "job_profile": "restricted-v2", "tags": ["restricted-v2"], "exclusive": true}`)
+	setCurrentContract(t, writeContract(t, withOwnedCA(t, published)))
+	t.Setenv(liveSetEnv, SetSmall)
+	t.Setenv(liveAfterEnv, "")
+
+	if rows, _, err := FocusedRowRuns(pattern); err != nil || len(rows) != 2 || !strings.Contains(rows[1], "/^restricted-v2$/") {
+		t.Errorf("published: rows %q, %v; want both", rows, err)
+	}
+}
+
+// Where the endpoint's ordinary pool has a job profile, an ordinary row that
+// builds images needs its builder's build pool as a profiled row does: a
+// kaniko release is left out before the run with the remedy that publishes
+// kaniko-userns, and a pull request, which builds none, runs.
+func TestFocusedRowRuns_LeaveOutOrdinaryRowsWhoseBuildPoolIsMissing(t *testing.T) {
+	profiled := replaceInFixture(t, composeFixtureBody(t),
+		`{"role": "restricted", "platform": "linux/amd64", "job_backend": "podman", "tags": ["ubuntu-latest"], "exclusive": false}`,
+		`{"role": "restricted", "platform": "linux/amd64", "job_backend": "kubernetes", "job_profile": "restricted-v2", "tags": ["ubuntu-latest", "restricted-v2"], "exclusive": false}`)
+	setCurrentContract(t, writeContract(t, withOwnedCA(t, profiled)))
+	t.Setenv(labcontract.EndpointsEnv, forgeForgejo)
+	t.Setenv(liveSetEnv, SetFull)
+	t.Setenv(liveAfterEnv, "")
+
+	rows, leftOut, err := FocusedRowRuns("^TestForgejoLayer_ConsumerTrial$/^private$/^hello-go-cli$/^(pull-request|release)$/^kaniko$")
+	if err != nil || len(rows) == 0 || slices.ContainsFunc(rows, func(row string) bool { return strings.Contains(row, "/^release$/") }) {
+		t.Fatalf("rows %q, %v; want the pull requests alone", rows, err)
+	}
+
+	ordinary := slices.IndexFunc(leftOut, func(row LeftOutRow) bool {
+		return row.Row == "TestForgejoLayer_ConsumerTrial/private/hello-go-cli/release/kaniko"
+	})
+	if ordinary < 0 || !strings.Contains(leftOut[ordinary].Reason, "no restricted runner pool with job profile kaniko-userns") ||
+		!strings.Contains(leftOut[ordinary].Reason, "K3S_PRIVILEGED_DIND_ACK=trusted-local-fixtures forge-labctl runners reconcile-k3s forgejo") ||
+		strings.Contains(leftOut[ordinary].Reason, "K3S_FORGEJO_JOB_BACKENDS") {
+		t.Errorf("left out %+v", leftOut)
+	}
+}
+func TestSelectsPreparedCaseRejectsShorterPrefix(t *testing.T) {
+	const (
+		scenario = "TestGitLabLayer_ConsumerTrial"
+		pattern  = "^TestGitLabLayer_ConsumerTrial$/^private$/^hello-go-cli$/^pull-request$/^kaniko$/^restricted-v2$/^private$"
+	)
+
+	c := PreparedCase{Lane: LanePrivate, Demo: "hello-go-cli", Event: TrialPullRequest, Builder: ImageBuilderKaniko, Set: SetSmall}
+	if got, err := SelectsPreparedCase(pattern, scenario, c); err != nil || got {
+		t.Fatalf("unprofiled prefix selected: %t, %v", got, err)
+	}
+
+	c.Profile = "restricted-v2"
+	if got, err := SelectsPreparedCase(pattern, scenario, c); err != nil || !got {
+		t.Fatalf("profiled case not selected: %t, %v", got, err)
 	}
 }

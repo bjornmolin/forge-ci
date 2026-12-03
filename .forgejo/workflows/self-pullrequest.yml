@@ -15,21 +15,31 @@ jobs:
   go:
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
     timeout-minutes: 30
-    # Source bootstrap needs Node for checkout, not a previously released forge-ci.
-    # Administrators may override this with an approved digest-pinned image.
-    # The image, the devcontainers Node image rather than a runtime image,
-    # starts as root, and forge-ci's own pools set no job profile, so the
-    # workflow runs the contributor's code as an ordinary user itself: the
-    # permission tests skip their cases as root. A profiled pool would pick
-    # the UID and refuse this one.
+    # Source bootstrap needs Node for checkout, not a released forge-ci.
+    # Use an approved non-root image; a Kubernetes pod profile sets the
+    # effective UID itself. Neither case needs Docker user options.
     container:
-      image: ${{ vars.FORGE_CI_SELF_BUILD_IMAGE || 'mcr.microsoft.com/devcontainers/javascript-node@sha256:375f1ba34dab874ae487acb0b2bb3e9fd1b67fe3ea6e80c16e35713487f47c6a' }}
-      options: --user 65532:65532
+      image: ${{ vars.FORGE_CI_SELF_BUILD_IMAGE }}
     env:
       GOTOOLCHAIN: local
       GOMAXPROCS: '2'
       GOFLAGS: -p=2
     steps:
+      - name: Require the self-build image and an ordinary job user
+        env:
+          SELF_BUILD_IMAGE: ${{ vars.FORGE_CI_SELF_BUILD_IMAGE }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SELF_BUILD_IMAGE" =~ ^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/([a-z0-9]+(([._]|__|-+)[a-z0-9]+)*/)*[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Set FORGE_CI_SELF_BUILD_IMAGE to an approved digest-pinned non-root image.' >&2
+            exit 1
+          fi
+          uid=$(id -u)
+          if [[ "$uid" == 0 ]]; then
+            echo 'Self-build requires a non-root job user. Check the runner profile and self-build image.' >&2
+            exit 1
+          fi
+          printf 'Self-build job UID: %s\n' "$uid"
       - name: Prepare a private build home
         shell: bash
         run: |
@@ -79,8 +89,8 @@ jobs:
     # runner.
     # The suite runs Buildah, so it runs on the runners that permit a nested
     # container engine when the installation names them, as image builds do.
-    if: forgejo.event_name == 'pull_request' && vars.FORGE_CI_TESTSUITE_REPOSITORY != '' && vars.FORGE_CI_TESTSUITE_IMAGE != ''
-    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL_CONTAINER || vars.CI_RUNNER_LABEL) }}
+    if: forgejo.event_name == 'pull_request' && vars.FORGE_CI_TESTSUITE_REPOSITORY != '' && vars.FORGE_CI_TESTSUITE_IMAGE != '' && vars.CI_RUNNER_LABEL_CONTAINER != ''
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL_CONTAINER) }}
     timeout-minutes: 80
     container:
       image: ${{ vars.FORGE_CI_TESTSUITE_IMAGE }}

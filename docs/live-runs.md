@@ -75,6 +75,8 @@ checkout. For a local-forge trial, select one endpoint with
 amd64 Go-runtime digest, and use `just test-live-preflight '^TestForgeCI_SelfBuild$'`
 before `just test-live '^TestForgeCI_SelfBuild$'`. The selected image must meet
 the [self-build prerequisites](testing.md#in-this-repositorys-own-ci).
+On k3s Forgejo or Arbinel, this trial requires a published Kubernetes
+`restricted-v2` pool.
 
 For GitHub, run that single Go test in the ordinary guarded Forge Lab hosted
 session, with `LAB_ENDPOINTS=github` and the authorised organization ID
@@ -200,7 +202,10 @@ passed and one of the scenarios it selected skipped itself or every subtest
 (a non-zero exit), or `infrastructure` when the lab, not the product, failed
 every test that failed (still a non-zero exit). `verdict.json` beside the log
 records the same verdict for tooling: the run's inputs, each leaf test's
-result and time, and the enforcement-policy decisions the log shows. It is
+result and time, the enforcement-policy decisions the log shows, the rows
+the run left out and why (`left_out`), and the job backend and job profile
+of the pools each consumer trial ran on (`runner_pools`;
+[Rows of a job profile](#rows-of-a-job-profile)). It is
 read from the redacted log by the same reading that decides the verdict, so
 the two cannot disagree. Read each lane's outcome from it.
 
@@ -539,11 +544,13 @@ runner pool may deny. The scenarios that build an image with it,
 this one and the container and Rust development scenarios on Forgejo, run
 those jobs on the contract's build runner pool,
 through `CI_RUNNER_LABEL_CONTAINER`, and skip when the contract names none.
-On Forge Lab's Compose road, start its runners with the full-release
-acknowledgement and mint the contract again. A build that fails there is a
+On either Forge Lab road, start the privileged runners with the
+full-release acknowledgement (`COMPOSE_<PROVIDER>_FULL_RELEASE_ACK` or
+`K3S_<PROVIDER>_FULL_RELEASE_ACK`) and mint the contract again. A build that fails there is a
 failure: the fixture's first job, `Check that a job can build an image`, is
 the layer's `setup-buildah` alone, so the failure names the runner and not the
-release. Forge Lab's k3s road publishes no such runner, so they skip there.
+release. Without the acknowledgement neither road publishes that runner, so
+they skip there.
 The GitLab image scenarios use the exact per-platform build inputs with
 either builder: `build-runner-tags-linux-amd64` for amd64 and the corresponding
 arm64 input when that native platform is covered. Kaniko may use a pool
@@ -972,6 +979,128 @@ so a failure of the earlier run is not hidden by the delta's pass; a later
 run of the case that is no delta replaces both. A delta run without its
 runs before it is left out of the draft, and a `# left out:` line at the
 top names it.
+
+### Rows of a job profile
+
+A row of `livetest.ForgejoPreparedCases` may name a job profile
+(`Profile`), the last element of its name. Its jobs then run on the
+endpoint's published pool of that profile. On Forge Lab k3s, the profile
+selects a PodSpec modeling the settings OpenShift's SCC admission would
+apply; k3s does not run SCC admission. Its image builds run on a
+build pool of their own, as builds do on OpenShift: kaniko on
+`kaniko-userns`, Buildah on `nested-container`. A pull request builds no
+image and needs the profile's pool alone.
+
+| Row | Set | What it proves |
+|---|---|---|
+| `private/hello-go-cli/pull-request/kaniko/restricted-v2` | small | A pull-request gate under the lab's default profile |
+| `private/hello-go-service/release/kaniko/restricted-v2` | medium | A release: version job, signing and publishing under `restricted-v2`, the image built on `kaniko-userns` |
+| `private/hello-go-cli/pull-request/kaniko/restricted-v3` | full | The gate in a user namespace |
+| `private/hello-go-cli/pull-request/kaniko/nonroot-v2` | full | The gate as the job image's own non-root user |
+| `base-graph/hello-base-images/release/kaniko/restricted-v2` | full | The base-image graph signed under `restricted-v2`, built on `kaniko-userns` |
+| `base-graph/hello-base-images/release/buildah/restricted-v2` | full | The same, built with Buildah on `nested-container` |
+
+The trial sets `CI_RUNNER_LABEL` to the jobs pool's tag and, for a release,
+`CI_RUNNER_LABEL_CONTAINER` to the build pool's, which the demo's
+`build-runs-on-*` inputs read. These bindings select lab runners for the trial;
+consumers can keep their deployed runner selection configurable. If the
+ordinary pool publishes aliases, the
+trial uses `ubuntu-latest` when that label reaches only that pool. The
+resolved jobs pool's profile, whether selected explicitly or inherited from
+the ordinary pool, decides the job's user. Use a job image the pool can pull
+without workflow credentials; the Lab registry supports anonymous pulls for
+public images. The trial refuses workflows that set `--user` or `credentials:`
+in a job container on such a pool, naming the file and line. The GitLab
+small set includes an untagged `restricted-v2` merge-request case. The
+case runs only where the contract advertises that profile as the ordinary
+untagged GitLab pool; it does not select a tagged pool.
+
+**Containerfile lint is not a runner compatibility check.** Hadolint can pass
+even when the resulting image cannot run the job as the profile's non-root
+UID. Before switching a consumer to `restricted-v2` or `restricted-v3`, run its
+actual PR gate on that profile with the exact image digest. Check checkout,
+workspace and HOME writes, language caches, and the real build and test commands.
+Bake tools into the image rather than installing them as root in the job. Keep
+image builds on the dedicated builder pool. A Compose pass is useful but does
+not prove the k3s UID, seccomp, or `restricted-v3` user namespace; and a k3s pass
+does not prove OpenShift SCC admission.
+
+The table above describes what each row is designed to exercise, not rows
+that have passed. A preflight proves route admission only. A successful live
+row is evidence for its workflow, image, backend, and profile, not the entire
+suite or another profile. Use the verdict and runner-pool records below to
+distinguish passed, failed, and left-out rows. For OpenShift admission evidence,
+run against the target cluster and verify the SCC actually assigned to the
+job pod under the intended service account.
+
+A trial of a consumer of your own takes the profile as a setting of a pull
+request or a release:
+
+```bash
+just test-live-consumer forgejo <checkout> pull-request CI_JOB_IMAGE=<digest reference> job-profile=restricted-v2
+```
+
+#### When the lab publishes no such pool
+
+A run leaves out each row whose pool the endpoint it drives does not
+publish, before anything starts: the row is neither run nor failed, and the
+rest of the run's rows run. The run prints and logs one line for each,
+saying what is missing, why the row needs it and how to publish it:
+
+```text
+FORGE_CI_LIVE_LEFT_OUT TestForgejoLayer_ConsumerTrial/private/hello-go-cli/pull-request/kaniko/restricted-v2: endpoint forgejo publishes no restricted runner pool with job profile restricted-v2 on linux/amd64, …
+```
+
+If the endpoint has no ordinary Kubernetes pool, the diagnostic also
+includes the runner overlay apply step. Keep `restricted-v2` in the enabled
+profiles when adding another ordinary or Kaniko profile. If the endpoint
+publishes `nested-container`, the suggested reconciliation preserves that
+lane by including its full-release acknowledgement. Where the
+ordinary pool has a job profile, a row without one that builds images
+needs its builder's build pool too, and is left out the same way when the
+lab lacks it.
+Use the Kubernetes-only backend to publish a missing profile; no DinD
+runner is needed.
+`verdict.json` lists the same rows under `left_out`. A pattern that selects
+only such rows is refused with these reasons, since nothing would run. A
+delta run reports only the rows of its own delta: `set=medium after=small`
+does not report the small set's row again. A trial named by hand whose pool
+is missing skips with the same reason.
+
+The `nested-container` build pool, which the Buildah row needs, is not one
+of the pool's profiles but a privileged lane of its own beside it. A
+reconciliation started with the full-release acknowledgement starts it, and
+one without retires it, so its row is left out on a lab reconciled without
+it.
+
+To make these profiles and the Buildah lane available without DinD (for
+Arbinel, `ARBINEL` and `arbinel` in place of `FORGEJO` and `forgejo`),
+enable them on the lab and emit a fresh contract. The example runs Medium;
+the rows marked Full above need `set=full` to select them:
+
+```bash
+# In Forge Lab:
+K3S_PRIVILEGED_DIND_ACK=trusted-local-fixtures \
+K3S_FORGEJO_JOB_BACKENDS=kubernetes \
+K3S_FORGEJO_JOB_PROFILES=restricted-v2,restricted-v3,nonroot-v2,kaniko-userns \
+K3S_FORGEJO_FULL_RELEASE_ACK=trusted-local-full-release \
+  forge-labctl runners reconcile-k3s forgejo
+forge-labctl targets emit forgejo
+# Here:
+just test-live-prepared <dir> forgejo '^TestForgejoLayer_ConsumerTrial$' set=medium
+```
+
+#### Evidence of the pools
+
+- The log's header has a `runner_pool=` line for each pool of each endpoint
+  the run drives: role, platform, job backend, job profile (`none` for a
+  pool without one), tags and whether it is exclusive.
+- Each Forgejo consumer trial prints a `FORGE_CI_LIVE_RUNNER_POOLS` line
+  with the job backend and job profile of the pool its jobs ran on and,
+  where its builds ran elsewhere, of the build pool. `verdict.json` has
+  them under `runner_pools`, by test.
+- The row's name ends in its profile, so every `FORGE_CI_LIVE_ROW` line and
+  every test of `verdict.json` names it too.
 
 ### Rows a change can affect
 
@@ -2815,7 +2944,11 @@ ends, the engine repository is set back to `linux/amd64`.
 builds the consumer's images with kaniko, in the job image
 `just test-live-image kaniko-job github` publishes ([Hosted GitHub
 cells](#hosted-github-cells)); the trial sets both as the consumer's
-variables. Buildah, the default, takes no job image.
+variables. Buildah, the default, can use the runner default on an unprofiled
+pool. A Forgejo consumer release routed to `nested-container` instead uses
+the digest-pinned Buildah job image passed in `CI_IMAGE_BUILDER_JOB_IMAGE`.
+If that variable is unset, the trial publishes the saved image from
+`FORGE_CI_LIVE_BUILDAH_JOB_IMAGE_ARCHIVE` and supplies its registry digest.
 
 `dev-release` dispatches `release-snapshot-workflow.yml` (or `workflow=<file>`) once on `main`,
 without creating stable-release signing secrets. Its workflow must succeed and
@@ -3511,12 +3644,20 @@ image.
 
 ### Image builds with kaniko
 
-A lab with no runner that permits user namespaces, Forge Lab's k3s road for
-one, builds GitLab release and development images with kaniko on the ordinary
-runner. `FORGE_CI_LIVE_GITLAB_IMAGE_BUILDER=kaniko` selects it; `buildah`, the
-default, keeps the privileged runner. On GitLab the builder is the release
+`FORGE_CI_LIVE_GITLAB_IMAGE_BUILDER=kaniko` selects Kaniko; `buildah`, the
+default, keeps the privileged runner. For a release's image builds or exports
+on a profiled k3s endpoint, the harness takes the `kaniko-userns` pool's tag
+from the contract. The release component uses the same tag for the supporting
+build and check jobs. If the pool is missing, publish it with
+`K3S_GITLAB_JOB_PROFILES=kaniko-userns` and re-emit the contract; the release
+does not fall back to the privileged runner. Unprofiled release endpoints
+retain the privileged build tag. On GitLab the builder is the release
 policy's `image-builder` input, so it is this trial setting and not a consumer
 variable: `CI_IMAGE_BUILDER=` among the consumer settings is refused.
+
+The medium set includes a `hello-maven-service` release requiring the
+untagged `restricted-v2` pool and the tagged `kaniko-userns` pool. The
+planner leaves the row out with a reason when either pool is missing.
 
 A consumer releases images on GitLab when its `.forge-ci/artifacts.yml`
 declares containers: the harness then sets `release-images: true`, leaves

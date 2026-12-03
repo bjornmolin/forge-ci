@@ -130,6 +130,10 @@ func TestPreparedCases_HaveSettingsTheirTrialTakes(t *testing.T) {
 			if parsed, err = ParseGitLabReleaseSettings(settings); parsed.Fixtures != gitLabCase.Fixtures {
 				t.Errorf("gitlab/%s: the trial stages the fixtures %q, the case names %q", gitLabCase.Name(), parsed.Fixtures, gitLabCase.Fixtures)
 			}
+
+			if parsed.JobProfile != gitLabCase.Profile {
+				t.Errorf("gitlab/%s: parsed profile %q, want %q", gitLabCase.Name(), parsed.JobProfile, gitLabCase.Profile)
+			}
 		case TrialLifecycle:
 			_, err = ParseGitLabLifecycleSettings(settings)
 		case TrialSnapshot:
@@ -137,7 +141,16 @@ func TestPreparedCases_HaveSettingsTheirTrialTakes(t *testing.T) {
 			if declaration, err = GitLabSnapshotDeclaration(settings); declaration != gitLabCase.SnapshotDeclaration {
 				t.Errorf("gitlab/%s: the trial reads the declaration %q, the case names %q", gitLabCase.Name(), declaration, gitLabCase.SnapshotDeclaration)
 			}
-		default:
+		case TrialPullRequest:
+			if gitLabCase.Profile != "" {
+				parsed, parseErr := ParseTrialSettings(TrialPullRequest, gitLabCase.GitLabSettings())
+				if parseErr != nil || parsed.JobProfile != gitLabCase.Profile {
+					t.Errorf("gitlab/%s: parsed profile %q: %v", gitLabCase.Name(), parsed.JobProfile, parseErr)
+				}
+
+				continue
+			}
+
 			if settings != "" {
 				t.Errorf("gitlab/%s takes its images alone, and has the settings %q", gitLabCase.Name(), settings)
 			}

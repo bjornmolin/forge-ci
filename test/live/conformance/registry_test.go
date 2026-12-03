@@ -104,6 +104,7 @@ func TestInRunner_ForgeInjectedRegistryCredentialAuthenticates(t *testing.T) {
 			t.Parallel()
 
 			target := livetest.Accept(t, forge)
+			label := livetest.InRunnerProbeLabel(t, target)
 			repo := livetest.NewPublicScratchRepo(t, target, "regauth", livetest.ReadProbeAssetAnonymously)
 
 			livetest.PrepareTag(t, target, repo, tag)
@@ -115,7 +116,7 @@ func TestInRunner_ForgeInjectedRegistryCredentialAuthenticates(t *testing.T) {
 			}
 
 			conclusion := livetest.RunWorkflow(t, target, repo, "registry-auth",
-				livetest.RegistryAuthProbe(target, assetURL, asset("credential-proxy"), asset("probe-json")))
+				livetest.RegistryAuthProbe(target, assetURL, asset("credential-proxy"), asset("probe-json"), label))
 			if conclusion != "success" {
 				t.Errorf("%s: run concluded %q — the forge-injected registry credential was not found or does not authenticate, so a pipeline relying on the fallback must carry a standing secret instead",
 					forge, conclusion)

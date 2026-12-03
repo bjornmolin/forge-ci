@@ -83,7 +83,7 @@ func disposableImageHost(host string) error {
 // network reaches the same server, with the same host key, by another name.
 func SSHRoute(tb TB, target Target, repo string) (string, string, bool) {
 	tb.Helper()
-	requireAccepted(tb, target)
+	requireAcceptedTarget(tb, target)
 
 	if target.endpoint.SSH == nil {
 		tb.Logf("SKIP %s: the contract publishes no ssh route for endpoint %q", target.Forge, target.endpoint.Name)

@@ -212,9 +212,8 @@ jobs:
             exit 1
           fi
           # The build jobs start in the builder's job image, so it is checked
-          # here, before any of them starts. Buildah runs in the runner's own
-          # environment; setup-image-builder admits the kaniko image by its
-          # labels once it runs.
+          # here, before any of them starts. Only unconfigured Buildah uses
+          # the runner default; setup-image-builder checks Kaniko's labels.
           builder=${BUILDER_INPUT:-buildah}
           builder_job_image=${BUILDER_JOB_IMAGE_INPUT:-}
           case "${builder}" in

@@ -97,11 +97,29 @@ func CheckLiveInputs(now time.Time) (LivePreflightSummary, error) {
 		}
 	}
 
+	used := usedEndpoints(lab, endpoints)
+
 	return LivePreflightSummary{
 		Selected:    selected,
 		Generation:  lab.Generation.ID,
-		Explanation: "execution_provider=" + name + "\n" + ignoredEndpoints(lab) + labcontract.Explain(usedEndpoints(lab, endpoints), now),
+		Explanation: "execution_provider=" + name + "\n" + ignoredEndpoints(lab) + runnerPoolLines(used) + labcontract.Explain(used, now),
 	}, nil
+}
+
+// runnerPoolLines says, one line each, which runner pools the contract
+// publishes for the endpoints the run drives: what a row of a job profile
+// can run on, and what the run's evidence names a row's pools by.
+func runnerPoolLines(lab *labcontract.Contract) string {
+	var lines strings.Builder
+
+	for _, endpoint := range lab.Endpoints {
+		for _, pool := range endpoint.Runners {
+			fmt.Fprintf(&lines, "runner_pool=%s role=%s platform=%s job_backend=%s job_profile=%s tags=[%s] exclusive=%t\n",
+				endpoint.Name, pool.Role, pool.Platform, pool.JobBackend, profileWord(pool.JobProfile), strings.Join(pool.Tags, ","), pool.Exclusive)
+		}
+	}
+
+	return lines.String()
 }
 
 // ignoredEndpoints says, one line each, which endpoints the contract carries

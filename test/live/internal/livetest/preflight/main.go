@@ -42,6 +42,9 @@ func main() {
 	switch {
 	case mode == "classify-run" && len(rest) == 2:
 		printRunClass(rest[0], rest[1])
+	case mode == "verify-prepared":
+		exitOnError(mode, verifyPrepared(rest))
+		fmt.Println("Local prepared inputs verified in place; dispatch still requires fresh target admission.")
 	case (mode == "publish-image" || mode == "prepare") && len(rest) >= 2:
 		os.Exit(withEffects(mode, rest))
 	case mode == "run-github-cells":
@@ -56,6 +59,29 @@ func main() {
 		exitOnError("live preflight", err)
 		fmt.Println(fact)
 	}
+}
+
+var errVerifyBuildOptions = errors.New("build resource options are for preparation, not verification")
+
+func verifyPrepared(args []string) error {
+	repo, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+
+	prepare, err := livetest.ParsePreparedReuse(repo, args)
+	if err != nil {
+		return err
+	}
+
+	if len(prepare.Resources) != 0 {
+		return errVerifyBuildOptions
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+
+	return prepare.VerifyReuse(ctx)
 }
 
 // exitOnError ends the process with status 2 on err, saying it after prefix.
@@ -213,6 +239,10 @@ func relativePackages(verdict *livetest.LiveRunVerdict) {
 		verdict.Infrastructure[i].Package = relative(verdict.Infrastructure[i].Package)
 	}
 
+	for i := range verdict.RunnerPools {
+		verdict.RunnerPools[i].Package = relative(verdict.RunnerPools[i].Package)
+	}
+
 	for i := range verdict.Reruns {
 		verdict.Reruns[i].Package = relative(verdict.Reruns[i].Package)
 
@@ -260,15 +290,20 @@ func prepared(mode string, args []string) error {
 
 // focused runs a mode of `just test-live-prepared`'s pattern run.
 // `focused-rows <go test -run pattern>` prints the pattern of each table
-// row it selects, which the run script runs a process each;
+// row it selects, which the run script runs a process each, then the log
+// line of each row it leaves out, which opens with FORGE_CI_LIVE_LEFT_OUT;
 // `focused-scenarios <go test -run pattern>` prints the pattern of what the
 // run set runs beside them, empty for nothing, and `focused-skip <go test
 // -run pattern>` what a delta run of the full set leaves out of that.
 func focused(mode, run string) error {
 	switch mode {
 	case "focused-rows":
-		rows, err := livetest.FocusedRowRuns(run)
+		rows, leftOut, err := livetest.FocusedRowRuns(run)
 		for _, row := range rows {
+			fmt.Println(row)
+		}
+
+		for _, row := range leftOut {
 			fmt.Println(row)
 		}
 
@@ -563,7 +598,7 @@ func preflightFact(mode string) (string, error) {
 func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight image-build-resources <default|required> <cpus-or-empty> <memory-MiB-or-empty> <compiler-jobs-or-empty> (validate requested limits; enforcement unmeasured)")
 	fmt.Fprintln(os.Stderr, "       preflight classify-run <exit-code> <retained-log>")
-	fmt.Fprintln(os.Stderr, "       preflight focused-rows <go-test-run-pattern> (the pattern of each table row it selects; reads LAB_ENDPOINTS, FORGE_CI_LIVE_SET and FORGE_CI_LIVE_AFTER)")
+	fmt.Fprintln(os.Stderr, "       preflight focused-rows <go-test-run-pattern> (the pattern of each table row it selects, then a FORGE_CI_LIVE_LEFT_OUT line for each it leaves out; reads LAB_ENDPOINTS, FORGE_CI_LIVE_SET and FORGE_CI_LIVE_AFTER)")
 	fmt.Fprintln(os.Stderr, "       preflight focused-scenarios <go-test-run-pattern> (the pattern of what the run set runs beside the rows; empty for nothing)")
 	fmt.Fprintln(os.Stderr, "       preflight focused-skip <go-test-run-pattern> (the pattern of the scenarios a delta run of the full set leaves out; empty for none)")
 	fmt.Fprintln(os.Stderr, "       preflight affected-rows <forgejo|gitlab|github> <small|medium|full> (changed paths on standard input; the rows of the run set they can affect)")
@@ -574,6 +609,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "       preflight testing-matrices <repository> | testing-evidence <live-runs>")
 	fmt.Fprintln(os.Stderr, "       preflight run-github-cells <prepared dir> <org id> <set=small|medium|full> [after=small|medium] [setting ...] (inside Forge Lab's hosted session)")
 	fmt.Fprintln(os.Stderr, "       preflight prepare <forge-lab checkout> <dir> <forgejo|gitlab|lane>... [job-image=<flavor>:<local image>...] [build-budget=... build-cpus=... build-memory-mib=... compiler-jobs=...]")
+	fmt.Fprintln(os.Stderr, "       preflight verify-prepared <dir> <forgejo|gitlab|lane>... [job-image=<flavor>:<local image>...]")
 	fmt.Fprintln(os.Stderr, "       preflight publish-image <signer|kaniko-job|buildah-job> <forge-lab checkout> [<archive>] | publish-image kaniko-job github [<archive>] (prints the digest reference)")
 	fmt.Fprintln(os.Stderr, "       preflight evidence-dir (creates and prints the hosted GitHub trial's evidence directory)")
 	fmt.Fprintln(os.Stderr, "       preflight github-kaniko-job-target (inside `just github run`; checks FORGE_CI_LIVE_EXTERNAL_REGISTRY_TOKEN_FILE and _USER)")

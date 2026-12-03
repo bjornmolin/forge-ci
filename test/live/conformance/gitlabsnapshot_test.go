@@ -26,6 +26,8 @@ import (
 // gitlabSnapshotPolicyFile is the one policy file of a snapshot's project.
 const gitlabSnapshotPolicyFile = "snapshot.yml"
 
+const gitlabSnapshotLayer = "snapshot-engine"
+
 // gitlabRequestedMainRule admits an include for the pipeline the harness
 // requests on main through the API alone, no push's: a snapshot is requested,
 // not the effect of a change the harness makes.
@@ -65,13 +67,12 @@ func TestGitLabLayer_Snapshot(t *testing.T) {
 }
 
 // gitlabSnapshotRow is what the visibilities of one snapshot row share: the
-// declaration, the selected builder, its archive, and the job images pushed
-// for the row.
+// selected builder, its archive, and the job images pushed for the row.
 type gitlabSnapshotRow struct {
-	root, source, builderArchive string
-	builder                      livetest.ImageBuilderChoice
-	jobImage, builderJobImage    string
-	pushed                       livetest.JobImages
+	builderArchive            string
+	builder                   livetest.ImageBuilderChoice
+	jobImage, builderJobImage string
+	pushed                    livetest.JobImages
 }
 
 // runGitLabSnapshot runs the snapshot once for each visibility. The job
@@ -119,7 +120,34 @@ func runGitLabSnapshot(t *testing.T, root string) {
 	}
 
 	target := livetest.Accept(t, provider.ForgeGitLab)
-	builder := livetest.ChooseImageBuilder(t, target)
+	builder := livetest.ChooseGitLabSnapshotBuilder(t, target, "")
+	kaniko := builder.Builder == livetest.ImageBuilderKaniko
+
+	admittedLayer := livetest.PrepareLayer(t, target, livetest.ScratchRepo(gitlabSnapshotLayer))
+
+	if livetest.PreflightRun() {
+		consumer := livetest.OpenConsumer(t, target, root).WithDraftLayer(t, admittedLayer).WithSnapshotImagesDeclaration(t, source)
+		ctx := livetest.Context(t)
+		_ = livetest.SnapshotFileOutputs(ctx, t, consumer)
+		producerArchives := gitlabSnapshotProducerArchives(t, livetest.ServiceSnapshotFamilies(ctx, t, consumer))
+
+		livetest.CheckJobImageArchive(t, jobArchive, false)
+		livetest.CheckJobImageArchive(t, builderArchive, kaniko)
+
+		for _, archive := range producerArchives {
+			if archive != jobArchive && archive != builderArchive {
+				livetest.CheckJobImageArchive(t, archive, false)
+			}
+		}
+
+		// Mark only the selected visibility leaves and stop before the shared
+		// publication. Marking the parent would also admit an unmatched filter.
+		for _, visibility := range visibilities {
+			t.Run(visibility.Name, func(t *testing.T) { livetest.Admitted(t) })
+		}
+
+		return
+	}
 
 	pushed := livetest.JobImages{}
 	push := func(scenario, archive string) string {
@@ -129,35 +157,53 @@ func runGitLabSnapshot(t *testing.T, root string) {
 	}
 
 	row := gitlabSnapshotRow{
-		root: root, source: source, builderArchive: builderArchive, builder: builder,
+		builderArchive: builderArchive, builder: builder,
 		jobImage: push("snapshot-job-image", jobArchive), pushed: pushed,
 	}
-	if builder.Builder != livetest.ImageBuilderKaniko {
+	if !kaniko {
 		row.builderJobImage = push("snapshot-builder-job-image", builderArchive)
 	}
 
 	for _, visibility := range visibilities {
 		t.Run(visibility.Name, func(t *testing.T) {
-			runGitLabSnapshotVisibility(t, row, visibility.Private)
+			layer := livetest.PushLayer(t, target, gitlabReleaseRepo(t, target, gitlabSnapshotLayer, livetest.ReadLayerAnonymously))
+			if layer.Commit != admittedLayer.Commit || layer.Repository != admittedLayer.Repository || layer.BinarySHA256 != admittedLayer.BinarySHA256 {
+				t.Fatal("served layer differs from the admitted snapshot layer")
+			}
+
+			runGitLabSnapshotVisibility(t, target, row, layer, root, source, visibility.Private)
 		})
 	}
 }
 
-func runGitLabSnapshotVisibility(t *testing.T, row gitlabSnapshotRow, private bool) {
+func gitlabSnapshotProducerArchives(t *testing.T, families []string) map[string]string {
 	t.Helper()
 
-	root, source, builder := row.root, row.source, row.builder
+	archives := make(map[string]string, len(families))
+
+	for _, family := range families {
+		key := livetest.GitLabSnapshotProducerArchiveEnv(family)
+		archive := os.Getenv(key)
+
+		if archive == "" {
+			livetest.NotCoveredf(t, "the snapshot builds a %s producer; set %s to the %s runtime image archive", family, key, family)
+		}
+
+		archives[family] = archive
+	}
+
+	return archives
+}
+
+func runGitLabSnapshotVisibility(t *testing.T, target livetest.Target, row gitlabSnapshotRow, layer livetest.Layer, root, source string, private bool) {
+	t.Helper()
+
+	builder := row.builder
 	jobImage, builderJobImage := row.jobImage, row.builderJobImage
-
-	target := livetest.Accept(t, provider.ForgeGitLab)
-
-	layer := livetest.PushLayer(t, target, gitlabReleaseRepo(t, target, "snapshot-engine", livetest.ReadLayerAnonymously))
 	consumer := livetest.OpenConsumer(t, target, root).WithDraftLayer(t, layer).WithSnapshotImagesDeclaration(t, source)
-	families := livetest.ServiceSnapshotFamilies(livetest.Context(t), t, consumer)
-
-	// A declaration without a container plans file outputs alone, and its
-	// snapshot is given no registry credential and no image repository.
-	files := len(livetest.SnapshotFileOutputs(livetest.Context(t), t, consumer)) != 0
+	ctx := livetest.Context(t)
+	producerArchives := gitlabSnapshotProducerArchives(t, livetest.ServiceSnapshotFamilies(ctx, t, consumer))
+	files := len(livetest.SnapshotFileOutputs(ctx, t, consumer)) != 0
 
 	// A kaniko job image is labelled with the layer it runs from, which
 	// admits it.
@@ -170,13 +216,8 @@ func runGitLabSnapshotVisibility(t *testing.T, row gitlabSnapshotRow, private bo
 	producerImages := map[string]string{}
 	pushed := maps.Clone(row.pushed)
 
-	for _, family := range families {
-		archive := os.Getenv(livetest.GitLabSnapshotProducerArchiveEnv(family))
-		if archive == "" {
-			livetest.NotCoveredf(t, "the snapshot builds a %s producer; set %s to the %s runtime image archive", family, livetest.GitLabSnapshotProducerArchiveEnv(family), family)
-		}
-
-		producerImages[family] = pushed.Push(t, target, archive, func() string {
+	for _, family := range slices.Sorted(maps.Keys(producerArchives)) {
+		producerImages[family] = pushed.Push(t, target, producerArchives[family], func() string {
 			return gitlabReleaseRepo(t, target, "snapshot-producer-image-"+family, livetest.ReadJobImageAnonymously)
 		})
 	}
@@ -192,13 +233,17 @@ func runGitLabSnapshotVisibility(t *testing.T, row gitlabSnapshotRow, private bo
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(livetest.Context(t), 60*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Minute)
 	defer cancel()
 
 	livetest.RetainGitLabJobLogsAfter(t, target, repo, map[string]string{"SNAPSHOT_REGISTRY_PASSWORD": target.Token})
 
 	if !files {
+		// Only the publisher needs disk for the OCI layout, scanner DB and
+		// evidence. Stay within the lab's bounded Kubernetes runner overrides.
 		createGitLabProtectedVariables(t, client, project, []gitlabProjectVariable{
+			{"KUBERNETES_EPHEMERAL_STORAGE_REQUEST", "2Gi", "snapshot/registry"},
+			{"KUBERNETES_EPHEMERAL_STORAGE_LIMIT", "8Gi", "snapshot/registry"},
 			{"SNAPSHOT_REGISTRY_USER", target.CredentialUsername, "snapshot/registry"},
 			{"SNAPSHOT_REGISTRY_PASSWORD", target.Token, "snapshot/registry"},
 		})

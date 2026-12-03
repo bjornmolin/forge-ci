@@ -24,7 +24,7 @@ func snapshotTestEnvironment(t *testing.T, extra ...string) []string {
 	return append(os.Environ(), append([]string{"PATH=" + testenv.GNUPath(t, "realpath") + ":" + os.Getenv("PATH")}, extra...)...)
 }
 
-func TestSnapshotNativeBuilderCoordinates_KeepBuildahOnTheRunnerDefault(t *testing.T) {
+func TestSnapshotNativeBuilderCoordinates_SelectThePinnedBuilderImage(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(reporoot.Path(t), ".forgejo/workflows/snapshot-images.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,8 @@ func TestSnapshotNativeBuilderCoordinates_KeepBuildahOnTheRunnerDefault(t *testi
 		refused                    bool
 	}{
 		{name: "buildah default", builder: "buildah", want: "builder_job_image=\n"},
-		{name: "buildah ignores inherited image", builder: "buildah", image: image, want: "builder_job_image=\n"},
+		{name: "buildah pinned image", builder: "buildah", image: image, want: "builder_job_image=" + image + "\n"},
+		{name: "buildah mutable image", builder: "buildah", image: "registry.invalid/job:latest", refused: true},
 		{name: "kaniko pinned image", builder: "kaniko", image: image, want: "builder_job_image=" + image + "\n"},
 		{name: "kaniko missing image", builder: "kaniko", refused: true},
 		{name: "kaniko mutable image", builder: "kaniko", image: "registry.invalid/job:latest", refused: true},

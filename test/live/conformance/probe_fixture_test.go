@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,30 @@ type probeStep struct {
 	ID  string            `yaml:"id"`
 	Run string            `yaml:"run"`
 	Env map[string]string `yaml:"env"`
+}
+
+const probeRunnerSlot = "    runs-on: __NATIVE_PROBE_RUNNER__\n"
+
+// bindProbeRunner binds only the scheduling slot owned by these generated
+// fixtures. Consumer workflows are never rewritten to change scheduling.
+func bindProbeRunner(body, label string) string {
+	return strings.ReplaceAll(body, probeRunnerSlot, "    runs-on: "+strconv.Quote(label)+"\n")
+}
+
+func TestBindProbeRunner_ChangesOnlyTheSchedulingSlot(t *testing.T) {
+	t.Parallel()
+
+	const gitlab = "job:\n  script: [echo hello]\n"
+	if got := bindProbeRunner(gitlab, ""); got != gitlab {
+		t.Fatalf("changed untagged GitLab workflow: %q", got)
+	}
+
+	for _, label := range []string{"restricted-v2", "ubuntu-latest"} {
+		const literal = "    # __NATIVE_PROBE_RUNNER__ is not a scheduling slot\n"
+		if got := bindProbeRunner(probeRunnerSlot+literal, label); got != "    runs-on: \""+label+"\"\n"+literal {
+			t.Fatalf("workflow label %s: %q", label, got)
+		}
+	}
 }
 
 type probeJob struct {
@@ -114,7 +139,7 @@ func summaryWorkflow(forge provider.ForgeAPI, prelude string) string {
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: the summary must reach the job log when no file is nominated
         run: |
@@ -136,7 +161,7 @@ func nativeSummaryWorkflow(prelude string) string {
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: the summary must reach the native summary file and not the job log
         run: |
@@ -347,7 +372,7 @@ fi`
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: the annotation dialect must match the runner
         run: |
@@ -417,7 +442,7 @@ consume:
 	return `on: [push]
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: outputs must land in the file this runner reads
         id: metadata

@@ -6,6 +6,7 @@
 package conformance_test
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +54,15 @@ func forEachConsumerCheckout(t *testing.T, forge provider.ForgeAPI, usage string
 
 	for _, c := range livetest.PreparedCases(string(forge)) {
 		if !slices.Contains(events, c.Event) {
+			continue
+		}
+
+		selected, err := livetest.SelectsPreparedCase(flag.Lookup("test.run").Value.String(), t.Name(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !selected {
 			continue
 		}
 
@@ -183,6 +193,10 @@ func pushForgejoKanikoJobImage(t *testing.T, archive string) string {
 	}
 
 	repo := livetest.ScratchRepo("kaniko-job-image")
+	if livetest.PreflightRun() {
+		return livetest.PreviewKanikoJobImage(t, target, repo, archive, layer)
+	}
+
 	livetest.SweepPackagesAfter(t, target, repo)
 
 	return livetest.PushKanikoJobImage(t, target, repo, archive, layer)

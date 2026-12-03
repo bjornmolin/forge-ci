@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -87,9 +88,20 @@ func flavorEnvKey(flavor string) string {
 // comments. Keys are capitals, digits and underscores, each set once, to a
 // value that is not empty. Nothing is evaluated.
 func ReadPreparedEnvFile(path string) (map[string]string, error) {
+	file, err := os.Open(path) //nolint:gosec // Operator-named input, read as data.
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = file.Close() }()
+
+	return readPreparedEnv(file, path)
+}
+
+func readPreparedEnv(file io.Reader, path string) (map[string]string, error) {
 	env := map[string]string{}
 
-	err := eachLine(path, func(number int, line string) error {
+	err := scanLines(file, path, func(number int, line string) error {
 		if line == "" || strings.HasPrefix(line, "#") {
 			return nil
 		}
@@ -130,6 +142,10 @@ func eachLine(path string, visit func(int, string) error) error {
 
 	defer func() { _ = file.Close() }()
 
+	return scanLines(file, path, visit)
+}
+
+func scanLines(file io.Reader, path string, visit func(int, string) error) error {
 	scanner := bufio.NewScanner(file)
 	for number := 1; scanner.Scan(); number++ {
 		if strings.ContainsRune(scanner.Text(), 0) {

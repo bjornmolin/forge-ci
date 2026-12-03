@@ -56,7 +56,7 @@ func TestInRunner_ExportedMavenPublications(t *testing.T) {
 				}
 
 				address := livetest.ReleaseAssetURL(t, target, repo, tag, "forge-ci")
-				if conclusion := livetest.RunWorkflow(t, target, repo, "maven-publications", exportedPublicationProbe(target.Forge, livetest.ProbePrelude(target, address), version, mode)); conclusion != "success" {
+				if conclusion := runNativeProbe(t, target, repo, "maven-publications", exportedPublicationProbe(target.Forge, livetest.ProbePrelude(target, address), version, mode)); conclusion != "success" {
 					t.Fatalf("publication job: %s", conclusion)
 				}
 

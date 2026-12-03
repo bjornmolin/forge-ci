@@ -146,12 +146,53 @@ func PushGitLabGateExtraJobImages(tb TB, target Target, consumer Consumer, pushe
 func PushKanikoJobImage(tb TB, target Target, repo, archive string, layer Layer) string {
 	tb.Helper()
 
+	return pushJobImage(tb, target, repo, kanikoJobImage(tb, archive, layer))
+}
+
+// PreviewKanikoJobImage checks and labels the archive locally and returns
+// its planned digest reference. It does not publish or read the registry.
+func PreviewKanikoJobImage(tb TB, target Target, repo, archive string, layer Layer) string {
+	tb.Helper()
+	requireAcceptedTarget(tb, target)
+
+	host, err := RegistryHost(target)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
+	}
+
+	digest, err := kanikoJobImage(tb, archive, layer).Digest()
+	if err != nil {
+		tb.Fatalf("livetest: digest the prepared Kaniko job image: %v", err)
+	}
+
+	return host + "/" + RepoSlug(target, repo) + "@" + digest.String()
+}
+
+// CheckJobImageArchive checks the local archive's image configuration without
+// publishing it. A Kaniko archive must also have the expected image title.
+func CheckJobImageArchive(tb TB, archive string, kaniko bool) {
+	tb.Helper()
+
+	if kaniko {
+		_ = kanikoJobImage(tb, archive, Layer{})
+
+		return
+	}
+
+	if _, err := readJobImage(tb, archive).ConfigFile(); err != nil {
+		tb.Fatalf("livetest: read the prepared job image configuration: %v", err)
+	}
+}
+
+func kanikoJobImage(tb TB, archive string, layer Layer) v1.Image {
+	tb.Helper()
+
 	image, err := labelKanikoJobImage(readJobImage(tb, archive), layer.ServerURL+"/"+layer.Repository)
 	if err != nil {
 		tb.Fatalf("livetest: %v", err)
 	}
 
-	return pushJobImage(tb, target, repo, image)
+	return image
 }
 
 // kanikoJobImageTitle is the title containers/kaniko-job gives its image,

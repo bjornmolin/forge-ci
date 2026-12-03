@@ -650,6 +650,11 @@ func TestCoordinatePreflight_ResolvesTheHelperRepository(t *testing.T) {
 				if ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, "", "BUILDER_INPUT=kaniko", "BUILDER_JOB_IMAGE_INPUT="+exampleSigner); !ok || output != want {
 					t.Errorf("kaniko: accepted=%t output %q, want %q", ok, output, want)
 				}
+
+				want = "helpers_repository=" + exampleRepository + "\nbuilder=buildah\nbuilder_job_image=" + exampleSigner + "\n"
+				if ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, "", "BUILDER_INPUT=buildah", "BUILDER_JOB_IMAGE_INPUT="+exampleSigner); !ok || output != want {
+					t.Errorf("buildah: accepted=%t output %q, want %q", ok, output, want)
+				}
 			}
 		})
 	}
@@ -745,8 +750,7 @@ func TestCoordinatePreflight_RejectsUnsafeCoordinates(t *testing.T) {
 				}
 			}
 
-			// A builder workflow's image is the kaniko job image, held to the
-			// signer image's digest rule, and its builder is one of two.
+			// An explicit builder job image must obey the same digest rule as a signer image.
 			if contract.builder {
 				if ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, "", "BUILDER_INPUT=docker"); ok || output != "" {
 					t.Errorf("builder docker: accepted=%t output %q", ok, output)
@@ -755,6 +759,12 @@ func TestCoordinatePreflight_RejectsUnsafeCoordinates(t *testing.T) {
 				for _, image := range signers {
 					if ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, "", "BUILDER_INPUT=kaniko", "BUILDER_JOB_IMAGE_INPUT="+image); ok || output != "" {
 						t.Errorf("kaniko job image %q: accepted=%t output %q", image, ok, output)
+					}
+
+					if image != "" {
+						if ok, output, _ := runPreflightWithStderr(t, script, exampleRepository, "", "BUILDER_INPUT=buildah", "BUILDER_JOB_IMAGE_INPUT="+image); ok || output != "" {
+							t.Errorf("buildah job image %q: accepted=%t output %q", image, ok, output)
+						}
 					}
 				}
 

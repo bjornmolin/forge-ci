@@ -129,6 +129,8 @@ func TestConsumerPRAdverseSources_AreFindingsAndOperationalError(t *testing.T) {
 			cmd := exec.CommandContext(ctx, goBinary, "test", "-json", "-count=1", "./...")
 			cmd.Dir = dir
 
+			cmd.Env = append(os.Environ(), "GOWORK=off")
+
 			var stdout, stderr bytes.Buffer
 
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -302,6 +304,8 @@ func TestConsumerPRLintSource_IsAVetFindingAndTheBaseIsClean(t *testing.T) {
 			cmd := exec.CommandContext(ctx, goBinary, verb, "./...")
 			cmd.Dir = dir
 
+			cmd.Env = append(os.Environ(), "GOWORK=off")
+
 			output, err := cmd.CombinedOutput()
 
 			found := strings.Contains(string(output), "lint.go:5:2: "+consumerPRLintFindingMarker)
@@ -435,7 +439,7 @@ func (runner consumerPRLintRunner) Run(ctx context.Context, out, stderr io.Write
 	cmd := exec.CommandContext(ctx, runner.linter, args[1:]...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = runner.dir, out, stderr
 
-	cmd.Env = append(os.Environ(), "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "NO_COLOR=1")
+	cmd.Env = append(os.Environ(), "LANG=C.UTF-8", "LC_ALL=C.UTF-8", "NO_COLOR=1", "GOWORK=off")
 
 	var exit *exec.ExitError
 	if err := cmd.Run(); errors.As(err, &exit) {

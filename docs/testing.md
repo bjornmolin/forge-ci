@@ -93,6 +93,7 @@ both; GitLab's own pipeline has no black-box job.
 | `FORGE_CI_TESTSUITE_REPOSITORY` | optional; defaults to the upstream suite | the suite's `owner/name` on the same forge; the job is skipped while it is unset |
 | `FORGE_CI_TESTSUITE_SHA` | not read; the workflow pins the commit | required: the full commit of the reviewed suite |
 | `FORGE_CI_TESTSUITE_IMAGE` | not read; the job runs on the hosted runner | required: a digest-pinned image with mise, Git, GnuPG and working Buildah; the job is skipped while it is unset. The job runs a pull request's code, a fork's too: do not make its runner privileged for Buildah's sake |
+| `CI_RUNNER_LABEL_CONTAINER` | not read | required for the optional Buildah suite: JSON labels for an explicit build pool; on k3s use `["nested-container"]`. The suite does not fall back to the ordinary runner |
 
 The Forgejo job checks the repository name and the commit before it fetches
 anything, reads nothing from the pull request but the checked-out source, and
@@ -101,18 +102,20 @@ the suite repository must be readable without one.
 
 GitLab administrators must set `FORGE_CI_SELF_BUILD_IMAGE` to an approved
 digest-pinned native Go runtime containing the Go version in `go.mod`,
-GCC/libc for race tests, Bash, Git, jq and mise. Forgejo bootstraps from source:
-its pinned default image supplies Node for checkout and the system tools, and
-the checked-out bootstrap installs pinned mise and Go. It needs no previously
+GCC/libc for race tests, Bash, Git, jq and mise. Forgejo also requires an
+approved image pinned by digest in `FORGE_CI_SELF_BUILD_IMAGE`. It must include
+Node for checkout, GCC/libc, Bash, Git and system jq in `/usr/bin` or `/bin`.
+The checked-out bootstrap installs pinned mise and Go; it needs no previously
 published Forge CI binary. Set `CI_RUNNER_LABEL` as a JSON array of native
-runner labels; optionally override `FORGE_CI_SELF_BUILD_IMAGE` with a reviewed
-digest-pinned image that includes Node, GCC/libc, Bash, Git and system jq in
-`/usr/bin` or `/bin`. Just and ShellCheck come from `.mise.toml`; neither job
+runner labels. On Forge Lab k3s Forgejo or Arbinel, use `["restricted-v2"]`.
+Just and ShellCheck come from `.mise.toml`; neither job
 installs the full lint toolchain. Native Go jobs run as an ordinary user with
 a writable home and workspace; permission-sensitive tests require ordinary
-user semantics. On GitLab that is the image's own user, which the job
-refuses when it is root; the forge-ci Go runtime image runs as 65532:0. On
-Forgejo the job runs as 65532:65532, since the default image runs as root. Run untrusted PR/MR code only on isolated disposable runners without
+user semantics. On Docker, the image must specify a non-root default user.
+On Kubernetes, the pod profile supplies the UID; choose an image that runs
+with that UID and does not depend on root-owned writable paths. Forgejo no
+longer forces a UID and refuses to check out contributor code when the
+effective user is root. Run untrusted PR/MR code only on isolated disposable runners without
 protected signing, publication or deployment credentials. A workflow file or
 a local test pass is not live acceptance; retain the real job logs and exact
 candidate commit for each forge trial.

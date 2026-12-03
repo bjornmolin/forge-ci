@@ -59,7 +59,7 @@ func TestRegistryAuthProbe_NeverRendersCredentialValuesOrAuthFiles(t *testing.T)
 
 	for _, forge := range []provider.ForgeAPI{provider.ForgeGitLab, provider.ForgeForgejo} {
 		target := probeTarget(t, forge)
-		script := RegistryAuthProbe(target, "https://"+target.Host+"/asset", fixtureAsset("https://"+target.Host+"/credential-proxy"), fixtureAsset("https://"+target.Host+"/probe-json"))
+		script := RegistryAuthProbe(target, "https://"+target.Host+"/asset", fixtureAsset("https://"+target.Host+"/credential-proxy"), fixtureAsset("https://"+target.Host+"/probe-json"), "ubuntu-latest")
 		encoded := base64.StdEncoding.EncodeToString([]byte(target.CredentialUsername + ":" + target.Token))
 
 		for _, forbidden := range []string{target.Token, encoded, "cat auth.json", "echo \"$stored"} {
@@ -95,20 +95,24 @@ func TestInRunnerProbes_RenderValidYAML(t *testing.T) {
 	for _, forge := range []provider.ForgeAPI{provider.ForgeGitLab, provider.ForgeForgejo} {
 		target := probeTarget(t, forge)
 		probes := map[string]string{
-			"registry auth": RegistryAuthProbe(target, "https://"+target.Host+"/asset", fixtureAsset("https://"+target.Host+"/credential-proxy"), fixtureAsset("https://"+target.Host+"/probe-json")),
+			"registry auth": RegistryAuthProbe(target, "https://"+target.Host+"/asset", fixtureAsset("https://"+target.Host+"/credential-proxy"), fixtureAsset("https://"+target.Host+"/probe-json"), "restricted-v2"),
 			"keyless sign": KeylessSignProbe(target,
 				"https://"+target.Host+"/asset",
 				fixtureAsset("https://"+target.Host+"/credential-proxy"),
 				fixtureAsset("https://"+target.Host+"/cosign.gz"),
 				fixtureAsset("https://"+target.Host+"/probe-json"),
 				target.FulcioURL,
-				target.OIDCIssuer),
+				target.OIDCIssuer, "restricted-v2"),
 		}
 
 		for name, body := range probes {
 			var document yaml.Node
 			if err := yaml.Unmarshal([]byte(body), &document); err != nil {
 				t.Errorf("%s %s probe is invalid YAML: %v", forge, name, err)
+			}
+
+			if got := strings.Contains(body, `runs-on: "restricted-v2"`); got != (forge == provider.ForgeForgejo) || strings.Contains(body, "ubuntu-latest") {
+				t.Errorf("%s %s probe did not use only its selected scheduling label", forge, name)
 			}
 		}
 	}
@@ -133,7 +137,7 @@ func TestKeylessSignProbe_CapturesAndScopesRunnerCredentials(t *testing.T) {
 			jsonAssetURL := "https://fixture.compose.forgelab:8443/probe-json"
 			proxy, cosign, probeJSON := fixtureAsset(proxyAssetURL), fixtureAsset(cosignAssetURL), fixtureAsset(jsonAssetURL)
 			body := keylessSignScript(target, assetURL, proxy, cosign, probeJSON, fulcioURL, issuer)
-			script := KeylessSignProbe(target, assetURL, proxy, cosign, probeJSON, fulcioURL, issuer)
+			script := KeylessSignProbe(target, assetURL, proxy, cosign, probeJSON, fulcioURL, issuer, "ubuntu-latest")
 
 			for _, required := range []string{
 				"set +x",
@@ -530,14 +534,14 @@ func TestInRunnerProbes_StructureCarriesTheApprovedScript(t *testing.T) {
 			cosignAsset, jsonAsset := fixtureAsset("https://"+target.Host+"/cosign.gz"), fixtureAsset("https://"+target.Host+"/probe-json")
 
 			keylessBody := keylessSignScript(target, asset, proxyAsset, cosignAsset, jsonAsset, target.FulcioURL, target.OIDCIssuer)
-			keyless := probeScript(t, forge, KeylessSignProbe(target, asset, proxyAsset, cosignAsset, jsonAsset, target.FulcioURL, target.OIDCIssuer), "sign", true)
+			keyless := probeScript(t, forge, KeylessSignProbe(target, asset, proxyAsset, cosignAsset, jsonAsset, target.FulcioURL, target.OIDCIssuer, "ubuntu-latest"), "sign", true)
 
 			// A YAML literal block keeps exactly one trailing newline.
 			if keyless != strings.TrimRight(keylessBody, "\n")+"\n" {
 				t.Fatalf("keyless job script is not exactly the rendered body")
 			}
 
-			registry := probeScript(t, forge, RegistryAuthProbe(target, asset, proxyAsset, jsonAsset), "detect", false)
+			registry := probeScript(t, forge, RegistryAuthProbe(target, asset, proxyAsset, jsonAsset, "ubuntu-latest"), "detect", false)
 			verify := registryAuthVerify(target, proxyAsset)
 			prelude := ProbePrelude(target, asset)
 

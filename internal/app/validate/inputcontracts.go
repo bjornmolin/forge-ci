@@ -33,11 +33,19 @@ func declaredInputViolations(in IsolationInput, files []releaseFile) []fileViola
 	}
 
 	return perFile(files, func(body []byte) []validate.IsolationViolation {
-		return declaredInputViolationsIn(in, body)
+		return LayerInputViolations(in.SinglePinSubject, body, func(relative string) ([]byte, error) {
+			name := path.Join(in.ContractRoot, relative)
+			if in.FS != nil {
+				return fs.ReadFile(in.FS, name)
+			}
+
+			return os.ReadFile(filepath.FromSlash(name))
+		})
 	})
 }
 
-func declaredInputViolationsIn(in IsolationInput, body []byte) []validate.IsolationViolation {
+// LayerInputViolations checks a caller against declarations read from its pinned layer.
+func LayerInputViolations(subject string, body []byte, read func(string) ([]byte, error)) []validate.IsolationViolation {
 	var document struct {
 		Jobs map[string]struct {
 			isolationCall `yaml:",inline"`
@@ -56,15 +64,15 @@ func declaredInputViolationsIn(in IsolationInput, body []byte) []validate.Isolat
 		calls := append([]isolationCall{job.isolationCall}, job.Steps...)
 
 		for _, call := range calls {
-			violations = append(violations, callInputViolations(in, name, call)...)
+			violations = append(violations, callInputViolations(subject, name, call, read)...)
 		}
 	}
 
 	return violations
 }
 
-func callInputViolations(in IsolationInput, job string, call isolationCall) []validate.IsolationViolation {
-	_, end, ok := subjectReference(call.Uses, in.SinglePinSubject)
+func callInputViolations(subject, job string, call isolationCall, read func(string) ([]byte, error)) []validate.IsolationViolation {
+	_, end, ok := subjectReference(call.Uses, subject)
 	if !ok {
 		return nil
 	}
@@ -79,7 +87,7 @@ func callInputViolations(in IsolationInput, job string, call isolationCall) []va
 		relative = path.Join(relative, "action.yml")
 	}
 
-	inputs, err := contractInputNames(in, relative, workflow)
+	inputs, err := contractInputNames(relative, workflow, read)
 	if err != nil {
 		return []validate.IsolationViolation{{Line: 1, Msg: fmt.Sprintf("job %q: %v", job, err)}}
 	}
@@ -120,15 +128,8 @@ func validLayerContractPath(relative string) bool {
 		slices.Contains([]string{"actions", "workflows"}, parts[1]) && parts[2] != ""
 }
 
-func contractInputNames(in IsolationInput, relative string, workflow bool) (map[string]any, error) {
-	name := path.Join(in.ContractRoot, relative)
-	read := os.ReadFile
-
-	if in.FS != nil {
-		read = func(name string) ([]byte, error) { return fs.ReadFile(in.FS, name) }
-	}
-
-	body, err := read(filepath.FromSlash(name))
+func contractInputNames(name string, workflow bool, read func(string) ([]byte, error)) (map[string]any, error) {
+	body, err := read(name)
 	if err != nil {
 		return nil, fmt.Errorf("read pinned declaration %s: %w", name, err)
 	}

@@ -112,7 +112,7 @@ grep -Fxq '` + goModuleGreeting + `' consumer-out.txt
 	return `on: [push]
 jobs:
   consume:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     container:
       image: ` + goModuleConsumerImage + `
     steps:

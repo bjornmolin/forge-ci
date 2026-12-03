@@ -107,8 +107,6 @@ func TestReleaseImageStage_MatchesTheForgejoWorkflow(t *testing.T) {
 
 			// The same builder selection: the builder each forge's build jobs
 			// run, in the image it runs in, on a native runner of the arch.
-			forgejoBuilder, forgejoContainer := forgejoBuilderSelection(t, builder)
-
 			// GitLab runs every job in an image: the builder's job image, on
 			// the build runner of the arch, whichever the builder.
 			wantImage := parityBuildahImage
@@ -116,13 +114,15 @@ func TestReleaseImageStage_MatchesTheForgejoWorkflow(t *testing.T) {
 				wantImage = parityKanikoImage
 			}
 
+			forgejoBuilder, forgejoContainer := forgejoBuilderSelection(t, builder, wantImage)
+
 			for arch, tags := range map[string][]string{"amd64": {"privileged"}, "arm64": {"arm64"}} {
 				job := gitlab["Images: build ("+arch+")"]
 				if job.builder != forgejoBuilder {
 					t.Fatalf("GitLab %s builds with %s, Forgejo with %s", arch, job.builder, forgejoBuilder)
 				}
 
-				if job.image != wantImage || (job.image == parityKanikoImage) != (forgejoContainer == parityKanikoImage) {
+				if job.image != wantImage || forgejoContainer != wantImage {
 					t.Fatalf("GitLab %s runs in %s, want %s; Forgejo builds in %q", arch, job.image, wantImage, forgejoContainer)
 				}
 
@@ -384,7 +384,7 @@ func forgejoReleaseImagesJobs(t *testing.T) forgejoImageJobs {
 
 // forgejoBuilderSelection runs the workflow's coordinates step for builder and
 // returns the builder and container its build jobs take from it.
-func forgejoBuilderSelection(t *testing.T, builder string) (string, string) {
+func forgejoBuilderSelection(t *testing.T, builder, image string) (string, string) {
 	t.Helper()
 
 	var workflow struct {
@@ -421,7 +421,7 @@ func forgejoBuilderSelection(t *testing.T, builder string) (string, string) {
 	command := exec.CommandContext(ctx, componentBash(t), "--noprofile", "--norc", "-c", script)
 	command.Env = []string{
 		"PATH=/usr/bin:/bin", "FORGEJO_OUTPUT=" + outputs, "SERVER_URL=https://forge.invalid",
-		"HELPERS_REPOSITORY_INPUT=team/engine", "BUILDER_INPUT=" + builder, "BUILDER_JOB_IMAGE_INPUT=" + parityKanikoImage,
+		"HELPERS_REPOSITORY_INPUT=team/engine", "BUILDER_INPUT=" + builder, "BUILDER_JOB_IMAGE_INPUT=" + image,
 	}
 
 	if out, err := command.CombinedOutput(); err != nil {

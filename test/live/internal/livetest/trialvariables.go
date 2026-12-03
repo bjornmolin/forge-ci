@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"golang.org/x/mod/semver"
 	"mvdan.cc/sh/v3/syntax"
 
@@ -59,6 +60,8 @@ type GitLabReleaseSettings struct {
 	// job-image jobs run as, or "" for the image's own user.
 	JobUser   string
 	Variables map[string]string
+	// JobProfile asserts the shape of the ordinary untagged release pool.
+	JobProfile labcontract.JobProfile
 	// ReleaseOption is the release option the trial writes into the release
 	// policy and judges the release by: OptionPrerelease or OptionRetention.
 	// GitLab has no draft release.
@@ -151,15 +154,10 @@ func (settings *GitLabReleaseSettings) setRecipeOption(key, value string) (bool,
 		settings.Scenario = value
 	case settingJobUser:
 		return true, setTrialJobUser(&settings.JobUser, value)
+	case settingJobProfile:
+		return true, settings.setJobProfile(value)
 	case settingVersion:
-		// releaseOptionGap holds a prerelease version to its option.
-		if settings.Version == "" && trialPrerelease.MatchString(value) {
-			settings.Version = value
-
-			return true, nil
-		}
-
-		return true, setTrialVersion(&settings.Version, key, value)
+		return true, settings.setReleaseVersion(value)
 	case settingReleaseOption:
 		if settings.ReleaseOption != "" || (value != OptionPrerelease && value != OptionRetention) {
 			return true, fmt.Errorf("%s must be given once, as %s or %s: %w", settingReleaseOption, OptionPrerelease, OptionRetention, errs.ErrValidation)
@@ -173,6 +171,28 @@ func (settings *GitLabReleaseSettings) setRecipeOption(key, value string) (bool,
 	}
 
 	return true, nil
+}
+
+func (settings *GitLabReleaseSettings) setReleaseVersion(value string) error {
+	// releaseOptionGap holds a prerelease version to its option.
+	if settings.Version == "" && trialPrerelease.MatchString(value) {
+		settings.Version = value
+
+		return nil
+	}
+
+	return setTrialVersion(&settings.Version, settingVersion, value)
+}
+
+func (settings *GitLabReleaseSettings) setJobProfile(value string) error {
+	profile := labcontract.JobProfile(value)
+	if settings.JobProfile != "" || !profile.Valid() {
+		return fmt.Errorf("%s must name one known job profile: %w", settingJobProfile, errs.ErrValidation)
+	}
+
+	settings.JobProfile = profile
+
+	return nil
 }
 
 // setFixtures takes fixtures=<directory> and reports whether key is it.
@@ -198,6 +218,10 @@ func ParseGitLabLifecycleSettings(input string) (GitLabReleaseSettings, error) {
 	settings, err := ParseGitLabReleaseSettings(input)
 	if err != nil {
 		return GitLabReleaseSettings{}, err
+	}
+
+	if settings.JobProfile != "" {
+		return GitLabReleaseSettings{}, fmt.Errorf("%s does not take %s=: %w", TrialLifecycle, settingJobProfile, errs.ErrValidation)
 	}
 
 	if settings.Scenario != "" || settings.NextVersion != "" || settings.ReleaseOption != "" || settings.Fixtures != "" {

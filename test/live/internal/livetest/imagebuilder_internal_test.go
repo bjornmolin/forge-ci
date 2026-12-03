@@ -5,11 +5,16 @@ package livetest
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
+	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
+	"github.com/google/go-containerregistry/pkg/v1/tarball"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
@@ -66,6 +71,47 @@ func TestLabelKanikoJobImage_NamesTheLayerOfAKanikoJobImageOnly(t *testing.T) {
 	}
 }
 
+func TestPreviewKanikoJobImage_UsesTheLocallyLabelledArchive(t *testing.T) {
+	t.Parallel()
+
+	base, err := random.Image(64, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	image, err := mutate.Config(base, v1.Config{Labels: map[string]string{
+		"org.opencontainers.image.title": kanikoJobImageTitle,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	archive := filepath.Join(t.TempDir(), "kaniko.tar")
+	if err := tarball.WriteToFile(archive, name.MustParseReference("example.invalid/kaniko:test"), image); err != nil {
+		t.Fatal(err)
+	}
+
+	target := Target{Forge: provider.ForgeForgejo, Owner: "forgeci", RegistryOrigin: "https://forgejo-preview.k3s.forgelab", accepted: true}
+	layer := Layer{ServerURL: "https://forgejo-preview.k3s.forgelab", Repository: "forgeci/fci-consumer-trial-layer"}
+
+	const repo = "fci-kaniko-job-image"
+
+	labelled, err := labelKanikoJobImage(readJobImage(t, archive), layer.ServerURL+"/"+layer.Repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	digest, err := labelled.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "forgejo-preview.k3s.forgelab/forgeci/" + repo + "@" + digest.String()
+	if got := PreviewKanikoJobImage(t, target, repo, archive, layer); got != want {
+		t.Fatalf("preview = %q, want %q", got, want)
+	}
+}
+
 func TestGitLabKaniko_ReadsTheTrialsSetting(t *testing.T) {
 	for value, want := range map[string]bool{"": false, "buildah": false, "kaniko": true} {
 		t.Setenv(GitLabImageBuilderEnv, value)
@@ -73,6 +119,24 @@ func TestGitLabKaniko_ReadsTheTrialsSetting(t *testing.T) {
 		if got := GitLabKaniko(t); got != want {
 			t.Errorf("%s=%q: GitLabKaniko() = %v, want %v", GitLabImageBuilderEnv, value, got, want)
 		}
+	}
+}
+
+func TestChooseGitLabSnapshotBuilder_PreservesArchiveAndUsesAdvertisedTag(t *testing.T) {
+	t.Setenv(GitLabImageBuilderEnv, ImageBuilderKaniko)
+	t.Setenv(KanikoJobImageArchiveEnv, "/prepared/kaniko.tar")
+
+	ordinary := profilePool(labcontract.JobProfileRestrictedV2)
+	ordinary.Tags, ordinary.Exclusive = nil, false
+	kaniko := profilePool(labcontract.JobProfileKanikoUserns)
+	kaniko.Tags = []string{"lab-builder"}
+	target := Target{Forge: provider.ForgeGitLab, accepted: true, endpoint: labcontract.Endpoint{
+		Name: labcontract.GitLabEndpoint, Forge: labcontract.GitLab, Runners: labcontract.Runners{ordinary, kaniko},
+	}}
+
+	choice := ChooseGitLabSnapshotBuilder(t, target, "")
+	if choice.Builder != ImageBuilderKaniko || strings.Join(choice.RunnerLabels, ",") != "lab-builder" || choice.kanikoArchive != "/prepared/kaniko.tar" {
+		t.Fatalf("builder, routing, or prepared archive changed: %+v", choice)
 	}
 }
 

@@ -155,6 +155,8 @@ func requireExplained(t *testing.T, summary LivePreflightSummary) {
 	for _, want := range []string{
 		"generation run-neutral-fixture\n", "\nforgejo (forgejo)\n", "\ngitlab (gitlab)\n",
 		"\nignored_endpoint=gitea (gitea): this tier drives gitlab and forgejo only\n",
+		"\nrunner_pool=forgejo role=restricted platform=linux/amd64 job_backend=podman job_profile=none tags=[ubuntu-latest] exclusive=false\n",
+		"\nrunner_pool=gitlab role=privileged platform=linux/amd64 job_backend=podman job_profile=none tags=[privileged] exclusive=true\n",
 	} {
 		if !strings.Contains(summary.Explanation, want) {
 			t.Fatalf("explanation lacks %q:\n%s", want, summary.Explanation)

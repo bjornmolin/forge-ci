@@ -82,7 +82,7 @@ func versionWorkflow(prelude string, release versionRelease, command []string, d
       - '` + name + `/*'
 jobs:
   version:
-    runs-on: ubuntu-latest
+    runs-on: __NATIVE_PROBE_RUNNER__
     steps:
       - name: ` + step + `
         env:
@@ -222,13 +222,13 @@ func versionFixture(t *testing.T, dryRun bool) (probeStep, []string) {
 		} `yaml:"jobs"`
 	}
 
-	body := versionWorkflow(versionStandIn, release, []string{"version", "commit-changelog-release"}, dryRun)
+	body := bindProbeRunner(versionWorkflow(versionStandIn, release, []string{"version", "commit-changelog-release"}, dryRun), "restricted-v2")
 	if err := yaml.Unmarshal([]byte(body), &workflow); err != nil {
 		t.Fatalf("%v\n%s", err, body)
 	}
 
 	job, ok := workflow.Jobs["version"]
-	if !ok || len(workflow.Jobs) != 1 || len(job.Steps) != 1 || job.RunsOn != "ubuntu-latest" {
+	if !ok || len(workflow.Jobs) != 1 || len(job.Steps) != 1 || job.RunsOn != "restricted-v2" {
 		t.Fatalf("the workflow is not one single-step job on the probe runner: %+v", workflow.Jobs)
 	}
 

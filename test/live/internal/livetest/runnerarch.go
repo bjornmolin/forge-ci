@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"runtime"
+	"slices"
 	"strings"
 
 	"codefloe.com/itiquette/forge-lab-contract/labcontract"
@@ -47,12 +48,12 @@ func labRunnerArch(lab *labcontract.Contract) (string, error) {
 			continue
 		}
 
-		runnerArch := runnerArchOf(endpoint)
+		runnerArch, err := runnerArchOf(endpoint)
+		if err != nil {
+			return "", err
+		}
 
 		switch {
-		case runnerArch == "":
-			return "", fmt.Errorf("endpoint %q runs workflows but its contract publishes no restricted runner pool; emit the contract again with a Forge Lab that publishes it: %w",
-				endpoint.Name, errs.ErrValidation)
 		case arch == "":
 			arch = runnerArch
 		case runnerArch != arch:
@@ -74,63 +75,115 @@ func RunnerArch(tb TB, target Target) string {
 	tb.Helper()
 	requireAcceptedTarget(tb, target)
 
-	arch := runnerArchOf(target.endpoint)
-	if arch == "" {
-		tb.Fatalf("livetest: the contract publishes no restricted runner pool for endpoint %q; emit it again with a Forge Lab that publishes it",
-			target.endpoint.Name)
+	arch, err := runnerArchOf(target.endpoint)
+	if err != nil {
+		tb.Fatalf("livetest: %v", err)
 	}
 
 	return arch
 }
 
-// ordinaryPool selects the ordinary pool on the endpoint's single restricted
-// platform. This tier does not build for multiple runner architectures.
-func ordinaryPool(endpoint labcontract.Endpoint) (labcontract.RunnerPool, bool) {
+// runnerPlatform is the one platform the endpoint's restricted pools run.
+// This tier builds for one runner architecture, so an endpoint whose
+// restricted pools run several platforms is refused, as is one that publishes
+// none.
+func runnerPlatform(endpoint labcontract.Endpoint) (labcontract.Platform, error) {
 	var platform labcontract.Platform
+
 	for _, pool := range endpoint.Runners {
-		if pool.Role != labcontract.RoleRestricted {
-			continue
+		switch {
+		case pool.Role != labcontract.RoleRestricted:
+		case platform == "":
+			platform = pool.Platform
+		case pool.Platform != platform:
+			return "", fmt.Errorf("endpoint %q has restricted runner pools on %s and %s, and this tier builds for one runner architecture: %w",
+				endpoint.Name, platform, pool.Platform, errs.ErrValidation)
 		}
-		if platform != "" && platform != pool.Platform {
-			return labcontract.RunnerPool{}, false
-		}
-		platform = pool.Platform
 	}
 
-	return endpoint.Runners.Ordinary(platform)
+	if platform == "" {
+		return "", fmt.Errorf("endpoint %q runs workflows but its contract publishes no restricted runner pool; emit the contract again with a Forge Lab that publishes it: %w",
+			endpoint.Name, errs.ErrValidation)
+	}
+
+	return platform, nil
 }
 
-// privilegedPool selects a builder pool on the ordinary pool's platform and
-// backend, without depending on the order of the advertised pools.
-func privilegedPool(endpoint labcontract.Endpoint) (labcontract.RunnerPool, bool) {
-	ordinary, found := ordinaryPool(endpoint)
+// ordinaryPool is the endpoint's ordinary pool on its runner platform: the
+// restricted pool an untagged or default job reaches.
+func ordinaryPool(endpoint labcontract.Endpoint) (labcontract.RunnerPool, error) {
+	platform, err := runnerPlatform(endpoint)
+	if err != nil {
+		return labcontract.RunnerPool{}, err
+	}
+
+	pool, found := endpoint.Runners.Ordinary(platform)
 	if !found {
-		return labcontract.RunnerPool{}, false
+		return labcontract.RunnerPool{}, fmt.Errorf("endpoint %q publishes no ordinary restricted runner pool on %s: %w",
+			endpoint.Name, platform, errs.ErrValidation)
+	}
+
+	return pool, nil
+}
+
+// privilegedPool is the privileged pool a job of this tier reaches when it
+// nests containers, and false when the endpoint publishes none. A role may
+// have several privileged pools on a platform, so it is looked up by key: on
+// the ordinary pool's platform and job backend, so the jobs of one workflow
+// share a backend. The key names no job profile, or else, where the backend
+// lets a pool name one, a profile that lets a job nest containers, the first
+// in the contract's order that the endpoint publishes. An endpoint whose
+// privileged pools are all on other backends is refused, naming them: its
+// builds would otherwise run where they cannot nest containers.
+func privilegedPool(endpoint labcontract.Endpoint) (labcontract.RunnerPool, bool, error) {
+	if !slices.ContainsFunc(endpoint.Runners, func(pool labcontract.RunnerPool) bool { return pool.Role == labcontract.RolePrivileged }) {
+		return labcontract.RunnerPool{}, false, nil
+	}
+
+	ordinary, err := ordinaryPool(endpoint)
+	if err != nil {
+		return labcontract.RunnerPool{}, false, err
 	}
 
 	key := labcontract.PoolKey{Role: labcontract.RolePrivileged, Platform: ordinary.Platform, JobBackend: ordinary.JobBackend}
-	if pool, ok := endpoint.Runners.Lookup(key); ok {
-		return pool, true
+	if pool, found := endpoint.Runners.Lookup(key); found {
+		return pool, true, nil
 	}
+
 	for _, profile := range labcontract.JobProfiles() {
-		if facts, _ := profile.Facts(); facts.NestedContainers {
-			key.JobProfile = profile
-			if pool, ok := endpoint.Runners.Lookup(key); ok {
-				return pool, true
-			}
+		if facts, _ := profile.Facts(); !facts.NestedContainers {
+			continue
+		}
+
+		key.JobProfile = profile
+		if pool, found := endpoint.Runners.Lookup(key); found {
+			return pool, true, nil
 		}
 	}
 
-	return labcontract.RunnerPool{}, false
+	var elsewhere []string
+
+	for _, pool := range endpoint.Runners {
+		if pool.Role == labcontract.RolePrivileged && !slices.Contains(elsewhere, string(pool.JobBackend)) {
+			elsewhere = append(elsewhere, string(pool.JobBackend))
+		}
+	}
+
+	return labcontract.RunnerPool{}, false, fmt.Errorf("endpoint %q publishes privileged runner pools on the %s job backend, but none on %s, the backend of its ordinary pool, that lets a job nest containers; "+
+		"publish a privileged pool on %s, or run the ordinary pool on a backend that has one, then emit the contract again: %w",
+		endpoint.Name, strings.Join(elsewhere, " and "), ordinary.JobBackend, ordinary.JobBackend, errs.ErrValidation)
 }
 
-// runnerArchOf is the architecture of the endpoint's restricted pool, "" when
-// the contract publishes none.
-func runnerArchOf(endpoint labcontract.Endpoint) string {
-	pool, _ := ordinaryPool(endpoint)
-	_, arch, _ := strings.Cut(string(pool.Platform), "/")
+// runnerArchOf is the architecture of the endpoint's runner platform.
+func runnerArchOf(endpoint labcontract.Endpoint) (string, error) {
+	platform, err := runnerPlatform(endpoint)
+	if err != nil {
+		return "", err
+	}
 
-	return arch
+	_, arch, _ := strings.Cut(string(platform), "/")
+
+	return arch, nil
 }
 
 // NativeReleasePlatforms returns a trial's consumer variables with the release

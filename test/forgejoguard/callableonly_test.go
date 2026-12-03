@@ -127,14 +127,14 @@ func TestSelfBuild_IsTheOnlyUnprivilegedLocalEntryPoint(t *testing.T) {
 
 	// The build on the ordinary pool; the black-box suite, which runs
 	// Buildah, on the container runners when the installation names them.
-	if len(jobs) != 2 || jobs["go"].runsOn() != repositoryRunner || jobs["blackbox"].runsOn() != containerRunner {
+	if len(jobs) != 2 || jobs["go"].runsOn() != repositoryRunner || jobs["blackbox"].runsOn() != "${{ fromJSON(vars.CI_RUNNER_LABEL_CONTAINER) }}" {
 		t.Fatal("self-build must use the administrator's native runners: the pool for the build, the container runners for the black-box suite")
 	}
 
 	// The suite is optional and named by the administrator alone: a pull
 	// request cannot choose the repository, the commit or the image.
 	blackbox := jobs["blackbox"]
-	if scalarString(mappingValue(blackbox.node, "if")) != "forgejo.event_name == 'pull_request' && vars.FORGE_CI_TESTSUITE_REPOSITORY != '' && vars.FORGE_CI_TESTSUITE_IMAGE != ''" ||
+	if scalarString(mappingValue(blackbox.node, "if")) != "forgejo.event_name == 'pull_request' && vars.FORGE_CI_TESTSUITE_REPOSITORY != '' && vars.FORGE_CI_TESTSUITE_IMAGE != '' && vars.CI_RUNNER_LABEL_CONTAINER != ''" ||
 		blackbox.containerImage() != "${{ vars.FORGE_CI_TESTSUITE_IMAGE }}" {
 		t.Fatal("the black-box job must run for pull requests only, where an administrator configured the suite and its image")
 	}
