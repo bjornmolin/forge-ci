@@ -283,7 +283,7 @@ func TestCurrentLabContract_AppliesTheModuleFilePolicy(t *testing.T) {
 		t.Fatalf("group-readable contract = %v, want ErrLocked", err)
 	}
 
-	setCurrentContract(t, writeContract(t, replaceInFixture(t, composeFixtureBody(t), `"version": 7`, `"version": 3`)))
+	setCurrentContract(t, writeContract(t, replaceInFixture(t, composeFixtureBody(t), `"version": 8`, `"version": 3`)))
 
 	if _, err := currentLabContract(); !errors.Is(err, labcontract.ErrVersion) {
 		t.Fatalf("retired contract = %v, want ErrVersion", err)
@@ -291,7 +291,7 @@ func TestCurrentLabContract_AppliesTheModuleFilePolicy(t *testing.T) {
 }
 
 func TestSelected_MalformedContractCannotBecomeASkip(t *testing.T) {
-	body := replaceInFixture(t, composeFixtureBody(t), `"version": 7`, `"version": 1`)
+	body := replaceInFixture(t, composeFixtureBody(t), `"version": 8`, `"version": 1`)
 	setCurrentContract(t, writeContract(t, body))
 
 	recorder := &fatalRecorder{}
@@ -329,7 +329,7 @@ func TestSelected_AbsentForgeIsASkipNotAFailure(t *testing.T) {
 func TestTargetFromContract_ProjectsProducerFacts(t *testing.T) {
 	t.Parallel()
 
-	contract := loadFixture(t, replaceInFixture(t, composeFixtureBody(t), `"version": 7,`, `"version": 7, "fixtures": {"catalog_version": 2},`))
+	contract := loadFixture(t, replaceInFixture(t, composeFixtureBody(t), `"version": 8,`, `"version": 8, "fixtures": {"catalog_version": 2},`))
 
 	forgejoEndpoint, err := contract.Endpoint(labcontract.Forgejo)
 	if err != nil {

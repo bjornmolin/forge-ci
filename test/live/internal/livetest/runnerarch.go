@@ -83,12 +83,41 @@ func RunnerArch(tb TB, target Target) string {
 	return arch
 }
 
-// runnerPool is the endpoint's pool of role. This tier builds for one runner
-// architecture, so it takes the first and asks for no platform.
-func runnerPool(endpoint labcontract.Endpoint, role labcontract.Role) (labcontract.RunnerPool, bool) {
+// ordinaryPool selects the ordinary pool on the endpoint's single restricted
+// platform. This tier does not build for multiple runner architectures.
+func ordinaryPool(endpoint labcontract.Endpoint) (labcontract.RunnerPool, bool) {
+	var platform labcontract.Platform
 	for _, pool := range endpoint.Runners {
-		if pool.Role == role {
-			return pool, true
+		if pool.Role != labcontract.RoleRestricted {
+			continue
+		}
+		if platform != "" && platform != pool.Platform {
+			return labcontract.RunnerPool{}, false
+		}
+		platform = pool.Platform
+	}
+
+	return endpoint.Runners.Ordinary(platform)
+}
+
+// privilegedPool selects a builder pool on the ordinary pool's platform and
+// backend, without depending on the order of the advertised pools.
+func privilegedPool(endpoint labcontract.Endpoint) (labcontract.RunnerPool, bool) {
+	ordinary, found := ordinaryPool(endpoint)
+	if !found {
+		return labcontract.RunnerPool{}, false
+	}
+
+	key := labcontract.PoolKey{Role: labcontract.RolePrivileged, Platform: ordinary.Platform, JobBackend: ordinary.JobBackend}
+	if pool, ok := endpoint.Runners.Lookup(key); ok {
+		return pool, true
+	}
+	for _, profile := range labcontract.JobProfiles() {
+		if facts, _ := profile.Facts(); facts.NestedContainers {
+			key.JobProfile = profile
+			if pool, ok := endpoint.Runners.Lookup(key); ok {
+				return pool, true
+			}
 		}
 	}
 
@@ -98,7 +127,7 @@ func runnerPool(endpoint labcontract.Endpoint, role labcontract.Role) (labcontra
 // runnerArchOf is the architecture of the endpoint's restricted pool, "" when
 // the contract publishes none.
 func runnerArchOf(endpoint labcontract.Endpoint) string {
-	pool, _ := runnerPool(endpoint, labcontract.RoleRestricted)
+	pool, _ := ordinaryPool(endpoint)
 	_, arch, _ := strings.Cut(string(pool.Platform), "/")
 
 	return arch

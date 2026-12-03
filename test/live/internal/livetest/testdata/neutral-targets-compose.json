@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "generation": {
     "id": "run-neutral-fixture"
   },
@@ -30,8 +30,8 @@
         "created_at": "2026-08-06T10:00:00Z"
       },
       "runners": [
-        {"role": "restricted", "platform": "linux/amd64", "tags": ["ubuntu-latest"], "exclusive": false},
-        {"role": "privileged", "platform": "linux/amd64", "tags": ["privileged"], "exclusive": true}
+        {"role": "restricted", "platform": "linux/amd64", "job_backend": "podman", "tags": ["ubuntu-latest"], "exclusive": false},
+        {"role": "privileged", "platform": "linux/amd64", "job_backend": "podman", "tags": ["privileged"], "exclusive": true}
       ]
     },
     {
@@ -59,7 +59,7 @@
         "created_at": "2026-08-06T10:00:00Z"
       },
       "runners": [
-        {"role": "restricted", "platform": "linux/amd64", "tags": ["ubuntu-latest"], "exclusive": false}
+        {"role": "restricted", "platform": "linux/amd64", "job_backend": "podman", "tags": ["ubuntu-latest"], "exclusive": false}
       ]
     },
     {
@@ -88,8 +88,8 @@
         "expires_at": "2026-09-05"
       },
       "runners": [
-        {"role": "restricted", "platform": "linux/amd64", "tags": [], "exclusive": false},
-        {"role": "privileged", "platform": "linux/amd64", "tags": ["privileged"], "exclusive": true}
+        {"role": "restricted", "platform": "linux/amd64", "job_backend": "podman", "tags": [], "exclusive": false},
+        {"role": "privileged", "platform": "linux/amd64", "job_backend": "podman", "tags": ["privileged"], "exclusive": true}
       ]
     }
   ],

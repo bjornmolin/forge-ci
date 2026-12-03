@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"codefloe.com/itiquette/forge-lab-contract/labcontract"
 	"gopkg.in/yaml.v3"
 
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
@@ -17,7 +18,7 @@ import (
 
 // GitLabImageBuilderEnv selects the image builder of the GitLab scenarios that
 // build images: buildah, the default, on the contract's privileged runner, or
-// kaniko, on the ordinary runner in a kaniko job image. On GitLab the builder
+// kaniko, in a kaniko job image on its road's builder lane. On GitLab the builder
 // is the release policy's input, so it is the trial's setting and no consumer
 // variable; Forgejo trials select theirs with the consumer variables
 // CI_IMAGE_BUILDER and CI_IMAGE_BUILDER_JOB_IMAGE.
@@ -137,9 +138,9 @@ type ImageBuilderChoice struct {
 	Builder string
 	// RunnerLabels are the one label (GitLab tag) the image builds run on:
 	// the privileged pool's, except for kaniko on Forgejo, which needs no user
-	// namespaces and runs on the restricted pool. GitLab's restricted pool takes
-	// untagged jobs and the product asks for a build tag, so kaniko builds
-	// there carry the privileged pool's too.
+	// namespaces and runs on the restricted pool, and on GitLab Kubernetes,
+	// where kaniko uses the dedicated kaniko-userns profile. GitLab Compose
+	// keeps its existing tagged builder pool.
 	RunnerLabels []string
 
 	kanikoArchive string
@@ -164,11 +165,7 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 			return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{RunnerLabel(tb, target)}, kanikoArchive: archive}
 		}
 
-		label := PrivilegedRunnerLabel(tb, target)
-		if label == "" {
-			NotCoveredf(tb, "the run selects kaniko (%s=kaniko) on GitLab, whose build jobs need a tag, and the contract publishes no privileged runner pool to take it from", env)
-		}
-
+		label := gitLabKanikoRunnerLabel(tb, target)
 		return ImageBuilderChoice{Builder: ImageBuilderKaniko, RunnerLabels: []string{label}, kanikoArchive: archive}
 	}
 
@@ -178,6 +175,31 @@ func ChooseImageBuilder(tb TB, target Target) ImageBuilderChoice {
 	}
 
 	return ImageBuilderChoice{Builder: ImageBuilderBuildah, RunnerLabels: []string{label}}
+}
+
+func gitLabKanikoRunnerLabel(tb TB, target Target) string {
+	tb.Helper()
+	requireAccepted(tb, target)
+
+	ordinary, ok := ordinaryPool(target.endpoint)
+	if !ok {
+		NotCoveredf(tb, "GitLab Kaniko needs an ordinary runner pool on a single platform")
+		return ""
+	}
+	if ordinary.JobBackend == labcontract.JobBackendKubernetes {
+		key := labcontract.PoolKey{Role: labcontract.RoleRestricted, Platform: ordinary.Platform, JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileKanikoUserns}
+		if pool, found := target.endpoint.Runners.Lookup(key); found && len(pool.Tags) == 1 {
+			return pool.Tags[0]
+		}
+		NotCoveredf(tb, "GitLab Kubernetes Kaniko needs a kaniko-userns runner pool with one tag on %s", ordinary.Platform)
+		return ""
+	}
+
+	label := PrivilegedRunnerLabel(tb, target)
+	if label == "" {
+		NotCoveredf(tb, "GitLab Kaniko needs a tagged builder pool on %s", ordinary.JobBackend)
+	}
+	return label
 }
 
 // ContainerRunnerLabel is the label of the contract's runner that permits

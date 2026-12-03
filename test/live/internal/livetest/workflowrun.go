@@ -19,8 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"codefloe.com/itiquette/forge-lab-contract/labcontract"
-
 	"github.com/diggsweden/forge-ci/internal/domain/errs"
 	"github.com/diggsweden/forge-ci/internal/domain/provider"
 	"github.com/diggsweden/forge-ci/internal/retry"
@@ -826,7 +824,7 @@ func RunnerLabel(tb TB, target Target) string {
 	tb.Helper()
 	requireAccepted(tb, target)
 
-	pool, _ := runnerPool(target.endpoint, labcontract.RoleRestricted)
+	pool, _ := ordinaryPool(target.endpoint)
 	if len(pool.Tags) != 1 {
 		tb.Fatalf("livetest: the contract publishes the tags %q for the restricted runner pool of endpoint %q, and a workflow of the layer schedules on one",
 			pool.Tags, target.endpoint.Name)
@@ -845,7 +843,7 @@ func PrivilegedRunnerLabel(tb TB, target Target) string {
 	tb.Helper()
 	requireAccepted(tb, target)
 
-	pool, published := runnerPool(target.endpoint, labcontract.RolePrivileged)
+	pool, published := privilegedPool(target.endpoint)
 	if !published {
 		return ""
 	}

@@ -71,8 +71,8 @@ func TestChooseImageBuilder_SchedulesOnTheContractsPools(t *testing.T) {
 
 	pools := func(restricted []string) labcontract.Runners {
 		return labcontract.Runners{
-			{Role: labcontract.RoleRestricted, Platform: "linux/amd64", Tags: restricted},
-			{Role: labcontract.RolePrivileged, Platform: "linux/amd64", Tags: []string{"privileged"}, Exclusive: true},
+			{Role: labcontract.RoleRestricted, Platform: "linux/amd64", JobBackend: labcontract.JobBackendPodman, Tags: restricted},
+			{Role: labcontract.RolePrivileged, Platform: "linux/amd64", JobBackend: labcontract.JobBackendPodman, Tags: []string{"privileged"}, Exclusive: true},
 		}
 	}
 
@@ -97,5 +97,52 @@ func TestChooseImageBuilder_SchedulesOnTheContractsPools(t *testing.T) {
 		if got := RunnerArch(t, target); got != "amd64" {
 			t.Errorf("%s runner architecture = %q", test.forge, got)
 		}
+	}
+}
+
+func TestKubernetesRunnerSelectionDoesNotFallBackToDinD(t *testing.T) {
+	const platform = "linux/amd64"
+	legacy := labcontract.RunnerPool{Role: labcontract.RolePrivileged, Platform: platform, JobBackend: labcontract.JobBackendDinD}
+	extra := labcontract.RunnerPool{Role: labcontract.RoleRestricted, Platform: platform, JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileNonrootV2, Exclusive: true}
+	ordinary := labcontract.RunnerPool{Role: labcontract.RoleRestricted, Platform: platform, JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileRestrictedV2}
+	builder := labcontract.RunnerPool{Role: labcontract.RolePrivileged, Platform: platform, JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileNestedContainer, Exclusive: true}
+	endpoint := labcontract.Endpoint{Runners: labcontract.Runners{legacy, extra, ordinary}}
+
+	if got, ok := ordinaryPool(endpoint); !ok || got.Key() != ordinary.Key() {
+		t.Fatalf("ordinary pool = %v, found %t; want %v", got.Key(), ok, ordinary.Key())
+	}
+	if got, ok := privilegedPool(endpoint); ok {
+		t.Fatalf("builder pool = %v; want none with only a legacy DinD builder", got.Key())
+	}
+
+	endpoint.Runners = append(endpoint.Runners, builder)
+	if got, ok := privilegedPool(endpoint); !ok || got.Key() != builder.Key() {
+		t.Fatalf("builder pool = %v, found %t; want %v", got.Key(), ok, builder.Key())
+	}
+}
+
+func TestGitLabKanikoUsesItsKubernetesProfile(t *testing.T) {
+	t.Setenv(liveProfileEnv, profileFull)
+	t.Setenv(GitLabImageBuilderEnv, ImageBuilderKaniko)
+	t.Setenv(KanikoJobImageArchiveEnv, "/prepared/kaniko.tar")
+
+	target := Target{accepted: true, Forge: provider.ForgeGitLab, endpoint: labcontract.Endpoint{
+		Name: "gitlab",
+		Runners: labcontract.Runners{
+			{Role: labcontract.RoleRestricted, Platform: "linux/amd64", JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfileRestrictedV2},
+			{Role: labcontract.RolePrivileged, Platform: "linux/amd64", JobBackend: labcontract.JobBackendKubernetes, JobProfile: labcontract.JobProfilePrivileged, Tags: []string{"privileged"}, Exclusive: true},
+		},
+	}}
+	probe := &recordingTB{}
+	if got := gitLabKanikoRunnerLabel(probe, target); got != "" || probe.fatal == "" {
+		t.Fatalf("without kaniko profile: label %q, fatal %q; want refusal, not privileged fallback", got, probe.fatal)
+	}
+
+	target.endpoint.Runners = append(target.endpoint.Runners, labcontract.RunnerPool{
+		Role: labcontract.RoleRestricted, Platform: "linux/amd64", JobBackend: labcontract.JobBackendKubernetes,
+		JobProfile: labcontract.JobProfileKanikoUserns, Tags: []string{"custom-kaniko"}, Exclusive: true,
+	})
+	if got := ChooseImageBuilder(t, target); got.Builder != ImageBuilderKaniko || !slices.Equal(got.RunnerLabels, []string{"custom-kaniko"}) {
+		t.Fatalf("Kaniko choice = %+v; want the tag advertised by kaniko-userns", got)
 	}
 }
